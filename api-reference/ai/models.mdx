@@ -1,0 +1,55 @@
+---
+title: "List models"
+description: "GET /v1/models"
+icon: "list"
+---
+
+<Info>`GET http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/models`</Info>
+
+Lists the model catalog filtered by the caller's subscription and Plan snapshot. Only models the
+credential may use are returned.
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <app-credential>`.
+</ParamField>
+
+## Response
+
+<ResponseField name="object" type="string">`"list"`.</ResponseField>
+<ResponseField name="data" type="array">Model entries, OpenAI-shaped with `id` and `object`.</ResponseField>
+
+<RequestExample>
+
+```bash cURL
+curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/models" \
+  -H "Authorization: Bearer ${AI_KEY}"
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200 OK
+{
+  "object": "list",
+  "data": [
+    { "id": "<plan-allowed-model>", "object": "model" }
+  ]
+}
+```
+
+</ResponseExample>
+
+## Errors
+
+| Code | Meaning |
+| --- | --- |
+| `401` | Missing or invalid App credential. |
+| `403` | Subscription is inactive, frozen, or revoked. |
+
+## Notes
+
+- The catalog is Plan-filtered: an empty or reduced list usually means the Plan grants no models
+  to this App — see [Entitlement resolution](publish/entitlements).

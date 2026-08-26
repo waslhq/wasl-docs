@@ -1,0 +1,50 @@
+---
+title: "Get async job"
+description: "GET /v1/jobs/{jobId}"
+icon: "clock"
+---
+
+<Info>`GET http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/jobs/{jobId}`</Info>
+
+Returns the status of an AI Gateway async job. This surface is **disabled by default and a
+non-durable Preview when enabled** — it is not a Batch API. Confirm the operator enabled jobs for
+the route before relying on it.
+
+## Path parameters
+
+<ParamField path="jobId" type="string" required>
+  The job identifier returned when the job was created.
+</ParamField>
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <app-credential>`.
+</ParamField>
+
+## Response
+
+<ResponseField name="jobId" type="string">The job identifier.</ResponseField>
+<ResponseField name="status" type="string">Current job status (e.g. `queued`, `running`, `succeeded`, `failed`).</ResponseField>
+<ResponseField name="result" type="object">Present when the job completed; shape depends on the operation.</ResponseField>
+
+<RequestExample>
+
+```bash cURL
+curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/jobs/<job-id>" \
+  -H "Authorization: Bearer ${AI_KEY}"
+```
+
+</RequestExample>
+
+## Errors
+
+| Code | Meaning |
+| --- | --- |
+| `404` | Unknown job id, or jobs disabled on this deployment. |
+| `401` | Missing or invalid App credential. |
+
+## Notes
+
+- For durable asynchronous work with retries, leases, and a dead-letter queue, use the
+  [Worker job API](/api-reference/worker/jobs) instead — jobs there are durable by design.

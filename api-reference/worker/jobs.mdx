@@ -1,0 +1,83 @@
+---
+title: "Worker jobs"
+description: "POST /jobs — submit, poll, cancel, and replay durable jobs"
+icon: "clock"
+---
+
+<Info>`POST http://<tenant-slug>.<fleet-slug>.localhost:8093/jobs`</Info>
+
+Submits a durable asynchronous job that runs a Flow on the Worker runtime with retries, leases,
+schedules, listener fan-out, and dead-letter queue (DLQ) handling.
+
+## Body
+
+<ParamField body="target" type="object" required>
+  Nested target: `{ "bundleName": "worker-demo", "flowName": "echo" }`. An unpinned target must
+  have an active deployment on the Worker fleet, or the request returns `422
+  target_not_deployable` without enqueueing.
+</ParamField>
+<ParamField body="payload" type="object">
+  The job input passed to the Flow's `input` binding.
+</ParamField>
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <portal-issued-app-key>`. The App must be subscribed to the target bundle, otherwise the
+  request returns `403`.
+</ParamField>
+<ParamField header="Content-Type" type="string">
+  `application/json`.
+</ParamField>
+
+## Response
+
+An accepted request returns `202 Accepted` with a job identifier and `QUEUED` status.
+
+<ResponseField name="jobId" type="string">The durable job identifier.</ResponseField>
+<ResponseField name="status" type="string">`QUEUED` when accepted.</ResponseField>
+
+<RequestExample>
+
+```bash cURL
+curl -s -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8093/jobs" \
+  -H "Authorization: Bearer <portal-issued-app-key>" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "target": {"bundleName": "worker-demo", "flowName": "echo"},
+    "payload": {"hello": "world"}
+  }'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 202 Accepted
+{ "jobId": "job_01…", "status": "QUEUED" }
+```
+
+</ResponseExample>
+
+## Job lifecycle
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/jobs/{jobId}` | Poll job status and result. |
+| `POST` | `/jobs/{jobId}/cancel` | Cancel a pending job. |
+| `POST` | `/jobs/{jobId}/replay` | Replay a dead-lettered job. |
+
+## Errors
+
+| Code | Meaning |
+| --- | --- |
+| `401` | Missing or invalid App credential. |
+| `403` | App not subscribed to the target bundle. |
+| `422` | `target_not_deployable` — unpinned target has no active deployment on the Worker fleet. |
+
+## Notes
+
+- The bare localhost URL is a local-runtime shortcut; use the tenant/fleet hostname at the edge.
+- Use Worker when retries, leases, or DLQ semantics matter, or when a client request should not
+  wait for the work.
+- See the [Worker guide](gateways/worker) and [Event to Worker tutorial](tutorials/event-worker).

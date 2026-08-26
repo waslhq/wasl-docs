@@ -1,0 +1,66 @@
+---
+title: "Endpoint catalog"
+description: "All implemented WASL data-plane endpoints, methods, and required credentials"
+icon: "rectangle-list"
+---
+
+All paths are relative to the tenant/fleet base URL of the owning gateway (see
+[API Reference](/api-reference/introduction)). Requests use the credential form listed for each surface. This
+catalog covers the consumer data-plane surfaces; management and control APIs are omitted.
+
+## API Gateway (`8090`)
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `ANY` | `/…` | `x-api-key` | Bundle-defined APIs, proxies, mocks, and policy-wrapped flows |
+
+API paths are authored in the bundle; there is no fixed path table. Tenant/fleet resolution comes
+from the hostname.
+
+## AI Gateway (`8092/v1`)
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/v1/chat/completions` | Bearer | [Buffered or streaming chat](/api-reference/ai/chat-completions) |
+| `POST` | `/v1/embeddings` | Bearer | [Buffered embeddings](/api-reference/ai/embeddings) |
+| `GET` | `/v1/models` | Bearer | [Subscription- and plan-filtered model catalog](/api-reference/ai/models) |
+| `GET` | `/v1/jobs/{jobId}` | Bearer | [Async job status](/api-reference/ai/jobs) (Preview, disabled by default) |
+
+## Event Gateway (`8091`)
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/events/{endpointId}/records` | `x-api-key` | [Produce a record](/api-reference/event/produce) |
+| `POST` | `/events/{endpointId}/records:batch` | `x-api-key` | Produce a batch of records |
+| `GET` | `/events/{endpointId}/stream?subscriptionId=…` | `x-api-key` | [Consume via SSE](/api-reference/event/consume) |
+| `GET` | `/subscriptions/{subscriptionId}/records` | `x-api-key` | Long-poll consume |
+| `POST` | `/subscriptions/{subscriptionId}/commit` | `x-api-key` | Commit consumed offsets |
+
+## Worker (`8093`)
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/jobs` | Bearer | [Submit a durable job](/api-reference/worker/jobs) |
+| `GET` | `/jobs/{jobId}` | Bearer | Poll job status |
+| `POST` | `/jobs/{jobId}/cancel` | Bearer | Cancel a pending job |
+| `POST` | `/jobs/{jobId}/replay` | Bearer | Replay a dead-lettered job |
+
+## MCP Gateway (`8094`)
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/mcp/{serverSlug}` | OAuth bearer | [Stateless served tools](/api-reference/mcp/served-tools) — `tools/list`, `tools/call`, … |
+| `POST` | `/mcp/egress/{entryId}` | OAuth bearer | Approved external MCP egress (dual-era) |
+
+`GET` and `DELETE` answer `405` on the served `/mcp/{serverSlug}` path.
+
+## Health probes
+
+Internal control ports expose `GET /health/live` and `GET /health/ready` per runtime (`8190`–`8194`
+for the five data planes, `9090` Studio, `9091` Portal). These are operator/probe surfaces only —
+never consumer ingress.
+
+<Note>
+  Endpoint existence does not grant access. Each App credential is resolved to its tenant,
+  subscription, Product, Plan, and surface scope before execution.
+</Note>

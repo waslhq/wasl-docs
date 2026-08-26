@@ -1,0 +1,80 @@
+---
+title: "API Gateway"
+description: "Tenant/fleet routing, headers, and response conventions for bundle-defined HTTP APIs"
+icon: "server"
+---
+
+<Info>`ANY http://<tenant-slug>.<fleet-slug>.localhost:8090/<api-path>`</Info>
+
+The API Gateway serves bundle-defined HTTP APIs on port `8090`. There is no fixed path table: the
+`/api-path` and method must match an API in a deployed bundle revision, with the tenant and fleet
+resolved from the hostname. Before Flow execution, the request runs pre-flow policies; after, it
+runs post-flow policies.
+
+## Hostname routing
+
+```text
+http://<tenant-slug>.<fleet-slug>.localhost:8090/<api-path>
+```
+
+- The **fleet segment is optional** when the tenant has a default fleet.
+- The gateway resolves tenant and fleet **before** policy and Flow execution.
+- `localhost:8090` alone is not a substitute for a routed tenant in consumer traffic.
+
+## Headers
+
+<ParamField header="x-api-key" type="string" required>
+  The App API key secret issued by Portal. Resolves the tenant, App, subscription, Product, and
+  Plan. Use the full secret, never the short key identifier.
+</ParamField>
+
+## Response
+
+The response is whatever the Flow writes — typically JSON with an explicit content type. The
+gateway adds correlation metadata usable for tracing:
+
+<ResponseField name="status" type="number">HTTP status written by the Flow (default `200`).</ResponseField>
+<ResponseField name="correlationId" type="string">Correlation ID propagated across gateway, policies, adapters, and async workers; usable in Studio **Telemetry → Trace**.</ResponseField>
+
+## Request example
+
+<RequestExample>
+
+```bash cURL
+curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
+  -H "x-api-key: ${APP_API_KEY}"
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "123",
+  "status": "accepted",
+  "source": "flow"
+}
+```
+
+</ResponseExample>
+
+## Status codes
+
+| Code | Meaning |
+| --- | --- |
+| `200` | Flow completed successfully. |
+| `401` | Missing, malformed, or revoked App key. |
+| `403` | Valid key without subscription, Plan scope, or published surface. |
+| `404` | API not deployed to the requested fleet, or hostname resolved no tenant/fleet. |
+| `413` | Body exceeded `GATEWAY_MAX_BODY_BYTES` or a policy size limit. |
+| `5xx` | Backend or policy failure. |
+
+## Notes
+
+- Deployment is a database operation: a `404` usually means the revision is not deployed to the
+  requested fleet, not that the gateway is down.
+- Control port `8190` (`/health/live`, `/health/ready`) is internal; consumer traffic belongs on
+  the tenant/fleet hostname.
+- See the [API Gateway guide](gateways/api) for API styles (Flow, direct proxy, mock,
+  policy-wrapped) and the [verify checklist](getting-started/verify) for failure classes.

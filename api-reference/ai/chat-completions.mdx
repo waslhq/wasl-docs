@@ -1,0 +1,101 @@
+---
+title: "Create chat completion"
+description: "POST /v1/chat/completions"
+icon: "sparkle"
+---
+
+<Info>`POST http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/chat/completions`</Info>
+
+Routes an OpenAI-shaped chat completion request through the approved provider profile, AI route,
+Product, and Plan. The response wire format is OpenAI-compatible; provider-native shapes are
+translated server-side. Buffered responses are the default; request streaming with `"stream": true`
+or `Accept: text/event-stream`.
+
+## Body
+
+<ParamField body="model" type="string" required>
+  A model allowed by the subscription's frozen Plan snapshot. Requests for unlisted models are
+  denied.
+</ParamField>
+<ParamField body="messages" type="array" required>
+  Chat messages in OpenAI format: `{ "role": "user", "content": "…" }`.
+</ParamField>
+<ParamField body="stream" type="boolean">
+  When `true`, responses are sent as OpenAI `chat.completion.chunk` SSE frames.
+</ParamField>
+<ParamField body="temperature" type="number">
+  Sampling temperature, forwarded to the provider (subject to route/Plan limits).
+</ParamField>
+<ParamField body="max_tokens" type="integer">
+  Completion token ceiling, subject to route and Plan caps.
+</ParamField>
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <app-credential>`.
+</ParamField>
+<ParamField header="Accept" type="string">
+  `text/event-stream` also enables streaming even without `"stream": true`.
+</ParamField>
+
+## Response
+
+<ResponseField name="id" type="string">Completion id, OpenAI-shaped.</ResponseField>
+<ResponseField name="choices" type="array">The generated completions with `message`, `finish_reason`, and `index`.</ResponseField>
+<ResponseField name="usage" type="object">Token usage when the provider reports it.</ResponseField>
+
+Metadata such as correlation ID, route, provider, fallback, and cost is exposed in `X-WASL-*`
+response headers. With EU AI Act Art-50 transparency enabled (`AI_TRANSPARENCY_HEADER=on`), every
+`/v1/*` response also carries `X-AI-Generated` / `X-AI-Provider-Model` headers.
+
+<RequestExample>
+
+```bash cURL
+curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/chat/completions" \
+  -H "Authorization: Bearer ${AI_KEY}" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "<plan-allowed-model>",
+    "messages": [{"role": "user", "content": "Say hello in one sentence."}]
+  }'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200 OK
+{
+  "id": "chatcmpl-…",
+  "object": "chat.completion",
+  "choices": [
+    {
+      "index": 0,
+      "message": { "role": "assistant", "content": "Hello!" },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": { "prompt_tokens": 12, "completion_tokens": 3, "total_tokens": 15 }
+}
+```
+
+</ResponseExample>
+
+## Errors
+
+| Code | Meaning |
+| --- | --- |
+| `401` | Missing or invalid App credential. |
+| `403` | Model not in the subscription's frozen `allowedModels` snapshot, or provider profile not approved. |
+| `429` | Route quota, rate limit, or cost cap exceeded. |
+| `5xx` | Provider failure after retry/circuit/fallback policy stages. |
+
+## Notes
+
+- Provider and model support is qualification-specific: OpenAI, Anthropic, and Gemini have
+  protected evidence for named revisions; Azure OpenAI, Vertex, and Bedrock remain Preview.
+- `/v1/responses`, images, audio, realtime, batch/files, and fine-tuning are **outside** the
+  current surface.
+- See the [AI Gateway guide](gateways/ai) and [AI governance](governance/ai-governance) for the
+  operator order (provider profile → AI System → route → evidence → Plan → App).

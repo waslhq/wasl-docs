@@ -1,0 +1,80 @@
+---
+title: "Authentication"
+description: "Authenticate requests with App API keys, Portal OAuth, JWT, OIDC, or mTLS"
+icon: "key"
+---
+
+Every governed surface in Wasl authenticates the caller before a request reaches a Flow, model
+provider, broker, job engine, or MCP tool. The App credential resolves to a tenant, App,
+subscription, Product, and Plan — then the allowed surface, models, and quotas are applied.
+
+The credential form depends on the surface:
+
+| Surface | Credential form | Header/transport |
+| --- | --- | --- |
+| API Gateway | Portal App API key | `x-api-key: <app-api-key-secret>` |
+| AI Gateway | App key or bearer | `Authorization: Bearer <app-credential>` |
+| Event Gateway | App API key | `x-api-key: <app-api-key-secret>` |
+| Worker | Portal-issued App key | `Authorization: Bearer <portal-issued-app-key>` |
+| MCP Gateway | Verified OAuth bearer (Portal API keys where configured) | `Authorization: Bearer <portal-issued-oauth-access-token>` |
+| Studio / Portal management APIs | Session cookie or operator token | Private surfaces; never consumer ingress |
+
+<Warning>
+  Credentials are secrets. Never commit them, paste a live token into source control, or use the
+  short key identifier in place of the secret credential. Use a secret manager or an environment
+  file that is excluded from version control.
+</Warning>
+
+## App API keys
+
+Portal issues App API keys for the catalog, subscriptions, and credentials workflow. The API
+Gateway and Event Gateway expect the key in the `x-api-key` header. A key can be rotated or
+revoked through Portal; the exact lifecycle is covered in [Credential lifecycle](security/credentials).
+
+```bash
+curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
+  -H "x-api-key: ${APP_API_KEY}"
+```
+
+## OAuth, JWT, and OIDC
+
+Wasl includes the `wasl_internal` OAuth authorization server on the Portal backend (JWT issuance,
+JWKS, and OIDC discovery) and supports tenant-scoped identity providers for JWT and OAuth2 policy
+checks. See [Identity providers](security/identity-providers) to configure them, and
+[Authentication policies](policies/authentication) for how the policy engine validates credentials.
+
+- **AI Gateway** accepts an App key or bearer credential against the Plan's model catalog.
+- **Worker** authenticates a Portal-issued App key in the `Authorization: Bearer` form.
+- **MCP Gateway** production posture uses a verified OAuth bearer; `X-Agent-Id` is a
+  development-only fallback when authentication is not active.
+
+```bash
+curl -s "${AI_BASE_URL}/chat/completions" \
+  -H "Authorization: Bearer ${AI_KEY}" \
+  -H 'Content-Type: application/json' \
+  -d '{"model": "<plan-allowed-model>", "messages": [{"role": "user", "content": "Say hello."}]}'
+```
+
+## mTLS
+
+Client certificate mutual TLS is opt-in for direct exposure or internal mTLS. Verified client
+certificates surface to policy code via the `auth.mtls` request context. See [mTLS and
+certificates](security/mtls-certificates) for the keystore, truststore, and nginx edge recipe.
+
+## Denials
+
+- A missing, malformed, or revoked credential returns `401 Unauthorized`.
+- A valid credential without a subscription, Plan scope, or model/APIl allow returns `403`.
+- MCP discovery is deny-by-default: missing grants produce an empty catalog or a typed denial.
+
+<Warning>
+  A public API is an explicit policy decision, not a default. With the default Portal-enabled
+  posture, the App credential is required and resolved to the tenant, subscription, Product, and
+  Plan before Flow execution.
+</Warning>
+
+## Next steps
+
+- [Credential lifecycle](security/credentials) — issue, rotate, revoke, and trace.
+- [Tenant RBAC](security/tenant-rbac) — least-privilege access and tenant isolation.
+- [API Reference: authentication](api-reference/authentication) — headers, errors, and status codes.

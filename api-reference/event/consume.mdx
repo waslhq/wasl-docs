@@ -1,0 +1,62 @@
+---
+title: "Consume records"
+description: "SSE stream and long-poll consume"
+icon: "webhook"
+---
+
+<Info>`GET http://<tenant-slug>.<fleet-slug>.localhost:8091/events/{endpointId}/stream?subscriptionId=…`</Info>
+
+Consumes records from a published, deployed event endpoint. Two transports are available: SSE
+streaming (below) and long-poll via `/subscriptions/{subscriptionId}/records` with offset commits
+through `/subscriptions/{subscriptionId}/commit`. The subscription is an App entitlement, not an
+unauthenticated topic handle.
+
+## Path parameters
+
+<ParamField path="endpointId" type="string" required>
+  The published event endpoint id.
+</ParamField>
+
+## Query parameters
+
+<ParamField query="subscriptionId" type="string" required>
+  A subscription id the App is entitled to use for this endpoint.
+</ParamField>
+
+## Headers
+
+<ParamField header="x-api-key" type="string" required>
+  The App API key secret, subscribed to the Event Product and Plan.
+</ParamField>
+
+## Response
+
+An SSE stream of records as they are produced:
+
+<RequestExample>
+
+```bash cURL
+curl -N "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>/stream?subscriptionId=<subscription-id>" \
+  -H "x-api-key: ${EVENT_KEY}"
+```
+
+</RequestExample>
+
+## Long-poll
+
+- `GET /subscriptions/{subscriptionId}/records` — long-poll for the next batch of records.
+- `POST /subscriptions/{subscriptionId}/commit` — commit consumed offsets.
+
+## Errors
+
+| Code | Meaning |
+| --- | --- |
+| `401` | Missing or invalid App key. |
+| `403` | App not subscribed, or subscription not entitled to this endpoint. |
+| `404` | Endpoint not published, or not deployed to the requested fleet. |
+
+## Notes
+
+- An empty stream usually means broker health, topic records, or subscription offsets — not a
+  missing endpoint.
+- See the [Event Gateway guide](gateways/event) and [Verify and troubleshoot](getting-started/verify).

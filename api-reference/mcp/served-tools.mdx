@@ -1,0 +1,98 @@
+---
+title: "Served MCP tools"
+description: "POST /mcp/{serverSlug} — stateless Streamable HTTP for governed agent tools"
+icon: "plug"
+---
+
+<Info>`POST http://<tenant-slug>.<fleet-slug>.localhost:8094/mcp/{serverSlug}`</Info>
+
+Serves selected, deployed Wasl APIs, flows, async jobs, and event publishes as governed MCP tools.
+The served protocol is stateless Streamable HTTP revision `2026-07-28`: no `initialize` handshake,
+no `Mcp-Session-Id`, no connection affinity. Every request declares its protocol version and client
+capabilities in `params._meta` and mirrors routing metadata in `MCP-Protocol-Version`,
+`Mcp-Method`, and (for named operations) `Mcp-Name` headers. The body is authoritative.
+
+`GET` and `DELETE` answer `405` on this path.
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <portal-issued-oauth-access-token>` in production. Portal API keys are supported where
+  configured. `X-Agent-Id` is a development-only fallback when authentication is not active.
+</ParamField>
+<ParamField header="MCP-Protocol-Version" type="string" required>
+  Must equal `io.modelcontextprotocol/protocolVersion` in `params._meta` (`2026-07-28`).
+</ParamField>
+<ParamField header="Mcp-Method" type="string" required>
+  Mirrors the JSON-RPC method, e.g. `tools/list`, `tools/call`.
+</ParamField>
+<ParamField header="Mcp-Name" type="string">
+  For named operations: mirrors the JSON-RPC tool name on `tools/call`.
+</ParamField>
+
+## Body
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "list-1",
+  "method": "tools/list",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+```
+
+Every request needs `io.modelcontextprotocol/protocolVersion` and an object-valued
+`io.modelcontextprotocol/clientCapabilities` in `params._meta`, plus the mirrored protocol and
+method headers.
+
+## Response
+
+Discovery returns the identity-filtered catalog; calls return the tool result or a typed denial.
+An empty catalog is deny-by-default — check grants, Plan selectors, backing deployment, and
+freeze/revoke state.
+
+<RequestExample>
+
+```bash cURL
+curl -sS -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8094/mcp/<server-slug>" \
+  -H "Authorization: Bearer ${MCP_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -H 'MCP-Protocol-Version: 2026-07-28' \
+  -H 'Mcp-Method: tools/list' \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": "list-1",
+    "method": "tools/list",
+    "params": {
+      "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {}
+      }
+    }
+  }'
+```
+
+</RequestExample>
+
+## Errors
+
+| Code | Meaning |
+| --- | --- |
+| `-32020` (`HeaderMismatch`) | A required header disagrees with `params._meta`; the body is the source of truth. |
+| `405` | `GET`/`DELETE` on the served path. |
+| `401` | Missing or invalid bearer/App credential. |
+| `403` | Entitlement or grant denial (typed denial). |
+| Invalid params | Missing body metadata (protocol version or capabilities). |
+
+## Notes
+
+- Served tools are live projections of deployed capabilities — undeploy the backing API and the tool
+  disappears.
+- The agent's token is not forwarded upstream; delegated calls use an audience-bound credential.
+- See the [MCP Gateway guide](gateways/mcp) and the [Publish MCP tools tutorial](tutorials/mcp-served)
+  for the full grant and catalog workflow.

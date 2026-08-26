@@ -1,0 +1,60 @@
+---
+title: "Create embeddings"
+description: "POST /v1/embeddings"
+icon: "chart-line"
+---
+
+<Info>`POST http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/embeddings`</Info>
+
+Creates embeddings for qualified providers and models on the subscription's Plan. Buffered only —
+there is no streaming embeddings mode.
+
+## Body
+
+<ParamField body="model" type="string" required>
+  A model allowed by the subscription's frozen Plan snapshot and qualified for embeddings.
+</ParamField>
+<ParamField body="input" type="string | string[]" required>
+  The text (or list of texts) to embed.
+</ParamField>
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <app-credential>`.
+</ParamField>
+
+## Response
+
+<ResponseField name="object" type="string">`"list"`.</ResponseField>
+<ResponseField name="data" type="array">Embedding vectors, OpenAI-shaped with `object`, `index`, and `embedding`.</ResponseField>
+<ResponseField name="model" type="string">The model that produced the vectors.</ResponseField>
+<ResponseField name="usage" type="object">Token usage when the provider reports it.</ResponseField>
+
+<RequestExample>
+
+```bash cURL
+curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/embeddings" \
+  -H "Authorization: Bearer ${AI_KEY}" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "<plan-allowed-embedding-model>",
+    "input": "The quick brown fox jumps over the lazy dog"
+  }'
+```
+
+</RequestExample>
+
+## Errors
+
+| Code | Meaning |
+| --- | --- |
+| `401` | Missing or invalid App credential. |
+| `403` | Model not in the subscription's allowed model snapshot, or not qualified for embeddings. |
+| `429` | Route quota, rate limit, or cost cap exceeded. |
+
+## Notes
+
+- Embeddings support is qualification-specific; check the owner's capability matrix before
+  selecting a model.
+- See [AI governance](governance/ai-governance) for the evidence and lifecycle model.

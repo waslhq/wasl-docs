@@ -1,0 +1,57 @@
+---
+title: "API Reference"
+description: "Every HTTP surface of the WASL data planes — API, AI, Event, Worker, and MCP"
+icon: "book-open"
+---
+
+This reference documents the consumer-facing HTTP surfaces of the Wasl data planes. Each gateway is
+an independent process with its own public port; every request is tenant- and fleet-routed and
+authenticated through an App credential before it touches a Flow, provider, broker, job engine, or
+MCP tool.
+
+## Base URLs
+
+Public traffic is reached on the tenant/fleet hostname, not a bare `localhost`:
+
+```
+http://<tenant-slug>.<fleet-slug>.localhost:<port>/<path>
+```
+
+| Gateway | Public port | Example base |
+| --- | --- | --- |
+| API Gateway | `8090` | `http://<tenant-slug>.<fleet-slug>.localhost:8090` |
+| Event Gateway | `8091` | `http://<tenant-slug>.<fleet-slug>.localhost:8091` |
+| AI Gateway | `8092` | `http://<tenant-slug>.<fleet-slug>.localhost:8092/v1` |
+| Worker | `8093` | `http://<tenant-slug>.<fleet-slug>.localhost:8093` |
+| MCP Gateway | `8094` | `http://<tenant-slug>.<fleet-slug>.localhost:8094` |
+
+The fleet segment is optional when the tenant has a default fleet. Internal control ports
+(`8190`–`8194`) are private health/management surfaces — the API Reference never documents them as
+consumer ingress.
+
+<Note>
+  Management surfaces (Studio `/api/*`, Portal) are not part of this catalog. Auth for those
+  surfaces uses the Studio login/tenant-selection session cookie or an operator token.
+</Note>
+
+## Reference layout
+
+- [Endpoints](/api-reference/endpoints) — the complete endpoint catalog across all gateways.
+- [Authentication](/api-reference/authentication) — credential headers, status codes, and error shapes.
+- **API Gateway** — tenant/fleet routing and `x-api-key` traffic.
+- **AI Gateway** — OpenAI-compatible `/v1/*` chat, embeddings, models, and jobs.
+- **Event Gateway** — HTTP produce and consume (SSE + long-poll).
+- **Worker** — durable job submission, status, cancel, and replay.
+- **MCP Gateway** — stateless Streamable HTTP served tools.
+
+## Support boundaries
+
+The AI Gateway exposes a scoped OpenAI-compatible surface — it is not a claim of universal OpenAI
+equivalence (`/v1/responses`, images, audio, realtime, batch/files, and fine-tuning are outside the
+current surface). MCP served traffic uses stateless Streamable HTTP revision `2026-07-28`; the
+governed egress path remains dual-era for approved upstreams.
+
+## Next steps
+
+Start with [Endpoints](/api-reference/endpoints) to find a surface, or read [Authentication](/api-reference/authentication)
+before your first call. For guidance-style content, see the [Documentation](/api-reference/introduction) tab.

@@ -1,0 +1,70 @@
+---
+title: "Authentication"
+description: "Credential headers, status codes, and error shapes for every WASL data plane"
+icon: "key"
+---
+
+Every data-plane request is authenticated with an App credential. The header depends on the
+surface; the credential resolves to a tenant, App, subscription, Product, and Plan before the
+request proceeds.
+
+## Credential headers
+
+| Gateway | Header |
+| --- | --- |
+| API Gateway | `x-api-key: <app-api-key-secret>` |
+| Event Gateway | `x-api-key: <app-api-key-secret>` |
+| AI Gateway | `Authorization: Bearer <app-credential>` |
+| Worker | `Authorization: Bearer <portal-issued-app-key>` |
+| MCP Gateway | `Authorization: Bearer <portal-issued-oauth-access-token>` |
+
+```bash
+curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
+  -H "x-api-key: ${APP_API_KEY}"
+```
+
+<Warning>
+  Use the full secret credential, never the short key identifier. Do not paste a live token into
+  source control; replace placeholders only in a disposable shell.
+</Warning>
+
+## Status codes
+
+| Code | Meaning |
+| --- | --- |
+| `200 OK` | Success. |
+| `202 Accepted` | Accepted (Worker job enqueued, event produced). |
+| `401 Unauthorized` | Missing, malformed, or revoked credential. |
+| `403 Forbidden` | Valid credential without subscription, Plan scope, or allowed model/tool. |
+| `404 Not Found` | API/path not deployed to the requested fleet, or endpoint not published. |
+| `405 Method Not Allowed` | Served MCP path: `GET`/`DELETE` are not supported (POST only). |
+| `413 Payload Too Large` | Request body exceeded `GATEWAY_MAX_BODY_BYTES` or a policy size limit. |
+| `422 Unprocessable Entity` | Worker target not deployable (e.g. `target_not_deployable`); no job enqueued. |
+| `5xx` | Backend or policy failure. |
+
+## Error shape
+
+Error bodies are JSON with a machine-readable code and message. Example (API Gateway):
+
+```json
+{
+  "error": {
+    "code": "unauthorized",
+    "message": "Invalid API key.",
+    "correlationId": "…"
+  }
+}
+```
+
+## MCP-specific errors
+
+- Missing `params._meta` protocol version or capabilities → invalid parameters.
+- Header/body disagreement (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`) → JSON-RPC
+  `-32020` (`HeaderMismatch`); the body is the source of truth.
+- Missing grants → deny-by-default: empty filtered catalog or a typed denial, never all tools.
+
+## Next steps
+
+- [Authentication guide](/api-reference/authentication) — the full credential story across surfaces.
+- [Credential lifecycle](security/credentials) — issue, rotate, revoke, and trace.
+- [Endpoints](/api-reference/endpoints) — where each header applies.

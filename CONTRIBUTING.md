@@ -5,16 +5,32 @@ Keep changes factual, task-oriented, and explicit about support boundaries.
 
 ## Authoring conventions
 
+- The site is Mintlify: every page is an `.mdx` file with `title`, `description`, and `icon`
+  frontmatter.
 - Use sentence-case headings and descriptive link text.
 - Prefer one task per page. End every page with a useful next step.
 - Use placeholders such as `<tenant-slug>` and `<credential>`; never commit real credentials,
   private hostnames, local filesystem paths, or temporary trackers.
-- Mark preview, optional, and development-only behavior in the heading or an admonition.
+- Mark preview, optional, and development-only behavior in the heading or an admonition
+  (`<Note>`, `<Tip>`, `<Warning>`).
 - Keep commands runnable from the repository root unless a page says otherwise.
-- Add new pages to `sidebars.ts`, then run `npm run validate`.
+- Internal links are root-absolute and extensionless (`/build/flow-js`), never relative or `.mdx`.
+- Add new pages to the relevant group in `docs.json`, then run
+  `npx mintlify@latest broken-links`.
+- Section groups in `docs.json` are collapsible accordions: set `"expanded": true` for the group a
+  reader should see first (the active group auto-expands when a reader lands on one of its pages).
 
 ## Scope and provenance
 
-The source of truth for Phase 1 is the parent Wasl repository. When behavior is uncertain, omit the
+The source of truth is the parent Wasl repository. When behavior is uncertain, omit the
 claim and link to an owner-approved source rather than guessing. The project owner must choose and
 add a license before publishing this repository; see `LICENSE`.
+
+## Layout notes
+
+- `introduction.mdx`, `quickstart.mdx`, and `authentication.mdx` are the "Get started" landing
+  pages; keep them pointed at the most common journeys.
+- Section overviews (`<section>/overview.mdx`) route readers; keep their bullet lists current.
+- The **API Reference** tab documents the consumer data-plane wire surfaces. When a gateway's
+  public surface changes, update both the gateway guide and its `api-reference/` pages.
+- `meta/design.md` and `meta/docs-coverage.md` are maintainer-facing contracts, not served pages.

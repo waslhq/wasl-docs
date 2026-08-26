@@ -1,0 +1,67 @@
+---
+title: "Produce a record"
+description: "POST /events/{endpointId}/records"
+icon: "send"
+---
+
+<Info>`POST http://<tenant-slug>.<fleet-slug>.localhost:8091/events/{endpointId}/records`</Info>
+
+Produces a record to a published, deployed event endpoint. The endpoint fronts a Kafka-compatible
+broker; produce/consume policies run before broker interaction.
+
+## Path parameters
+
+<ParamField path="endpointId" type="string" required>
+  The published event endpoint id. An endpoint that is published but not deployed to an
+  `event-gateway` fleet serves nowhere (`404`).
+</ParamField>
+
+## Body
+
+<ParamField body="key" type="string">
+  Optional record key for partitioning.
+</ParamField>
+<ParamField body="value" type="object" required>
+  The record payload. The shape is validated against the event contract.
+</ParamField>
+
+## Headers
+
+<ParamField header="x-api-key" type="string" required>
+  The App API key secret. The App must be subscribed to the Event Product and Plan.
+</ParamField>
+<ParamField header="Content-Type" type="string">
+  `application/json`.
+</ParamField>
+
+## Response
+
+`202 Accepted` with the produced record acknowledgment.
+
+<RequestExample>
+
+```bash cURL
+curl -s -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>/records" \
+  -H "x-api-key: ${EVENT_KEY}" \
+  -H 'Content-Type: application/json' \
+  -d '{"key":"order-123","value":{"status":"created"}}'
+```
+
+</RequestExample>
+
+Batch produce is available at `POST /events/{endpointId}/records:batch`.
+
+## Errors
+
+| Code | Meaning |
+| --- | --- |
+| `401` | Missing or invalid App key. |
+| `403` | App not subscribed to the Event Product / Plan. |
+| `404` | Endpoint not published, or not deployed to the requested fleet. |
+| `422` | Payload failed the event contract validation. |
+
+## Notes
+
+- The tenant/fleet hostname selects placement; `localhost:8091` is not a substitute for a routed
+  tenant.
+- See the [Event Gateway guide](gateways/event) for the full configuration path.
