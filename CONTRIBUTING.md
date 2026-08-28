@@ -15,8 +15,10 @@ Keep changes factual, task-oriented, and explicit about support boundaries.
   (`<Note>`, `<Tip>`, `<Warning>`).
 - Keep commands runnable from the repository root unless a page says otherwise.
 - Internal links are root-absolute and extensionless (`/build/flow-js`), never relative or `.mdx`.
+- Keep diagrams legible at the normal documentation viewport. Use `flowchart TB` for a workflow with
+  more than five relationships or verbose labels; reserve `flowchart LR` for short, compact paths.
 - Add new pages to the relevant group in `docs.json`, then run
-  `npx mintlify@latest broken-links`.
+  `node scripts/validate-docs.mjs` and `npx mintlify@latest broken-links`.
 - Section groups in `docs.json` are collapsible accordions: set `"expanded": true` for the group a
   reader should see first (the active group auto-expands when a reader lands on one of its pages).
 

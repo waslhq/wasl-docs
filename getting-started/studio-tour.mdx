@@ -1,0 +1,60 @@
+---
+title: "Studio tour"
+description: "Find the operator workflow in Studio: design, configure, publish, operate, and secure a tenant"
+icon: "layout-dashboard"
+---
+
+Studio is the WASL operator control plane. It does not receive consumer data-plane traffic; it
+defines what the independently deployed gateways are allowed to serve. Begin each task from the
+outcome you need rather than treating the navigation as a product catalog.
+
+## The operator journey
+
+```mermaid
+flowchart LR
+  Design[Design an artifact] --> Configure[Configure its fleet dependencies]
+  Configure --> Deploy[Create a revision and deploy]
+  Deploy --> Publish[Publish a Product and Plan]
+  Publish --> Verify[Verify with an App credential]
+  Verify --> Operate[Observe, trace, and improve]
+```
+
+| Studio area | Start here when you need to | Typical next step |
+| --- | --- | --- |
+| **Design** | Create API bundles, AI routes, Event endpoints, Worker jobs, or MCP servers | Bind the artifact to a fleet and create a revision. |
+| **Configure** | Manage fleets, target servers, secrets, identity providers, or connections | Deploy the artifact to the fleet that owns those settings. |
+| **Publish** | Create portals, Products, Plans, developers, Apps, and subscriptions | Issue a consumer credential and test an allowed surface. |
+| **Operate** | Inspect deployments, health, analytics, traces, Worker jobs, or audit evidence | Correlate a symptom to its tenant, fleet, revision, and credential. |
+| **Security** | Attach policies, manage certificates/identity, or review the audit trail | Verify least privilege and rerun the relevant request path. |
+
+<Tip>
+  A fleet is placement plus environment-specific configuration. It is not a generic environment
+  label. If a target, secret, provider, or runtime placement changes between `dev` and `prod`, it
+  belongs in the appropriate fleet configuration.
+</Tip>
+
+## First operator workflow
+
+1. Select the tenant you are administering.
+2. Create or confirm the fleet that will run the workload.
+3. Create an artifact in **Design**: an API bundle, AI route, Event endpoint, Worker job, or MCP server.
+4. In **Configure**, bind targets, secrets, providers, or connections to that fleet.
+5. Create an immutable revision where the workload supports revisions, preflight it, and deploy it.
+6. In **Publish**, expose the intended surface through a portal, Product, and Plan.
+7. Create or approve an App subscription and issue only the credential type accepted by the policy.
+8. Call the public runtime endpoint, then use **Operate** to inspect the trace, usage, and audit evidence.
+
+## Avoid these common wrong turns
+
+| Symptom | Usually means | Start checking |
+| --- | --- | --- |
+| API was saved but returns `404` | The revision was not deployed to the fleet behind the requested host. | [Deployments](/build/deployments) |
+| A target works in one fleet but not another | The target server, secret, or connection is fleet-scoped. | [Target servers](/build/target-servers) |
+| A valid key receives `403` | The App, subscription snapshot, Plan selector, or policy denies the operation. | [Entitlement resolution](/publish/entitlements) |
+| A Portal shows the wrong catalog | The managed portal, tenant, or product exposure is not the intended one. | [Developer Portal](/publish/portal) |
+| A request behaves unexpectedly | The trace has the tenant, fleet, revision, policy decision, and correlation evidence. | [Traces](/operations/traces) |
+
+## Next steps
+
+Build your first complete surface with the [HTTP API tutorial](/tutorials/http-api), then use
+[Products, Plans, Apps, and subscriptions](/publish/products-plans) to make it consumable.

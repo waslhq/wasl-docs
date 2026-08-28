@@ -9,6 +9,29 @@ catalogs, App onboarding, credentials, OAuth client credentials, interactive API
 Studio remains the operator surface for Products, Plans, fleet deployments, policy configuration, and
 audit review.
 
+## Choose the portal before signing in
+
+A managed portal is a tenant-owned catalog and consumer experience. It is not simply a theme over
+the shared Portal. Its selected products, branding, feature flags, developer sessions, Apps, and
+usage are scoped to the resolved portal and its tenant.
+
+| Access pattern | Example | What resolves |
+| --- | --- | --- |
+| Shared portal | `http://localhost:3000/` | No managed portal is selected. A user can select from the tenants they are allowed to access. |
+| Managed portal by slug or ID | `http://localhost:3000/?portal=public` | The managed portal record resolves first; its tenant is locked for catalog, sign-in, Apps, and credentials. |
+| Managed portal by domain | `https://developers.example.com/` | The request host resolves the managed portal record. Use this pattern for a production-facing portal. |
+| Tenant-scoped shared portal | `http://acme.localhost:3000/` or `?tenant=acme` | Tenant context resolves without selecting a managed portal. Use only when the shared experience is intended. |
+
+When both are present, a valid managed `portal` reference takes precedence and determines the tenant.
+Do not rely on a browser-side tenant selector to isolate a private portal: tenant and portal context
+are resolved on the server before catalog and credential operations run.
+
+<Note>
+  In Studio, open **Publish → Portals** to create a portal, set its slug/domain and visibility, then
+  expose only the intended Products. A portal can be public or require developer sign-in; private
+  visibility is an access boundary, not merely a hidden navigation item.
+</Note>
+
 ## Consumer onboarding
 
 1. Open the Portal base URL supplied by the operator.
@@ -60,6 +83,7 @@ enforced before a request reaches a Flow/provider; inspect the trace for the exa
 | Symptom | Action |
 | --- | --- |
 | Product not visible | Confirm tenant, publication status, and catalog audience. |
+| Wrong brand or tenant appears | Verify the portal slug/ID or mapped domain, then check that the portal is active and exposes the intended Product. |
 | Subscription pending | Check operator approval and App status; do not retry credential issuance indefinitely. |
 | Key rejected `401` | Use the secret value, correct header, active App, and intended tenant/fleet host. |
 | `403` after successful login | Compare Plan selector/subscription with requested surface. |

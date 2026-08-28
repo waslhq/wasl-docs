@@ -9,17 +9,16 @@ request is only useful when a reviewer can answer: what system was this for, whi
 were used, who could call it, what controls ran, and what evidence supports the deployment?
 
 ```mermaid
-flowchart LR
-  Caller[Consumer App] -->|credential and OpenAI shaped request| Auth[Auth and tenant resolution]
-  Auth --> Plan[Product Plan and frozen model catalog]
+flowchart TB
+  Caller[Consumer app] --> Auth[Auth and tenant]
+  Auth --> Plan[Plan and frozen model catalog]
   Plan --> Route[AI route revision]
-  Route --> Pre[Prompt RAG PII guardrail and limits]
-  Pre --> Provider[Approved provider profile]
-  Provider --> Post[PII post processing cache quota and cost]
-  Post --> Response[Response plus correlation headers]
-  Route -. evidence required .-> Eval[Evaluation suites and independent reviews]
-  Eval -. system record .-> System[AI System registry]
-  Response --> Audit[Audit trace retention and provenance]
+  Route --> Controls[Request controls]
+  Controls --> Provider[Approved provider]
+  Provider --> Response[Response and correlation]
+  Route -. evidence required .-> Eval[Evaluation and independent review]
+  Eval -. governs .-> System[AI System registry]
+  Response --> Audit[Trace audit and cost evidence]
 ```
 
 ## The objects

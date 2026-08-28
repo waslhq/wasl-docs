@@ -17,6 +17,7 @@ Opens a live preview at http://localhost:3000 with hot reload. Run it on a diffe
 ## Check for broken links
 
 ```bash
+node scripts/validate-docs.mjs      # navigation, frontmatter, root-absolute internal links
 npx mintlify@latest broken-links
 ```
 
@@ -25,7 +26,7 @@ npx mintlify@latest broken-links
 ```
 wasl-docs/
 ├── docs.json                 # navigation (Documentation + API Reference tabs), theme, branding
-├── introduction.mdx          # Get started
+├── introduction.mdx          # Start here
 ├── quickstart.mdx            # ~10-minute governed request
 ├── authentication.mdx        # App keys, OAuth, JWT, mTLS
 ├── getting-started/          # prerequisites, install, first request, verify

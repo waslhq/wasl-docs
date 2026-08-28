@@ -1,0 +1,59 @@
+---
+title: "Quickstart: MCP Gateway"
+description: "Discover a governed served-tool catalog through stateless Streamable HTTP"
+icon: "plug"
+---
+
+Use this page to expose one deployed Wasl capability as a served MCP tool, grant it to an App or
+agent, and discover it through the stateless HTTP surface. Do not send `initialize` or
+`Mcp-Session-Id`.
+
+## Set it up in Studio and Portal
+
+<Steps>
+  <Step title="Expose a served tool in Studio">
+    1. Deploy the backing API, Flow, Worker job, or Event endpoint to its runtime fleet.
+    2. Open **Design → MCP Gateway → Internal tool servers**, create a server, and use **Expose APIs**
+       or the matching binding action to select the deployed capability.
+    3. Verify the server slug and published tool names. Served MCP is a stateless `2026-07-28`
+       surface, so the binding must be valid on every request.
+  </Step>
+  <Step title="Publish the intended tool scope">
+    In **Publish → Products**, add the MCP server to a Product. In the active Plan, select only the
+    tool names needed for the test. Create an App subscription and, where applicable, an agent grant
+    for that server/tool scope.
+  </Step>
+  <Step title="Issue a Portal bearer">
+    Open the intended Portal, create or select the subscribed App, and issue the OAuth/App bearer
+    accepted by the MCP policy. Keep it outside source control.
+  </Step>
+</Steps>
+
+## List tools
+
+```bash
+MCP_TOKEN="<portal-issued-oauth-access-token>"
+
+curl -sS -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8094/mcp/<server-slug>" \
+  -H "Authorization: Bearer ${MCP_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -H 'MCP-Protocol-Version: 2026-07-28' \
+  -H 'Mcp-Method: tools/list' \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": "list-1",
+    "method": "tools/list",
+    "params": {"_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }}
+  }'
+```
+
+Expected result: the entitlement-filtered `tools/list` catalog. An empty catalog is a denial
+signal: verify the grant, Plan selectors, backing deployment, and freeze/revoke state.
+
+## Next steps
+
+Read [Served MCP tools](/api-reference/mcp/served-tools), use the [Bruno collection](/reference/bruno-collection),
+or follow [Publish MCP tools](/tutorials/mcp-served) for grants, calls, and access changes.

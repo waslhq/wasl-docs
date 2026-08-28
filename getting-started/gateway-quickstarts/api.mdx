@@ -1,0 +1,57 @@
+---
+title: "Quickstart: API Gateway"
+description: "Call a deployed bundle API through a tenant/fleet hostname with an App API key"
+icon: "code"
+---
+
+Use this page to create a minimal API through Studio, make it available to a developer in Portal,
+and confirm the data plane, entitlement, and Flow response path.
+
+## Set it up in Studio and Portal
+
+<Steps>
+  <Step title="Create and deploy the API in Studio">
+    1. Select the tenant, then open **Design → API Gateway → Bundles**.
+    2. Create a bundle, add `GET /orders/{id}`, and attach a Flow that returns test JSON.
+    3. Create a revision. Open **Operate → Deployments**, select the API Gateway fleet, run
+       **Preflight**, then **Deploy** the revision.
+  </Step>
+  <Step title="Publish it from Studio">
+    1. Open **Publish → Products** and create an API Product for the bundle operation.
+    2. Add an active Plan with a small request limit.
+    3. If you use a managed portal, open **Publish → Portals** and expose the Product on that portal.
+  </Step>
+  <Step title="Create the consumer App in Portal">
+    1. Open the intended Portal URL and sign in. Use `?portal=<slug>` for a managed portal.
+    2. Open the Product, choose its Plan, and create an App or use an assigned App.
+    3. Generate an API key and copy its secret to a private shell.
+  </Step>
+</Steps>
+
+## Make the request
+
+```bash
+APP_API_KEY="<app-api-key-secret>"
+
+curl -sS "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
+  -H "x-api-key: ${APP_API_KEY}"
+```
+
+Expected result: the JSON response written by the deployed Flow, for example:
+
+```json
+{ "id": "123", "status": "accepted", "source": "flow" }
+```
+
+## If it does not work
+
+| Result | Check |
+| --- | --- |
+| `401` | Use the key secret, not its identifier; confirm App and credential are active. |
+| `403` | Confirm the App subscription and frozen Plan selector allow this API. |
+| `404` | Confirm the revision is deployed to the fleet in the hostname. |
+
+## Next steps
+
+Read the [API Gateway reference](/api-reference/api/gateway), import the [Bruno collection](/reference/bruno-collection),
+or follow the full [HTTP API tutorial](/tutorials/http-api) for targets, policies, traces, and rollback.

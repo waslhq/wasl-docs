@@ -1,0 +1,56 @@
+---
+title: "Quickstart: Worker"
+description: "Submit one durable Flow job and retain its job identifier for polling"
+icon: "microchip"
+---
+
+Use this page to deploy one Worker-targeted Flow, publish it, and submit a durable job from a Portal
+App.
+
+## Set it up in Studio and Portal
+
+<Steps>
+  <Step title="Create and deploy the Worker Flow">
+    In Studio, select the tenant and create a bundle containing a Flow such as `echo`. Create an
+    immutable revision, then use **Operate → Deployments** to preflight and deploy it to a Worker
+    fleet.
+  </Step>
+  <Step title="Publish the bundle target">
+    In **Publish → Products**, create a Worker Product that selects the bundle/Flow target. Add an
+    active Plan, then expose it through the intended portal if developers will self-serve access.
+  </Step>
+  <Step title="Issue an App bearer in Portal">
+    Subscribe an App to the Worker Product Plan and issue the bearer accepted by the Worker policy.
+    Copy the secret once into a private shell or Bruno environment.
+  </Step>
+</Steps>
+
+## Submit a job
+
+```bash
+WORKER_TOKEN="<portal-issued-app-bearer>"
+
+curl -sS -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8093/jobs" \
+  -H "Authorization: Bearer ${WORKER_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "target": {"bundleName": "worker-demo", "flowName": "echo"},
+    "payload": {"hello": "world"}
+  }'
+```
+
+Expected result: `202 Accepted` with a `jobId` and `QUEUED` status. Poll that identifier at
+`GET /jobs/{jobId}` until terminal status.
+
+## If it does not work
+
+| Result | Check |
+| --- | --- |
+| `401` or `403` | Confirm the App bearer and target-bundle subscription. |
+| `422 target_not_deployable` | Deploy the target revision to the Worker fleet before retrying. |
+| Job retries or enters DLQ | Inspect the Worker job, trace, listener ownership, and Flow error. |
+
+## Next steps
+
+Read [Worker jobs](/api-reference/worker/jobs), use the [Bruno collection](/reference/bruno-collection),
+or complete the [Event-to-Worker tutorial](/tutorials/event-worker) for listener ownership, retries, and DLQ recovery.

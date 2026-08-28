@@ -1,0 +1,60 @@
+---
+title: "Quickstart: AI Gateway"
+description: "Send one governed OpenAI-shaped chat completion through an approved route"
+icon: "sparkle"
+---
+
+Use this page to publish one governed AI route and send a single OpenAI-shaped request. The `model`
+must be present in the App subscription's frozen Plan catalog.
+
+## Set it up in Studio and Portal
+
+<Steps>
+  <Step title="Configure an approved route in Studio">
+    1. Select the tenant and open **Design → AI Providers**. Create a provider profile using a secret
+       reference; do not paste a provider key into the route.
+    2. Open **Design → AI Systems** and create the accountable system record, then create an AI route
+       in **Design → AI Routes** that references the provider and system.
+    3. Evaluate/approve the route when required, then deploy it to an AI Gateway fleet through
+       **Operate → Deployments**.
+  </Step>
+  <Step title="Publish a deliberately small model catalog">
+    In **Publish → Products**, create an AI Product, add the route, and create an active Plan. Add
+    only the model profile you will send below, with token, rate, and cost caps appropriate for a
+    test.
+  </Step>
+  <Step title="Subscribe and issue a bearer in Portal">
+    Open the intended Portal, subscribe an App to the Product Plan, and issue the OAuth/App bearer
+    accepted by the route's authentication policy. Store it only in a private environment.
+  </Step>
+</Steps>
+
+## Make the request
+
+```bash
+AI_TOKEN="<portal-issued-app-bearer>"
+
+curl -sS "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/chat/completions" \
+  -H "Authorization: Bearer ${AI_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "<plan-allowed-model>",
+    "messages": [{"role": "user", "content": "Say hello in one sentence."}]
+  }'
+```
+
+Expected result: an OpenAI-shaped `chat.completion` object with `choices` and, when reported by the
+provider, `usage`. Preserve the returned correlation headers when investigating a request.
+
+## If it does not work
+
+| Result | Check |
+| --- | --- |
+| `401` | Bearer is missing, expired, or not an active App credential. |
+| `403` | Model is outside the subscription's allowed catalog, or the provider/route is not approved. |
+| `429` | A route limit, quota, or cost cap was reached. |
+
+## Next steps
+
+Read [Create chat completion](/api-reference/ai/chat-completions), use the [Bruno collection](/reference/bruno-collection),
+or complete the [AI application tutorial](/tutorials/ai-application) for evaluations, lifecycle, and promotion gates.

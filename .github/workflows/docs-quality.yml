@@ -1,0 +1,31 @@
+name: Documentation quality
+
+on:
+  pull_request:
+    paths:
+      - "**.mdx"
+      - "docs.json"
+      - ".github/workflows/docs-quality.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "**.mdx"
+      - "docs.json"
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    name: Check internal links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate navigation and internal links
+        run: node scripts/validate-docs.mjs
+      - name: Check links
+        run: npx --yes mintlify@latest broken-links

@@ -1,0 +1,51 @@
+---
+title: "Quickstart: Event Gateway"
+description: "Produce one contract-checked event through a deployed Event endpoint"
+icon: "webhook"
+---
+
+Use this page to create one Event endpoint in Studio, publish it through Portal, and produce a
+contract-checked record. The payload must satisfy the endpoint's configured contract.
+
+## Set it up in Studio and Portal
+
+<Steps>
+  <Step title="Create and deploy an Event endpoint">
+    Select the tenant and open **Design → Event Gateway**. Create an endpoint with a small JSON
+    contract, bind it to an Event Gateway fleet, then deploy/activate it for that fleet.
+  </Step>
+  <Step title="Publish the endpoint">
+    In **Publish → Products**, create an Event Product, select the produce operation, and add an
+    active Plan. Expose it on the intended managed portal when applicable.
+  </Step>
+  <Step title="Create an App in Portal">
+    In Portal, subscribe an App to the Event Product Plan, generate its API-key secret, and keep the
+    secret in a private shell or Bruno environment.
+  </Step>
+</Steps>
+
+## Produce a record
+
+```bash
+EVENT_KEY="<app-api-key-secret>"
+
+curl -sS -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>/records" \
+  -H "x-api-key: ${EVENT_KEY}" \
+  -H 'Content-Type: application/json' \
+  -d '{"key":"order-123","value":{"status":"created"}}'
+```
+
+Expected result: `202 Accepted` and a produced-record acknowledgement.
+
+## If it does not work
+
+| Result | Check |
+| --- | --- |
+| `401` or `403` | Confirm the App key and Event Product/Plan subscription. |
+| `404` | Confirm the endpoint is published and deployed to the hostname's fleet. |
+| `422` | Make the `value` object match the event contract. |
+
+## Next steps
+
+Read [Produce a record](/api-reference/event/produce), use the [Bruno collection](/reference/bruno-collection),
+or build the complete [Event-to-Worker journey](/tutorials/event-worker) for consumers, listeners, retries, and DLQ.
