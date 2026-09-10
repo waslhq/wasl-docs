@@ -1,0 +1,83 @@
+---
+title: "Limit concurrent work"
+description: "Protect runtime capacity with API, verified App, and target admission limits."
+icon: "traffic-light"
+---
+
+Use `traffic.concurrency-limit` when you need to cap work that is **currently in progress**. Rate
+limits count arrivals over time; a concurrency permit remains occupied until the request or target
+call finishes. This policy rejects excess work immediately with `429`; it does not queue it.
+
+<Note>
+Requires a build containing the current policy lifecycle update. Limits are **per runtime process**,
+not a shared fleet counter. Three replicas limited to 20 can admit up to 60 calls across the fleet.
+</Note>
+
+## Choose a scope
+
+| `keyScope` | Counts | Required stage |
+|---|---|---|
+| `api` | Calls to the API's registered method and route template | `proxy.request` |
+| `app` | Calls by the verified App across APIs in this bundle | `proxy.request`, after authentication |
+| `target` | Calls to the same bundle target/adapter alias | `target.request` |
+
+For an API limit, create `policies/api-capacity.yaml`:
+
+```yaml
+type: traffic.concurrency-limit
+maxConcurrent: 20
+keyScope: api
+identifier: api-capacity
+```
+
+Attach it at Proxy Request. `/orders/1` and `/orders/2` share a counter for a registered
+`/orders/{id}` route; raw path values do not create an unlimited number of independent counters.
+
+## Protect a backend
+
+Create a second definition with `keyScope: target`, then select its alias in the attachment:
+
+```yaml
+policies:
+  - ref: policies/backend-capacity.yaml
+    stage: target.request
+    scope:
+      alias: orders-target
+```
+
+The Flow HTTP binding, adapter plugin binding, and direct proxy acquire target lifetimes. Each
+call has its own lifetime, so sequential calls can release independently. The target alias is
+part of the counter identity; a separate alias is a separate scope.
+
+## Configuration reference
+
+| Field | Default | Meaning |
+|---|---|---|
+| `maxConcurrent` | `20` | Integer from 1 through 1,000,000. |
+| `keyScope` | `api` | `api`, `app`, or `target`. |
+| `identifier` | `default` | Nonblank name for sharing or separating a counter. |
+
+The full identity includes tenant, fleet, bundle, identifier, scope, and API/App/target dimension.
+Revision is deliberately excluded: switching revisions does not reset a busy counter. Reusing
+an identifier shares a counter only when its other dimensions match.
+
+An App scope uses verified API-key, Basic, JWT, or OAuth App identity. It never trusts an arbitrary
+client-supplied App header. Missing verified App identity returns `401`.
+
+## Verify the lifetime
+
+1. Set a small cap in an isolated fleet and use a slow synthetic backend.
+2. Start a request, then overlap another beyond the cap.
+3. Confirm `429`, `CONCURRENCY_LIMIT_EXCEEDED`, and `Retry-After: 1`.
+4. Let the first request finish; confirm another request succeeds.
+5. Repeat after an upstream exception, timeout, or later policy rejection.
+
+Permits release through runtime cleanup on all these paths. Idle entries are removed. The retry
+header is a hint, not a reservation for a future slot.
+
+The counted request ends when the buffered result is ready, not when a slow client finishes reading
+its socket. Runtime restart resets local counters. This does not add admission limits to AI, MCP,
+A2A, Event streaming, or Worker jobs; configure those runtimes through their own controls.
+
+Continue with [limits and resilience](/policies/limits-resilience) to combine arrival-rate,
+concurrency, and cumulative-use controls.

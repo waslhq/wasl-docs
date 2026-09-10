@@ -1,0 +1,71 @@
+---
+title: "A2A Preview messages"
+description: "Discover curated skills and understand the current message and task request shapes."
+icon: "comment-dots"
+---
+
+<Warning>
+This is an isolated Preview surface with `X-Agent-Id` identity and in-memory task state, not a
+production bearer-authenticated service. Read [A2A boundaries](/gateways/a2a) before invoking it.
+</Warning>
+
+The runtime uses its configured tenant and server slug. Do not assume hostname tenancy or MCP
+session/protocol headers apply to A2A.
+
+## Discover skills
+
+For a configured isolated local runtime and test principal:
+
+```bash
+curl --silent --show-error \
+  http://localhost:8095/.well-known/agent-card.json \
+  -H 'X-Agent-Id: <configured-test-agent-id>'
+```
+
+The card is filtered by grants. An empty skill list can mean no permitted skills or unavailable
+grant storage. It is not proof that the catalog is empty for every principal.
+
+## Send a message
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "request-1",
+  "method": "message/send",
+  "params": {
+    "skillId": "<configured-skill-id>",
+    "message": {
+      "role": "user",
+      "parts": [{"kind": "text", "text": "Summarize this synthetic example."}]
+    }
+  }
+}
+```
+
+POST this JSON to `/a2a` with `Content-Type: application/json` and the configured test principal's
+`X-Agent-Id`. The skill selector can also be supplied through `params.metadata["wasl/skillId"]`.
+The skill must be known, permitted, and bound to an executable Flow.
+
+Successful blocking calls return a message result. With `params.configuration.blocking: false`,
+the current implementation records a task after executing synchronously. The task is not durable.
+
+## Inspect a task
+
+```json
+{"jsonrpc":"2.0","id":"poll-1","method":"tasks/get","params":{"id":"<task-id>"}}
+```
+
+`tasks/cancel` uses the same task-ID shape. A non-owner cannot inspect or cancel another principal's
+task; terminal tasks cannot be canceled. Restart can make an earlier task ID unavailable.
+
+## Handle errors
+
+Inspect the JSON-RPC `error` member, not only HTTP status. Protocol and governance errors can be
+returned in an HTTP `200` envelope. Unsupported HTTP methods return `405`.
+
+Common errors distinguish malformed JSON, missing/unknown skill, denied grant, approval required,
+policy denial, execution unavailable, and task-not-found. Do not retry a denied or unbound skill
+as though it were a transient network error.
+
+Continue with [A2A configuration](/gateways/a2a). Use [Worker jobs](/api-reference/worker/jobs) for
+persistent asynchronous work.

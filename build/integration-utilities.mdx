@@ -1,0 +1,135 @@
+---
+title: "FlowJS integration utilities"
+description: "Use exact decimals, dates, collections, CSV, XML, and text encoding without adding a connector."
+icon: "toolbox"
+---
+
+`flow.utils` supplies in-process helpers for API flows, Worker jobs, and modules loaded with
+`flow.require()`. Use visual [mappings](/build/mappings) for reusable field rules; use these helpers
+when transformation belongs naturally in your script. Type `flow.utils.` in Studio for completion.
+
+## What is available
+
+| Namespace | Useful operations | Typical task |
+|---|---|---|
+| `data` | `project`, `groupBy`, `indexBy`, `uniqueBy`, `chunk`, `leftJoin` | Map, enrich, deduplicate, and batch. |
+| `decimal` | `add`, `subtract`, `multiply`, `divide`, `round`, `compare`, `sum` | Calculate prices and totals exactly. |
+| `date` | `parse`, `format`, `add` | Convert source dates and explicit time zones. |
+| `csv` | `parse`, `stringify` | Exchange tabular text. |
+| `xml` | `parse`, `stringify` | Read and write an explicit XML element tree. |
+| `encoding` | `base64Encode`, `base64Decode`, `sha256` | Encode UTF-8 text or compute a checksum. |
+
+Helpers leave input data unchanged and return ordinary JavaScript values. They do not need a
+network service, package installation, or extra credential.
+
+## Preserve decimal precision
+
+Use strings for money. A JavaScript number can lose precision before a helper receives it.
+
+```javascript
+const lines = [
+  {unitPrice: '9.99', quantity: '2'},
+  {unitPrice: '0.10', quantity: '3'}
+];
+const amounts = lines.map(line =>
+  flow.utils.decimal.round(
+    flow.utils.decimal.multiply(line.unitPrice, line.quantity), 2));
+const total = flow.utils.decimal.round(flow.utils.decimal.sum(amounts), 2);
+response.json({amounts, total});
+```
+
+**Expected:** `{"amounts":["19.98","0.30"],"total":"20.28"}`. Keep these as strings if the
+receiving system accepts decimal strings. Currency rules and the point of rounding are your
+application's responsibility.
+
+`round(value, scale, rounding)` and `divide(a, b, scale, rounding)` default to scale `2` and
+`HALF_UP`. Invalid numbers, division by zero, or impossible exact rounding throw an error.
+`sum([])` returns `'0'`; `compare(a, b)` returns `-1`, `0`, or `1`.
+
+## Make dates explicit
+
+```javascript
+const instant = flow.utils.date.parse(
+  '07/09/2026 12:30', 'dd/MM/uuuu HH:mm', 'Asia/Riyadh');
+const display = flow.utils.date.format(instant, 'dd/MM/uuuu HH:mm', 'Asia/Riyadh');
+response.json({instant, display});
+```
+
+**Expected instant:** `2026-09-07T09:30:00Z`. Patterns use Java date syntax; use `uuuu` for calendar
+year. The default zone is UTC, not the host's local zone. Invalid calendar dates and ambiguous or
+nonexistent daylight-saving local times fail; provide an explicit offset when needed.
+
+`date.add(instant, amount, unit)` supports seconds, minutes, hours, and days. A day is a 24-hour
+UTC duration; it is not local-calendar or month arithmetic.
+
+## Map and enrich collections
+
+```javascript
+const customer = flow.utils.data.project(input, {
+  'customer.id': {path: 'client.code', required: true},
+  'customer.name': 'client.fullName',
+  country: {path: 'address.country', default: 'SA'}
+});
+response.json(customer);
+```
+
+Missing optional values are omitted. Explicit null is retained unless a default is supplied.
+Defaults replace absence or null, preserving `false`, `0`, and `''`. `required` checks presence,
+not business validity or type.
+
+- `indexBy(rows, 'id')` rejects duplicate keys; `uniqueBy(rows, 'id')` keeps the first.
+- `groupBy(rows, 'region')` groups rows in input order.
+- `leftJoin(orders, customers, 'customerId', 'id')` returns `{left, matches}` for every order,
+  including an empty `matches` array when nothing matches.
+- `chunk(rows, 100)` partitions an existing in-memory array; it does not stream a database.
+
+Keys normalize to strings: numeric `1` and string `'1'` share a key. Use explicit prefixes if your
+business treats them as different identifiers.
+
+## CSV and XML
+
+```javascript
+const rows = flow.utils.csv.parse(request.content, {headers: true});
+response.setHeader('content-type', 'text/csv; charset=utf-8');
+response.content = flow.utils.csv.stringify(rows, {columns: ['customer_id', 'name']});
+```
+
+CSV values remain strings, including leading zeros. Quoted delimiters and embedded newlines are
+supported. Duplicate/empty headers, inconsistent column counts, and malformed quoting fail.
+Export quotes cells and uses CRLF. It preserves cell values; apply your own spreadsheet-import
+rules when recipients open data in a spreadsheet.
+
+XML uses `{name, attributes, children}` rather than guessing a JSON field mapping:
+
+```javascript
+const tree = flow.utils.xml.parse(request.content);
+response.setHeader('content-type', 'application/xml; charset=utf-8');
+response.content = flow.utils.xml.stringify({
+  name: 'ack',
+  attributes: {source: tree.name},
+  children: ['accepted']
+});
+```
+
+Children are ordered strings or elements. DTDs and external entities are disabled. Comments and
+processing instructions are omitted; this is a semantic tree codec, not a byte-preserving XML
+editor, XPath engine, or signature canonicalizer.
+
+## Encoding and limits
+
+```javascript
+const encoded = flow.utils.encoding.base64Encode('مرحبا');
+const decoded = flow.utils.encoding.base64Decode(encoded);
+const digest = flow.utils.encoding.sha256(request.content);
+response.json({encoded, decoded, digest});
+```
+
+These operate on UTF-8 text. A checksum does not authenticate a message.
+
+Utilities use bounded in-memory data: input arrays have a 10,000-item limit, nesting has a
+64-level limit, and text/serialized output has a 1,048,576-character ceiling. Additional per-format
+limits apply. Page large sources through a connector and use bounded Worker jobs rather than
+loading an entire dataset into a Flow.
+
+Continue with [testing and debugging](/build/testing-debugging), then
+[release the bundle](/build/deployments) containing your tested transformation.

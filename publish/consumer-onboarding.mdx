@@ -1,0 +1,80 @@
+---
+title: "Connect a consumer application"
+description: "Subscribe an App, obtain the right credential, make a request, and verify access."
+icon: "plug"
+---
+
+Use this guide when the operator has already deployed a surface and published it through a Product
+and Plan. You will leave with a working request and a clear way to diagnose access failures.
+
+## 1. Get the connection details
+
+Open the Portal URL supplied by the operator. Confirm its tenant or managed-portal name before
+signing in. You need the published Product, intended Plan, runtime base URL, and supported credential
+mode. The Portal URL and the runtime base URL serve different purposes.
+
+For AI, copy the route's published **public model alias**. For MCP, copy the server URL and protocol
+requirements. For Event, use the endpoint and subscription identifiers. Do not infer these from an
+internal provider model name, bundle folder, or Studio URL.
+
+## 2. Create or select an App
+
+An App owns consumer credentials and subscriptions. Use an App for this integration rather than
+sharing a human operator's credentials. Choose the Product and an available Plan, then request the
+subscription. If approval is required, wait for the operator to approve it before testing access.
+
+An active credential proves identity; an active subscription with the right selectors grants access.
+Plan snapshots capture entitlement settings, so a later Plan edit may require deliberate subscription
+reauthorization. See [Products and Plans](/publish/products-plans).
+
+## 3. Obtain the credential the policy accepts
+
+| Published mode | Consumer action |
+|---|---|
+| API key | Copy the newly issued secret and send it in the documented header, usually `x-api-key`. |
+| OAuth | Obtain a token with the issued client credentials and configured token endpoint. Send the access token as a bearer. |
+| JWT from an external provider | Obtain a token from the approved issuer with the expected audience and App binding. |
+| mTLS | Use the registered client certificate/private key and the operator's TLS endpoint. |
+
+Store secrets in your application's secret store. A credential ID, masked suffix, or Studio session
+cookie is not a replacement for a consumer secret. Rotate by validating a replacement in the client
+before revoking the old value, except when compromise requires immediate revocation.
+
+## 4. Make a small request
+
+For a published API that accepts `x-api-key`, set `API_URL` to the full operation URL and load
+`WASL_APP_KEY` privately, then run:
+
+```bash
+curl --fail-with-body -i "${API_URL:?Set the published operation URL}" \
+  -H "x-api-key: ${WASL_APP_KEY:?Load the App key}"
+```
+
+Expected result: the operation's documented status and response body. Capture its correlation ID
+when returned. For other surfaces, use the exact [AI](/api-reference/ai/chat-completions),
+[Event](/api-reference/event/produce), [Worker](/api-reference/worker/jobs), or
+[MCP](/api-reference/mcp/served-tools) request shape. Some surfaces accept App keys as bearer values;
+that is a surface-specific contract, not evidence that the key is an OAuth token.
+
+## 5. Verify the boundary
+
+In a test environment, repeat the request without a credential and to an operation excluded by the
+Plan. Confirm rejection and verify the allowed request still succeeds. Share the time, correlation
+ID, App ID, tenant/fleet, and sanitized error with the operator when investigating a failure.
+
+| Result | What to investigate |
+|---|---|
+| `401` | Secret value, credential type/header, expiry/revocation, and tenant. |
+| `403` | Subscription approval, App state, operation/model/tool selectors, and policy. |
+| `404` | Published path, server slug, fleet hostname, and deployed revision. |
+| `429` | Returned limit reason and retry hint; avoid immediate unbounded retries. |
+| `207` on Event produce | Per-record and Worker fan-out outcomes; Kafka may already have accepted the event. |
+| Browser fails but local client works | CORS, published gateway base URL, or Portal proxy configuration. |
+
+## Run reliably
+
+Set client timeouts. Retry only failures that are safe for the operation; use business idempotency
+for side effects. Monitor your App's usage and limits. For AI streaming, handle errors and disconnects
+after headers have arrived. Do not log keys, bearer tokens, private prompts, or unredacted payloads.
+
+Continue with [entitlement troubleshooting](/publish/entitlements) or the [Portal guide](/publish/portal).

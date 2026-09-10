@@ -1,46 +1,52 @@
 ---
 title: "Prerequisites"
-description: "Tooling, database and secrets, and footprint choices required before running Wasl locally"
+description: "Choose the services and tools for your first WASL workflow."
 icon: "check"
 ---
 
-## Tooling
+Start with the smallest footprint that supports your task. WASL's control plane and data planes
+run as separate processes; starting Studio does not start a gateway.
 
-- Java 25 LTS.
-- Maven for the multi-module build.
-- Node.js 20 or newer for this Docusaurus site (the parent Studio UI may support an older Node release).
-- PostgreSQL for the control-plane and runtime stores.
-- Redis when you declare clustered runtime mode.
-- A Kafka-compatible broker when you use the Event Gateway or Kafka adapters.
+## Source-build tools
 
-The parent repository includes launcher scripts for each runtime. A fresh source checkout is the
-most direct development path; a portable distribution can be built with the installer tooling
-described in [Install and run](/getting-started/install).
+| Tool | Used for | Check |
+|---|---|---|
+| Java 25 LTS | Compile and run the Java modules | `java -version` |
+| Maven | Build the multi-module application | `mvn -version` |
+| PostgreSQL and matching client tools | Tenant, deployment, credential, and runtime state | `psql --version` |
+| Node.js and npm | Studio/Portal UI development | Use the version required by the checked-out UI package. |
+| Python 3 | Backup verification and disaster-recovery scripts | `python3 --version` |
 
-## Database and secrets
+The documentation site uses **Mintlify** and Node.js 22 or newer. You do not need to run the docs
+site to run WASL. A portable distribution with a bundled Java runtime can remove the host Java
+prerequisite; see [installation](/getting-started/install).
 
-Wasl uses PostgreSQL-backed tenant isolation, RBAC, deployments, usage, and audit records. Apply the
-consolidated bootstrap for a fresh development database or use the explicit migration runner for
-an existing database; boot does not silently apply migrations.
+## Choose your services
 
-<Warning>
-Production data planes require an external `WASL_SECRET_ENCRYPTION_KEY`, a control-plane token, a
-reachable database, and a declared cluster posture. Do not paste those values into docs or shell
-history. Use a secret manager or an environment file that is excluded from version control.
-</Warning>
+| Task | Start | Additional dependency |
+|---|---|---|
+| Build a governed HTTP API | Studio, API Gateway, Portal for App credentials | PostgreSQL |
+| Route model requests | Studio, AI Gateway, Portal for consumers | Approved provider credentials and network access |
+| Produce or consume events | Studio, Event Gateway | Kafka-compatible broker |
+| Run durable background work | Studio, Worker | PostgreSQL; target/adapter dependencies used by the Flow |
+| Serve governed MCP tools | Studio, MCP Gateway | Backends required by the tools |
+| Explore A2A | Studio and A2A Preview | Read the [Preview limitations](/gateways/a2a) first. |
 
-## Choose a footprint
+Add Redis for declared clustered operation. Provision target servers, broker topics, or external
+provider accounts only when your chosen workflow needs them.
 
-| Need | Start |
-| --- | --- |
-| Author APIs and flows | Studio + API Gateway |
-| Route model-provider traffic | Studio + AI Gateway + Portal when consumer credentials are needed |
-| Publish or consume events | Studio + Event Gateway + Kafka-compatible broker |
-| Run durable background work | Studio + Worker |
-| Serve governed agent tools | Studio + MCP Gateway (Enterprise Preview) |
-| Explore the complete local stack | Use the `all` launcher profile after database setup |
+## Prepare access and configuration
 
-## Next steps
+You need permission to create a development database and role, start local processes, and select
+or create a WASL tenant and fleet. For an existing shared installation, ask its administrator for
+tenant access instead of repeating database setup.
 
-Continue to [Install and run](/getting-started/install), then keep [Verify and troubleshoot](/getting-started/verify) open while
-starting services.
+Copy `.env.example` to a local, ignored `.env` in the WASL source repository. Supply database
+settings and secret references for your deployment. There is no shipped default admin password:
+first activation uses `WASL_BOOTSTRAP_ADMIN_PASSWORD`.
+
+Use an isolated development database. The development-only `WASL_DEV_INSECURE` umbrella relaxes
+several controls together and is rejected under a production posture; it is not needed merely to
+read the docs. See [production safety](/operations/production) for the production contract.
+
+Continue to [Install and run](/getting-started/install).

@@ -108,10 +108,11 @@ breaker to fail fast when a target is unhealthy. Authentication blocks should re
 identity providers or secret refs, not literal credentials.
 
 ```javascript
-const result = blocks.retry('crm-read', {
-  attempts: 3,
-  backoffMs: 250
-}, () => http.get('crm-target', {path: '/health'}));
+const result = blocks.retry({attempts: 3, delayMs: 250}, () => {
+  const response = http.get('crm-target', {path: '/health'});
+  if (response.status >= 500) throw new Error('retryable upstream failure');
+  return response;
+});
 
 if (!result || result.status >= 500) {
   throw new Error('retryable: crm did not return a usable response');
@@ -151,5 +152,6 @@ Flow makes a call.
 
 ## Next steps
 
-Read [target servers](/build/target-servers), then [policy model](/policies/model) to place protections
+Try [visual mappings](/build/mappings), [integration utilities](/build/integration-utilities), and
+[test cases](/build/testing-debugging). Read [target servers](/build/target-servers), then [policy model](/policies/model) to place protections
 around the Flow.

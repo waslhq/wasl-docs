@@ -1,0 +1,80 @@
+---
+title: "Transform HTTP headers"
+description: "Remove, rename, and set request or response headers at the appropriate policy stage."
+icon: "arrows-left-right"
+---
+
+Use `traffic.header-transform` for predictable header cleanup and shaping without adding Flow code.
+For example, strip an internal response header, rename a backend header, or add a static version
+marker to verify a release.
+
+<Note>
+Requires a build containing the current policy lifecycle update. This policy operates on headers;
+it does not transform a JSON body. Use [mappings](/build/mappings) or FlowJS for payloads.
+</Note>
+
+## Shape an upstream request
+
+Create `policies/backend-headers.yaml`:
+
+```yaml
+type: traffic.header-transform
+remove:
+  - x-debug-internal
+rename:
+  x-customer-reference: x-client-reference
+set:
+  x-source-system: wasl
+```
+
+Attach at **Target Request** and scope to the intended target alias:
+
+```yaml
+policies:
+  - ref: policies/backend-headers.yaml
+    stage: target.request
+    scope:
+      alias: orders-target
+```
+
+**Check:** inspect the headers received by a synthetic backend. The removed header is absent,
+the renamed header has the original value, and the static source header is present. Avoid logging
+authorization or cookie values while testing.
+
+## Shape the consumer response
+
+```yaml
+type: traffic.header-transform
+remove:
+  - x-internal-node
+rename:
+  x-backend-request-id: x-upstream-request-id
+set:
+  x-api-revision-label: release-b
+```
+
+Attach this definition at **Proxy Response**. Use **Target Response** when the change belongs to
+an individual target's response rather than the final API response.
+
+## Operation order and values
+
+The policy applies **remove → rename → set**. Header names are case-insensitive. Set operations use
+literal configured values, not expressions or secret interpolation. If a set operation names a
+header already present, it replaces that value.
+
+Choose names deliberately. The validator rejects invalid names, line breaks/control characters,
+and unsafe transport/framing header manipulation. Do not use this policy to override transport
+length/connection management or as a substitute for an authentication policy.
+
+## Release and verify
+
+1. Save the definition and attachment in an editable revision.
+2. Review the effective stage and alias in the API Policies view.
+3. Preflight and deploy to a test fleet.
+4. Make a deployed request and inspect headers on the correct side of the call.
+5. Confirm a draft-only change has not changed the currently serving revision.
+
+A browser may hide non-exposed response headers from JavaScript because of CORS. Inspect the raw
+HTTP response first, then configure [CORS](/policies/authentication) if a browser must read them.
+
+Continue with [policy lifecycle](/policies/lifecycle) for promotion, rollback, and safe deletion.

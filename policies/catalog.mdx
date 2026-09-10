@@ -1,14 +1,14 @@
 ---
 title: "Built-in policy catalog"
-description: "All 24 policy type keys with fields, examples, failures, and related guides"
+description: "All 26 policy type keys with fields, examples, failures, and related guides"
 icon: "list"
 ---
 
-This is the source-backed catalog for the 24 policy keys registered by the `policies` module.
+This is the source-backed catalog for the 26 policy keys registered by the `policies` module.
 The configuration names below come from each policy's `configure()` implementation. A policy's
 context attributes can be consumed by a gateway or another policy; a field named
 `enforceProductPlan` therefore does not, by itself, prove that the policy performs entitlement
-resolution. Product and Plan checks are described in [publish and consume](../publish/products-plans).
+resolution. Product and Plan checks are described in [publish and consume](/publish/products-plans).
 
 Each entry gives the usual execution phase, the surfaces where the policy is useful, a minimal
 placeholder-only example, and the failure boundary to investigate. Provider records, secrets, and
@@ -56,7 +56,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
   ```
 
 - **Common errors:** missing/wrong prefix or an invalid token is `401`; when product-plan binding is requested but no app identity can be resolved, the policy returns `403` (`jwt.app_binding_required`). Missing provider configuration fails closed during policy setup.
-- **Related guide:** [Identity providers](../security/identity-providers).
+- **Related guide:** [Identity providers](/security/identity-providers).
 
 ### `auth.oauth2`
 
@@ -70,7 +70,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
   ```
 
 - **Common errors:** missing/malformed/expired or inactive tokens are `401`; insufficient scope or a denied audience is `403`; provider validation/configuration failures are surfaced as an auth failure (often `503` when the provider is unavailable). `allowAnonymous:true` is an intentional pass-through, not authentication.
-- **Related guide:** [Authentication policies](/policies/authentication#jwt-and-oauth2) and [identity providers](../security/identity-providers).
+- **Related guide:** [Authentication policies](/policies/authentication#jwt-and-oauth2) and [identity providers](/security/identity-providers).
 
 ### `auth.mtls`
 
@@ -84,7 +84,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
   ```
 
 - **Common errors:** missing required certificate is `401`; an untrusted certificate, failed app binding, or a missing binding identity is `403`; certificate-registry/app-binding lookup failure is `503`. Do not enable `trustProxyHeader` unless the edge strips caller-supplied copies and sets the header after TLS verification.
-- **Related guide:** [mTLS and certificates](../security/mtls-certificates).
+- **Related guide:** [mTLS and certificates](/security/mtls-certificates).
 
 ## Rate limiting and quota
 
@@ -174,7 +174,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Essential fields:** `inlineSpec` or `specRef` (one required; inline wins), `validateQueryParams` (`true`), `validateHeaders` (`true`), `validateBody` (`true`), `onValidationFailure` (`reject`, `warn`, or `log`), and `failureStatus` (`422`).
 - **Minimal example:** `{"type":"security.request-validation","specRef":"resources/openapi.yaml","validateQueryParams":true,"validateHeaders":true,"validateBody":true,"onValidationFailure":"reject","failureStatus":422}`
 - **Common errors:** missing/unparseable spec fails setup; unmatched operation passes with context warning; rejected violations return RFC 7807 `REQUEST_VALIDATION_FAILED` (default `422`).
-- **Related guide:** [OpenAPI import](../build/openapi-import).
+- **Related guide:** [OpenAPI import](/build/openapi-import).
 
 ### `config.kvm`
 
@@ -188,7 +188,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
   ```
 
 - **Common errors:** blank mappings fail setup; missing tenant context is `kvm.invalid_config` (`500`); a missing required secret is `kvm.secret_not_found` (`500`); provider failure is `kvm.provider_unavailable` (`503`).
-- **Related guide:** [Secrets and rotation](../security/secrets).
+- **Related guide:** [Secrets and rotation](/security/secrets).
 
 ### `security.threat-protection`
 
@@ -211,7 +211,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Essential fields:** `rules` (each requires `pattern`; optional `name`, `replacement` default `[REDACTED]`), `applyTo` (defaults `request.body` and `response.body`), optional `jsonPaths`, `maskInLogs` (`true`), and `maskInTraces` (`true`). Built-in patterns include `builtin:creditCard`, `builtin:ssn`, `builtin:email`, `builtin:phone`, `builtin:ipv4`, `builtin:jwt`, and `builtin:bearerToken`; replacements support `{last4}`, `{first2}`, and `{length}`.
 - **Minimal example:** `{"type":"security.data-masking","rules":[{"name":"email","pattern":"builtin:email","replacement":"[EMAIL]"}],"applyTo":["request.body","response.body"],"jsonPaths":["$.customer.email"],"maskInLogs":true,"maskInTraces":true}`
 - **Common errors:** an invalid regex or missing pattern fails setup; a wrong `jsonPaths` selector can leave data unmasked. Masking is not retroactive for data already exported.
-- **Related guide:** [Security baseline](../security) and [logs and alerts](../operations/logs-alerts).
+- **Related guide:** [Security baseline](/security/overview) and [logs and alerts](/operations/logs-alerts).
 
 ### `security.waf`
 
@@ -278,7 +278,30 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Essential fields:** `mode` (`report` or `enforce`, default `report`), `blockPromptInjection` (`true`), `blockSecrets` (`true`), `redact` (`true`), `requireJsonOutput` (`false`), `blockedPatterns`, `requiredTopLevelFields`, and optional ordered `stages`/`categories` entries with stage-specific `mode`, `failOpen`, and `timeoutMs`. `blockPii` is intentionally ignored; use the separate PII sanitization plugin.
 - **Minimal example:** `{"type":"ai.guardrail","mode":"report","blockPromptInjection":true,"blockSecrets":true,"redact":true,"requireJsonOutput":false,"blockedPatterns":["<operator-approved-pattern>"],"requiredTopLevelFields":["result"]}`
 - **Common errors:** an invalid explicit pipeline fails setup; an enforced finding returns `AI_GUARDRAIL_BLOCKED` (`400`); report mode returns structured findings and allows the request. Findings are evidence from configured checks, not a guarantee of complete safety detection.
-- **Related guide:** [AI policies](/policies/ai) and [AI governance](../governance/ai-governance).
+- **Related guide:** [AI policies](/policies/ai) and [AI governance](/governance/ai-governance).
+
+## Additional traffic policies
+
+### `traffic.concurrency-limit`
+
+- **Purpose:** Reject work beyond a per-process in-flight cap; it does not queue excess calls.
+- **Fields:** `maxConcurrent` (default `20`), `keyScope` (`api`, `app`, or `target`), and `identifier`.
+- **Stages:** `proxy.request` for API/App scope; `target.request` for target scope.
+- **Failure:** `429` with `CONCURRENCY_LIMIT_EXCEEDED`; App scope requires verified App identity.
+- **Guide:** [Limit concurrent work](/policies/concurrency-limit), including replica and lifetime limits.
+
+### `traffic.header-transform`
+
+- **Purpose:** Remove, rename, then set HTTP headers at request or response stages.
+- **Fields:** `remove` list, `rename` map, and `set` map of literal values.
+- **Stages:** Proxy/target request or response, scoped to the intended call when needed.
+- **Failure:** Invalid names, control characters, and unsafe transport-header operations fail validation.
+- **Guide:** [Transform HTTP headers](/policies/header-transform).
+
+<Note>
+These two policies require a build containing the current development policy update. Check
+[documentation versions](/reference/versioning) before using them on an older deployment.
+</Note>
 
 ## How to verify a catalog entry
 

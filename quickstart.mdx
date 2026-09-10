@@ -1,121 +1,135 @@
 ---
-title: "Quickstart"
-description: "Run WASL locally and make your first governed request in about ten minutes"
+title: "Your first governed API"
+description: "Create an API, deploy a revision, give an App access, and verify success and authentication failure."
 icon: "bolt"
 ---
 
-This guide takes you from a fresh checkout to a governed API request through the API Gateway. It
-uses the smallest complete surface: Studio authors and deploys, the gateway executes, and a Portal
-App credential authenticates the call. The same governance spine applies to AI routes, event
-endpoints, Worker jobs, and MCP tools.
+Build `GET /orders/{id}` with a deterministic JSON response. You will finish with a deployed API,
+an authorized App, and evidence that requests without credentials are rejected. No external backend
+is required.
+
+## Before you begin
+
+- Have a Studio URL and a tenant where you can create and deploy bundles. A tenant administrator
+  may need to create the Product, Plan, App, or subscription for you.
+- Have a healthy **API Gateway** fleet. For local setup, complete [installation](/getting-started/install).
+- Use the Portal-enabled consumer credential setup for this guide. Configure the Portal backend
+  for credential issuance; you do not need the consumer Portal UI.
+- Pick a non-production fleet and use synthetic data.
 
 <Note>
-  You need a source checkout of Wasl with Java 25, Maven, and a local PostgreSQL database. See
-  [Prerequisites](getting-started/prerequisites) for the full tooling list.
+Commands call the public gateway HTTP port, usually `8090` locally. Studio uses `9090`; the API
+Gateway's internal control port is `8190`. A Studio login is not a consumer credential.
+See [authentication](/authentication).
 </Note>
 
-<Steps>
-  <Step title="Build and start the two local processes">
-    From the repository root, build and start Studio (control plane) and the API Gateway
-    (data plane):
+## 1. Create the bundle and API
 
-    ```bash
-    mvn -q clean install
-    ./run-studio.sh               # Studio, port 9090
-    ./run-api-gateway.sh          # API Gateway, port 8090; control 8190
-    ```
+Select your tenant and open **Design → Bundles**. Create `orders-demo`. Leave its base path empty
+for the URLs in this guide. If you choose a base path, include it before `/orders/123` in your request.
 
-    Check the gateway's internal health probes:
+Add an API with method **GET**, path **`/orders/{id}`**, and Flow execution. Create and attach a
+Flow named `get-order`. Enter this script and save:
 
-    ```bash
-    curl -s http://localhost:8190/health/live
-    curl -s http://localhost:8190/health/ready
-    ```
+```javascript
+response.status = 200;
+response.json({
+  id: request.pathParams.id,
+  status: 'accepted',
+  source: 'flow'
+});
+```
 
-    <Warning>
-      Port `8190` is an internal control surface for operators and probes only. Never expose it as
-      consumer ingress — consumer traffic belongs on the tenant/fleet hostname: `8090`.
-    </Warning>
-  </Step>
+**Check:** the API detail shows the method, full path, and attached Flow. Saving a draft does not
+create a live route.
 
-  <Step title="Author an API and a Flow">
-    In Studio, create a bundle and a `GET /orders/{id}` API. Attach a Flow that returns a
-    deterministic JSON response:
+## 2. Protect the API
 
-    ```javascript
-    const id = request.pathParams.id;
+Open the API's **Policies** tab. Create an API-key authentication policy using `auth.apikey` and
+choose App-based validation with header `x-api-key`. Attach it at **Proxy Request**
+(`proxy.request`). Save the changes.
 
-    response.status = 200;
-    response.setHeader('content-type', 'application/json; charset=utf-8');
-    response.json({
-      id,
-      status: 'accepted',
-      source: 'flow'
-    });
-    ```
-  </Step>
+See [policy lifecycle](/policies/lifecycle) for reusable sets and attachment details. Keep
+authentication enabled; before an App is authorized, denial is expected.
 
-  <Step title="Create a revision, deploy, and publish">
-    Create a revision and deploy it to an `api-gateway` fleet. Then publish the API through a
-    Product and Plan.
+## 3. Deploy the selected revision
 
-    <Tip>
-      Deployment is a database operation, not file copying: it records which revision the fleet
-      serves. A file appearing on disk is not evidence that a runtime will serve it.
-    </Tip>
+Open **Deploy to Fleets**, select the API Gateway fleet and the revision containing your saved
+changes, and run **Preflight**. Resolve errors, then deploy.
 
-    The App credential belongs to the consumer. Do not use the short key identifier in place of the
-    secret credential.
-  </Step>
+If you are viewing a released revision, choose **Create editable revision** before changing it.
+See [revision behavior](/build/deployments) for draft, release, and placement semantics.
 
-  <Step title="Call the data plane">
-    Tenant and fleet routing use the hostname pattern below. The fleet segment is optional when the
-    tenant has a default fleet:
+**Check:** the deployment shows the intended revision and fleet, with a healthy runtime member.
+Deployment acceptance records intent; the consumer request below verifies serving behavior.
 
-    ```bash
-    APP_API_KEY="<app-api-key-secret>"
+## 4. Give an App access
 
-    curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
-      -H "x-api-key: ${APP_API_KEY}"
-    ```
+In **Publish → Products**, create an API Product containing the deployed bundle and intended
+operation. Add or select an active Plan with limits appropriate for a small test. Activate the
+Product after reviewing its API and fleet selection.
 
-    With the default Portal-enabled posture, the gateway resolves the App credential to the tenant,
-    subscription, Product, and Plan before running the Flow. Expected response:
+In **Publish → Developers**, create a test consumer if needed. In **Publish → Apps**, create an
+App for that developer, subscribe it to the Product's Plan, and issue an API key.
 
-    ```json
-    {
-      "id": "123",
-      "status": "accepted",
-      "source": "flow"
-    }
-    ```
-  </Step>
+Copy the newly issued **key value** into your secure local environment. **Key ID** is a management
+identifier and cannot authenticate. Use [consumer onboarding](/publish/consumer-onboarding) if
+your organization issues access through its Portal instead.
 
-  <Step title="Verify the boundary">
-    Confirm the two responsibilities stayed separate:
-    - Studio owns authoring and revision creation.
-    - The fleet owns placement and environment-specific configuration.
-    - The data plane resolved tenant and fleet before Flow execution.
-    - Product, Plan, and App access can be audited independently of the Flow response.
+## 5. Make the request
 
-    For a deeper check, open **Telemetry → Trace** in Studio with the correlation ID the gateway
-    returned.
-  </Step>
-</Steps>
+Set values from your deployment and newly issued credential. Angle-bracket values are placeholders:
 
-## Next steps
+```bash
+WASL_API_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8090"
+WASL_APP_API_KEY="<app-api-key-value>"
 
-<CardGroup cols={2}>
-  <Card title="Verify and troubleshoot" icon="shield" href="/getting-started/verify">
-    Diagnose the common failure classes across every gateway.
-  </Card>
-  <Card title="Flow(JS) guide" icon="code" href="/build/flow-js">
-    Bindings, target calls, adapters, blocks, and failure modes.
-  </Card>
-  <Card title="API Gateway guide" icon="server" href="/gateways/api">
-    Request path, API styles, and verification.
-  </Card>
-  <Card title="API Reference" icon="code" href="/api-reference/introduction">
-    Every HTTP surface, header, and error code.
-  </Card>
-</CardGroup>
+curl --silent --show-error --include \
+  "${WASL_API_BASE_URL}/orders/123" \
+  -H "x-api-key: ${WASL_APP_API_KEY}" \
+  -H 'Accept: application/json'
+```
+
+For hosted Wasl, use the public HTTPS base URL supplied by your platform team. If local wildcard
+hostnames do not resolve, see [hostname troubleshooting](/operations/troubleshooting#local-hostnames-do-not-resolve).
+
+**Expected:** HTTP `200` and:
+
+```json
+{"id":"123","status":"accepted","source":"flow"}
+```
+
+## 6. Verify authentication and evidence
+
+Repeat without the key:
+
+```bash
+curl --silent --show-error --include "${WASL_API_BASE_URL}/orders/123"
+```
+
+**Expected:** an authentication rejection, normally `401`, instead of the Flow body. Restore the
+key and confirm `200` again. Do not disable authentication to fix an entitlement or deployment issue.
+
+Keep the response correlation ID and open **Observability → Trace** in the same tenant. Depending
+on tracing configuration, the evidence includes API, revision, policy decisions, Flow execution,
+and outcome. If nothing appears, check [tracing configuration](/operations/traces).
+
+## If it did not work
+
+| Result | Check next |
+|---|---|
+| `404` | Full path including bundle base path, tenant/fleet hostname, and active deployment. |
+| `401` | Key value, header name, expiry, and credential status. |
+| `403` | Product, operation/fleet, subscription, and Plan entitlement. |
+| `429` | Plan or policy limit; wait for its reset instead of issuing another key. |
+| `5xx` | Flow error and the request trace. |
+
+The [troubleshooting guide](/operations/troubleshooting) walks through these checks in order.
+
+## Clean up or continue
+
+For a disposable exercise, revoke the test credential, remove its App access, undeploy from the test
+fleet, then delete the bundle if it is no longer needed. Preserve resources used by other consumers.
+
+Connect a backend with [the HTTP API tutorial](/tutorials/http-api), or transform payloads with
+[visual mappings](/build/mappings).

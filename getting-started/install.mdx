@@ -1,73 +1,113 @@
 ---
 title: "Install and run"
-description: "Run Wasl from a source checkout or build a portable distribution; the components remain separate processes in both cases"
+description: "Initialize a development database, start the control plane and a gateway, and sign in."
 icon: "terminal"
 ---
 
-Wasl has two supported local paths in the parent repository: run from a source checkout, or build a
-portable distribution and use its launcher. The components remain separate processes in both cases.
+This walkthrough uses a WASL source checkout. Run commands from the **WASL application repository
+root**, not the separate documentation repository. For an existing installation, start at sign-in.
 
-## Source checkout
+## 1. Configure a development database
 
-From the repository root:
+Provision a PostgreSQL role and database for WASL using your database administration workflow.
+Copy `.env.example` to an ignored local `.env`, then set `POSTGRES_URL`, `POSTGRES_USER`, and
+`POSTGRES_PASSWORD`. The URL is JDBC format, for example `jdbc:postgresql://localhost:5432/wasl`.
+
+For the commands below, configure PostgreSQL's `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE` for
+the same database. Use your normal local password mechanism. These `PG*` variables configure
+`psql`; they do not replace the application's `POSTGRES_*` variables.
+
+**Fresh database only:** run the consolidated bootstrap, then verify the schema:
+
+```bash
+psql -X -v ON_ERROR_STOP=1 -f db/scripts/CONSOLIDATED_WASL_FULL_SCHEMA.sql
+psql -X -v ON_ERROR_STOP=1 -f db/scripts/VERIFY_SCHEMA.sql
+```
+
+**Existing database upgrade:** use the explicit [migration workflow](/operations/database).
+Do not use a fresh-install recipe or blindly baseline an existing database to hide pending work.
+
+## 2. Configure first sign-in and build
+
+Set a strong temporary `WASL_BOOTSTRAP_ADMIN_PASSWORD` in your local environment for first
+activation of the seeded `superadmin` account. No default password is shipped. Review the
+remaining `.env.example` settings, including the external secret encryption key and Portal OAuth
+keys when those features are used.
 
 ```bash
 mvn -q clean install
 ```
 
-Start the control plane and only the data planes needed for your test:
+This builds the application modules and Studio UI. A failed Java version check should be fixed by
+selecting Java 25 for both the shell and Maven, rather than skipping compilation checks.
+
+## 3. Start the services you need
+
+Run each launcher in its own terminal. For the governed API quickstart:
 
 ```bash
-./run-studio.sh                 # Studio, port 9090
-./run-api-gateway.sh            # API Gateway, port 8090; control 8190
-./run-ai-gateway.sh             # AI Gateway, port 8092; control 8192
-./run-event-gateway.sh          # Event Gateway, port 8091; control 8191
-./run-worker.sh                 # Worker, port 8093; control 8193
-./run-mcp-gateway.sh            # MCP Gateway, port 8094; control 8194 (Preview)
-./run-portal.sh                 # Portal, port 9091 (when consumer credentials are needed)
+./run-studio.sh
 ```
 
-You do not need to start every process. For an API-only experiment, Studio and the API Gateway are
-enough.
-
-<Warning>
-Keep internal control ports reachable only from the control plane or an operator network.
-</Warning>
-
-## Portable distribution
-
-The parent repository's installer guide describes the launcher and profiles:
+```bash
+./run-api-gateway.sh
+```
 
 ```bash
-scripts/build-dist.sh
-DIST_VERSION="${OWNER_APPROVED_VERSION:?Set OWNER_APPROVED_VERSION before using the distribution}"
-cd "dist/wasl-${DIST_VERSION}"
-cp conf/wasl.env.example conf/wasl.env
+./run-portal.sh
+```
+
+Studio listens on `9090`, the API Gateway on `8090`, and Portal on `9091`. Portal supplies the
+consumer credential workflow. Keep the API Gateway's internal control port `8190` private.
+
+Other launchers are `run-ai-gateway.sh`, `run-event-gateway.sh`, `run-worker.sh`, and
+`run-mcp-gateway.sh`. `run-a2a-gateway.sh` starts the [A2A Preview](/gateways/a2a); it is not a
+substitute for MCP. See the [port reference](/reference/ports) before starting additional processes.
+
+## 4. Sign in and select a tenant
+
+Open [local Studio](http://localhost:9090), sign in as `superadmin` with the temporary bootstrap
+password, and select the intended tenant. Change the password and remove the bootstrap value
+from the launch environment after activation. For subsequent access, use your assigned account.
+
+In **Operate → Runtimes**, confirm the fleet and runtime type for the API Gateway. A fleet is the
+placement and configuration scope; its slug is part of the routed hostname used by clients.
+If the installation is empty, use the onboarding workflow to create the required fleet.
+
+**Check:** Studio is usable, the runtime is healthy, and you can identify the tenant slug and fleet
+slug. A healthy process alone does not mean an API has been deployed.
+
+## Portable distribution alternative
+
+The source repository can build a distribution:
+
+```bash
+./scripts/build-dist.sh --with-runtime
+```
+
+The command prints the output directory and archive name derived from the source version. Open
+that printed directory, copy `conf/wasl.env.example` to `conf/wasl.env`, and supply your settings:
+
+```bash
 ./bin/wasl list
 ./bin/wasl start --profile control-plane
-./bin/wasl start gateway worker
+./bin/wasl start gateway
 ./bin/wasl status
 ```
 
-<Tip>
-The optional bundled runtime removes the host Java prerequisite for the distribution. Preview the
-installer with `--dry-run` before writing system files. Native package channels are outside the
-current documented distribution surface.
-</Tip>
+`gateway` here is the **launcher component name**. The runtime type in configuration and APIs is
+`api-gateway`. The distribution launcher uses its component matrix; do not assume it includes
+every experimental source launcher. Database initialization remains an explicit operator step.
 
-## Database migrations
+## If startup fails
 
-Use the repository's explicit migration workflow before a runtime that requires the database:
+| Symptom | Check |
+|---|---|
+| Java/Maven compilation error | Both commands use Java 25. |
+| Database connection refused | Host, port, role access, and application database settings. |
+| Missing table or column | Bootstrap/migrations and schema verification for this source version. |
+| Admin login unavailable | First activation value and whether the account was already activated. |
+| Port already in use | Existing service on that port; stop it normally or choose explicit ports. |
+| Runtime refuses production startup | Named missing control in its log; [production safety](/operations/production). |
 
-```bash
-scripts/migrate.sh status
-scripts/migrate.sh apply
-```
-
-The exact database URL and credentials are environment-specific. Confirm the schema with the
-repository's verification script and keep backups before applying upgrade fragments.
-
-## Next steps
-
-Use [First governed request](/getting-started/first-request) for the API path, or jump to a [gateway guide](/gateways/api)
-for AI, Event, Worker, or MCP-specific setup.
+Build a complete request with the [quickstart](/quickstart), or choose a [role-based journey](/getting-started/choose-path).

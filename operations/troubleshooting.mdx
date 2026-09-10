@@ -9,26 +9,53 @@ caused it. Keep the tenant, fleet, revision, App, and correlation ID together wh
 
 | Symptom | First check | Follow-up |
 | --- | --- | --- |
-| `401` | Credential header, issuer, expiry, and tenant context | [Identity providers](../security/identity-providers) and [credentials](../security/credentials) |
-| `403` | Product/Plan subscription, App state, grant, and policy scope | [Entitlement resolution](../publish/entitlements) |
-| `404` | Host/fleet route, API path, server slug, and deployed revision | [Ports and surfaces](../reference/surfaces) |
-| `409` or policy rejection | Revision conflict, freeze, validation, or preflight result | [Policy model](../policies/model) |
-| `429` | Rate limit, quota, AI cap, or broker backpressure | [Limits and resilience](../policies/limits-resilience) |
+| `401` | Credential header, issuer, expiry, and tenant context | [Identity providers](/security/identity-providers) and [credentials](/security/credentials) |
+| `403` | Product/Plan subscription, App state, grant, and policy scope | [Entitlement resolution](/publish/entitlements) |
+| `404` | Host/fleet route, API path, server slug, and deployed revision | [Ports and surfaces](/reference/surfaces) |
+| `409` or policy rejection | Revision conflict, freeze, validation, or preflight result | [Policy model](/policies/model) |
+| `429` | Rate limit, quota, concurrency cap, AI cap, or broker backpressure | [Limits and resilience](/policies/limits-resilience) |
 | `5xx` | Trace timeline, target/provider health, retry/circuit state | [Traces](/operations/traces) and the gateway guide |
-| Empty MCP catalog | Catalog review/drift, grant, plan, identity freeze | [MCP governance](../governance/mcp-governance) |
-| Worker retries/DLQ | Listener owner, job state, retry policy, payload contract | [Event-to-Worker tutorial](../tutorials/event-worker) |
+| Empty MCP catalog | Catalog review/drift, grant, plan, identity freeze | [MCP governance](/governance/mcp-governance) |
+| Worker retries/DLQ | Listener owner, job state, retry policy, payload contract | [Event-to-Worker tutorial](/tutorials/event-worker) |
 | Runtime not ready | `/health/ready`, DB/secret gates, Redis cluster posture | [Fleets and health](/operations/fleets) |
+
+## Preserve enough evidence
+
+Record the UTC time, tenant/fleet, runtime, deployed revision, App ID, correlation/job ID, and sanitized
+error body. For an AI request, also record the public model alias and whether it streamed. Avoid
+copying tokens or payloads into tickets. A missing trace can mean an early rejection, disabled tracing,
+or expired retention; use runtime logs and the returned reason as additional evidence.
+
+A `207` Event response requires checking each outcome: Kafka can have accepted the record while
+Worker enqueue failed. MCP/A2A clients must inspect JSON-RPC error bodies as well as HTTP status.
+A successful Worker submission means a job was accepted, not that it completed.
 
 ## Triage sequence
 
-1. Confirm the preferred liveness/readiness endpoint on the public runtime port. `/control/health`
-   is a compatibility alias and control ports remain private.
+1. Confirm the documented health endpoint for the selected runtime. Control ports remain private;
+   the A2A Preview exposes `/health` and has no control port.
 2. Capture a fresh correlation ID and inspect the trace without copying payloads into a ticket.
 3. Compare the deployed revision, tenant/fleet, Product/Plan snapshot, and credential state.
 4. Check logs, egress decision, target/provider/broker health, and deployment projection.
 5. Change one boundary at a time, repeat the disposable request, and record the result.
 
+## Local hostnames do not resolve
+
+Use the tenant and fleet **slugs**, not display names or database IDs. If your local resolver does
+not resolve a subdomain of `localhost`, test the API Gateway with an explicit local mapping:
+
+```bash
+curl --resolve acme.dev.localhost:8090:127.0.0.1 \
+  http://acme.dev.localhost:8090/orders/123 \
+  -H "x-api-key: ${WASL_APP_KEY:?Load the test App key}"
+```
+
+Replace `acme`, `dev`, and the operation path with your configured values. `--resolve` preserves the
+Host header while choosing the local address. Calling bare `localhost` may select the wrong default
+tenant or fleet. For remote deployments, use the published DNS/HTTPS endpoint and check ingress
+host forwarding; do not map production names to a local gateway.
+
 ## Next steps
 
-Use the [documentation map](../reference/documentation-map) to route an incident to the developer,
+Use the [documentation map](/reference/documentation-map) to route an incident to the developer,
 operator, security, AI governance, or plugin owner.

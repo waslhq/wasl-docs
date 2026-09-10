@@ -1,0 +1,144 @@
+---
+title: "Configure and release policies"
+description: "Create a policy, attach it directly or through a set, verify the effective chain, and release changes safely."
+icon: "list-check"
+---
+
+A policy definition answers **what to enforce**. Its attachment answers **where, when, and for
+which target** it runs. Create the definition, attach it, inspect the effective chain, and test a
+deployed request. A policy file by itself does not protect an API.
+
+<Note>
+This guide describes the current development policy lifecycle, including revision-aware edits and
+strict graph validation. Use [documentation versions](/reference/versioning) to check whether your
+installed build includes it.
+</Note>
+
+## Before you begin
+
+Select the tenant, bundle, and editable revision. Developers can author policies; deletion requires
+administrator access. If the revision has already been released, create an editable revision.
+Decide the expected allow/deny behavior before selecting a policy type.
+
+## 1. Create the definition
+
+In the bundle explorer, open **Policies → +**, choose a type, name it, and configure its fields.
+For a request body limit, save a definition such as `request-size`:
+
+```yaml
+type: security.sizelimit
+maxRequestSizeBytes: 1048576
+```
+
+The resource is stored as `policies/request-size.yaml` in the selected revision. Use a descriptive
+name that remains useful across APIs. Keep secrets in supported references rather than policy values.
+
+**Check:** save succeeds and the policy appears in the explorer. Unknown types or invalid
+configuration should be fixed before attachment; an editor simulation is not runtime proof.
+
+## 2. Attach it at the right stage
+
+Open an API's **Policies** tab and choose **Attach** in the intended stage. Attach `request-size`
+at **Proxy Request** so the limit runs before Flow or backend work:
+
+```yaml
+policies:
+  - ref: policies/request-size.yaml
+    stage: proxy.request
+```
+
+Use [the stage model](/policies/model) for the five canonical stages. Target-stage policies can
+select a bundle target/adapter alias:
+
+```yaml
+policies:
+  - ref: policies/backend-headers.yaml
+    stage: target.request
+    scope:
+      alias: orders-target
+```
+
+The alias is the name used by the integration, not a URL, hostname, or fleet name. A selector that
+matches no call does not prove protection. Verify a matching call and, when relevant, a nonmatching one.
+
+## 3. Reuse a Policy Set
+
+In **Policy Sets**, create `request-baseline` and add the authentication and size attachments. Apply
+it as a bundle default for all APIs, or select it on particular APIs. A set can call another set:
+
+```yaml
+name: request-baseline
+policies:
+  - ref: policies/app-key.yaml
+    stage: proxy.request
+  - ref: policies/request-size.yaml
+    stage: proxy.request
+```
+
+Both referenced policy files must exist. Nested `flow.callout` references are resolved recursively;
+missing sets, cycles, excessive nesting, and invalid attachments are rejected. Use nesting for a
+clear shared baseline, not to hide exceptions several levels away.
+
+## 4. Inspect the effective chain
+
+The API **Policies** view shows direct and inherited policies grouped by stage and target alias.
+Expand **Effective execution order** to review the resolved result. Check:
+
+- authentication precedes any limit that needs a verified App identity;
+- the expected bundle/API set is present;
+- target aliases and conditions match the intended call;
+- response masking/header changes are on the intended response stage;
+- a duplicate attachment or override has not changed the intended protection.
+
+Studio's view uses the same resolved graph as validation. Read [merge and stage rules](/policies/model)
+when combining sets and direct attachments.
+
+## 5. Test allow and deny cases
+
+For API flows, choose **API policies + flow** in the Flow tester. **Direct · flow only** skips API
+policies. Policy simulations are local checks and do not validate a real key, issuer, certificate,
+provider, or consumer subscription.
+
+Then deploy to a test fleet and make real requests:
+
+| Change | Positive check | Negative check |
+|---|---|---|
+| Authentication | Valid authorized App succeeds. | Missing/invalid credential is rejected before backend work. |
+| Size limit | Small valid body succeeds. | Oversized body is rejected. |
+| Target policy | Matching alias shows the intended effect. | Another alias is unaffected when excluded by scope. |
+| Concurrency | A request succeeds and capacity returns after completion. | Overlapping work beyond the cap returns 429. |
+| Response transformation | Intended fields/headers appear or disappear. | Internal values are absent from the consumer response. |
+
+Capture a fresh correlation ID and inspect [request traces](/operations/traces). Test the deployed
+revision, not merely the latest draft.
+
+## 6. Release, promote, or roll back
+
+Run preflight against the selected revision and fleet, then deploy. Graph validation happens before
+the active route snapshot is replaced. A rejected reload keeps the previous valid bundle serving;
+inspect the serving revision rather than assuming every accepted management action is applied.
+
+Promote the same revision to another fleet after reviewing that fleet's dependencies. Rollback
+selects a previous revision. Released revisions remain read-only after rollback or undeployment;
+create a new revision for changes. See [deployment workflow](/build/deployments).
+
+## 7. Detach before deleting
+
+Removing an attachment changes where a policy runs. Deleting the definition removes the shared
+resource. Deletion is blocked while APIs or Policy Sets reference it—even if a set is not currently
+a bundle default. Remove or replace every reference in the editable revision, save, then delete.
+Deploy the revised bundle if the live chain must change. Deleting a draft resource does not update
+an already deployed revision.
+
+## Resolve edit conflicts
+
+Studio includes the selected revision and a content token with writes. If another editor changes
+the bundle, a stale write returns `409`. Reload, compare the current content, and reapply the intended
+change; do not repeatedly resend the stale request. Missing edit metadata returns `428`. An attempt
+to edit a released revision returns `403` with a create-revision hint.
+
+Policy save, set, defaults, and delete actions produce audit metadata such as resource, revision,
+and previous content token. Audit records do not contain the policy body or secret value.
+
+Continue with [concurrency limits](/policies/concurrency-limit),
+[header transformation](/policies/header-transform), or the [policy catalog](/policies/catalog).
