@@ -1,0 +1,68 @@
+---
+title: "A2A Gateway Preview"
+description: "Understand the implemented agent discovery and message surface, its configuration, and its current safety and durability limits."
+icon: "robot"
+---
+
+A2A lets one agent call another agent's skills. Wasl's A2A Gateway is a **Preview** runtime on port
+`8095`. It has no separate control port. Use it for isolated evaluation of curated skills and
+request governance; do not assume it has the same production identity or deployment contract as
+MCP Gateway.
+
+<Warning>
+The current handler identifies callers through `X-Agent-Id`; it does not perform the MCP Gateway's
+bearer verification. A client-controlled identity header is not production authentication. Keep
+this Preview isolated behind an appropriately trusted boundary. The default setup is not a
+recommendation for public exposure.
+</Warning>
+
+## What is implemented
+
+| Surface | Current behavior |
+|---|---|
+| `GET /.well-known/agent-card.json` | Returns skills filtered by the configured tenant/server grant model. |
+| `POST /a2a` with `message/send` | Checks the skill grant, size/cap/guardrail policy, then dispatches a configured Flow binding. |
+| `tasks/get`, `tasks/cancel` | Owner-scoped task operations when task support is enabled. |
+| `GET /health` | Runtime health endpoint. |
+
+The curated catalog and Flow bindings are configuration-loaded. There is no general automatic
+projection of every deployed bundle into A2A skills. A known, allowed skill without an execution
+binding returns an execution-unavailable error.
+
+## Task and protocol limits
+
+Task records use an **in-memory store**. They do not survive restart and are not shared across
+replicas. Setting `configuration.blocking` to `false` currently records a task after synchronous
+skill execution; it does not provide a genuinely asynchronous long-running worker.
+
+Streaming, task resubscription, push-notification registration, remote-card drift quarantine, and
+production bearer integration must not be inferred from the broader A2A protocol or design plans.
+Use [Worker](/gateways/worker) when durable asynchronous execution is the requirement.
+
+## Prepare an isolated evaluation
+
+1. Choose the explicit tenant and server slug used for grants.
+2. Create a synthetic skill catalog and configure only the skills you intend to test.
+3. Configure each skill's server-side bundle, revision, and Flow binding.
+4. Grant the test principal only the required skills in the shared agent grant store.
+5. Start `./run-a2a-gateway.sh` from the Wasl source checkout in the isolated environment.
+6. Test discovery and a permitted skill, then an ungranted principal and unknown skill.
+7. Restart during a task experiment to verify that your client handles lost in-memory state.
+
+| Setting | Purpose |
+|---|---|
+| `A2A_GATEWAY_PORT` | HTTP port; default `8095`. |
+| `A2A_TENANT_ID` | Explicit runtime tenant context. |
+| `A2A_SERVER_SLUG` | Grant namespace; default `wasl-a2a`. |
+| `A2A_SKILLS_FILE` | Curated skill catalog JSON. |
+| `A2A_SKILL_BINDINGS_FILE` | Server-side skill-to-Flow bindings. |
+| `A2A_TASKS_ENABLED` | Enables the current in-memory task surface. |
+| `A2A_MAX_MESSAGE_BYTES` | Message-size policy setting. |
+| `A2A_RATE_LIMIT_PER_MIN` | Per-agent minute cap. |
+| `A2A_GUARD_STAGES` | Configured request/response guard stages. |
+
+Outbound egress helpers require approved safe destinations, but this is not a claim that every
+remote-agent or push-notification workflow is wired. Check the exact implemented path before use.
+
+Continue with [the A2A Preview reference](/api-reference/a2a/messages) or
+[MCP tools](/gateways/mcp) for the separate governed tool surface.

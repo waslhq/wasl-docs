@@ -1,0 +1,103 @@
+---
+title: "Test and debug an integration"
+description: "Choose the right test mode, add assertions, export cases, and verify the deployed consumer path."
+icon: "flask"
+---
+
+Use the smallest test that answers your current question, then verify the complete deployed path.
+A passing isolated Flow test does not prove API authentication, fleet placement, or consumer access.
+
+## Choose a test
+
+| Test | Proves | Does not prove |
+|---|---|---|
+| Mapping preview and fixtures | Transformation output or expected diagnostic. | The calling API, target, or consumer credential. |
+| **Direct · flow only** | Flow input, logic, and configured calls. | Attached API policies; the mode intentionally skips them. |
+| **API policies + flow** | Selected API policy chain plus Flow in the test context. | Public ingress and the revision currently served by a gateway. |
+| Deployed API request | Actual route, fleet, revision, consumer access, and response. | Untested inputs, other replicas, or future backend health. |
+
+## Run a useful Studio test
+
+1. Open the bundle, select the revision, open the attached Flow, and choose **Test**.
+2. Choose **API policies + flow** for the API path. Use **Direct · flow only** only when deliberately
+   isolating Flow behavior.
+3. Select the fleet and linked API. Replace path placeholders with a concrete value, such as
+   `/orders/42` instead of `/orders/{id}`.
+4. Set **Body**, **Headers**, and **Query params** independently. Supply the credential required by
+   the API policies; your Studio session does not supply an App credential.
+5. Add assertions for status, a body path, and an important header.
+6. Run the test and inspect **Response**, **Headers**, **Timeline**, and **Variables**. Open **Trace**
+   when a correlation ID is returned.
+
+**Check:** both the response and assertions match the intended request. Editing the input, path,
+headers, API, fleet, or mode makes earlier results stale, including edits made while a run was in
+flight. Run again after changing the request.
+
+## Save cases you can trust
+
+In **Requests → Saved test cases**, save a named request with its fleet, mode, linked API, and
+assertions. Cases are browser-local for the tenant, bundle, Flow, and revision.
+
+Use **Export JSON** to share a versioned `.flow-tests.json` file. **Import JSON** reviews the source
+and destination revision, does not overwrite an existing case name, and never runs a request.
+Loading a case whose linked API is missing leaves the current request unchanged and explains why.
+
+Credential-like headers/query values are omitted and credential-like JSON fields are redacted.
+Review the rest of the data before sharing: arbitrary personal or business data is not automatically
+anonymized. Supply required credentials again after loading a case.
+
+## Replay from the command line
+
+From a Wasl **source checkout**, with Node.js 22 or later:
+
+```bash
+node scripts/flow-test.mjs --file examples.flow-tests.json --validate-only
+```
+
+This validates a file offline. It does not install a bundle or execute a request. To replay against
+a prepared Studio instance:
+
+```bash
+node scripts/flow-test.mjs \
+  --file examples.flow-tests.json \
+  --studio-url http://localhost:9090 \
+  --tenant '<tenant-id>' --fleet '<fleet-slug>' --revision 3 \
+  --junit flow-results.xml --report flow-results.json \
+  --login --username '<studio-username>'
+```
+
+The runner prompts for the password without echoing it. It selects the named tenant, keeps the
+session in memory, and logs out after the run. CI can inject `WASL_STUDIO_PASSWORD` through its
+secret environment; do not put a password in a checked-in command.
+
+Provide runtime request credentials separately through `WASL_FLOW_TEST_HEADERS`, a JSON object
+in the secret environment. The fixture does not contain those credentials. Explicit fleet and
+revision flags override saved provenance. Cases run sequentially without automatic retries,
+because a Flow can create downstream data.
+
+The target bundle, Flow, linked API, targets, and policies must already exist. Replay calls
+Studio's authenticated execution path; it is not a deployed gateway ingress test.
+
+## A practical test matrix
+
+| Case | Assertion |
+|---|---|
+| Valid synthetic input | Intended status and a stable business field. |
+| Missing credential | Authentication failure before backend work. |
+| Wrong or expired credential | Rejection with no successful business response. |
+| Missing required field | Contract or mapping diagnostic. |
+| Empty array, zero, false, and null | Deliberate handling rather than truthiness mistakes. |
+| Upstream timeout or failure | Bounded failure behavior and released concurrency capacity. |
+| New revision | New behavior only after deployment to the intended fleet. |
+| Rollback | Previous response behavior restored on a fresh request. |
+
+## Diagnose a failure
+
+Start with the first failing boundary: input validation, policy, Flow line, target/adapter, or
+response assertion. HTTP errors retain available response bodies and correlation details; a
+non-JSON body appears as text. No headers means no returned headers, not a passed header assertion.
+
+Keep logs small and redacted. Record correlation ID, tenant, fleet, revision, expected status,
+actual status, and the failed assertion. Avoid copying complete customer payloads into a ticket.
+
+Continue with [traces](/operations/traces), then [deployment verification](/build/deployments).

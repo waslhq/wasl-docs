@@ -4,7 +4,7 @@ description: "Rate limits, quotas, spike arrest, circuit breakers, retries, and 
 icon: "gauge"
 ---
 
-Rate limits protect request concurrency; quotas cap cumulative use; spike arrest smooths timing;
+Rate limits cap arrivals over time; concurrency limits cap active work; quotas cap cumulative use; spike arrest smooths timing;
 circuit breakers isolate failing dependencies; response cache avoids repeated safe work. These are
 different controls and should not be substituted for one another.
 
@@ -13,6 +13,7 @@ different controls and should not be substituted for one another.
 | Need | Policy | Typical key | Failure |
 | --- | --- | --- | --- |
 | Smooth continuous request rate | `rate.limit` | App/tenant | `429` |
+| Active work per runtime | `traffic.concurrency-limit` | API/App/target | `429` |
 | Simple reset window | `rate.limit.fixed` | App/tenant | `429` |
 | Rolling request count | `rate.limit.sliding` | App/tenant | `429` |
 | Daily/weekly/monthly budget | `quota` | App/Plan | `429` |
@@ -83,4 +84,5 @@ responses. Memory backend is per-node; Redis is shared.
 ## Next steps
 
 Pair these controls with [authentication](/policies/authentication) and [validation/threat protection](/policies/validation-threat),
-then verify behavior through [analytics](../operations/analytics).
+then verify behavior through [analytics](/operations/analytics). For admission limits, use the
+[concurrency guide](/policies/concurrency-limit); Redis-backed rate limits do not make that per-process counter distributed.

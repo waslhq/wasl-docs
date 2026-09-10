@@ -39,6 +39,26 @@ the corresponding source document, controller, or runtime contract changes.
 | Stable wire and environment reference | [Wire surfaces](../reference/wire-surfaces); [Environment variables](../reference/environment) | Implemented; unstable internals omitted | `AGENTS.md`; runtime entry points; `docs/architecture/AI_OPENAI_COMPAT_SURFACE.md`; `docs/architecture/MCP_COMPAT_MATRIX.md` |
 | Hosted/local search, release license, roadmap | — | Deferred / owner decision | No maintained local-search dependency is currently shipped; `LICENSE` remains an owner-action placeholder; no roadmap promises are public. |
 
+## Added and refreshed task coverage
+
+The documentation now contains 110 navigable MDX pages. The 13 new pages below close gaps in the
+reader journeys; existing installation, policy model, database operations, AI tutorial, Worker,
+consumer contracts, navigation, and troubleshooting pages were also refreshed.
+
+| Area | Pages | Source |
+|---|---|---|
+| Learning paths | `getting-started/choose-path` | Existing gateway, build, publish, security, and operations guides. |
+| Payload mappings | `build/mappings` | `docs/flows/VISUAL_MAPPING_GUIDE.md`; mapping resource/runtime contract. |
+| Integration utilities | `build/integration-utilities` | `docs/flows/FLOW_INTEGRATION_UTILITIES.md`. |
+| Flow testing | `build/testing-debugging` | `docs/flows/FLOW_TEST_FIXTURES.md`; `FLOW_DEVELOPER_EXPERIENCE_GUIDE.md`; flow test CLI. |
+| Policy release and new controls | `policies/lifecycle`, `policies/concurrency-limit`, `policies/header-transform` | Current policy lifecycle implementation and policy registry; development-build boundary retained. |
+| AI onboarding and governance | `governance/ai-providers`, `governance/ai-systems` | AI quickstart, provider capability matrix, AI System/evaluation services and current Studio workspaces. |
+| AI operations | `operations/ai-investigation` | AI usage/request lifecycle, current investigation views, governance evidence. |
+| Consumer journey | `publish/consumer-onboarding` | Portal, Product/Plan, credential, and surface-specific wire contracts. |
+| A2A Preview | `gateways/a2a`, `api-reference/a2a/messages` | `A2aGatewayApp`, `A2aMessageHandler`, task store; actual code takes precedence over design aspirations. |
+
+See `meta/source-review.md` for accuracy corrections and verification limits.
+
 ## Role journeys
 
 - **Developer:** [HTTP API tutorial](../tutorials/http-api) → [Flow(JS)](../build/flow-js) → [Portal](../publish/portal) → [traces](../operations/traces).

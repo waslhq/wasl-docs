@@ -74,7 +74,7 @@ test -n "${EVENT_KEY}" && test "${EVENT_KEY}" != "<portal-issued-event-app-key>"
     curl -sS -X POST "${EVENT_BASE_URL}/events/<endpoint-id>/records" \
       -H "x-api-key: ${EVENT_KEY}" \
       -H 'content-type: application/json' \
-      -d '{"key":"order-example","value":{"status":"created"}}'
+      -d '{"key":"order-example","value":{"orderId":"order-example","status":"created"}}'
     ```
 
     For SSE consume, use the subscription ID issued by the Event workflow:
@@ -113,14 +113,15 @@ test -n "${EVENT_KEY}" && test "${EVENT_KEY}" != "<portal-issued-event-app-key>"
   </Step>
 
   <Step title="Process, retry, and dead-letter">
-    Use a Flow that acknowledges only after its business side effect succeeds. Return or throw an error
-    that the Worker retry classifier can categorize:
+    Use a Flow that returns success only after its idempotent business operation succeeds. This small
+    input-validation example throws on a missing field; the error message alone does not select
+    a terminal versus retryable category:
 
     ```javascript
     const event = input || request.body || {};
 
     if (!event.orderId) {
-      throw new Error('non-retryable: missing orderId');
+      throw new Error('missing orderId');
     }
 
     // Perform an idempotent side effect here.
@@ -135,11 +136,27 @@ test -n "${EVENT_KEY}" && test "${EVENT_KEY}" != "<portal-issued-event-app-key>"
 
   <Step title="Trace the end-to-end path">
     Use the correlation ID across Event Gateway, Worker job, adapter call, and DLQ record. In an
-    authenticated Studio session, open **Telemetry → Trace** and **Worker → Jobs/DLQ**. Expect payload
+    authenticated Studio session, open **Observability → Trace** and **Worker → Jobs/DLQ**. Expect payload
     truncation/redaction where configured. Studio management routes use the login/tenant-selection
     session cookie; this tutorial intentionally does not present an unauthenticated trace curl.
   </Step>
 </Steps>
+
+## Alternative: endpoint Worker fan-out
+
+An Event endpoint can enqueue a Worker job directly after governance, without adding a separate
+Kafka trigger listener. Configure its fan-out with the intended Worker fleet, bundle, Flow, and
+revision, then verify the returned job ID. Avoid enabling both paths for the same business operation
+unless duplicate delivery is intentional and handled.
+
+Kafka acceptance and Worker enqueue are **not atomic**. Successful produce is `200`; when fan-out
+is enabled, inspect `kafkaAccepted` and `fanout.status`. If Kafka accepts but enqueue fails, the
+response is `207`, `ok: false`, `kafkaAccepted: true`, and `fanout.status: "failed"`. Retain the broker
+coordinates and investigate the Worker/database failure. Blindly retrying produce can duplicate the
+Kafka record. Ordered Worker fan-out is unsupported; jobs can execute concurrently.
+
+For a successful queued job, use its job ID to verify completion. `queued` is not proof of a completed
+business side effect. Both broker-consumer and job retry paths require idempotent processing.
 
 ## Failure modes
 
@@ -161,5 +178,5 @@ redact sensitive fields before logs/DLQ when required.
 
 ## Next steps
 
-Read [Worker operations](../gateways/worker), [logs and alerts](../operations/logs-alerts), and
-[database recovery](../operations/database) before scaling listener ownership.
+Read [Worker operations](/gateways/worker), [logs and alerts](/operations/logs-alerts), and
+[database recovery](/operations/database) before scaling listener ownership.

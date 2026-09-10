@@ -10,7 +10,7 @@ agent reads. Operators edit intent through Studio, not the projection table or r
 
 ```mermaid
 flowchart TB
-  Bundle[Saved bundle] --> Revision[Immutable revision]
+  Bundle[Saved bundle] --> Revision[Reviewed revision]
   Revision --> Preflight[Preflight checks]
   Preflight --> Intent[bundle_deployments intent]
   Intent --> Reconcile[Studio reconciliation]
@@ -22,6 +22,12 @@ flowchart TB
   Rollback --> Intent
 ```
 
+## Prepare the revision
+
+Draft revisions are editable. Released revisions are protected; create a new editable revision for
+changes. Test the API and policy chain before selecting the revision for deployment. Keep the
+revision number with your test evidence.
+
 ## Preflight
 
 Preflight validates the selected revision against the fleet and runtime type. Review at least:
@@ -29,7 +35,7 @@ Preflight validates the selected revision against the fleet and runtime type. Re
 - target server and adapter bindings;
 - Flow/resource references and policy configuration;
 - runtime type (`api-gateway`, `ai-gateway`, `event-gateway`, `worker`, `mcp-gateway`);
-- required database/Redis/secret/certificate controls;
+- the dependencies actually reported by preflight; verify database, Redis, secret, and certificate readiness separately;
 - conflicting deployment or revision state.
 
 Preflight is a decision aid, not a guarantee that a backend stays healthy after deployment.

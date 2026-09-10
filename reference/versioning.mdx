@@ -1,36 +1,43 @@
 ---
-title: "Documentation versioning"
-description: "Freeze and version the docs set only after the owner approves a release"
+title: "Documentation versions and compatibility"
+description: "Match this documentation to your installed build and its supported surfaces."
 icon: "code-branch"
 ---
 
-The repository starts with one current documentation set. No release number is asserted yet.
+This site currently has one documentation set. It describes the current WASL development tree;
+it is not a declaration that every described feature is included in a published, supported release.
+Check your installed version before following a newly added workflow.
 
-When the project owner chooses a supported release, set that approved value explicitly and freeze
-the current set. Mintlify versioning is configured through `docs.json`; Mintlify creates the
-versioned tree using the exact owner-approved value you supply. The process intentionally does not
-choose or imply a release number. Do not replace the guard with a provisional value until the owner
-has approved the support window, license, and compatibility source.
+## Match a guide to your installation
 
-```bash
-OWNER_APPROVED_VERSION="${OWNER_APPROVED_VERSION:?Set an owner-approved release version first}"
-npx mintlify@latest generate-versions "${OWNER_APPROVED_VERSION}"
-```
+1. Record the application build or source commit and the version of each independently deployed runtime.
+2. Check the guide's Preview or development notes and the [supported surfaces](/reference/surfaces).
+3. Confirm the feature appears in the installed Studio and runtime configuration.
+4. For a new capability, upgrade through the documented release process before relying on it.
 
-Review every copied page, update compatibility and Preview boundaries for that release, and keep the
-unversioned set as the next development set. Do not version a release until its support window,
-license, and public compatibility source have been approved.
+The policy lifecycle, concurrency-limit, and header-transform guides describe the current development
+update. An older deployment may not expose those editors or policy keys. A documentation page does
+not enable the feature on an existing runtime.
 
-## Versioning rules
+## Compatibility boundaries
 
-- Version behavior and compatibility, not private implementation details.
-- Keep ports and terminology stable where possible; call out changes in the version note.
-- Never copy credentials, local paths, temporary trackers, or unreleased roadmap claims into a
-  versioned tree.
-- Run the link and build checks (`npx mintlify@latest broken-links` and `npx mintlify@latest dev`)
-  after generating or editing a version.
+| Area | What to check |
+|---|---|
+| API clients | Published paths, accepted credentials, schemas, and Product/Plan selectors. |
+| AI clients | Supported endpoint and provider/model capability, streaming format, and public alias. |
+| MCP clients | Stateless protocol revision and per-request metadata; upstream egress can have different compatibility. |
+| A2A clients | Preview methods, identity boundary, and in-memory task limitations. |
+| Plugins | Adapter SDK version, manifest constraints, and TCK results. |
+| Database | Schema migration history and application compatibility before rolling binaries back. |
 
-## Next steps
+## Maintainer release workflow
 
-Read [supported surfaces](/reference/surfaces) before freezing a version and [public-content safety](/reference/public-content-safety)
-before publishing it.
+When a supported release is designated, capture its matching content and compatibility evidence,
+configure version navigation in `docs.json`, and test every page and link in the resulting tree.
+Review the support window and license with the release owner. Do not invent a release number or
+assume a CLI command creates a supported documentation version.
+
+Keep Preview labels and known limits with the versioned content. Run `npm ci`, `npm test`,
+`npm run validate`, and `npm run check:links`, then preview the changed journeys with `npm run dev`.
+
+Continue with [supported surfaces](/reference/surfaces) or [upgrade operations](/operations/deployment-upgrades).

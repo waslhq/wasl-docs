@@ -1,6 +1,6 @@
 ---
 title: "Supported surfaces"
-description: "Current API, AI, Event, Worker, and MCP boundaries"
+description: "Current API, AI, Event, Worker, MCP, and A2A Preview boundaries"
 icon: "globe"
 ---
 
@@ -23,8 +23,9 @@ The declared OpenAI-shaped surface is:
 - `GET /v1/jobs/{jobId}` — disabled by default and Preview when enabled.
 
 Responses and streaming frames use OpenAI shapes; provider-native payloads are translated server-side.
-OpenAI, Anthropic, and Gemini have protected evidence for named revisions. Azure OpenAI, Vertex, and
-Bedrock are Preview until their protected contracts are qualified. Other OpenAI endpoints are outside
+OpenAI, Anthropic, and Gemini have qualification evidence for specific tested provider/model
+combinations. Azure OpenAI, Vertex, and Bedrock are Preview; discovery or a successful connection
+check alone does not prove endpoint compatibility. Other OpenAI endpoints are outside
 the current declared surface.
 
 ## Event Gateway
@@ -43,9 +44,18 @@ current deployed revisions.
 
 The served surface is stateless Streamable HTTP at `POST /mcp/<server-slug>` for revision
 `2026-07-28`; `GET` and `DELETE` answer `405`, and no `initialize` handshake or session header is
-used. The governed egress proxy remains dual-era for approved upstreams. The runtime is Enterprise
-Preview with constrained topology; check the compatibility matrix before multi-replica adoption.
+used. The governed egress proxy remains dual-era for approved upstreams. The runtime retains its Enterprise Preview label. The stateless served endpoint supports replicas
+behind plain round-robin without protocol session affinity; governed egress to session-era upstreams
+has a separate compatibility boundary.
+
+## A2A Preview
+
+HTTP `8095` exposes Agent Card discovery, `message/send`, `tasks/get`, and `tasks/cancel`.
+There is no control port, streaming subscription, or push-notification service. The current entry
+point uses a configured tenant and does not authenticate caller-supplied `X-Agent-Id` itself.
+Task state is in memory and message execution remains synchronous. Read the
+[A2A guide](/gateways/a2a) before using the [wire reference](/api-reference/a2a/messages).
 
 ## Next steps
 
-Use [terminology](/reference/terminology) to translate UI labels into runtime records, then choose a [gateway guide](../gateways).
+Use [terminology](/reference/terminology) to translate UI labels into runtime records, then choose a [gateway guide](/gateways/overview).

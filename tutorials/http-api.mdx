@@ -5,7 +5,7 @@ icon: "code"
 ---
 
 This tutorial connects the full API path: tenant and fleet routing, a target server, a bundle and
-Flow, request policies, an immutable revision, fleet deployment, Product/Plan publication, an App
+Flow, request policies, a reviewed revision, fleet deployment, Product/Plan publication, an App
 credential, invocation, trace inspection, and rollback.
 
 ```mermaid
@@ -14,7 +14,7 @@ flowchart TB
   Fleet --> Target[Target server binding]
   Target --> Bundle[Bundle and API]
   Bundle --> Flow[Flow JS and policies]
-  Flow --> Revision[Immutable revision]
+  Flow --> Revision[Reviewed revision]
   Revision --> Deploy[Preflight and deploy]
   Deploy --> Publish[Product and Plan]
   Publish --> App[App subscription and credential]
@@ -32,7 +32,7 @@ policies.
 
 ## Before you begin
 
-- Complete [prerequisites](../getting-started/prerequisites) and start Studio plus the API Gateway.
+- Complete [prerequisites](/getting-started/prerequisites) and start Studio plus the API Gateway.
 - Create or select a tenant and a fleet with an `api-gateway` runtime.
 - Decide where the upstream URL and its secret reference belong. The bundle names a target; the
   fleet supplies the target server binding and environment-specific secret.
@@ -62,7 +62,7 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
        to the target server.
 
     The three-level resolution is **Flow target name → bundle target → fleet target server**. Promotion
-    changes the fleet binding, not the Flow source. See [target servers](../build/target-servers) for
+    changes the fleet binding, not the Flow source. See [target servers](/build/target-servers) for
     TLS, health, and common binding errors.
   </Step>
 
@@ -90,7 +90,7 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
     response.json({upstream: result.body});
     ```
 
-    Use the [Flow(JS) guide](../build/flow-js) for request/response bindings, adapters, error handling,
+    Use the [Flow(JS) guide](/build/flow-js) for request/response bindings, adapters, error handling,
     and debugging. Keep the tutorial Flow deterministic until the deployment path works.
   </Step>
 
@@ -100,14 +100,14 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
     1. `cors` only when a browser origin must call the API.
     2. `auth.apikey` (or a JWT/OAuth2/mTLS policy) at `proxy.request`.
     3. `security.sizelimit` and `security.threat-protection` before Flow execution.
-    4. Request validation (`security.openapi-validation` or `security.jsonschema`) when a contract exists.
+    4. Request validation (`security.request-validation` or `security.jsonschema`) when a contract exists.
     5. A rate policy and quota at the request stage.
     6. `traffic.circuitbreaker` around the backend call and `traffic.response-cache` only for safe,
        intentionally cacheable responses.
 
     For a reusable baseline, create a **Policy Set** at bundle scope and attach it to the API. The
     effective order is controlled by canonical stages; a policy's list order is not a substitute for
-    understanding its phase. Read [policy model](../policies/model) and the [policy catalog](../policies/catalog)
+    understanding its phase. Read [policy model](/policies/model) and the [policy catalog](/policies/catalog)
     before changing defaults.
   </Step>
 
@@ -137,7 +137,7 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
     4. Check the fleet deployment row and the runtime heartbeat before invoking the API.
 
     The public operation is `api-gateway`; `gateway` is a deprecated read-only alias. See
-    [deployments](../build/deployments) for promote, history, rollback, and undeploy.
+    [deployments](/build/deployments) for promote, history, rollback, and undeploy.
   </Step>
 
   <Step title="Publish through Product and Plan">
@@ -152,8 +152,8 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
        API policy.
     5. Copy the credential once into a secure local shell. The API key value is not documentation.
 
-    Operator publication and consumer onboarding are separate workflows. The [Portal guide](../publish/portal)
-    shows what the consumer sees; [entitlements](../publish/entitlements) explains the resolution chain.
+    Operator publication and consumer onboarding are separate workflows. The [Portal guide](/publish/portal)
+    shows what the consumer sees; [entitlements](/publish/entitlements) explains the resolution chain.
   </Step>
 
   <Step title="Invoke the governed request">
@@ -171,13 +171,13 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
 
   <Step title="Inspect trace and analytics evidence">
     Capture the response `x-correlation-id` (or the correlation value shown by the gateway). In an
-    authenticated Studio session, open **Telemetry → Trace** and search for that ID. The trace should
+    authenticated Studio session, open **Observability → Trace** and search for that ID. The trace should
     show request start, policy decisions, Flow execution, target call, and request completion according
     to the enabled tracing mode. Minimal tracing may omit payload details by design. Studio management
     routes use the session cookie established by the Studio login/tenant-selection flow; a generic bearer
     or gateway App key is not a substitute.
 
-    Use [traces](../operations/traces) and [analytics](../operations/analytics) for retention,
+    Use [traces](/operations/traces) and [analytics](/operations/analytics) for retention,
     truncation, and cross-tenant troubleshooting.
   </Step>
 
@@ -201,12 +201,12 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
 | --- | --- | --- |
 | `404` from the data plane | Hostname, fleet deployment, or API path | Confirm tenant/fleet hostname, published operation, and active deployment. |
 | `401` | Missing/invalid credential or auth policy | Check `x-api-key` spelling, key status, and credential mode. |
-| `403` | Product/Plan/subscription or policy denial | Inspect [entitlement resolution](../publish/entitlements), then the trace decision. |
+| `403` | Product/Plan/subscription or policy denial | Inspect [entitlement resolution](/publish/entitlements), then the trace decision. |
 | `502`/`504` | Target server, TLS, or upstream timeout | Test target health from the selected fleet and inspect Flow target errors. |
 | Preflight rejection | Revision references an unavailable resource | Fix target, policy, Flow, or runtime type before deploying. |
 | Request reaches old behavior | Revision not deployed to this fleet | Compare deployment history and runtime projection; do not copy files manually. |
 
 ## Next steps
 
-Extend the API with [OpenAPI import](../build/openapi-import), or connect a [Worker listener](/tutorials/event-worker)
+Extend the API with [OpenAPI import](/build/openapi-import), or connect a [Worker listener](/tutorials/event-worker)
 when the operation should run asynchronously.

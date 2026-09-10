@@ -1,0 +1,67 @@
+---
+title: "Approve and test AI providers"
+description: "Manage reusable provider profiles, credentials, model discovery, and the distinction between profile and runtime evidence."
+icon: "cloud-check"
+---
+
+A provider profile is an approved reusable connection to a model service. A route chooses a profile
+and model; a Product publishes a consumer-facing alias. Keeping these separate lets you govern
+credentials centrally without exposing physical provider details as the consumer contract.
+
+## Create a profile
+
+1. Open **AI Providers** in Studio and add a recognizable profile ID.
+2. Choose the provider adapter and its approved base URL.
+3. Select a stored credential reference, for example `env:OPENAI_API_KEY` when that environment
+   reference is configured for the process that uses it.
+4. Restrict allowed fleets as appropriate.
+5. Save and obtain approval. Confirm the profile is active and approved before using it on a route.
+
+A profile reference is not a copy of the secret. Make the reference available to both Studio's
+provider-test context and the target runtime where needed. A successful Studio test cannot prove
+that a remote runtime has the same environment or egress access.
+
+## Test the stored configuration
+
+Choose **Test connection**. Use the stored reference for the normal check. A one-time override is
+useful for diagnosis only when explicitly selected; it must not be mistaken for proof that the
+saved credential works.
+
+Inspect the outcome, discovery timestamp, and model list. Select an endpoint-compatible discovered
+model when configuring the route. Manual model IDs remain unqualified until independently verified.
+
+| Evidence | What it tells you |
+|---|---|
+| Profile discovery | Studio can use this profile to perform the provider check. |
+| Provider configuration test | A bounded route/provider request worked for the recorded configuration. |
+| Release review | Current deployment prerequisites and governance checks passed. |
+| Consumer test | A published alias worked with an App through the deployed fleet. |
+
+Keep all four distinct. Discovery does not certify every model, streaming feature, tool-call shape,
+or provider endpoint. Check [AI compatibility](/gateways/ai).
+
+## Change or rotate a provider safely
+
+1. Identify routes using the profile and Apps whose Plans restrict backing models.
+2. Make the replacement credential available through the supported secret reference.
+3. Update the profile through Studio; confirm approval and fleet restrictions.
+4. Retest profile discovery and affected route configurations. Earlier evidence may become stale.
+5. Review the route release and its Plan impact before deployment.
+6. Run an authenticated consumer test, inspect attempts/usage, then retire the old credential when
+   your rotation window permits.
+
+A stable public alias does not override a Plan's physical-model restriction. Coordinate changes
+with consumer owners if the replacement model is outside their subscription terms.
+
+## Troubleshoot
+
+| Failure | Check |
+|---|---|
+| Secret not found | Reference syntax, process environment/vault access, and fleet scope. |
+| Egress rejected | HTTPS, destination allowlist, DNS/private-address controls, and runtime context. |
+| Model discovered but unavailable in picker | Endpoint compatibility and qualification metadata. |
+| Profile test passes but consumer fails | Route release, public alias, App subscription, and serving fleet. |
+| Old evidence remains displayed | The tested configuration/revision and current stale-state indicator. |
+
+Continue with [the AI application tutorial](/tutorials/ai-application), or
+[secret rotation](/security/secrets) for credential handling.

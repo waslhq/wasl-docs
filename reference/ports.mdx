@@ -14,19 +14,22 @@ through the edge; keep control ports private to Studio, runtime agents, and heal
 | AI Gateway | `8092` | `8192` | OpenAI-shaped `/v1/*` traffic |
 | Worker | `8093` | `8193` | Jobs and worker operations |
 | MCP Gateway | `8094` | `8194` | Streamable HTTP tools and governed egress (Preview) |
+| A2A Preview | `8095` | None | HTTP only; [identity and task limits](/gateways/a2a) |
 | Studio | `9090` | — | Control-plane UI and REST APIs |
 | Portal | `9091` | — | Developer Portal and OAuth authorization server; UI dev server uses `3000` |
 
 ## Routing examples
 
-Tenant and fleet routing for data planes follows:
+The five established data-plane runtimes use tenant/fleet routing such as:
 
 ```text
 http://<tenant-slug>.<fleet-slug>.localhost:<public-port>/<path>
 ```
 
 The fleet segment is optional for the tenant's default fleet. The API Gateway's runtime type is
-`api-gateway`; `gateway` is a deprecated read-only alias in control-plane data.
+`api-gateway`; `gateway` is rejected as a runtime type. The distribution launcher separately uses `gateway` as its component name.
+
+The A2A Preview uses its configured tenant (`A2A_TENANT_ID`); do not assume hostname routing changes its tenant.
 
 ## TLS
 
@@ -36,5 +39,5 @@ settings. Native mTLS adds truststore settings and can make the client certifica
 
 ## Next steps
 
-Compare the [supported surfaces](/reference/surfaces) with the [gateway overview](../gateways) before opening a
+Compare the [supported surfaces](/reference/surfaces) with the [gateway overview](/gateways/overview) before opening a
 firewall or writing a client base URL.

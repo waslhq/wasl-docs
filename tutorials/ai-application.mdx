@@ -1,206 +1,173 @@
 ---
-title: "Govern an AI application"
-description: "Provider profile, AI System, route, evidence, plan model catalog, streaming, and lifecycle"
-icon: "sparkle"
+title: "Connect an AI application"
+description: "Go from an approved provider to a deployed route, public model alias, App credential, and investigated request."
+icon: "brain"
 ---
 
-This journey turns a provider connection into a governed AI route. It deliberately keeps provider
-credentials, AI System status, route revision, evaluation evidence, deployment, consumer plan, and
-usage evidence as separate records.
+Build a synthetic support summarizer. Your application sends the public model alias `support-chat`;
+Wasl selects the backing provider/model and applies the configured controls.
 
 ```mermaid
 flowchart TB
-  Secret[Secret reference] --> Provider[Provider profile]
-  Provider --> Route[AI route and plugins]
-  System[AI System record] --> Route
-  Route --> Eval[Evaluation run and approval]
-  Eval --> Fleet[Development fleet deployment]
-  Fleet --> Plan[Product and Plan model catalog]
-  Plan --> App[App credential and subscription]
-  App --> Request[Buffered or streaming request]
-  Request --> Controls[Guardrail PII limits quota cost]
-  Controls --> Evidence[Trace provenance retention oversight]
-  Evidence --> Lifecycle{System status}
-  Lifecycle -->|suspend| Stop[Promotion and traffic blocked]
-  Lifecycle -->|retire| Terminal[Terminal record]
+  Provider[Approved provider profile] --> Route[AI route and policies]
+  System[AI System and required evidence] --> Route
+  Route --> Release[Review and deploy to AI fleet]
+  Release --> Product[Product publishes support-chat]
+  Product --> App[App subscribes to Plan]
+  App --> Call[Authenticated consumer request]
+  Call --> Evidence[Investigate usage and provider attempts]
 ```
-
-The AI Gateway is OpenAI-shaped at its data plane, but the request is not an anonymous provider
-proxy. Provider, route, plan, and AI System controls must agree before a model call is allowed.
 
 ## Before you begin
 
-- Start Studio and the AI Gateway, with a database-backed tenant selected.
-- Decide the AI System's purpose, owners, affected populations, risk tier, data sensitivity, and
-  human oversight mode before configuring a route.
-- Obtain a provider credential through a secret provider. This page never asks you to paste a
-  provider key into a route or shell.
-- Decide which models the consumer Plan may see. The Plan model catalog is an allowlist, not a
-  display-only label.
+Have a tenant, a healthy **AI Gateway** fleet, Studio, and the Portal backend used for App credentials.
+Your account needs permission for the resources you create; an administrator may need to approve
+provider access or publish Products. Use synthetic prompts and a bounded output length.
+
+The fleet's public URL must be the URL consumers actually reach. A provider credential belongs in
+an approved secret/environment reference available to the executing process, not in route JSON or
+the consumer App. The provider can charge for tests; use a model and request budget approved by
+your organization.
+
+This guide uses chat completions. Check [AI compatibility](/gateways/ai) before choosing an endpoint
+or model. Provider discovery is not evidence that every model supports every request shape.
+
+## 1. Approve a provider profile
+
+Open the **AI Providers** workspace and add a profile such as `support-provider`. Choose the provider
+type, its approved base URL, the stored credential reference, and allowed fleets. Save, obtain
+approval, and confirm the profile is active.
+
+Run **Test connection** with the stored reference. Leave the one-time credential override off unless
+you deliberately need it. Inspect model discovery and its timestamp.
+
+**Check:** the intended profile is approved and discovery succeeds. This proves the profile check
+from Studio, not runtime egress, route placement, or consumer access.
+[Provider profiles](/governance/ai-providers) explains those boundaries.
+
+## 2. Create the route and its protections
+
+In **AI Routes**, create a Chat route named `support-summary`. Under **Manage providers**, select
+the approved profile and an endpoint-compatible discovered model. The provider model is different
+from the public alias you will publish later. Manual model IDs remain visibly unqualified.
+
+Configure:
+
+- **Authentication:** API Key with App-based validation and the expected header.
+- **Quota & Cost:** bounded usage and a daily cap, with a usable rate card or configured token rate.
+- **Guardrails and PII:** the controls needed for this application's data and output.
+- **Retry/fallback:** only the provider behavior you intend to allow; keep attempts bounded.
+
+For a route bound to an AI System, register and review the system, bind the route, and complete
+required evaluations before the release gate. A fleet name such as `dev` does not itself bypass
+system governance. Follow [AI Systems and evaluations](/governance/ai-systems).
+
+Run **Provider configuration test** with a small maximum output, such as 64 tokens:
+
+> Summarize this synthetic ticket in one sentence: A sample parcel arrived one day late and the customer requests a tracking update.
+
+**Check:** the result belongs to the final route revision and provider configuration. Editing the
+route/profile can make earlier test evidence stale. Retest after the final edit.
+
+## 3. Review and deploy
+
+Open **Deploy**, select the exact revision and AI fleet, then **Review release**. Review placement,
+authentication, pricing, evaluation evidence, changes, and App/Plan impact. Resolve blockers using
+the linked actions, then apply the reviewed revision.
+
+If relevant state changes, review again. Deployment records intent; step 5 verifies a consumer
+request against the serving runtime. Promotion and rollback repeat the release checks for an explicit
+revision. The provider/plugin editor may require undeploying the selected fleet before an edit;
+plan for that interruption rather than assuming an in-place zero-downtime edit.
+
+## 4. Publish a public alias and authorize an App
+
+In **Publish → Products**, create an **AI Gateway Product** for the same fleet:
+
+1. Add the deployed `support-summary` route.
+2. Set **Public Model ID** to `support-chat`.
+3. In the Plan, grant `support-chat` under **Consumer model access**.
+4. Set bounded token/cost terms appropriate for your test and activate the Product when ready.
+
+**Backing provider models (advanced)** separately restricts physical provider models. It does not
+set the public alias. A provider change may violate this restriction even when the public alias
+stays the same.
+
+Create a developer if needed, then an App in **Publish → Apps**. Subscribe it to this Product and
+Plan, and issue an API key. The subscription captures a frozen Plan snapshot. Updating the Plan
+later does not silently change existing subscription terms; publishing and deploying remain live
+configuration outside that snapshot.
+
+Copy the **API Key value**, not **Key ID**. Do not substitute a provider key or assume the App key
+is a JWT. For self-service, expose the Product in the intended Portal and follow
+[consumer onboarding](/publish/consumer-onboarding).
+
+## 5. Prove the consumer path
+
+Return to the route and select the intended fleet. Open **Run consumer test**, supply the temporary
+App key, choose `support-chat`, and use the same bounded synthetic prompt. Run the test.
+
+**Check:** success, fleet, serving revision, runtime, token usage, and configured cost. Open
+**Investigate request** for attempts, policy decisions, accounting, and trace/provenance links.
+Provider-only evidence cannot satisfy this check.
+
+Use **Quick Start** to obtain the server-generated connection details. It supplies the public URL,
+headers, alias, endpoint, and authentication mode. Resolve missing publication or URL settings
+instead of guessing a different gateway address.
+
+A cURL request has this shape. Set values from those connection details:
 
 ```bash
-AI_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8092"
-APP_API_KEY="<portal-issued-app-api-key>"
-test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key>" \
-  || { echo "Set APP_API_KEY in the local shell before invoking" >&2; exit 1; }
+WASL_AI_BASE_URL="https://<public-ai-host>/v1"
+WASL_TENANT_ID="<tenant-id>"
+WASL_FLEET_SLUG="<fleet-slug>"
+WASL_APP_API_KEY="<app-api-key-value>"
+
+curl --silent --show-error --include \
+  "${WASL_AI_BASE_URL}/chat/completions" \
+  -H "Authorization: Bearer ${WASL_APP_API_KEY}" \
+  -H "X-Tenant-ID: ${WASL_TENANT_ID}" \
+  -H "X-Fleet: ${WASL_FLEET_SLUG}" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"support-chat","messages":[{"role":"user","content":"Summarize: a sample parcel was one day late."}],"max_tokens":64}'
 ```
 
-<Steps>
-  <Step title="Register a provider profile and secret reference">
-    In Studio **Design → AI Providers**:
+The OpenAI-compatible client examples use the App key in the bearer header; follow your route's
+generated authentication example if it specifies a different mode. Never use a Studio session
+cookie as the model-call credential.
 
-    1. Select the provider type and an owner-approved base URL/region.
-    2. Choose a secret reference backed by the configured vault/provider. A route stores the reference,
-       not the secret value.
-    3. Set the provider status and governance mode. A provider profile that is disabled, missing a
-       credential, or outside the egress allowlist must fail closed.
-    4. Run the provider connection/health check from the control plane and record the result.
+**Expected:** an OpenAI-shaped chat-completion response. Wording varies by provider. Check a usable
+`choices` response and the request evidence rather than comparing generated text byte for byte.
 
-    Provider qualification is not uniform. OpenAI, Anthropic, and Gemini have protected evidence for
-    named revisions; Azure OpenAI, Vertex, and Bedrock remain Preview in the declared surface. Confirm
-    the [supported surfaces](../reference/surfaces) page before selecting a Preview provider.
-  </Step>
+## 6. Check failure and recovery
 
-  <Step title="Create the AI System record">
-    Open **Design → AI Systems** and create a record with:
+Try an unpublished model alias with the same App, then restore `support-chat` and confirm success.
+Unknown and unauthorized public aliases intentionally share `404 model_not_found`.
 
-    - purpose/process and accountable business owner;
-    - technical owner and affected populations;
-    - risk tier and risk classification;
-    - data sensitivity and decision impact;
-    - human oversight mode;
-    - lifecycle status, initially `draft`.
+| Symptom | Next check |
+|---|---|
+| Discovery fails | Stored reference, approval, base URL, egress, and unintended credential override. |
+| Provider evidence is stale | Retest the final revision/profile. |
+| Release blocked | Exact fleet, evaluation, authentication, or pricing remediation. |
+| `401` | Active App key value, expiry, and authentication mode. |
+| `404 model_not_found` | Public alias, Product publication, Plan alias entitlement, and fleet. |
+| `403 model_not_in_plan` | Backing provider/model violates the Plan restriction. |
+| Quota/cost denial | Remaining subscription terms, price availability, and requested output bound. |
+| `503 plan_usage_unavailable` | Accounting availability or price required to reserve a dollar cap. |
+| Provider timeout | Attempt timeline, deployed revision, timeout, and fallback settings. |
 
-    The lifecycle is non-linear. A system may move `draft → under_review → approved → active`, but it
-    can return to review, become `suspended`, or be retired. `retired` is terminal. A prohibited-risk
-    system cannot reach `approved` or `active`; high-risk records need an allowed oversight mode.
-  </Step>
+For a release regression, review a rollback and repeat consumer validation after it applies.
+[AI investigation](/operations/ai-investigation) explains how to interpret usage and missing prices.
 
-  <Step title="Define the route and plugins">
-    In **Design → AI Routes**, create a route revision that references the provider profile and an
-    OpenAI-shaped compatibility path. Configure only controls you can verify:
+## Streaming and Portal use
 
-    - `auth` resolves the App and subscription;
-    - `prompt-management` and `rag` add approved context when required;
-    - `pii` runs before and/or after provider execution according to the data policy;
-    - `guardrail` rejects prohibited content or prompt injection according to the configured mode;
-    - `limits`, `quota`, and `cost` cap resource use;
-    - `retry`, `circuit-breaker`, and fallback providers handle provider failure;
-    - `semantic-cache` is enabled only when cache keys and privacy boundaries are understood.
+For streaming, send `"stream": true`; clients must handle usage-only chunks without assuming
+`choices[0]` always exists. See [chat completions](/api-reference/ai/chat-completions).
 
-    Bind the route to the AI System and keep the route revision immutable after evaluation. The route
-    is a request policy bundle; it is not the system's purpose or evidence record.
-  </Step>
+The Portal playground uses the fleet URL from connection details. The Portal operator must allow
+additional exact base URLs through `PORTAL_AI_GATEWAY_ALLOWED_BASE_URLS`; the configured
+`PORTAL_AI_GATEWAY_BASE_URL` is approved by default. An unapproved URL is a setup error, not a reason
+to silently test another runtime.
 
-  <Step title="Produce evaluation evidence">
-    In the AI System detail view, open **Evaluations**:
-
-    1. Create an evaluation suite with a dataset provenance reference and metric definitions.
-    2. Run it against the exact route revision and `modelProfileKey` that the fleet will use.
-    3. Record metric values, artifact digest, evaluator, and independent review decision. Do not store
-       raw prompts, outputs, or samples in the evidence row by default.
-    4. Resolve failures, stale evidence, mismatched model profiles, and expiry before promotion.
-
-    Promotion rejects missing, failed, stale, future-dated, expired, revoked, or mismatched evidence
-    with `AI_EVALUATION_REQUIRED`. Evidence from another route revision is not interchangeable.
-  </Step>
-
-  <Step title="Deploy to a development fleet">
-    1. Move the AI System to `approved` only after required oversight and evidence exist.
-    2. Deploy the route revision to a development AI fleet through **Operate → Deployments**.
-    3. Verify the runtime heartbeat and route revision on that fleet.
-    4. Promote the same reviewed revision only after the development request and trace are understood.
-
-    Deployment is a control-plane operation. Provider secrets and fleet-specific egress settings are
-    resolved at runtime; do not copy credentials into a route file.
-  </Step>
-
-  <Step title="Publish a model catalog through Product and Plan">
-    In **Publish → Products**:
-
-    1. Add the AI route to a Product.
-    2. Create a Plan model catalog that lists only allowed model profiles.
-    3. Set token/rate quota and cost caps. A Plan may expose a route while hiding models the consumer
-       should not call.
-    4. Set the Product and Plan to **Active**, create or select an App, and subscribe it. The plan
-       snapshot captured for that subscription is the model/limit contract used by the runtime.
-    5. Issue an App key or OAuth credential through the normal Portal workflow.
-
-    The [entitlements guide](../publish/entitlements) covers the distinction between a valid bearer/key,
-    an active subscription, and a model allowed by the Plan snapshot.
-  </Step>
-
-  <Step title="Invoke buffered and streaming requests">
-    Buffered request:
-
-    ```bash
-    curl -sS -X POST "${AI_BASE_URL}/v1/chat/completions" \
-      -H "x-api-key: ${APP_API_KEY}" \
-      -H 'content-type: application/json' \
-      -d '{
-        "model": "<plan-allowed-model>",
-        "messages": [{"role":"user","content":"Return the word acknowledged."}],
-        "stream": false
-      }'
-    ```
-
-    Streaming request:
-
-    ```bash
-    curl -N -X POST "${AI_BASE_URL}/v1/chat/completions" \
-      -H "x-api-key: ${APP_API_KEY}" \
-      -H 'accept: text/event-stream' \
-      -H 'content-type: application/json' \
-      -d '{
-        "model": "<plan-allowed-model>",
-        "messages": [{"role":"user","content":"Return a short acknowledgement."}],
-        "stream": true
-      }'
-    ```
-
-    The wire format is OpenAI `chat.completion.chunk` SSE even when a non-OpenAI provider is selected.
-    Do not use the internal AI control port as consumer ingress.
-  </Step>
-
-  <Step title="Verify evidence and retention">
-    For each test request, capture the correlation ID and review:
-
-    - selected route revision and provider/model profile;
-    - policy decisions and guardrail outcomes;
-    - token, rate, quota, and cost records;
-    - evaluation/provenance references when a route is promotion-gated;
-    - AI transparency headers when `AI_TRANSPARENCY_HEADER=on`;
-    - retention behavior for usage, traces, audit, and evaluation metadata.
-
-    Evidence is not a promise that raw prompts or outputs are retained. Payload capture is intentionally
-    bounded and can be disabled or redacted. See [analytics](../operations/analytics) and [logs](../operations/logs-alerts).
-  </Step>
-
-  <Step title="Suspend or retire">
-    Use **Design → AI Systems → Status** for an explicit lifecycle transition:
-
-    - **Suspend** when a system needs an operational stop while preserving its evidence trail. Promotion
-      and active traffic checks should reject the suspended status.
-    - **Return to review** when purpose, risk, provider, or evidence changed.
-    - **Retire** when the system must never be reactivated. Preserve the audit and evidence records.
-
-    Do not delete a system to simulate suspension. The registry's transition revision is part of the
-    review record.
-  </Step>
-</Steps>
-
-## Failure modes
-
-| Symptom | Likely boundary | Check |
-| --- | --- | --- |
-| `401` | App credential or bearer validation | Credential status, provider trust, and header mode. |
-| `403` | Product/Plan or route authorization | Subscription status, tenant, and Plan snapshot. |
-| Model not visible | Frozen Plan model catalog | Confirm exact model profile is allowed by the active Plan. |
-| `AI_EVALUATION_REQUIRED` | Evidence absent/stale/mismatched | Re-run the suite for the exact route revision/model profile. |
-| Provider `5xx`/timeout | Egress, provider health, or fallback | Provider profile, allowlist, circuit state, and retry policy. |
-| System cannot activate | Prohibited risk or oversight failure | Correct risk/oversight through review; do not bypass the registry. |
-
-## Next steps
-
-Read [AI policy controls](../policies/ai), then use [traces](../operations/traces) to correlate a
-route decision with provider and cost evidence.
+Revoke temporary keys and remove disposable App access when finished. Continue with
+[AI Systems](/governance/ai-systems) or [MCP tools](/tutorials/mcp-served).

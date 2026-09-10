@@ -1,96 +1,83 @@
 ---
 title: "Policy model and execution order"
-description: "Attachments, canonical stages, scope, Policy Sets, and fail-closed behavior"
+description: "Understand definitions, attachments, stages, inheritance, and target scope."
 icon: "layer-group"
 ---
 
-An attachment combines a policy type, configuration reference, stage, and scope. The same policy
-definition can be reused by a Policy Set, while the attachment determines where it runs.
+A **definition** contains the type and configuration. An **attachment** references that definition
+and chooses its stage, optional target scope, and condition. A **Policy Set** reuses a group of
+attachments. Definitions alone do not execute.
+
+## The request lifecycle
 
 ```mermaid
 flowchart TB
-  Request[Ingress request] --> CORS[CORS and IP boundary]
-  CORS --> Auth[API key JWT OAuth2 Basic or mTLS]
-  Auth --> Config[KVM/secret references]
-  Config --> Limits[Size WAF bot threat validation]
-  Limits --> Rate[Rate limit quota spike arrest]
-  Rate --> Execute[Flow direct proxy or adapter]
-  Execute --> Resilience[Retry and circuit breaker]
-  Resilience --> Cache[Response cache store/lookup]
-  Cache --> Mask[Response data masking]
-  Mask --> Client[Consumer response]
-  Auth -. deny .-> Deny[Fail closed with status and audit]
-  Limits -. deny .-> Deny
-  Rate -. deny .-> Deny
+  Ingress[Incoming API request] --> ProxyRequest[proxy.request attachments]
+  ProxyRequest --> Flow[Flow execution]
+  Flow --> TargetRequest[target.request for a matching call]
+  TargetRequest --> Backend[Target or adapter]
+  Backend --> TargetResponse[target.response]
+  TargetResponse --> FlowResult[Flow continues or returns]
+  FlowResult --> ProxyResponse[proxy.response]
+  ProxyResponse --> Client[Client response]
+  Client --> PostClient[post.client hooks]
 ```
+
+A Flow can make zero, one, or several target calls. Each matching call reaches its target stages.
+The engine does **not** automatically sort attached policies into authentication, validation, and
+rate-limit categories. Review the effective order within each stage. Put authentication before a
+control that requires verified App identity.
 
 ## Canonical stages
 
-Use the current stage vocabulary in new bundles:
+| Stage | Use it to |
+|---|---|
+| `proxy.request` | Authenticate, validate, and admit the incoming request. This is the default when stage is omitted. |
+| `target.request` | Prepare or govern an individual backend/adapter call. |
+| `target.response` | Inspect or transform that call's response. |
+| `proxy.response` | Shape the final API response. |
+| `post.client` | Run supported completion hooks; it is too late to change the response already sent. |
 
-| Stage | Typical controls | Purpose |
-| --- | --- | --- |
-| `proxy.request` | CORS, IP, auth, size, WAF, threat, validation, rate/quota | Decide whether a request may enter the Flow. |
-| `target.request` | target auth, outbound headers, circuit/retry context | Guard a backend call. |
-| `target.response` | response validation, retry classification | Inspect or normalize an upstream response. |
-| `proxy.response` | masking, cache store, response headers | Protect and shape the response. |
-| `post.client` | audit/analytics hooks | Record completion evidence without changing authorization. |
+A policy type must support the selected stage and runtime hook. Response caching, for example,
+needs a lookup before Flow execution and a store after a successful result. It is not simply a
+last-step policy. AI route plugins have their own [AI lifecycle](/policies/ai).
 
-Legacy stage names may be read for existing bundles but should be rewritten to canonical names when
-saved. Do not mix stage vocabulary in a new Policy Set.
-
-## Scope and inheritance
-
-- **Bundle scope** provides defaults for every API in a bundle.
-- **API scope** applies to one operation and can add or override attachment references according to
-  the policy engine's merge rules.
-- **Route/product scope** is owned by the AI or consumer governance surface, not a random API policy.
-- **Fleet configuration** supplies secrets, identity providers, adapter instances, and runtime state;
-  it does not silently disable a bundle policy.
-
-## Policy Sets
-
-A Policy Set is a named bundle-scoped collection of attachments. Use it for a baseline such as auth,
-size, threat, and rate limits. Keep sensitive exceptions explicit at API scope and review the
-effective chain in the revision before deployment.
+## Attach and scope
 
 ```yaml
-name: public-api-baseline
 policies:
   - ref: policies/app-key.yaml
-    type: auth.apikey
     stage: proxy.request
-  - ref: policies/size.yaml
-    type: security.sizelimit
-    stage: proxy.request
-  - ref: policies/rate.yaml
-    type: rate.limit
-    stage: proxy.request
+  - ref: policies/backend-headers.yaml
+    stage: target.request
+    scope:
+      alias: orders-target
 ```
 
-## Fail-closed behavior
+A target scope selects the integration's alias, not a URL. Supported target selectors are `alias`,
+`aliasMatch`, or `adapterType`; use the editor's selector validation instead of combining arbitrary
+fields. Scope is for target stages. A selector that matches nothing means the policy does not run
+on that call. Conditions further restrict execution; verify both matching and nonmatching inputs.
 
-Malformed configuration, missing required secret/provider references, unsupported policy type, or
-unavailable mandatory state should reject or prevent deployment. Do not turn a security policy into
-`warn`/`log` solely to make a test pass. Validation policies may support explicit warn/log modes;
-document that exception and its risk.
+## Inheritance and overrides
 
-## Testing a chain
+The effective chain combines **bundle defaults → API-selected Policy Sets → direct API attachments**.
+Matching references at the same stage and normalized scope are deduplicated; the later attachment
+wins. Moving an attachment to another stage or scope changes its identity rather than overriding
+the old attachment. Inspect the effective chain after changes instead of assuming two entries cancel.
 
-1. Test each policy in Studio with a known-good and known-bad input.
-2. Create a revision and run deployment preflight.
-3. Invoke through the tenant/fleet hostname with a real placeholder credential substituted locally.
-4. Inspect correlation trace policy events and response status.
-5. Repeat in cluster mode when stateful policies use Redis.
+The referenced policy file owns its type. An attachment's type hint must agree with it. Policy Sets
+can reuse other sets, but missing references and cycles are invalid. Fleet configuration supplies
+resolved dependencies such as targets and secrets; it does not turn a missing policy into a pass.
 
-## Troubleshooting order
+## Verify behavior, then release
 
-When a request is denied, start with the earliest stage shown in the trace. `401` generally means
-identity; `403` means entitlement or policy authorization; `413`/`422` means size/contract; `429`
-means rate/quota/spike; `503` can be circuit, dependency, or readiness. An absent trace can mean the
-request was rejected before analytics or the retention window expired.
+1. Save definitions and attachments in an editable revision.
+2. Inspect the effective chain, inherited source, stage, scope, and condition.
+3. Exercise a positive case and the intended rejection case in the API test path.
+4. Preflight and deploy the revision to an isolated fleet.
+5. Repeat through the gateway with an App credential and inspect **Observability → Trace**.
 
-## Next steps
-
-Use the [policy catalog](/policies/catalog) to choose exact type keys, then read [authentication](/policies/authentication)
-or [validation and threat protection](/policies/validation-threat) for practical chains.
+Direct Flow tests bypass the API's policy chain. A successful editor simulation also does not prove
+fleet dependencies or runtime enforcement. Use [testing and debugging](/build/testing-debugging)
+and the [policy lifecycle guide](/policies/lifecycle) for the complete workflow.

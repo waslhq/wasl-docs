@@ -18,14 +18,14 @@ Keep changes factual, task-oriented, and explicit about support boundaries.
 - Keep diagrams legible at the normal documentation viewport. Use `flowchart TB` for a workflow with
   more than five relationships or verbose labels; reserve `flowchart LR` for short, compact paths.
 - Add new pages to the relevant group in `docs.json`, then run
-  `node scripts/validate-docs.mjs` and `npx mintlify@latest broken-links`.
+  `npm test`, `npm run validate`, and `npm run check:links`.
 - Section groups in `docs.json` are collapsible accordions: set `"expanded": true` for the group a
   reader should see first (the active group auto-expands when a reader lands on one of its pages).
 
 ## Scope and provenance
 
 The source of truth is the parent Wasl repository. When behavior is uncertain, omit the
-claim and link to an owner-approved source rather than guessing. The project owner must choose and
+claim and link to an verified source rather than guessing. The project owner must choose and
 add a license before publishing this repository; see `LICENSE`.
 
 ## Layout notes

@@ -1,59 +1,105 @@
 ---
-title: "Worker"
-description: "Worker runs asynchronous Flow jobs, schedules, retries, leases, listener fan-out, and dead-letter queue handling on port 8093"
-icon: "microchip"
+title: "Run durable background jobs"
+description: "Deploy Worker flows, submit and inspect jobs, schedule work, and recover from failed attempts."
+icon: "clock"
 ---
 
-Worker runs asynchronous Flow jobs, schedules, retries, leases, listener fan-out, and dead-letter
-queue (DLQ) handling on port `8093` with an internal control port `8193`.
+Use Worker when work should outlive a client request: a synchronization, scheduled import, event
+handler, or retryable integration. Worker executes FlowJS separately from request-serving gateways
+and stores job state in PostgreSQL.
 
-## Start and register
+## Prepare and deploy a Flow
 
-Create a fleet with runtime type `worker`, issue a one-time registration token, then start the
-runtime with the token in its environment:
+1. Create a `worker` fleet and enroll a healthy runtime.
+2. Create a bundle and Flow that use job input rather than assuming an HTTP request.
+3. Configure the fleet's targets, adapters, and secret references.
+4. Deploy the bundle revision to the Worker fleet.
+5. Publish the intended bundle access through a Product/Plan and subscribe the consumer App.
 
-```bash
-WASL_RUNTIME_TOKEN="<runtime-token>" ./run-worker.sh
-curl -s http://localhost:8193/health/live
-curl -s http://localhost:8193/health/ready
+A minimal synthetic Flow:
+
+```javascript
+response.json({
+  ok: true,
+  jobId: job.id,
+  attempt: job.attempt,
+  received: input || {}
+});
 ```
-
-Port `8193` is an internal control surface. `/control/health` remains a compatibility alias for
-readiness; use `/health/live` and `/health/ready` for new probes.
-
-Deploy a Worker-capable bundle to that fleet and publish it through a Product and Plan. Unpinned
-jobs run the revision currently deployed to the Worker fleet; pin a revision only when a test needs
-an inactive snapshot.
 
 ## Submit a job
 
-The target is a nested object:
+Use the public Worker URL and an authorized App credential:
 
 ```bash
-curl -s -X POST http://localhost:8093/jobs \
-  -H "Authorization: Bearer <portal-issued-app-key>" \
+WASL_WORKER_URL="http://<tenant-slug>.<fleet-slug>.localhost:8093"
+WASL_WORKER_KEY="<app-credential>"
+
+curl --silent --show-error --include "${WASL_WORKER_URL}/jobs" \
+  -H "Authorization: Bearer ${WASL_WORKER_KEY}" \
   -H 'Content-Type: application/json' \
-  -d '{
-    "target": {"bundleName": "worker-demo", "flowName": "echo"},
-    "payload": {"hello": "world"}
-  }'
+  -d '{"target":{"bundleName":"worker-demo","flowName":"echo"},"payload":{"hello":"world"}}'
 ```
 
-Worker authenticates a Portal App key in the `Authorization: Bearer` form. The bare localhost URL
-is a local-runtime shortcut; use the tenant/fleet hostname at the edge. Keep the key placeholder
-private and replace it only in a disposable shell.
+**Expected:** `202` with `jobId` and `QUEUED`. Acceptance is not completion. Keep the ID and poll
+`GET /jobs/{jobId}` with the same credential.
 
-An accepted request returns a job identifier and `QUEUED` status. Poll `/jobs/<job-id>`, cancel
-through `/jobs/<job-id>/cancel`, or replay a DLQ job through `/jobs/<job-id>/replay`.
+The target is a nested object. An unpinned target needs an active bundle deployment on the Worker
+fleet; otherwise submission returns `422 target_not_deployable` without enqueueing. A valid
+credential also needs access to the target bundle. Prefer deployed targets for normal use;
+explicit revision pinning has different submit-time checks and is an advanced testing choice.
 
-## Submit-time checks
+## Follow the lifecycle
 
-An unpinned target must have an active deployment on the Worker fleet or the request returns
-`422 target_not_deployable` without enqueueing. The App must also be subscribed to the target bundle,
-otherwise the request is `403`. Use Worker when retries, leases, or DLQ semantics matter or when a
-client request should not wait for the work.
+```mermaid
+flowchart TB
+  Queued[Queued] --> Running[Running with lease]
+  Running --> Success[Succeeded]
+  Running --> Retry[Retry scheduled]
+  Retry --> Queued
+  Running --> Dead[Dead letter]
+  Dead --> Review[Review and correct cause]
+  Review --> Replay[Replay as a new job]
+  Replay --> Queued
+```
 
-## Next steps
+Inspect attempts, last error, target revision, and timestamps in Studio's Worker workspace. A lease
+coordinates pickup; it does not make external writes exactly once. An interrupted attempt can
+leave an external side effect even if no successful result was recorded. Design downstream writes
+with a stable business idempotency key or reconciliation strategy.
 
-Compare [Event Gateway](/gateways/event) fan-out with [MCP cross-plane bindings](/gateways/mcp),
-then use [Verify and troubleshoot](/getting-started/verify) for job health and trace checks.
+## Schedules and listeners
+
+Create a schedule for a specific tenant, fleet, target Flow, cron expression, and timezone. Review
+the next-fire preview before enabling it. Start with a synthetic payload, inspect the materialized
+job, and disable the test schedule after verification.
+
+Worker hosts listener workloads and can receive Event Gateway fan-out. Confirm the listener owner
+and fleet; do not accidentally run multiple independent owners for the same listener configuration.
+Event produce and Worker enqueue are separate steps. See [Event-to-Worker](/tutorials/event-worker)
+for partial success and replay decisions.
+
+## Cancel and replay deliberately
+
+- `POST /jobs/{jobId}/cancel` requests cancellation. It does not reverse completed external writes.
+- `POST /jobs/{jobId}/replay` creates a new job from a dead-lettered job. Keep the original ID for audit.
+- A second replay of the same dead-letter record returns `409`; it does not create unlimited copies.
+
+Before replay, fix the root cause and inspect whether the original attempt partially changed a
+backend. Replay only a reviewed bounded set; bulk replay can overload a recovering service.
+
+## Troubleshoot
+
+| Symptom | Check |
+|---|---|
+| `400 target is required` | Use `target.bundleName` and `target.flowName`, not flat fields. |
+| `401` / `403` | App credential state and target-bundle subscription. |
+| `422 target_not_deployable` | Bundle deployment on the intended Worker fleet. |
+| Stays queued | Runtime heartbeat, fleet, capability, schedule time, and queue capacity. |
+| Repeated attempts | Retry classification, target health, and idempotency. |
+| Dead-letter growth | Common failure reason and recovery rate; stop generating avoidable failures. |
+| `503` during credential checks | Credential-store availability; do not bypass authentication. |
+
+Send `X-Correlation-ID` to join job attempts to upstream requests. Worker records payload-free
+attempt events; use **Open trace** to investigate. Continue with [job reference](/api-reference/worker/jobs)
+and [operational monitoring](/operations/analytics).

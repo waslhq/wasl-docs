@@ -1,0 +1,68 @@
+---
+title: "Investigate an AI request"
+description: "Follow a model call through route selection, provider attempts, policy decisions, token usage, pricing, and provenance."
+icon: "magnifying-glass-chart"
+---
+
+Begin with the request's correlation ID, tenant, fleet, public alias, and time. AI evidence comes
+from different checks: provider discovery, route tests, release review, and deployed consumer
+requests. Use the evidence for the path you are investigating.
+
+## Open the request
+
+From a route's consumer-test result, choose **Investigate request**. For application traffic, find
+the request in the AI observability view and follow its trace/provenance links. Keep the same tenant,
+fleet, and time range when moving between views.
+
+1. Confirm the public alias and resolved route/revision.
+2. Confirm the serving runtime and fleet.
+3. Inspect authentication, entitlement, guardrail, and limit decisions before provider work.
+4. Review provider attempts in order, including retry/fallback outcomes and durations.
+5. Inspect token usage, cost source, and accounting status.
+6. Follow trace and governance provenance when available.
+
+**Check:** the evidence belongs to this consumer request. A green provider test for another revision
+cannot explain why a published App call was denied.
+
+## Read usage and cost correctly
+
+| Display | Interpretation |
+|---|---|
+| Provider-reported usage | The upstream supplied usage for that request. |
+| Estimated usage | Wasl used an estimate; treat it as an estimate when comparing bills. |
+| Configured cost | Computed from the configured rate source, not necessarily the provider invoice. |
+| Missing price or unavailable cost | Unknown/unavailable, not measured zero. |
+| Reservation/accounting failure | A cap may block the request when usable accounting is required. |
+
+Use a positive rate card or configured rate when dollar caps require reservation. A bounded
+maximum output keeps a test's exposure predictable. Plan snapshots preserve subscribed terms;
+changing the current Plan does not silently rewrite an existing subscription.
+
+## Diagnose by boundary
+
+| Symptom | Evidence to inspect | Action |
+|---|---|---|
+| `401` before provider work | App key/token status and authentication mode | Use the intended active credential. |
+| `404 model_not_found` | Alias, publication, Plan alias selector, fleet | Check the published consumer contract. |
+| `403 model_not_in_plan` | Resolved provider/model and frozen Plan restriction | Review provider change or subscription terms. |
+| `429` or cap denial | Token/request/cost counters and remaining allowance | Wait for reset or review authorized limits. |
+| `503 plan_usage_unavailable` | Accounting and pricing availability | Restore the required accounting dependency. |
+| Long latency | Attempt count, timeout, fallback, and provider duration | Bound retries and fix the slow dependency. |
+| Unexpected provider | Released route, provider profile, fallback order | Compare current serving revision with release intent. |
+| Missing request detail | Filters, export/retention state, correlation support | Check the evidence source rather than assuming zero traffic. |
+
+## Streaming needs a separate check
+
+Output already sent to a client cannot be retracted. A post-stream inspection verdict may provide
+observational evidence without preventing those bytes from being delivered. Review the configured
+streaming policy mode and inspection coverage; do not describe post-audit as output blocking.
+See [AI policies](/policies/ai).
+
+## Save useful incident evidence
+
+Record identifiers, timestamps, serving revision, provider attempt outcomes, token/cost provenance,
+and the governing decision. Keep credentials and raw sensitive prompts/outputs out of tickets and
+screenshots. Use the supported retention and legal-hold workflow if evidence must be preserved.
+
+After a fix, repeat a bounded consumer request with a new correlation ID and compare its path.
+Continue with [traces](/operations/traces) or [release workflow](/tutorials/ai-application).
