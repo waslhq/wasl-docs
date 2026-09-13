@@ -22,6 +22,16 @@ Keep changes factual, task-oriented, and explicit about support boundaries.
 - Section groups in `docs.json` are collapsible accordions: set `"expanded": true` for the group a
   reader should see first (the active group auto-expands when a reader lands on one of its pages).
 
+## Public audience
+
+This repository is publicly available customer documentation. Describe supported behavior,
+setup, verification, troubleshooting, and customer responsibilities. Keep internal cloud
+resource inventories, signing-operator procedures, release gate histories, CI workarounds,
+test tenant names, and implementation trackers in the parent repository's internal docs.
+Do not direct customers to internal runbooks as a prerequisite. Public certificate fingerprints,
+expiry dates, customer configuration variables and supported-version limits belong here when
+needed to operate Wasl safely.
+
 ## Scope and provenance
 
 The source of truth is the parent Wasl repository. When behavior is uncertain, omit the
