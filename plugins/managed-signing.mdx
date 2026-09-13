@@ -1,24 +1,16 @@
 ---
-title: "Managed publisher signing"
-description: "Verify OCI-signed Wasl plugins, install publisher trust, and plan certificate renewal"
+title: "Verify plugin publisher trust"
+description: "Install trusted publisher certificates and verify signed Wasl plugins"
 icon: "signature"
 ---
 
-Wasl uses separate OCI Vault keys for release inventories, plugin bundles, and commercial
-licenses. Signing takes place in authenticated OCI Cloud Shell; private signing keys remain
-inside OCI. Customer installations verify signatures locally and do not need OCI credentials
-or a connection to OCI.
+Wasl verifies signed plugins against the publisher certificates trusted by your installation.
+Verification runs locally: your deployment does not need access to the publisher's signing
+service or private keys.
 
-## Current release scope
-
-The signed 0.1.0 JDBC, Kafka and Redis bundles are packaged with Studio's Marketplace. Their
-Production qualification covers PostgreSQL 17.10, Kafka 3.9.2 with a single broker, and Redis
-7.4.11 standalone respectively. Other variants need separate qualification. The other eight
-installable connectors remain Beta, including pgvector.
-
-The release inventory and plugin signatures were independently verified. This does not mean
-that every platform deployment format has been published. Linux/container release packaging
-and registry publication are separate operations.
+Before installing a connector, review its [supported configurations](/plugins/adapters).
+A Production label describes connector maturity; certificate trust determines whether your
+installation accepts a particular signed bundle.
 
 ## Install publisher trust
 
@@ -56,39 +48,18 @@ complete bundle content inventory. Modified, added, or removed bundle files inva
 signed content check. A Production badge describes qualification; it is separate from the
 verification result of a particular installation.
 
-For release files, a detached signature authenticates `RELEASE-SHA256SUMS`, which authenticates
-the listed tarball, bundles, SBOMs and public verification material. This is an explicit release
-verification step; the launcher does not automatically enforce that inventory signature.
-These file signatures are not interchangeable with Cosign or native OCIR image signatures.
+## Update or remove publisher trust
 
-## Publisher operations
+Before a publisher certificate expires, obtain the renewed certificate and supported plugin
+release from your trusted distribution channel. Verify the new fingerprint, import the new
+certificate using its manifest ID, and install the updated bundle. An expired certificate can
+prevent an older bundle from being installed, even if it was originally signed while valid.
 
-The parent repository's `tools/oci-signing` utility uses OCI's
-`SHA_256_RSA_PKCS1_V1_5` algorithm with a SHA-256 digest and an explicitly pinned key version.
-This matches Wasl's `SHA256withRSA` plugin signature and RS256 license format. Before signing,
-it checks the configured vault, key identity, enabled state, HSM protection and RSA key size.
-It verifies each returned signature locally before accepting the output.
-
-Release and plugin signing identities should be separate from commercial license issuance.
-The license key's existence does not issue an entitlement or activate enforcement. Commercial
-deployments separately configure `WASL_LICENSE`, `WASL_LICENSE_PUBLIC_KEY` and
-`WASL_LICENSE_ENFORCEMENT`; the enforcement default is `off`.
-
-The operator runbook and exact OCI resource inventory are maintained in the parent repository's
-`docs/operations/OCI_MANAGED_SIGNING.md`. No private keys or OCI login credentials belong in
-plugin bundles, customer configuration, or documentation.
-
-## Renew and revoke trust
-
-Prepare renewal before certificate expiry. Wasl checks current validity and has no trusted
-signing timestamp exemption: retaining an expired certificate does not keep old bundles
-installable. Re-sign supported bundles, distribute the renewed public certificate and new
-manifest certificate ID, and verify the upgrade before expiry. Preserve immutable old release
-artifacts and their evidence.
-
-Disabling a key in OCI prevents further authorized signing but does not revoke public trust
-already distributed to offline installations. Respond to a compromise by removing affected
-publisher trust from customer stores through the incident process, alongside OCI access changes.
+If the publisher announces a compromised certificate, follow the security advisory to remove
+affected trust and update your plugins. Offline installations must apply these changes locally;
+a change to the publisher's signing service does not automatically update your certificate store.
+Coordinate removal with your deployment owners because it can prevent affected plugins from
+loading.
 
 ## Next steps
 
