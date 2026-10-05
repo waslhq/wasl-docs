@@ -1,0 +1,33 @@
+---
+title: "context binding"
+description: "Request-scoped variables and supported Apigee-style request/response names."
+icon: "sliders"
+---
+
+`context.getVariable(name)` reads a variable. `context.setVariable(name, value)` writes request-scoped state. This compatibility surface does not implement every Apigee variable.
+
+## Supported reads
+
+| Name | Result |
+|---|---|
+| `request.content`, `response.content` | Raw content. |
+| `request.verb`, `request.path`, `request.querystring` | Current request metadata. |
+| `request.headers`, `request.header.names` | Header snapshot / names. |
+| `request.header.<name>`, `response.header.<name>` | Selected header. |
+| `request.queryparams`, `request.pathparams` | Parameter snapshots. |
+| `request.queryparam.names`, `request.pathparam.names` | Parameter names. |
+| `request.queryparam.<name>`, `request.pathparam.<name>` | Selected parameter. |
+| Custom names | Invocation-local stored values; missing names return a missing value. |
+
+## Writes and example
+
+Use direct request/response bindings for ordinary HTTP mutations. Supported context setters include raw content, query/path parameter state, header values, and `response.status` / `response.status.code`. A setter name does not imply an equivalent getter alias: use `response.status` directly when reading status.
+
+```javascript
+context.setVariable('orders.resultCount', 2);
+response.json({count: context.getVariable('orders.resultCount')});
+```
+
+Test two independent invocations to confirm your custom variable is set in each. Context is not a database, cross-request cache, job checkpoint, or mechanism for trusted identity. Do not assume a manually written `auth.*` variable authenticates a caller.
+
+Continue with [request](/reference/flow/request), [response](/reference/flow/response), and [policy lifecycle](/policies/lifecycle).

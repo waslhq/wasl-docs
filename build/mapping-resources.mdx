@@ -1,0 +1,114 @@
+---
+title: "Existing mapping resources"
+description: "Use versioned mapping resources from Flow JS or Canvas without the retired Bundle Mappings workspace."
+icon: "file-lines"
+---
+
+The resource mapping engine remains supported in API Gateway and Worker. A resource is a
+`resources/mappings/<name>.mapping.json` file in the caller's bundle revision. Call it from
+Flow JS with `flow.map(name, input)`, or select it in a Canvas **Mapping** task.
+
+New visual field authoring uses [mapping inside Canvas](/build/mappings). These resource rules
+and Canvas object expressions are different formats; no automatic conversion is required to
+continue running an existing resource.
+
+## A small complete example
+
+Keep this definition as `resources/mappings/customer-to-crm.mapping.json` in the bundle revision:
+
+```json
+{
+  "version": 1,
+  "name": "Customer to CRM",
+  "rules": [
+    {"id": "id", "source": "$.customerId", "target": "externalId", "required": true},
+    {"id": "name", "source": "$.name", "target": "displayName", "operation": "trim", "required": true},
+    {"id": "country", "source": "$.country", "target": "countryCode", "operation": "upper", "default": "SA"}
+  ],
+  "tests": [{
+    "name": "Normalize customer",
+    "input": {"customerId": "C-42", "name": " Sara ", "country": "sa"},
+    "expected": {"externalId": "C-42", "displayName": "Sara", "countryCode": "SA"}
+  }]
+}
+```
+
+Call it from a Flow in the same bundle revision:
+
+```javascript
+const customer = flow.map('customer-to-crm', input);
+response.json(customer);
+```
+
+**Expected:** the fixture returns the three destination fields shown above. `flow.map` resolves
+inside the caller's tenant and revision; it does not select the latest mapping from another release.
+
+## Choose the right rule
+
+| Need | Rule or option | Detail that matters |
+|---|---|---|
+| Rename a field | `copy` (the default) | Preserves its JSON value and type. |
+| Supply a constant | `constant` with `value` | Useful for a downstream source-system code. |
+| Normalize text | `trim`, `upper`, `lower`, `replace` | Replacements are literal, not regular expressions. |
+| Combine fields | `concat` | Arguments are source references or explicit values. |
+| Convert a code | `lookup` | Set a fallback deliberately; an unknown key can otherwise fail. |
+| Calculate money | `decimal`, `multiply`, `round`, `sum` | Exact results are strings; decide the rounding point. |
+| Convert dates | `formatDate` | Set input/output patterns and time zones explicitly. |
+| Transform array objects | `each` | Nested rules run for each item. |
+| Reuse a mapping | `mapping` | Resolves another mapping in the same revision. |
+| Apply domain logic | `custom` | A synchronous named JavaScript function with JSON input/output. |
+
+The resource format can compose ordered operations. Rounding each line before summing can differ
+from rounding only the final total; test the rule order explicitly.
+
+## Arrays and source paths
+
+Use an `each` rule with nested item rules for an object array. Within those rules, `@` refers to
+the current item; `$` still refers to the original input.
+
+- `$.customer.name` selects a field from the original input.
+- `@.sku` selects the current item's SKU.
+- `$.items[].price` projects values while preserving item count; a missing value becomes `null`.
+- Use JSON Pointer syntax such as `$/customer.name` for a literal property containing a dot.
+
+Destination paths must not collide. Assigning both `customer` and `customer.name` is rejected,
+as are duplicate destination assignments.
+
+## Missing fields, nulls, and validation
+
+A default replaces an absent or null source and preserves `false`, `0`, and an empty string.
+An absent optional field is omitted; `required` demands a non-null result. Set `omitIfNull` to omit
+a null result. These rules do not automatically imply a non-empty string or a business-valid value.
+
+Optional input/output schemas validate the whole document. Local JSON Schema references are
+supported; remote references are rejected. A preview error is useful evidence—do not replace all
+failures with defaults simply to make a sample pass.
+
+## Custom functions
+
+A `custom` rule references a script resource and named synchronous function. Export the function
+from that resource and keep its reference in the mapping definition:
+
+```javascript
+exports.normalizeAccount = function (value) {
+  return String(value).trim().toUpperCase();
+};
+```
+
+The function receives the selected value and configured arguments. It has the shared `utils`
+toolkit, but no HTTP, adapters, secrets, filesystem, process, or Java host access. Return
+JSON-compatible data; promises and non-finite numbers are not supported. Save both the function
+resource and its mapping reference.
+
+## Test and release
+
+Include a normal record, missing required value, explicit null, zero/false, empty array, and
+malformed date or number. Saved fixtures compare expected output or an expected diagnostic code.
+Editing a resource requires an editable Draft revision and write access. Test it through a Flow
+that invokes `flow.map`, or use the supported fixture/preview tooling for the resource format.
+
+Deploy the containing bundle revision. Run an API or Worker request that invokes the mapping;
+preview success alone does not verify the caller's authentication, target, or deployed revision.
+
+Continue with [integration utilities](/build/integration-utilities) for scripted transformations,
+or [test and debug](/build/testing-debugging) for the complete request path.

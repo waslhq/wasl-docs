@@ -1,0 +1,105 @@
+---
+title: "security.threat-protection policy"
+description: "Guard against JSON/XML bombs, SQL injection, and XSS attacks"
+icon: "shield"
+---
+
+Use this page to configure and verify `security.threat-protection`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Detect structural JSON/XML bombs and SQL-injection/XSS signatures before Flow execution.
+- **Phase/surface:** `proxy.request`; API/Event payloads and any route that opts into the policy.
+- **Essential fields:** nested `jsonThreatProtection` (`enabled`, `maxContainerDepth`, `maxObjectKeyCount`, `maxObjectEntryNameLength`, `maxObjectEntryValueLength`, `maxArrayElementCount`), `xmlThreatProtection` (`enabled`, `maxNodeDepth`, `maxAttributeCount`, `maxAttributeNameLength`, `maxTextNodeLength`, `maxChildCount`), `sqlInjectionProtection` (`enabled`, `scanBody`, `scanQueryParams`, `scanHeaders`), and `xssProtection` (`enabled`, `scanBody`, `scanQueryParams`). All sections default enabled with limits 10/50/128/4096/100 for JSON and 10/20/128/8192/100 for XML; SQL body/query are enabled, header scanning disabled; XSS body/query are enabled.
+- **Minimal example:**
+
+  ```json
+  {"type":"security.threat-protection","jsonThreatProtection":{"enabled":true,"maxContainerDepth":10,"maxObjectKeyCount":50,"maxObjectEntryNameLength":128,"maxObjectEntryValueLength":4096,"maxArrayElementCount":100},"sqlInjectionProtection":{"enabled":true,"scanBody":true,"scanQueryParams":true,"scanHeaders":false},"xssProtection":{"enabled":true,"scanBody":true,"scanQueryParams":true}}
+  ```
+
+- **Common errors:** structural violations return `JSON_THREAT_DETECTED` or `XML_THREAT_DETECTED` (`400`); SQLi/XSS matches return `SQL_INJECTION_DETECTED` or `XSS_DETECTED` (`400`). These are signatures, not a guarantee of complete attack detection.
+- **Related guide:** [Validation and threat protection](/policies/validation-threat#structural-and-injection-protection).
+
+## Configuration
+
+Guard against JSON/XML bombs, SQL injection, and XSS attacks
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects configured structural or injection threats before flow execution; early rejection bypasses normal response policies.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `jsonThreatProtection` | `object` | Not set | Optional or defaulted. |
+| `xmlThreatProtection` | `object` | Not set | Optional or defaulted. |
+| `sqlInjectionProtection` | `object` | Not set | Optional or defaulted. |
+| `xssProtection` | `object` | Not set | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.threat-protection",
+  "jsonThreatProtection": {
+    "enabled": true,
+    "maxContainerDepth": 10,
+    "maxObjectKeyCount": 50,
+    "maxObjectEntryNameLength": 128,
+    "maxObjectEntryValueLength": 4096,
+    "maxArrayElementCount": 100
+  },
+  "xmlThreatProtection": {
+    "enabled": true,
+    "maxNodeDepth": 10,
+    "maxAttributeCount": 20,
+    "maxAttributeNameLength": 128,
+    "maxTextNodeLength": 8192,
+    "maxChildCount": 100
+  },
+  "sqlInjectionProtection": {
+    "enabled": true,
+    "scanBody": true,
+    "scanQueryParams": true,
+    "scanHeaders": false
+  },
+  "xssProtection": {
+    "enabled": true,
+    "scanBody": true,
+    "scanQueryParams": true
+  }
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | A bounded normal JSON/XML payload. |
+| Negative or degraded | Use controlled synthetic depth/size or signature violations. |
+| Evidence | Verify configured inspection boundaries; do not run unbounded payload generation against shared services. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

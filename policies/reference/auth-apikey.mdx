@@ -1,0 +1,82 @@
+---
+title: "auth.apikey policy"
+description: "App-issued API key validation with product/plan authorization"
+icon: "lock"
+---
+
+Use this page to configure and verify `auth.apikey`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Read a Portal-issued App key from a header or (when explicitly enabled) a query parameter. Static `apiKey`/`apiKeys` values and `usePortalValidation` are rejected.
+- **Phase/surface:** `proxy.request`; attach to an HTTP surface whose gateway has Portal App-key integration enabled.
+- **Essential fields:** `headerName` (`x-api-key`), `queryParamName` (`apikey`), `allowHeader` (`true`), `allowQueryParam` (`false`), and `realm` (`API`). These are the only fields consumed by this policy's configuration.
+- **Minimal example:**
+
+  ```json
+  {"type":"auth.apikey","headerName":"x-api-key","allowHeader":true,"allowQueryParam":false,"realm":"Orders API"}
+  ```
+
+- **Common errors:** `apikey.provider_unavailable` (`503`) when the app-key backend is unavailable; missing or invalid values are `401`. The policy publishes resolved app context when the gateway has already validated the key. Product/Plan enforcement is a separate gateway concern. A legacy `enforceProductPlan` value is accepted but does not control that check.
+- **Related guide:** [Authentication policies](/policies/authentication#api-key-and-basic-auth).
+
+## Configuration
+
+App-issued API key validation with product/plan authorization
+
+**Category:** Authentication. **Stages:** `proxy.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects invalid or missing API keys before flow execution; normal responses are not reached.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `mode` | `string` | `app_keys` | Optional or defaulted. Read-only in Studio. Always validates app-issued API keys from consumer/portal credentials. |
+| `headerName` | `string` | `x-api-key` | Optional or defaulted. |
+| `queryParamName` | `string` | `apikey` | Optional or defaulted. |
+| `allowHeader` | `boolean` | `true` | Optional or defaulted. |
+| `allowQueryParam` | `boolean` | `false` | Optional or defaulted. |
+| `realm` | `string` | `API` | Optional or defaulted. |
+| `enforceProductPlan` | `boolean` | Not set | Optional or defaulted. Accepted for existing documents. API-key product/plan authorization is performed by the gateway independently of this legacy value. |
+
+**Starting definition**
+
+```json
+{
+  "type": "auth.apikey",
+  "mode": "app_keys"
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | An active App key with the required subscription. |
+| Negative or degraded | Omit the key, use a revoked test key, and isolate a validation-store outage. |
+| Evidence | Compare 401, gateway entitlement denial, and provider-unavailable 503 separately. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

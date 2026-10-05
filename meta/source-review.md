@@ -38,3 +38,71 @@ execute database bootstrap/restore, change live tenants or deployments, call pai
 or repeat all gateway integration tests. Those operations would change a running environment and
 are not required to validate a documentation edit. Existing licensing and supported-release decisions
 remain with the project owner.
+
+## PR #234 documentation follow-up (2026-10-05)
+
+Reviewed against merged application commit `f50a2032`. Updated customer-facing bundle authoring,
+deployment, policy lifecycle, HTTP tutorial, trace inspection and local log export guidance.
+
+- Numbered drafts save in place; copying uses selected saved source, including older revisions.
+- Sealing precedes placement publication; failure or undeployment does not restore editability.
+- Stale source tokens apply across bundle assets; source deletion guards use selected revision references.
+- Final API exchange events include mocks/early route-policy responses and honor resolved privacy,
+  fail-closed unresolved privacy and 5,000-character limits. Metrics events remain payload-free.
+- Native Event Details drawer supports event navigation, copying and keyboard dismissal.
+- Local Docker Loki/Grafana provisioning, generated ignored credentials, native structured export,
+  Docker hostname choice, LogQL filtering and retained volumes are documented.
+- Public deployment guidance removes table/projection implementation details and public version
+  guidance removes maintainer-only release tooling. No supported release or new runtime guarantee is declared.
+
+Source inspected: RevisionManagementService, PolicyEditGuard, BundleAssetReferences, revision
+controllers, ApiTraceSnapshot, GatewayRequestHandler, TraceViewer, .env.example and conf/observability.
+
+Verification for this follow-up: four validator tests passed; navigation/link/anchor/asset/frontmatter/JSON checks and MDX compilation passed across 111 pages; Mintlify reported no broken links. Browser preview confirmed the changed deployment, Loki/logs and trace pages render with their new sections and examples. This was documentation verification, not a fresh runtime qualification.
+
+## Independent documentation hosting
+
+The public repository now builds its MDX and `docs.json` navigation into a static HTML site.
+Pagefind indexes public article content; the build excludes maintainer notes and source files.
+The generated site ships local search and diagram assets and supports an optional hosting prefix.
+`README.md` documents build, preview, static hosting and search troubleshooting.
+
+Validation: eight unit/authoring tests, the 111-page content and MDX validators, and generated-site
+HTTP integration checks for root and `/wasl-docs` builds. Browser checks covered Loki/Kafka/revision
+search, matching section links, pagination, keyboard controls, mobile navigation and diagrams.
+This qualifies the documentation build; it does not qualify application runtime behavior.
+
+## Flow JS, adapter, policy, and fleet documentation expansion (2026-10-05)
+
+Added six public pages: Flow JS adapter recipes, JDBC, Kafka, Redis, a policy configuration
+walkthrough, and the complete policy configuration reference. Expanded the Flow JS binding guide
+and fleet operations guide. Connected the new guides through section overviews and navigation.
+
+Source reviewed: FlowEngine, AdapterBinding, HttpBinding, FlowRequestBinding, FlowResponseBinding,
+FlowModuleLoader, plugin configuration/secret resolution, JdbcAdapter, KafkaAdapter, RedisAdapter,
+policy-catalog.json, JSONSchemaValidationPolicy, policy configuration validation, policy attachment
+resolution, fleet controller/service, runtime enrollment, fleet UI, and bundle fleet variable loading.
+The customer guides distinguish Studio tests from deployed verification, JDBC affected-row results,
+Kafka ACK/offset commit boundaries, Redis SET/EXPIRE separation, optional-cache recovery, and
+non-atomic database-to-event workflows. They do not imply npm clients run inside Flow JS.
+
+Policy field tables and templates are generated from the checked-in maintainer snapshot. The
+public reference includes supported stages, dependencies, conditional stage restrictions, aliases,
+and compatibility wrappers. Corrected the earlier unsupported JSON Schema example and blanket
+API-key enforceProductPlan instruction. Documented partial schema keyword support, reserved
+post.client and mTLS revocation behavior, and response-hook/privacy boundaries. Fleet guidance
+includes registration tokens, logical profile names, rollout evidence, promotion, draining, and
+retirement. Workbench variables are not presented as automatic Flow env injection.
+
+Validation: all 18 authoring/example unit tests passed. JavaScript is extracted from the actual
+published guides and tested using fixture bindings for valid/invalid inputs, empty and missing
+rows, Kafka result envelopes and failures, Redis operations, optional cache failures, required
+database failures, and database-to-event behavior. The generated reference matches all 26 types
+and their fields/templates in the snapshot. Navigation, links, anchors, assets, icons, JSON syntax,
+and MDX compilation passed for 117 pages. Root and /wasl-docs HTTP site integration checks passed;
+Pagefind indexes all 117 public pages and excludes maintainer notes. Browser review verified
+JDBC search/deep links, copying the SQL script, combined adapter recipes, the policy walkthrough
+and all policy tables, direct policy navigation, and fleet guide rendering without console errors.
+
+These checks verify documentation rendering and example logic. They do not claim live backend
+connectivity, plugin qualification, runtime enrollment, or production deployment verification.

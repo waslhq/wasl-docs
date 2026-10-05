@@ -7,8 +7,8 @@ icon: "webhook"
 <Info>`GET http://<tenant-slug>.<fleet-slug>.localhost:8091/events/{endpointId}/stream?subscriptionId=…`</Info>
 
 Consumes records from a published, deployed event endpoint. Two transports are available: SSE
-streaming (below) and long-poll via `/subscriptions/{subscriptionId}/records` with offset commits
-through `/subscriptions/{subscriptionId}/commit`. The subscription is an App entitlement, not an
+streaming (below) and long-poll via `/events/{endpointId}/subscriptions/{subscriptionId}/records` with offset commits
+through `/events/{endpointId}/subscriptions/{subscriptionId}/commit`. The subscription is an App entitlement, not an
 unauthenticated topic handle.
 
 ## Path parameters
@@ -44,8 +44,8 @@ curl -N "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>/s
 
 ## Long-poll
 
-- `GET /subscriptions/{subscriptionId}/records` — long-poll for the next batch of records.
-- `POST /subscriptions/{subscriptionId}/commit` — commit consumed offsets.
+- `GET /events/{endpointId}/subscriptions/{subscriptionId}/records` — long-poll for the next batch of records.
+- `POST /events/{endpointId}/subscriptions/{subscriptionId}/commit` — commit consumed offsets.
 
 ## Errors
 
@@ -60,3 +60,26 @@ curl -N "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>/s
 - An empty stream usually means broker health, topic records, or subscription offsets — not a
   missing endpoint.
 - See the [Event Gateway guide](/gateways/event) and [Verify and troubleshoot](/getting-started/verify).
+
+## Long-poll and commit example
+
+```bash
+curl --fail-with-body "${EVENT_BASE_URL}/events/<endpoint-id>/subscriptions/<subscription-id>/records?max=50&timeoutMs=5000" \
+  -H "x-api-key: ${EVENT_KEY}"
+```
+
+The default maximum is 50 records, capped at 500; wait time defaults to 5000 ms and is capped at
+30,000 ms. Process the returned records successfully before committing. Commit the **next offset
+to read**, which is the last processed offset plus one:
+
+```bash
+curl --fail-with-body -X POST "${EVENT_BASE_URL}/events/<endpoint-id>/subscriptions/<subscription-id>/commit" \
+  -H "x-api-key: ${EVENT_KEY}" \
+  -H 'Content-Type: application/json' \
+  -d '{"offsets":[{"topic":"<allowed-topic>","partition":0,"offset":43}]}'
+```
+
+The topic must be within the subscription's scope. A successful commit returns `ok: true` and a
+count of committed partition entries. A Kafka rebalance or absent active consumer-group member
+can make a commit fail with `502`; investigate group/session health and reconcile processed
+records before retrying. HTTP consumption and commit are not an exactly-once processing guarantee.

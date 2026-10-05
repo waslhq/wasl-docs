@@ -1,0 +1,80 @@
+---
+title: "quota policy"
+description: "Long-term usage quota limits (daily, weekly, monthly) — Redis-backed in cluster mode"
+icon: "calendar"
+---
+
+Use this page to configure and verify `quota`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Count cumulative usage over a daily, weekly, or monthly period, with optional overage.
+- **Phase/surface:** `proxy.request`; API, AI, Event, or another request surface.
+- **Essential fields:** `maxQuota` (`1000`), `quotaPeriod` (`daily`), `keyStrategy` (`user`), optional `keyName`/`identifier`, `allowOverage` (`false`), and `overageMultiplier` (`2.0`, must be greater than 1).
+- **Minimal example:** `{"type":"quota","maxQuota":1000,"quotaPeriod":"daily","keyStrategy":"user","allowOverage":false}`
+- **Common errors:** `QUOTA_EXCEEDED` (`429`); Redis failure returns `QUOTA_BACKEND_UNAVAILABLE` (`503`) only when fail-closed is enabled, otherwise usage is node-local. Overage requests succeed with a cost multiplier when enabled.
+- **Related guide:** [Limits and resilience](/policies/limits-resilience#choose-the-control).
+
+## Configuration
+
+Long-term usage quota limits (daily, weekly, monthly) — Redis-backed in cluster mode
+
+**Category:** Rate Limiting. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** tenant + identifier + quota period + configured key strategy.
+
+**Failure/lifecycle behavior:** Returns quota failure when quota is exhausted; normally returned execution responses can continue through proxy.response.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `maxQuota` | `integer` | `1000` | Form required. Maximum requests allowed per quota period. |
+| `quotaPeriod` | `string` | `daily` | Form required. Choices: daily, weekly, monthly. |
+| `keyStrategy` | `string` | `user` | Form required. Choices: ip, user, header, query, global. |
+| `keyName` | `string` | Not set | Optional or defaulted. Required when Key Strategy is "Per Header Value" or "Per Query Parameter". |
+| `identifier` | `string` | `default` | Optional or defaulted. Namespace for global strategy — differentiates multiple quota policies on the same API. |
+| `allowOverage` | `boolean` | `false` | Optional or defaulted. When enabled, requests beyond the quota are still allowed but tagged with an overage cost multiplier. |
+| `overageMultiplier` | `number` | `2` | Optional or defaulted. Cost multiplier applied to requests in the overage window (must be &gt; 1.0). |
+
+**Starting definition**
+
+```json
+{
+  "type": "quota",
+  "maxQuota": 10000,
+  "quotaPeriod": "daily",
+  "keyStrategy": "user",
+  "identifier": "default"
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | Usage below the configured period quota. |
+| Negative or degraded | Exceed quota using an isolated identity and compare overage settings. |
+| Evidence | Inspect quota exhaustion; do not consume a real customer allocation for a demo. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

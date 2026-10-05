@@ -1,0 +1,34 @@
+---
+title: "Promote and roll back a bundle"
+description: "Move the same reviewed revision between fleets and verify recovery."
+icon: "arrows-rotate"
+---
+
+## Goal and prerequisites
+
+Promote a known revision to another fleet without changing its source. You need deployment permission, a Sealed revision tested in the source fleet, destination runtime placement, and a previous known-good revision/change record.
+
+## Prepare the destination
+
+1. Record bundle, revision number, source fleet, destination fleet, and affected APIs.
+2. Configure destination target servers, plugin connections, secrets, and identity providers. Fleet tier labels do not configure these automatically.
+3. Confirm runtime heartbeat/readiness, DNS/ingress, and consumer access.
+4. Review expected side effects and how you will verify them without duplicating transactions.
+
+## Promote
+
+1. In Studio Deployments select the same bundle revision and the destination fleet.
+2. Run preflight and resolve references/placement errors.
+3. Deploy the selected revision. A successful management response accepts intent; check runtime application separately.
+4. Invoke an authorized request through destination ingress, then check a fresh trace and analytics.
+5. Test the relevant missing/invalid credential boundary and one safe failure case.
+
+There is no separate promotion endpoint: promotion is deployment of the same revision to the next fleet. Do not create a revision merely to change credentials.
+
+## Roll back
+
+Select the last known-good revision for the same destination fleet, run preflight, and use rollback. Repeat the consumer request and inspect a new correlation ID. Rollback does not revert database migrations, downstream writes, sent events, or edited fleet configuration. Keep those recovery steps in the change plan.
+
+## Cleanup and next steps
+
+Retain deployment evidence and the failed source for investigation. Undeploy only intentionally retired placement after checking consumers. Continue with [deployment lifecycle](/build/deployments) and [upgrade operations](/operations/deployment-upgrades).

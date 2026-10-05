@@ -11,9 +11,11 @@ fleet `prod-eu`, `partner-api`, or `internal-only`; older `dev`, `staging`, and 
 valid names, not special behavior. A fleet carries runtime members, target servers, secrets,
 identity providers, variables, and deployments.
 
-Fleet configuration merges a shared catalog with fleet-specific bindings. Fleet overrides win while
-the base configuration fills gaps. Keep tenant-independent connection definitions in the catalog
-and environment-specific endpoints and credentials in the fleet binding.
+Fleet bindings select dependencies from the tenant catalog, such as a target server or identity
+provider. Resolution follows the consuming feature's contract; there is no universal deep merge of
+every configuration object. Keep reusable definitions in the catalog and fleet-specific endpoints
+and credentials in their supported bindings. Workbench variables do not automatically populate
+`flow.env`. See [fleet configuration](/operations/fleets) for the supported resolution paths.
 
 ## Tenant resolution
 
@@ -33,7 +35,7 @@ tenant context wins over a client-supplied hint.
 | --- | --- |
 | Super admin | Platform-wide access across tenants. |
 | Tenant admin | Full CRUD within an assigned tenant. |
-| Developer | Read and deploy within an assigned tenant; no user management. |
+| Developer | Read, author, test, and deploy resources within an assigned tenant; no user management or administrator-only deletion. |
 | Viewer | Read-only access to tenant resources and execution views. |
 
 Studio sessions are database-backed, scoped to one tenant, and expire after 24 hours. A super admin

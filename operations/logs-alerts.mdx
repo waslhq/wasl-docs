@@ -9,11 +9,91 @@ Every data-plane runtime boots structured logging. Export sinks are configured t
 runtime-prefixed overrides. Raw HTTP sinks retry with backoff and write to a disk dead-letter path
 after exhaustion; an export failure must be visible rather than silently dropping an event.
 
-## Configure a safe sink
+## Choose a sink
+
+| Sink | Destination | Main setting |
+|---|---|---|
+| `stdout` | JSON lines in runtime standard output | `LOG_EXPORT_SINKS=stdout` |
+| `file` | Rotating JSON-lines file | `LOG_EXPORT_FILE_PATH` |
+| `http` | Batched NDJSON HTTP endpoint | `LOG_EXPORT_HTTP_URL` |
+| `elasticsearch` | Elasticsearch/OpenSearch bulk API | `LOG_EXPORT_ELASTICSEARCH_URL` |
+| `datadog` | Datadog Logs Intake | `LOG_EXPORT_DATADOG_API_KEY`, `LOG_EXPORT_DATADOG_SITE` |
+| `loki` | Grafana Loki push API | `LOG_EXPORT_LOKI_URL` |
+| `otlp` | OTLP gRPC logs backend/collector | `OTEL_EXPORTER_OTLP_ENDPOINT` |
+
+Combine sinks with commas. Sink settings are startup configuration; restart the exporting runtime
+through its normal launcher/service after changes. Keep credentials in the deployment's secret
+configuration. For example, `API_GATEWAY_LOG_EXPORT_SINKS` overrides the global sink list for that
+runtime. See [environment settings](/reference/environment).
+
+## Local Loki and Grafana
+
+From a **Wasl application source checkout**, with Docker running (not from the documentation repository):
+
+```bash
+./scripts/run-observability.sh
+curl -fsS http://localhost:3100/ready
+curl -fsS http://localhost:3001/api/health
+```
+
+Open `http://localhost:3001/d/wasl-logs`. Sign in as `admin`; read the generated initial password
+locally with:
+
+```bash
+cat data/local-observability/grafana-admin-password
+```
+
+Keep this ignored credential file out of commits and shared screenshots. Its parent directory is
+owner-only. It initializes a new Grafana database; changing the file does not reset an existing
+account. Use Grafana account settings to change an existing password.
+
+Set these clean entries in the runtime's local `.env`, preserving other sinks you need:
+
+```dotenv
+LOG_EXPORT_SINKS=stdout,loki
+LOG_EXPORT_LOKI_URL=http://localhost:3100
+```
+
+Restart the exporting runtime, confirm its startup configuration lists `loki`, and generate new
+synthetic API traffic. Runtime-prefixed overrides and existing shell exports can take precedence.
+The sink uses the base URL; do not append the push path. If the runtime is another Docker container,
+attach it to `wasl-observability_default` and use `http://loki:3100`. Grafana already uses that Docker
+hostname through the provisioned **Wasl Loki** datasource.
+
+The **Wasl Logs** dashboard refreshes every ten seconds. In **Explore → Wasl Loki**, select the
+request's time range and query:
+
+```logql
+{service="wasl-integration-platform"} | json
+{service="wasl-integration-platform"} | json | correlationId="your-correlation-id"
+{service="wasl-integration-platform"} | json | tenantId="your-tenant-id"
+{service="wasl-integration-platform"} | json | fleetSlug="your-fleet-slug"
+{service="wasl-integration-platform",level="ERROR"} | json
+```
+
+`service`, `job` and `level` are stream labels; the other fields are parsed from JSON. Allow a few
+seconds for export batching. This collects new structured data-plane observability events, rather
+than scraping every Java console line, collecting Studio/Portal process logs or backfilling old
+files. Body visibility still follows [trace capture and privacy](/operations/traces).
+
+Check or stop the stack:
+
+```bash
+docker compose -f docker-compose.observability.yml ps
+docker compose -f docker-compose.observability.yml logs --tail=50
+docker compose -f docker-compose.observability.yml down
+```
+
+`down` preserves Docker volumes and stored logs. Keep the stack reachable while exporting to it;
+check `data/log-export-deadletter` when delivery fails. Both published ports bind loopback, Loki
+authentication is disabled for local development, and retention is unlimited. Monitor local disk
+use. For production, configure authenticated access, durable storage and a retention policy.
+
+## Configure retry and dead-letter handling
 
 ```bash
 export LOG_EXPORT_SINKS='stdout,file'
-export LOG_EXPORT_RETRY_MAX_ATTEMPTS='3'
+export LOG_EXPORT_RETRY_MAX='3'
 export LOG_EXPORT_DEADLETTER_DIR='/var/lib/wasl/log-deadletter'
 ```
 
@@ -42,6 +122,8 @@ latency.
 
 ## Common errors
 
+- No Loki logs: check `/ready`, the runtime sink URL/overrides, new traffic, datasource and time filters.
+- Missing payloads: inspect a fresh detailed trace and route privacy; enabling Loki does not enable tracing.
 - No logs: inspect runtime startup and file permissions; do not broaden filesystem permissions to
   world-writable.
 - Export retry storm: cap attempts/backoff and fix the sink or network; do not disable logging.

@@ -1,0 +1,32 @@
+---
+title: "Rotate credentials and verify access"
+description: "Coordinate consumer and upstream credential changes without confusing their scopes."
+icon: "rotate"
+---
+
+## Goal and prerequisites
+
+Replace an expiring or compromised credential and verify both the new access and retirement of the old access. You need the appropriate App/provider/secret administration permission and an inventory of the runtimes and consumers that use it.
+
+## Choose the credential scope
+
+| Credential | Workflow |
+|---|---|
+| Consumer App key/client credential | Use the supported App credential controls; coordinate the client rollout and [subscriptions](/publish/entitlements). |
+| Upstream secret or external provider credential | Update the [secret/provider](/security/secrets) configuration and its fleet binding; coordinate provider-side IAM. |
+| OAuth signing key | Follow the provider's supported rotation and JWKS overlap process; existing tokens can depend on the previous key. |
+| TLS/client certificate | Update the registry and affected trust/target bindings; verify the handshake and expiry. |
+
+## Plan and execute
+
+1. Identify affected tenant/fleet bindings and callers; define verification and rollback before changing the credential.
+2. Create the replacement privately through its supported credential store/provider. Keep secret values out of bundles, screenshots, logs, and tickets.
+3. Where overlap is supported, validate new access before retiring old access. Do not assume every credential surface supports two active values.
+4. Update clients or references and apply the documented reload/cache behavior for the feature. Secret references are not guaranteed to resolve afresh on every request.
+5. For compromise, follow incident containment requirements; overlap may be inappropriate.
+
+## Verify and retire
+
+Invoke using the new credential, confirm the expected App/entitlement or upstream operation, and inspect sanitized audit evidence. Revoke/retire the old credential through its owning system; after the documented cache/token lifetime verify that it no longer grants the access being retired. Signing-key removal and token revocation are distinct operations.
+
+Continue with [credentials](/security/credentials), [certificates](/security/mtls-certificates), and [audit/incident response](/security/audit-incident).

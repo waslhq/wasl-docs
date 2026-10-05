@@ -1,0 +1,78 @@
+---
+title: "traffic.spike-arrest policy"
+description: "Smooth burst traffic over time without using a fixed-window rate limit"
+icon: "wave-square"
+---
+
+Use this page to configure and verify `traffic.spike-arrest`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Space requests with a GCRA schedule rather than counting a window.
+- **Phase/surface:** `proxy.request`; API/Event/AI ingress or another HTTP surface.
+- **Essential fields:** `rate` (`100ps`; also `/s`, `pm`/`/m`, `ph`/`/h`, or a bare numeric rate), `buffer` (`0`), `keyStrategy` (`global`), `keyName` for header/query keys, and `identifier` (`default`).
+- **Minimal example:** `{"type":"traffic.spike-arrest","rate":"50ps","buffer":5,"keyStrategy":"ip"}`
+- **Common errors:** `SPIKE_ARREST_EXCEEDED` (`429`) includes `Retry-After`; missing key names or an unknown key strategy fails policy setup. Redis is shared when available; memory state is node-local.
+- **Related guide:** [Limits and resilience](/policies/limits-resilience#retry-and-circuit-example).
+
+## Configuration
+
+Smooth burst traffic over time without using a fixed-window rate limit
+
+**Category:** Traffic Management. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** tenant + fleet + bundle + identifier + route + configured key strategy (IP, user, header, query, or global).
+
+**Failure/lifecycle behavior:** Rejects when the configured spike rate is exceeded; normally returned execution responses can continue through proxy.response.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `rate` | `string` | `100ps` | Form required. Use Apigee-style values such as 100ps, 600pm, or 10000ph. |
+| `buffer` | `integer` | `0` | Optional or defaulted. Extra requests that may queue ahead of the smooth schedule. Use 0 for strict smoothing. |
+| `keyStrategy` | `string` | `global` | Form required. Choices: global, ip, user, header, query. |
+| `keyName` | `string` | Not set | Optional or defaulted. Required when Key Strategy is Per Header or Per Query Parameter. |
+| `identifier` | `string` | `default` | Optional or defaulted. Optional namespace used when multiple spike arrest policies apply to similar routes. |
+
+**Starting definition**
+
+```json
+{
+  "type": "traffic.spike-arrest",
+  "rate": "100ps",
+  "buffer": 0,
+  "keyStrategy": "global",
+  "identifier": "default"
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | Requests spaced below the configured rate. |
+| Negative or degraded | Send a bounded burst exceeding the configured buffer. |
+| Evidence | Inspect 429 and Retry-After without treating the policy as a fixed-window quota. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

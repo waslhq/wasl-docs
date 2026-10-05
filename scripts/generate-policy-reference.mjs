@@ -1,0 +1,250 @@
+import {readFile, writeFile, mkdir, realpath} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+
+// The snapshot is intentionally kept under meta/, outside the published navigation.
+export function generatePolicyReference(catalog) {
+  const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;').replaceAll('{', '&#123;').replaceAll('}', '&#125;')
+    .replaceAll('|', '&#124;').replaceAll('\n', ' ');
+  const code = value => '`' + escape(typeof value === 'string' ? value : JSON.stringify(value)) + '`';
+  const list = values => values?.length ? values.map(code).join(', ') : 'None';
+  const sections = [
+    '---', 'title: "Policy configuration reference"',
+    'description: "Fields, Studio defaults, stages, dependencies, and JSON templates for all 26 built-in policy types."',
+    'icon: "book-open"', '---', '',
+    'Use this reference while creating a policy definition. Start with the [configuration walkthrough](/policies/configuration) for a complete protected API, and the [catalog](/policies/catalog) for failure codes and operational guidance.', '',
+    'Fields belong at the root of the definition beside `type`. Shared metadata fields are `name`, `description`, `version`, and `enabled`. The field tables show the installed catalog\'s **Studio/template defaults**; runtime validation and dependency readiness still apply. A form-required field can have a default, and conditional requirements may depend on another field. Replace template placeholders with tenant-owned references before deployment.', '',
+    'Each example is a starting configuration, not proof of connectivity or a complete authorization setup. Test accepted and rejected requests through the deployed runtime. Direct Flow tests do not execute the API policy chain.', '',
+    '## Choose a policy', '', '| Type | Purpose |', '|---|---|',
+    ...Object.entries(catalog.policyTypes).map(([type, policy]) => `| [${code(type)}](#${type.replaceAll('.', '')}) | ${escape(policy.description)} |`), '',
+    '## Compatibility aliases', '', '| Older type key | Canonical type key |', '|---|---|',
+    ...Object.entries(catalog.aliases).map(([alias, canonical]) => `| ${code(alias)} | ${code(canonical)} |`), '',
+    'Use canonical keys for new definitions. Compatibility wrappers and stages are documented per type below; they do not create additional execution hooks.', '',
+    '## Important configuration boundaries', '',
+    '- `auth.apikey` uses Portal App keys. Its legacy `enforceProductPlan` value is accepted in existing documents but does not control authorization; App subscription checks belong to the gateway.',
+    '- `security.jsonschema` supports a structural subset: types, required properties, enum, item schemas/counts, string lengths, and numeric bounds. Do not assume `additionalProperties`, formats, or every JSON Schema keyword is enforced.',
+    '- `security.data-masking` changes data only where its hook executes. It cannot retract earlier trace events or logs.',
+    '- `auth.mtls.enableRevocationCheck` is reserved and does not enforce certificate revocation.',
+    '- `ai.guardrail` response behavior requires the AI response pipeline. A request-only hook does not provide post-response inspection.',
+    '- No built-in type is offered at `post.client`. Use only stages declared for the type and verify the runtime supports that hook.', ''
+  ];
+  for (const [type, policy] of Object.entries(catalog.policyTypes)) {
+    sections.push(`## ${code(type)}`, '', escape(policy.description), '',
+      `**Category:** ${escape(policy.category)}. **Stages:** ${list(policy.allowedStages)}.`, '',
+      `**Dependencies:** ${list(policy.dependencies)}. **Counter/state scope:** ${escape(policy.counterScope)}.`, '',
+      `**Failure/lifecycle behavior:** ${escape(policy.faultSemantics)}`, '',
+      `**Template inputs to supply:** ${list(policy.templateRequires)}.`, '');
+    if (policy.stageRules) {
+      sections.push('Additional stage restrictions:', '', '```json', JSON.stringify(policy.stageRules, null, 2), '```', '');
+    }
+    if (policy.compatibilityStages) {
+      sections.push(`**Compatibility stages:** ${list(policy.compatibilityStages)}. For circuit breaking, legacy \`target.response\` attachments are accepted for compatibility but do not govern admission. Attach at \`target.request\` for new configurations.`, '');
+    }
+    if (policy.compatibilityConfig || policy.compatibilityFields) {
+      sections.push(`**Compatibility configuration:** ${escape(policy.compatibilityConfig ? `${policy.compatibilityConfig.wrapper}: ${policy.compatibilityConfig.precedence}.` : 'See field mappings below.')}`, '');
+      if (policy.compatibilityFields) sections.push('```json', JSON.stringify(policy.compatibilityFields, null, 2), '```', '');
+    }
+    sections.push('| Field | Value type | Studio default | Requirement and use |', '|---|---|---|---|');
+    for (const field of policy.fields) {
+      const details = [field.required ? 'Form required.' : 'Optional or defaulted.', field.readonly ? 'Read-only in Studio.' : '', field.help ?? '',
+        field.options?.length ? 'Choices: ' + field.options.map(option => typeof option === 'object' ? option.value : option).join(', ') + '.' : ''].filter(Boolean).join(' ');
+      sections.push(`| ${code(field.name)} | ${code(field.configType ?? field.type)} | ${Object.hasOwn(field, 'default') ? code(field.default) : 'Not set'} | ${escape(details)} |`);
+    }
+    sections.push('', '**Starting definition**', '', '```json', JSON.stringify(policy.example, null, 2), '```', '');
+  }
+  sections.push('## Verify your definition', '',
+    'Save in a Draft revision, inspect the effective attachment chain, preflight dependencies, and test the deployed API. Include missing identity, malformed body, limit exhaustion, scope mismatch, and unavailable dependency cases as appropriate. Read [policy lifecycle](/policies/lifecycle), [testing and debugging](/build/testing-debugging), and [traces](/operations/traces) for verification.', '');
+  return sections.join('\n');
+}
+
+
+export const policyRoute = type => `policies/reference/${type.replaceAll('.', '-')}`;
+
+const verificationCases = {
+  "auth.apikey": [
+    "An active App key with the required subscription.",
+    "Omit the key, use a revoked test key, and isolate a validation-store outage.",
+    "Compare 401, gateway entitlement denial, and provider-unavailable 503 separately."
+  ],
+  "auth.basic": [
+    "Active App Basic credentials.",
+    "Omit/malformed Basic credentials; isolate credential-store unavailability.",
+    "Verify the policy auth decision separately from the downstream subscription check."
+  ],
+  "auth.jwt": [
+    "A current signed token from the referenced provider.",
+    "Use expired tokens and a token missing required App binding.",
+    "Inspect token rejection versus jwt.app_binding_required; never alter signature verification to make the sample pass."
+  ],
+  "auth.oauth2": [
+    "A valid provider token with the configured scopes/audience.",
+    "Remove a required scope; use an expired/inactive token; isolate provider unavailability.",
+    "Distinguish 401 identity failures, 403 scope/audience failures, and provider failures."
+  ],
+  "auth.mtls": [
+    "A trusted, unexpired client certificate with the intended binding.",
+    "Omit the certificate and test an untrusted disposable certificate.",
+    "Verify the edge/handshake path and 401/403 rejection; reserved revocation configuration is not enforced."
+  ],
+  "security.jsonschema": [
+    "A body within the documented supported structural schema subset.",
+    "Remove a required field and send a wrong type or out-of-range value.",
+    "Verify rejection for enforced keywords; do not infer unsupported format/additionalProperties enforcement."
+  ],
+  "config.kvm": [
+    "A configured fleet secret alias required by the Flow.",
+    "Use a missing alias/reference in an isolated configuration.",
+    "Inspect resolution failure without displaying the resolved secret."
+  ],
+  "rate.limit": [
+    "Requests below the token-bucket budget.",
+    "Exceed the configured rate and isolate Redis failure.",
+    "Inspect 429 and the configured fail-closed/degradation behavior."
+  ],
+  "rate.limit.fixed": [
+    "Requests below the fixed-window budget.",
+    "Exceed the window count, then repeat across a window boundary.",
+    "Inspect counter key and 429; boundary bursts differ from sliding-window behavior."
+  ],
+  "rate.limit.sliding": [
+    "Requests below the rolling-window budget.",
+    "Exceed it while keeping prior request timestamps inside the window.",
+    "Confirm 429 until timestamps age out, and isolated Redis outage behavior."
+  ],
+  "quota": [
+    "Usage below the configured period quota.",
+    "Exceed quota using an isolated identity and compare overage settings.",
+    "Inspect quota exhaustion; do not consume a real customer allocation for a demo."
+  ],
+  "cors": [
+    "A request/preflight from an allowed browser origin.",
+    "Use an unlisted origin and unsupported method/header combination.",
+    "Inspect returned CORS headers with a browser; CORS is not server-side consumer authentication."
+  ],
+  "ip.filter": [
+    "A request from an allowed test source address.",
+    "Use a denied test source address.",
+    "Check the trusted proxy/source-IP boundary before interpreting the denial."
+  ],
+  "security.request-validation": [
+    "A method/path/body permitted by the referenced OpenAPI contract.",
+    "Send a missing required field or contract mismatch.",
+    "Inspect the documented Problem JSON rejection and the contract actually loaded."
+  ],
+  "security.sizelimit": [
+    "A body and headers below their configured limits.",
+    "Exceed each limit independently using synthetic content.",
+    "Separate policy rejection from the runtime/edge maximum body-size gate."
+  ],
+  "security.threat-protection": [
+    "A bounded normal JSON/XML payload.",
+    "Use controlled synthetic depth/size or signature violations.",
+    "Verify configured inspection boundaries; do not run unbounded payload generation against shared services."
+  ],
+  "security.data-masking": [
+    "A synthetic sensitive field matching the selected path/pattern.",
+    "Change the selector/path and inspect both matching and nonmatching fields.",
+    "Verify the specific hook and later trace/log evidence; earlier exported events are not retracted."
+  ],
+  "security.waf": [
+    "A normal request that does not match the configured rules.",
+    "Use a documented synthetic match in block, log, and tag modes.",
+    "Compare WAF_RULE_MATCHED denial with modes that allow traffic."
+  ],
+  "security.bot-detection": [
+    "A normal client pattern under the configured score.",
+    "Exercise a bounded suspicious pattern and compare log versus block mode.",
+    "Only block mode denies; behavior counters can be node-local."
+  ],
+  "security.ip-reputation": [
+    "A test IP absent from a reachable operator-owned feed.",
+    "Include a test IP; isolate an empty/unavailable feed with the selected fallback.",
+    "Compare IPREP_BLOCKED with IPREP_FEED_UNAVAILABLE and intentional allow fallback."
+  ],
+  "traffic.concurrency-limit": [
+    "Work below the configured in-flight cap.",
+    "Hold safe requests open and exceed the cap on one replica.",
+    "Inspect 429 and permit release; adding replicas changes aggregate capacity."
+  ],
+  "traffic.header-transform": [
+    "A response/request with headers chosen for remove, rename, and set.",
+    "Attempt an invalid/transport header in an isolated Draft.",
+    "Verify operation order and the specific stage; unsafe configuration should fail validation."
+  ],
+  "traffic.circuitbreaker": [
+    "A healthy target call.",
+    "Trigger controlled target failures to the threshold, then restore the target after cool-down.",
+    "Inspect CIRCUIT_BREAKER_OPEN and recovery with the target.request attachment."
+  ],
+  "traffic.spike-arrest": [
+    "Requests spaced below the configured rate.",
+    "Send a bounded burst exceeding the configured buffer.",
+    "Inspect 429 and Retry-After without treating the policy as a fixed-window quota."
+  ],
+  "traffic.response-cache": [
+    "Repeated eligible successful GETs against a deterministic safe response.",
+    "Compare authenticated/oversized/ineligible requests and configured varyBy values.",
+    "Verify skip and key variation; do not cache personalized data without a reviewed isolation strategy."
+  ],
+  "ai.guardrail": [
+    "An ordinary synthetic prompt within configured checks.",
+    "Send a controlled configured match in report and enforce modes.",
+    "Compare findings with AI_GUARDRAIL_BLOCKED; use the actual AI post pipeline for response inspection."
+  ]
+};
+
+export function generatePolicyPages(catalog, catalogSource) {
+  const reference = generatePolicyReference(catalog);
+  const pages = new Map();
+  const icons = ['key','lock','id-card','fingerprint','certificate','brackets-curly','database','gauge','clock','chart-line','calendar','globe','network-wired','file-shield','ruler','shield','eye-slash','wall-brick','robot','ban','users','sliders','bolt','wave-square','memory','brain'];
+  let iconIndex = 0;
+  for (const [type, policy] of Object.entries(catalog.policyTypes)) {
+    const marker = `## \`${type}\``;
+    const start = reference.indexOf(marker + '\n');
+    const end = reference.indexOf('\n## ', start + marker.length);
+    const configuration = reference.slice(start + marker.length, end).trim();
+    const entryMarker = `### \`${type}\``;
+    const entryStart = catalogSource.indexOf(entryMarker + '\n');
+    if (entryStart < 0) throw new Error(`Missing reviewed catalog entry: ${type}`);
+    const rest = catalogSource.slice(entryStart + entryMarker.length);
+    const boundary = rest.search(/\n#{2,3} /);
+    const behavior = (boundary < 0 ? rest : rest.slice(0, boundary)).trim();
+    const aliases = Object.entries(catalog.aliases).filter(([, canonical]) => canonical === type).map(([alias]) => `\`${alias}\``);
+    pages.set(policyRoute(type), [
+      '---', `title: "${type} policy"`, `description: ${JSON.stringify(policy.description)}`, `icon: "${icons[iconIndex++]}"`, '---', '',
+      `Use this page to configure and verify \`${type}\`. Start with [policy attachment and ordering](/policies/model) when choosing scope.`, '',
+      '## Before you begin', '',
+      'Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.', '',
+      '## Behavior and failure boundaries', '', behavior, '',
+      '## Configuration', '', configuration, '',
+      '## Compatibility and limits', '',
+      aliases.length ? `Older type aliases: ${aliases.join(', ')}. Use the canonical type for new definitions.` : 'Use the canonical type shown on this page.', '',
+      'Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.', '',
+      '## Test the attached policy', '',
+      '| Scenario | Exercise |', '|---|---|',
+      `| Normal | ${verificationCases[type][0]} |`,
+      `| Negative or degraded | ${verificationCases[type][1]} |`,
+      `| Evidence | ${verificationCases[type][2]} |`, '',
+      '1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.',
+      '2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.',
+      '3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.',
+      '4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.',
+      '5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.', '',
+      '## Troubleshoot', '',
+      'If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.', '',
+      'Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).', ''
+    ].join('\n'));
+  }
+  return pages;
+}
+
+if (process.argv[1] && await realpath(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const snapshot = new URL('../meta/policy-catalog.snapshot.json', import.meta.url);
+  const destination = new URL('../policies/configuration-reference.mdx', import.meta.url);
+  const catalog = JSON.parse(await readFile(snapshot, 'utf8'));
+  await writeFile(destination, generatePolicyReference(catalog));
+  const catalogSource = await readFile(new URL('../policies/catalog.mdx', import.meta.url), 'utf8');
+  await mkdir(new URL('../policies/reference/', import.meta.url), {recursive: true});
+  for (const [route, content] of generatePolicyPages(catalog, catalogSource)) await writeFile(new URL(`../${route}.mdx`, import.meta.url), content);
+  console.log(`Generated configuration reference for ${Object.keys(catalog.policyTypes).length} policy types.`);
+}

@@ -1,0 +1,80 @@
+---
+title: "ip.filter policy"
+description: "Whitelist or blacklist access based on client IP addresses"
+icon: "network-wired"
+---
+
+Use this page to configure and verify `ip.filter`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Whitelist or blacklist client IPs and CIDRs, optionally using trusted forwarding headers.
+- **Phase/surface:** `proxy.request`; API/Event ingress or another HTTP surface.
+- **Essential fields:** `filterType` (`whitelist` or `blacklist`), `allowedIps` for whitelist, `deniedIps` for blacklist, `defaultAction` (`deny`, parsed for compatibility), and `trustProxyHeaders` (`true`). The runtime decision is driven by `filterType` and its list; `defaultAction` does not override a populated list.
+- **Minimal example:** `{"type":"ip.filter","filterType":"whitelist","defaultAction":"deny","allowedIps":["203.0.113.0/24"],"trustProxyHeaders":true}`
+- **Common errors:** an empty list for the selected mode is a configuration error; denied addresses return `IP_ACCESS_DENIED` (`403`). Only trust `X-Forwarded-For`/`X-Real-IP` when the edge removes untrusted copies.
+- **Related guide:** [Validation and threat protection](/policies/validation-threat#cross-origin-and-network-boundaries).
+
+## Configuration
+
+Whitelist or blacklist access based on client IP addresses
+
+**Category:** Security. **Stages:** `proxy.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects requests that do not satisfy the configured IP rule; early rejection bypasses normal response policies.
+
+**Template inputs to supply:** `allowedIps when filterType=whitelist, or deniedIps when filterType=blacklist`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `filterType` | `string` | `whitelist` | Form required. Choices: whitelist, blacklist. |
+| `allowedIps` | `string-or-array` | Not set | Optional or defaulted. Comma-separated list of IPs/CIDR blocks (e.g., 192.168.1.1,10.0.0.0/8) |
+| `deniedIps` | `string-or-array` | Not set | Optional or defaulted. Comma-separated list of IPs/CIDR blocks to block |
+| `defaultAction` | `string` | `deny` | Optional or defaulted. Choices: allow, deny. |
+| `trustProxyHeaders` | `boolean` | `true` | Optional or defaulted. Trust X-Forwarded-For and X-Real-IP headers |
+
+**Starting definition**
+
+```json
+{
+  "type": "ip.filter",
+  "filterType": "whitelist",
+  "allowedIps": [
+    "10.0.0.0/8"
+  ],
+  "defaultAction": "deny",
+  "trustProxyHeaders": true
+}
+```
+
+## Compatibility and limits
+
+Older type aliases: `security.ip-filter`. Use the canonical type for new definitions.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | A request from an allowed test source address. |
+| Negative or degraded | Use a denied test source address. |
+| Evidence | Check the trusted proxy/source-IP boundary before interpreting the denial. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

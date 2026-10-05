@@ -1,0 +1,89 @@
+---
+title: "auth.mtls policy"
+description: "Mutual TLS certificate authentication with optional app binding for product/plan authorization"
+icon: "certificate"
+---
+
+Use this page to configure and verify `auth.mtls`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Validate a client X.509 certificate from the TLS handshake or a certificate header explicitly trusted from a terminating proxy.
+- **Phase/surface:** `proxy.request`; direct mTLS ingress or a proxy-terminated HTTP surface.
+- **Essential fields:** `requireClientCert` (`true`), `validateExpiration` (`true`), `enableRevocationCheck` (`false`, reserved/not enforced), `certificateHeader` (`x-client-cert`), `trustProxyHeader` (`false`), `trustedCertificates`, `trustedCertificateRefs`, `allowedSubjects`, `allowedIssuers`, `appBindingMode` (`none`, `subject_dn`, `san_dns`, `san_uri`, `thumbprint_sha256`), and `enforceProductPlan` (`true`). At least one trust/subject/issuer criterion is required when a certificate is required.
+- **Minimal example:**
+
+  ```json
+  {"type":"auth.mtls","requireClientCert":true,"validateExpiration":true,"trustedCertificateRefs":["<certificate-registry-ref>"],"appBindingMode":"subject_dn"}
+  ```
+
+- **Common errors:** missing required certificate is `401`; an untrusted certificate, failed app binding, or a missing binding identity is `403`; certificate-registry/app-binding lookup failure is `503`. Do not enable `trustProxyHeader` unless the edge strips caller-supplied copies and sets the header after TLS verification.
+- **Related guide:** [mTLS and certificates](/security/mtls-certificates).
+
+## Configuration
+
+Mutual TLS certificate authentication with optional app binding for product/plan authorization
+
+**Category:** Authentication. **Stages:** `proxy.request`.
+
+**Dependencies:** `certificate-store`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects requests with invalid client certificate bindings before flow execution; normal responses are not reached.
+
+**Template inputs to supply:** `one of trustedCertificates, trustedCertificateRefs, allowedSubjects, or allowedIssuers`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `requireClientCert` | `boolean` | `true` | Optional or defaulted. |
+| `validateExpiration` | `boolean` | `true` | Optional or defaulted. |
+| `enableRevocationCheck` | `boolean` | `false` | Optional or defaulted. |
+| `certificateHeader` | `string` | `x-client-cert` | Optional or defaulted. Header to read client certificate from when TLS terminates upstream |
+| `trustedCertificateRefs` | `string-or-array` | Not set | Optional or defaulted. Select trust anchors uploaded via Certificate Manager (recommended for production). |
+| `trustedCertificates` | `array` | Not set | Optional or defaulted. Fallback inline allowlist. One certificate or fingerprint per line. |
+| `allowedSubjects` | `array` | Not set | Optional or defaulted. One subject DN per line (e.g., CN=client.local,OU=API,O=Acme Corp) |
+| `allowedIssuers` | `array` | Not set | Optional or defaulted. One issuer DN per line (e.g., CN=Acme Root CA,O=Acme Corp) |
+| `appBindingMode` | `string` | `none` | Optional or defaulted. When set, certificate identity is mapped to application identity before product/plan authorization. Choices: none, subject_dn, san_dns, san_uri, thumbprint_sha256. |
+| `enforceProductPlan` | `boolean` | `true` | Optional or defaulted. |
+| `trustProxyHeader` | `boolean` | `false` | Optional or defaulted. Accept the certificate header only when the gateway is behind a trusted TLS terminating proxy. |
+
+**Starting definition**
+
+```json
+{
+  "type": "auth.mtls",
+  "requireClientCert": true,
+  "allowedSubjects": [
+    "CN=example.test"
+  ]
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | A trusted, unexpired client certificate with the intended binding. |
+| Negative or degraded | Omit the certificate and test an untrusted disposable certificate. |
+| Evidence | Verify the edge/handshake path and 401/403 rejection; reserved revocation configuration is not enforced. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

@@ -1,0 +1,82 @@
+---
+title: "traffic.circuitbreaker policy"
+description: "Prevent cascading failures — fails fast when backend failure rate exceeds threshold. Redis-backed in cluster mode with per-tenant isolation."
+icon: "bolt"
+---
+
+Use this page to configure and verify `traffic.circuitbreaker`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Fail fast after consecutive target failures and probe recovery after a cool-down.
+- **Phase/surface:** `target.request` around matching backend calls. The legacy `target.response` attachment is accepted for compatibility but does not govern admission; use `target.request` in new configurations.
+- **Essential fields:** `failureThreshold` (`5`), `timeoutMs` (`10000`), `recoveryTimeMs` (`30000`), and optional `fallbackResponse.statusCode` (`503`) / `fallbackResponse.body` (`{"error":"Service temporarily unavailable"}`).
+- **Minimal example:** `{"type":"traffic.circuitbreaker","failureThreshold":3,"timeoutMs":5000,"recoveryTimeMs":60000,"fallbackResponse":{"statusCode":503,"body":"{\"error\":\"temporarily unavailable\"}"}}`
+- **Common errors:** an open circuit returns `CIRCUIT_BREAKER_OPEN` with the configured fallback status; non-positive timing/threshold values fail setup. Redis state is shared when available; a memory fallback is per JVM.
+- **Related guide:** [Limits and resilience](/policies/limits-resilience#retry-and-circuit-example).
+
+## Configuration
+
+Prevent cascading failures — fails fast when backend failure rate exceeds threshold. Redis-backed in cluster mode with per-tenant isolation.
+
+**Category:** Traffic Management. **Stages:** `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** tenant + fleet + bundle + integration target + policy reference + effective configuration fingerprint.
+
+**Failure/lifecycle behavior:** Rejects when the target circuit is open; target.response is a legacy compatibility read stage and is not a new attachment choice.
+
+**Template inputs to supply:** None.
+
+**Compatibility stages:** `target.response`. For circuit breaking, legacy `target.response` attachments are accepted for compatibility but do not govern admission. Attach at `target.request` for new configurations.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `failureThreshold` | `integer` | `5` | Form required. Number of consecutive backend failures that trips the circuit OPEN. |
+| `timeoutMs` | `integer` | `10000` | Form required. Downstream request timeout used as the failure signal in the flow connector. |
+| `recoveryTimeMs` | `integer` | `30000` | Form required. How long the circuit stays OPEN before moving to HALF-OPEN to probe recovery. |
+| `fallbackResponse` | `object` | Not set | Optional or defaulted. Response returned to callers while the circuit is OPEN. |
+
+**Starting definition**
+
+```json
+{
+  "type": "traffic.circuitbreaker",
+  "failureThreshold": 5,
+  "timeoutMs": 10000,
+  "recoveryTimeMs": 30000,
+  "fallbackResponse": {
+    "statusCode": 503,
+    "body": "{\"error\":\"Service temporarily unavailable\"}"
+  }
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | A healthy target call. |
+| Negative or degraded | Trigger controlled target failures to the threshold, then restore the target after cool-down. |
+| Evidence | Inspect CIRCUIT_BREAKER_OPEN and recovery with the target.request attachment. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

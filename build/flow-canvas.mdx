@@ -1,0 +1,186 @@
+---
+title: "Flow Canvas"
+description: "Build, test, and deploy a Canvas Flow with connectors, mapping, conditions, bounded loops, parallel reads, and error handling."
+icon: "diagram-project"
+---
+
+Flow Canvas is the visual authoring experience inside a bundle's **Flows** workspace. A Canvas
+Flow saves an executable plan; the runtime compiles that plan to JavaScript. API Gateway executes
+it synchronously and Worker executes it as a job. Choose Canvas when its task palette fits your
+integration, or [Flow JS](/build/flow-js) for a scripted implementation.
+
+<Info>
+Canvas is **Preview**. It does not convert an existing JavaScript Flow into a diagram or maintain
+two independently editable implementations. The standalone Bundle Mappings workspace is retired;
+visual field mapping now belongs to Canvas tasks. Existing [mapping resources](/build/mapping-resources)
+continue to run.
+</Info>
+
+## Create a Canvas Flow
+
+1. Open **Design → Bundles**, select a bundle, and select an editable Draft revision.
+2. Add a Flow and choose **Canvas (Preview)** as its implementation.
+3. Start with **Input** and **Result**. Input comes from the caller; adding a Canvas Flow does not
+   automatically create an API, schedule, or event listener.
+4. Add a task between Input and Result. Give connector tasks a named target or adapter connection
+   that exists in the fleet where you will test and deploy.
+5. Set task outputs and map Result to the value you want the caller to receive.
+6. Save the Flow, select a test fleet, and run a synthetic input through **Test**.
+7. Attach the Flow to an API using its Flow reference, or configure a Worker invocation. Run
+   [preflight and deployment](/build/deployments), then verify through that actual entry point.
+
+An undeployed **Sealed** revision is still immutable. Create an editable revision before changing
+its tasks; undeploying does not unlock source. See [bundle revisions](/build/bundles-apis).
+
+## Tasks and returned values
+
+| Task | Configure | Output and behavior |
+|---|---|---|
+| **Input** | Caller input and optional authoring contract | Starts an invocation; it does not create an external trigger. |
+| **Call service** | Bundle target, HTTP method, path expression, optional request body | Requires a successful downstream response and parses its body as JSON. Its output is that parsed body, rather than the full HTTP envelope. |
+| **Call connector** | Connection alias, `query`, `update`, or `invoke`, and operation options | Uses the [adapter helpers](/build/flow-js-adapters). Check the raw result before mapping it to the task output. |
+| **Check** | Boolean expression, rejection status, and code | Rejects the invocation when false; use it for required fields or business rules. |
+| **Data mapping** | Destination fields, source values, and transformations | Produces an object for later tasks or Result. See [field mapping](/build/mappings). |
+| **Transform** | Script resource and named export | Calls a synchronous [Flow module](/build/flow-modules) with JSON input. |
+| **JavaScript** | A task function body | Returns a JSON value; it is not the top-level Flow script with a manually written response. |
+| **Mapping** | Name of an existing mapping resource | Runs the retained resource mapping engine. |
+| **Condition** | Ordered Boolean cases, a required default branch, and branch yields | Runs the first matching branch and merges only its yielded value into the named output. |
+| **For each** | Array expression, maximum item count, body, and yield | Runs the body sequentially with `item` and `index`; returns an array of yielded values. |
+| **Parallel** | Read-only branches and maximum concurrency | Joins branch results into an object keyed by branch ID. The supported failure mode is fail-fast. |
+| **Result** | Response expression and status | Returns the chosen JSON value; default status is `200`. |
+
+Repositioning a node changes the layout. Use the task ordering controls to change execution order.
+Open a condition, loop, branch, or error handler to edit its nested body; breadcrumbs return to its
+parent. A loop is not expanded into one authoring node per runtime item.
+
+## A complete first plan
+
+This canonical JSON definition illustrates a Canvas Flow that normalizes a customer. Studio also
+supports YAML authoring; use its import/export controls for the Flow definition, rather than
+pasting this object into a JavaScript task.
+
+```json
+{
+  "id": "normalize-customer",
+  "name": "Normalize customer",
+  "version": "3.1",
+  "plan": {
+    "version": 1,
+    "execution": "sequential",
+    "steps": [
+      {"id": "input", "type": "trigger", "name": "Input"},
+      {
+        "id": "customer",
+        "type": "transform",
+        "name": "Data mapping",
+        "output": "customer",
+        "expression": "({externalId: input.customerId, displayName: String(input.name ?? '').trim(), countryCode: String(input.country ?? '').toUpperCase()})"
+      },
+      {"id": "result", "type": "response", "name": "Result", "expression": "state.customer", "status": 200}
+    ]
+  }
+}
+```
+
+Test with `{"customerId":"C-42","name":" Sara ","country":"sa"}`. Expect
+`{"externalId":"C-42","displayName":"Sara","countryCode":"SA"}`. Add a Check before mapping
+if your contract requires a non-empty name or customer ID.
+
+## Values, variables, and schemas
+
+Use the value picker for `input`, outputs of preceding tasks under `state.<outputName>`, initialized
+local variables, and read-only Flow metadata. Inside a loop, `item` and `index` describe the current
+iteration. Inside connector checks and output mapping, `result` is the raw helper result; it is not
+a variable available to later tasks.
+
+Local variables are fresh for each invocation. The editor supports string, integer, number,
+Boolean, object, and array values, with at most 100 local variables. Declaring a type does not turn
+all later assignments into business validation: use explicit Checks and schema-validation policies
+where the caller's contract requires them.
+
+Task result/output schemas help the editor describe selectable fields. They do not independently
+validate a connector response at runtime. Review a schema inferred from a sample before relying on
+it, and test missing fields as well as the successful sample.
+
+## Validate a connector result
+
+For a JDBC customer lookup, configure the connector's `query` operation with a parameterized SQL
+statement. In its result checks, use `result.length === 1`, status `404`, and code
+`CUSTOMER_NOT_FOUND`. Then map the raw row with an expression such as
+`({customerId: result[0].id, name: result[0].name})` and name the output `customer`.
+
+Checks run before output mapping. A false result check is a business rejection and bypasses
+technical retries and recovery; it does not undo an update or publish that already completed.
+A connector task accepts at most 10 result checks. See the [JDBC guide](/plugins/jdbc) for helper
+options, prepared parameters, and connection configuration.
+
+## Conditions and loops
+
+A Condition accepts one to eight ordered cases and a required default. Each condition must evaluate
+to a Boolean. Branches see input and preceding state; branch-local outputs stay local unless the
+branch yields them. An unselected branch is skipped rather than executed for its side effects.
+
+For each requires an array and an explicit maximum of 1–100 items. A non-array or oversized input
+fails before the body starts; an empty array yields `[]`. Each iteration gets fresh local state.
+A failure stops subsequent items. Writes from completed iterations remain applied, so downstream
+writes need an idempotency strategy before you retry the whole API request or Worker job.
+
+## Parallel reads
+
+Parallel supports two to eight branches with concurrency of 1–4. Branches run in isolated contexts
+and receive snapshots of input and preceding state. Use Call service with **GET**, Data mapping,
+Check, Transform modules, conditions, and bounded loops inside a branch.
+
+Adapters, JavaScript tasks, resource mappings, HTTP writes, and nested Parallel tasks are rejected
+inside parallel branches. Transform modules in a branch receive the restricted parallel bindings;
+they cannot bypass those restrictions to invoke adapters or write HTTP methods.
+
+Results are joined by declared branch ID, independent of completion order. A branch failure cancels
+siblings on a best-effort basis; it cannot undo a backend request already received by a service.
+Parallel contexts also share the runtime's admission limit and the invocation deadline.
+
+## Retry and recover technical errors
+
+Canvas upgrades a plan to version 2 when structured tasks or error handling require it. Configure
+error handling on the individual executable task, rather than assuming that every failure retries.
+
+| Operation | Automatic retry eligibility |
+|---|---|
+| HTTP GET | Retryable response statuses are `429`, `502`, `503`, and `504`. |
+| HTTP write | Requires an explicit upstream deduplication declaration and stable idempotency-key expression. |
+| Adapter query | Requires the explicit read-only declaration and a retryable adapter error; a method named query alone is insufficient. |
+| Check, mapping, script, or module | No automatic repeat; use an eligible fallback or error-handler body for recovery. |
+
+Attempts are bounded to 1–3 total, including the first attempt; configured backoff is 0–1000 ms.
+HTTP `Retry-After` is respected within the invocation's time budget. A delay above the supported
+60-second bound stops retry rather than being shortened into an earlier request. HTTP write keys
+are computed once and sent as `Idempotency-Key`; the upstream must actually deduplicate them.
+
+A recovery expression or handler receives safe error metadata such as step ID, category, attempts,
+and HTTP status where available. It does not receive unrestricted exception text or a downstream
+payload. Cancellation and the execution deadline are not recoverable failures. Check rejection and
+connector result-check rejection have different handling boundaries: do not use a fallback to hide
+a missing required business record.
+
+Canvas is not a durable workflow checkpoint or compensation engine. Worker can run the Flow as a
+durable job, but restarting that job starts the Flow again; completed external actions are not
+rolled back. See [Worker operations](/gateways/worker).
+
+## Test, inspect, and release
+
+Studio Test performs real connector and HTTP calls in the selected fleet. Use disposable data and
+connections. Inspect the execution steps, choose a task or loop iteration, and review its prepared
+input and output. These bounded, redacted inspection captures belong to the test session; ordinary
+runtime tracing does not persist an unrestricted per-task payload history.
+
+Save module edits before running. Save and export test cases for normal, absent, null, malformed,
+oversized, and rejected inputs. Mapping preview validates the supported mapping expressions without
+calling a backend; it is not proof that the complete Flow will pass authentication or deployment.
+
+The whole plan allows at most 100 unique step/body/branch IDs, nesting depth 4, and a shared budget
+of 1000 step attempts per invocation. Runtime Flow timeouts still apply. A large loop with retries
+can exhaust the budget even when each task is valid separately.
+
+After deploying, test through the API Gateway or Worker with the intended credential and fleet.
+Confirm the revision, response, backend effect, and correlation ID. Follow [testing and debugging](/build/testing-debugging)
+for the distinction between Studio tests and deployed policy execution.

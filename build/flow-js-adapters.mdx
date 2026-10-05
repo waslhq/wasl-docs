@@ -1,0 +1,207 @@
+---
+title: "Flow JS adapter recipes"
+description: "Choose the right helper, understand result envelopes, and combine JDBC, Kafka, and Redis with explicit failure behavior."
+icon: "plug"
+---
+
+Flow JS calls installed plugins through the `adapters` binding. You do not need to install a Node.js
+package or import `kafkajs`, `pg`, or a Redis npm client into a Flow. Wasl resolves the plugin and its
+named connection for the active tenant and executing fleet.
+
+Start with the complete [JDBC](/plugins/jdbc), [Kafka](/plugins/kafka), or [Redis](/plugins/redis)
+walkthrough to configure and test a real backend. These combined recipes reuse their connection
+names and demonstration data.
+
+## Alias, connection, and operation
+
+```javascript
+const result = adapters.invoke('wasl-kafka', {
+  connection: 'ordersProducer',
+  operation: 'produce',
+  topic: 'wasl.docs.orders',
+  key: '101',
+  payload: JSON.stringify({eventId: 'docs-event-101', orderId: 101})
+});
+response.json({acknowledged: result.attributes.status === 'ACK'});
+```
+
+| Part | Meaning |
+|---|---|
+| `'wasl-kafka'` | Installed plugin alias. Use the canonical alias or an explicitly configured Flow binding. |
+| `connection` | A profile inside that plugin's configuration for the current fleet. |
+| `operation` | Plugin-specific operation such as Kafka `produce` or Redis `get`. |
+| Other options | Parameters owned by that operation. They are not interchangeable across plugins. |
+
+Direct plugin aliases work without an extra Flow Adapters binding. When an alias binding is
+configured, its referenced adapter ID is used. Prefer the plugin alias plus an explicit connection
+in shared examples; relying on a default connection makes promotion and troubleshooting harder.
+
+Installing a plugin, saving a profile, testing a connection, and executing a deployed Flow are
+separate checks. Complete all four in the tenant/fleet you intend to use.
+
+## Helper and result reference
+
+| Helper | Use | Result |
+|---|---|---|
+| `adapters.invoke(alias, options)` | General plugin operation | Envelope with `headers`, `attributes`, `payload`, and optional `statusCode`. |
+| `adapters.query(alias, sqlOrOptions)` | SQL query | Rows for JDBC results; use an options object for connection and parameters. |
+| `adapters.queryJson(alias, sqlOrOptions)` | SQL rows normalized for guest access | Row collection; same JDBC query operation, not a different SQL dialect. |
+| `adapters.queryAsList(alias, sqlOrOptions)` | SQL row collection | Normalized rows. |
+| `adapters.update(alias, sqlOrOptions)` | SQL mutation | JDBC `{updated, success}` result. |
+| `adapters.updateCount(alias, sqlOrOptions)` | SQL mutation | Affected-row count. |
+| `adapters.metrics(alias)` | Binding counters | Queries, updates, failures, last duration where an explicit binding supplies tracked identity. Use runtime plugin telemetry for operational diagnosis. |
+
+The general envelope is a Flow result wrapper, not your API response. For JDBC query data, use
+`queryJson` or the invoke envelope's `attributes.rows`; for Kafka acknowledgements, inspect
+`attributes.status`; for Redis GET, inspect `attributes.value`. `statusCode` is optional and
+should not be assumed to exist on every adapter result.
+
+Adapter collections can be guest array proxies. `Array.from(rows)` gives a native JavaScript array
+when you want `.map`, `.filter`, or `.reduce`. Nested document values can still need explicit
+conversion. JSON record bodies should be serialized/deserialized deliberately at the connector
+boundary.
+
+## Prepare the bundle
+
+1. Select a Draft revision, or [copy a Sealed revision](/build/deployments#select-the-revision-before-editing).
+2. Install/configure plugins in the active tenant and intended fleet. Use secret references in
+   connection configuration, and verify runtime reachability.
+3. Create a Flow(JS) for each example and attach it to an API with a method/path you control.
+4. Test the script with representative input, then test the API's policy chain separately.
+5. Preflight, deploy, publish access to your test App, and call the real routed gateway URL.
+
+A test fixture or simulated adapter can verify logic but does not prove driver loading, backend
+permissions, TLS, or deployed runtime placement.
+
+## Cache-aside database read
+
+Use the [JDBC](/plugins/jdbc) `ordersDb` connection and [Redis](/plugins/redis) `ordersCache`
+connection. Attach this Flow to `GET /adapter-demo/order?orderId=101`:
+
+```javascript
+const orderId = Number(request.queryParams.orderId);
+if (!Number.isSafeInteger(orderId) || orderId < 1) {
+  response.status = 400;
+  response.json({error: 'orderId must be a positive integer'});
+  return;
+}
+const key = `order:${orderId}`;
+let cached = null;
+try {
+  const read = adapters.invoke('wasl-redis', {
+    connection: 'ordersCache', operation: 'get', key
+  });
+  if (read.attributes.value != null) cached = JSON.parse(read.attributes.value);
+} catch (error) {
+  console.warn('Optional cache read skipped', {correlationId: flow.correlationId});
+}
+if (cached !== null) {
+  response.json({source: 'cache', order: cached});
+  return;
+}
+
+const rows = adapters.queryJson('wasl-jdbc', {
+  connection: 'ordersDb',
+  sql: 'SELECT id, customer_id, status, amount_cents FROM wasl_doc_orders WHERE id = ?',
+  params: [orderId]
+});
+if (rows.length === 0) {
+  response.status = 404;
+  response.json({error: 'Order not found'});
+  return;
+}
+const order = rows[0];
+let cacheStored = false;
+try {
+  const write = adapters.invoke('wasl-redis', {
+    connection: 'ordersCache', operation: 'set', key,
+    value: JSON.stringify(order), ttlSeconds: 60
+  });
+  cacheStored = write.attributes.stored === true;
+} catch (error) {
+  console.warn('Optional cache write skipped', {correlationId: flow.correlationId});
+}
+response.json({source: 'database', cacheStored, order});
+```
+
+First call: expect `source:"database"`. A second call within the TTL normally returns `source:"cache"`.
+During a Redis outage, the read still uses the database; a database failure remains a required
+operation failure. Only cache errors are deliberately recovered here. Mask sensitive documents and
+restrict the configured prefix to this tenant/fleet.
+
+The recipe does not invalidate cached data after a separate update. Choose a short TTL and an
+explicit invalidation/versioning strategy for mutable business data. The example allows a
+malformed cache value to fall back to the database and overwrite that isolated key.
+
+## Read an order and publish an event
+
+Use JDBC `ordersDb` and Kafka `ordersProducer`. Accept input `{"orderId":101,"eventId":"docs-event-101"}`
+on a protected `POST /adapter-demo/order-event` API:
+
+```javascript
+const body = request.body || {};
+const orderId = Number(body.orderId);
+const eventId = String(body.eventId || '');
+if (!Number.isSafeInteger(orderId) || orderId < 1 ||
+    !/^[A-Za-z0-9_-]{1,64}$/.test(eventId)) {
+  response.status = 400;
+  response.json({error: 'Provide a positive orderId and a stable eventId'});
+  return;
+}
+const rows = adapters.queryJson('wasl-jdbc', {
+  connection: 'ordersDb',
+  sql: 'SELECT id, customer_id, status FROM wasl_doc_orders WHERE id = ?',
+  params: [orderId]
+});
+if (rows.length === 0) {
+  response.status = 404;
+  response.json({error: 'Order not found'});
+  return;
+}
+const result = adapters.invoke('wasl-kafka', {
+  connection: 'ordersProducer', operation: 'produce',
+  topic: 'wasl.docs.orders', key: String(orderId),
+  payload: JSON.stringify({eventId, order: rows[0], correlationId: flow.correlationId})
+});
+if (result.attributes.status !== 'ACK') throw new Error('Event not acknowledged');
+response.json({eventId, topic: result.attributes.topic, offset: result.attributes.offset});
+```
+
+Verify the published event contains the selected row and the same correlation ID. Calling twice can
+publish twice; the stable `eventId` lets an appropriately designed consumer detect repeats.
+A database read and a Kafka publish do not form a distributed transaction. For an atomic business
+write plus event publication, design an outbox/transactional backend workflow rather than assuming
+sequential adapter calls provide atomicity.
+
+## Classify failures before adding retry
+
+A missing plugin, wrong connection, invalid SQL, disallowed topic, and malformed request require
+configuration/input corrections. A network outage or pool capacity limit may be transient, but a
+write timeout can mean the operation succeeded before the caller stopped waiting.
+
+`blocks.retry` retries thrown failures; it does not supply a connector-aware retry classifier.
+Do not wrap writes, Kafka publishes, increments, or synchronous consume in an unconditional retry.
+Choose recovery at the operation boundary and use a bounded execution budget. Worker job retry is
+another layer: multiplying caller, Flow, adapter, and Worker retries can repeat side effects.
+
+## Verification checklist
+
+| Test | Evidence |
+|---|---|
+| Correct input and backend available | Expected response and actual backend state/record. |
+| Missing row or cache entry | Explicit normal empty/not-found outcome. |
+| Invalid request | Rejection before side effects. |
+| Wrong connection/fleet | Visible configuration failure; no fallback to another tenant's profile. |
+| Optional Redis unavailable | Database result plus redacted cache-failure telemetry. |
+| Required database/broker unavailable | Explicit failure; no fabricated successful result. |
+| Repeated publish/update | Documented idempotency/deduplication behavior. |
+| Promotion | Same revision, intended fleet profiles, gateway test repeated after deployment. |
+
+Inspect [adapter events in traces](/operations/traces) and [log exports](/operations/logs-alerts).
+Use synthetic inputs before enabling detailed capture; configuration secrets and business payloads
+have different privacy requirements.
+
+## Next steps
+
+Read the [Flow JS binding guide](/build/flow-js), configure [policy definitions](/policies/configuration),
+and complete [fleet readiness](/operations/fleets) before promotion.

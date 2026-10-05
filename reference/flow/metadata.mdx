@@ -1,0 +1,41 @@
+---
+title: "flow metadata and resources"
+description: "Execution metadata, fleet variables, CommonJS resources, mapping, and utilities."
+icon: "cubes"
+---
+
+## Members
+
+| Member | Purpose |
+|---|---|
+| `name`, `version`, `trigger`, `flowId` | Selected Flow metadata. Flow version is not a bundle revision number. |
+| `correlationId` | Correlates this execution with logs/traces. Do not use it as an authorization credential. |
+| `env` | Configured bundle fleet variables; not arbitrary process environment access or automatic merging of every fleet setting. |
+| `require(resource)` | Loads a bundle-local CommonJS script resource. No npm package installation or external module fetching. |
+| `map(name, input)` | Executes a retained named mapping resource. |
+| `utils` | Decimal/date, CSV/XML, encoding, and other [integration utilities](/build/integration-utilities). |
+
+## Resource example
+
+Store `resources/scripts/label.js`:
+
+```javascript
+exports.label = function (value) {
+  return String(value ?? '').trim().toUpperCase();
+};
+```
+
+Then call from an ordinary Flow:
+
+```javascript
+const labels = flow.require('scripts/label.js');
+response.json({label: labels.label(request.body.name), correlationId: flow.correlationId});
+```
+
+Save the resource and its calling Flow in the same Draft. Test missing resource, missing export, and expected JSON result. A deployed Sealed revision retains its own resource content.
+
+## Choose the authoring contract
+
+Compiler orchestration/diagnostic members used by generated Canvas code are implementation helpers, not a replacement for documented Canvas tasks. Use [Flow Canvas](/build/flow-canvas) for visual authoring. The standalone Mappings workspace is retired; [existing mapping resources](/build/mapping-resources) remain executable.
+
+Module entries receive resource helpers through their documented `ctx` contract. Continue with [reusable modules](/build/flow-modules) and [integration utilities](/build/integration-utilities).

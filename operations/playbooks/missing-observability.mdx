@@ -1,0 +1,33 @@
+---
+title: "Missing trace payloads or Loki logs"
+description: "Trace a fresh request and locate logging/export failures."
+icon: "file-lock"
+---
+
+## Symptom
+
+Full tracing is enabled but a selected event has no body, or Loki has no matching Wasl log entries.
+
+## Before you begin
+
+Use a disposable request with non-sensitive data, operator permission, and a known correlation ID. Record UTC time and the executing runtime.
+
+## Diagnose traces
+
+1. Confirm tracing configuration was applied before the fresh request. Old traces do not gain payloads retrospectively.
+2. Select the actual request/response event in the timeline; every event is not a payload event.
+3. Inspect payload state: omitted, masked, truncated, unavailable, or captured. Respect privacy restrictions; Full mode does not bypass them.
+4. Distinguish Studio Canvas step captures from runtime trace events. Test captures are bounded and temporary; Canvas runtime timeline metadata is payload-free.
+
+## Diagnose logs
+
+1. Check the executing process's effective sink selection and runtime-prefixed overrides.
+2. Verify Loki readiness, configured push endpoint, Grafana data source, labels, and time range.
+3. Generate new traffic after logging configuration is loaded.
+4. Inspect export failures, retry exhaustion, and dead-letter files. A working stdout sink does not prove Loki delivery.
+
+## Verify
+
+Find the new correlation ID in the trace and the log view. Confirm expected redaction and truncation using synthetic values. Avoid increasing payload exposure simply to make a screenshot look complete.
+
+Continue with [trace payload states](/operations/traces), [log sinks and Loki](/operations/logs-alerts).

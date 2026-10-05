@@ -22,9 +22,9 @@ runtime connectivity.
 
 | Connector | Catalog ID | Maturity | Primary use | Start here |
 | --- | --- | --- | --- | --- |
-| JDBC | `wasl-jdbc` | Production | SQL queries/updates and bounded pools | Configure a fleet connection and use `adapters.query` |
-| Kafka | `wasl-kafka` | Production | Produce/consume and Worker listeners | Use the [Event → Worker tutorial](/tutorials/event-worker) |
-| Redis | `wasl-redis` | Production | Key/value and cache-adjacent operations | Keep credentials/commands scoped to tenant/fleet |
+| JDBC | `wasl-jdbc` | Production | SQL queries/updates and bounded pools | [SQL connection, read, and update recipes](/plugins/jdbc) |
+| Kafka | `wasl-kafka` | Production | Produce/consume and Worker listeners | [Flow producer and consumer recipes](/plugins/kafka) |
+| Redis | `wasl-redis` | Production | Key/value and cache-adjacent operations | [Cache and key/value recipes](/plugins/redis) |
 | pgvector | `wasl-pgvector` | Beta | Vector retrieval for RAG | Pair with [AI policies](/policies/ai) and retention review |
 | MongoDB | `wasl-mongodb` | Beta | Document operations | Test deep health and real backend before production |
 | RabbitMQ | `wasl-rabbitmq` | Beta | Queue publish/consume | Verify listener ownership and DLQ behavior |
@@ -47,6 +47,12 @@ runtime connectivity.
 4. Call the adapter through `adapters.query`, `adapters.update`, or `adapters.invoke` from Flow.
 5. Create a new revision and deploy to the intended runtime/fleet.
 6. Inspect adapter telemetry, trace, retries, and DLQ where applicable.
+
+## Call from Flow JS
+
+Use an installed alias plus an explicit named connection. The [Flow JS adapter guide](/build/flow-js-adapters) explains all helpers and result shapes. JDBC query helpers return rows; updates return `{updated, success}`. General `invoke` returns an envelope: Kafka publish acknowledgements and Redis values are in `attributes`. These contracts are different; do not read every result as `result.body`.
+
+The same revision can use `ordersDb`, `ordersProducer`, or `ordersCache` with different backend credentials in each fleet. Configure and verify every profile before promotion. A Studio connection check and a successful deployed operation are separate evidence.
 
 ## Declarative connectors
 

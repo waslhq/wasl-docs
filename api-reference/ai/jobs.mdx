@@ -1,50 +1,44 @@
 ---
-title: "Get async job"
-description: "GET /v1/jobs/{jobId}"
+title: "Get async job (Preview)"
+description: "GET /v1/jobs/{jobId} returns database-backed AI background job state."
 icon: "clock"
 ---
 
-<Info>`GET http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/jobs/{jobId}`</Info>
+`GET /v1/jobs/{jobId}` returns an AI Gateway background job's state and result. Async jobs are
+**Preview and disabled by default** through `WASL_AI_ASYNC_JOBS_ENABLED=false`. They are not a
+Batch API. The implementation persists job state and results in PostgreSQL; it is not an
+in-memory-only job service.
 
-Returns the status of an AI Gateway async job. This surface is **disabled by default and a
-non-durable Preview when enabled** — it is not a Batch API. Confirm the operator enabled jobs for
-the route before relying on it.
+<Warning>
+The current status lookup is tenant-scoped but does not independently verify that the caller owns
+the job. This also applies to background Responses retrieval. Protect these Preview read paths
+with an authenticated boundary that validates tenant and job ownership before exposing results
+to consumers. Do not rely on a bearer header alone to establish that authorization happened.
+</Warning>
 
-## Path parameters
+## Request
 
-<ParamField path="jobId" type="string" required>
-  The job identifier returned when the job was created.
-</ParamField>
+Use the job identifier returned by submission, with the tenant/fleet URL and the credential expected
+by your additional access boundary:
 
-## Headers
-
-<ParamField header="Authorization" type="string" required>
-  `Bearer <app-credential>`.
-</ParamField>
-
-## Response
-
-<ResponseField name="jobId" type="string">The job identifier.</ResponseField>
-<ResponseField name="status" type="string">Current job status (e.g. `queued`, `running`, `succeeded`, `failed`).</ResponseField>
-<ResponseField name="result" type="object">Present when the job completed; shape depends on the operation.</ResponseField>
-
-<RequestExample>
-
-```bash cURL
-curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/jobs/<job-id>" \
+```bash
+curl --fail-with-body "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/jobs/<job-id>" \
   -H "Authorization: Bearer ${AI_KEY}"
 ```
 
-</RequestExample>
+The native state is `QUEUED`, `RUNNING`, `SUCCEEDED`, or `FAILED`; inspect `result` on success and
+error information on failure. Disabled jobs and unknown IDs return `404`. The
+[Responses retrieval API](/api-reference/ai/responses#background-execution-and-retrieval) maps the
+same durable state into Responses vocabulary.
 
-## Errors
+## Recovery and dispatch
 
-| Code | Meaning |
-| --- | --- |
-| `404` | Unknown job id, or jobs disabled on this deployment. |
-| `401` | Missing or invalid App credential. |
+The default async dispatcher executes in the AI Gateway process. `WASL_AI_ASYNC_DISPATCH=worker`
+hands background execution to Worker; configure and operate that runtime before selecting the mode.
+Queued requests that never started can be recovered from their stored request. A job interrupted
+while running is failed conservatively rather than blindly repeating a potentially billable call.
+Database durability does not imply exactly-once provider execution or automatic retries of every
+interrupted request.
 
-## Notes
-
-- For durable asynchronous work with retries, leases, and a dead-letter queue, use the
-  [Worker job API](/api-reference/worker/jobs) instead — jobs there are durable by design.
+For general asynchronous Flow work, schedules, retry policies, cancellation, and a dead-letter
+queue, use the [Worker job API](/api-reference/worker/jobs).

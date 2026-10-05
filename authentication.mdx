@@ -4,9 +4,10 @@ description: "Authenticate requests with App API keys, Portal OAuth, JWT, OIDC, 
 icon: "key"
 ---
 
-Every governed surface in Wasl authenticates the caller before a request reaches a Flow, model
-provider, broker, job engine, or MCP tool. The App credential resolves to a tenant, App,
-subscription, Product, and Plan — then the allowed surface, models, and quotas are applied.
+Supported consumer execution paths authenticate the caller before dispatch. For published
+resources, the App credential and subscription determine the Product, Plan, allowed surface,
+models, and quotas. Follow the individual gateway contract: A2A and some AI Preview read/write
+paths have additional boundaries described below.
 
 The credential form depends on the surface:
 
@@ -17,7 +18,8 @@ The credential form depends on the surface:
 | Event Gateway | App API key | `x-api-key: <app-api-key-secret>` |
 | Worker | Portal-issued App key | `Authorization: Bearer <portal-issued-app-key>` |
 | MCP Gateway | Verified OAuth bearer (Portal API keys where configured) | `Authorization: Bearer <portal-issued-oauth-access-token>` |
-| Studio / Portal management APIs | Session cookie or operator token | Private surfaces; never consumer ingress |
+| Studio management | Login and tenant-selection session cookie | Authenticated operator surface |
+| Portal administration | Its documented session or endpoint-specific operator token | Separate from developer-facing Portal/OAuth ingress |
 
 <Warning>
   Credentials are secrets. Never commit them, paste a live token into source control, or use the
@@ -64,7 +66,7 @@ certificates](/security/mtls-certificates) for the keystore, truststore, and ngi
 ## Denials
 
 - A missing, malformed, or revoked credential returns `401 Unauthorized`.
-- A valid credential without a subscription, Plan scope, or model/APIl allow returns `403`.
+- A valid credential without a subscription, Plan scope, or model/API allowance returns `403`.
 - MCP discovery is deny-by-default: missing grants produce an empty catalog or a typed denial.
 
 <Warning>
@@ -78,3 +80,12 @@ certificates](/security/mtls-certificates) for the keystore, truststore, and ngi
 - [Credential lifecycle](/security/credentials) — issue, rotate, revoke, and trace.
 - [Tenant RBAC](/security/tenant-rbac) — least-privilege access and tenant isolation.
 - [API Reference: authentication](/api-reference/authentication) — headers, errors, and status codes.
+
+## Preview exceptions
+
+[AI job/result reads](/api-reference/ai/jobs) currently require an additional boundary that checks
+caller ownership; [feedback](/api-reference/ai/feedback) also requires separately enforced access
+and correlation ownership. These paths do not inherit the chat route's authorization pipeline
+merely because they accept a bearer header. [A2A Preview](/gateways/a2a) uses a configured tenant
+and does not itself authenticate a supplied agent ID. Keep those limits with your deployment
+configuration. Health probes are operator endpoints, not authenticated consumer executions.

@@ -1,0 +1,27 @@
+---
+title: "Wrong route or deployed revision"
+description: "Investigate 404 responses and requests that still reach old behavior."
+icon: "key"
+---
+
+## Symptom
+
+The data plane returns `404`, or a successful call returns the previous revision's behavior.
+
+## Before you begin
+
+Record the published hostname/path/method, tenant/fleet slugs, expected revision, and deployment history. Use a request with no destructive downstream effect.
+
+## Diagnose
+
+1. Compare the request host with the tenant/fleet placement. Bare localhost can resolve a default scope you did not intend.
+2. Compare method, path, and API base path with the operation in the selected revision.
+3. Inspect that fleet's active deployment and runtime heartbeat. Saving a Draft does not deploy it.
+4. Verify the fleet has an `api-gateway` runtime and inspect runtime application of the accepted deployment.
+5. For local DNS issues use the [explicit hostname mapping](/operations/troubleshooting#local-hostnames-do-not-resolve); for remote ingress inspect DNS and Host forwarding.
+
+## Fix and verify
+
+Correct the request or deploy the intended reviewed revision through Studio preflight/deployment. Re-run the request and compare a fresh trace and response to the expected source. Do not copy revision files into runtime directories to bypass deployment.
+
+Continue with [promotion and rollback](/operations/promote-rollback).
