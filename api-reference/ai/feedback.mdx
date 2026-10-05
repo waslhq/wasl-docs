@@ -7,14 +7,25 @@ icon: "thumbs-up"
 `POST /v1/feedback` is a database-backed **Preview** for recording online feedback. Send the
 correlation ID from the AI response's `X-Correlation-ID` header. A rating records an observation; it does not itself approve evaluation evidence. If an operator
 enables the [automatic canary promotion Preview](/governance/ai-governance#canary-and-automatic-promotion-preview),
-aggregated feedback can change the live canary fraction.
+trusted variant-attributed feedback can change the live canary fraction. Public feedback cannot select that variant.
 
-<Warning>
-The current feedback handler does not independently enforce App entitlement or verify ownership
-of the supplied correlation ID. Keep this Preview behind an authenticated operator/application
-boundary that validates the caller and permitted tenant. Supplying a bearer header alone is not
-proof that this endpoint applied the chat route's authorization pipeline.
-</Warning>
+## Application authorization
+
+Send an active Portal App API key or Portal-issued OAuth access token. The credential establishes
+the tenant. The gateway requires an allowed audit record for the correlation ID owned by that App,
+plus current active Product/subscription access to the recorded route and fleet. OAuth tokens must
+satisfy the Plan's scope check. Another App's correlation ID, an unknown/denied request, or a
+correlation ID reused across Apps, routes, or fleets is rejected with `404`.
+
+Use a unique correlation ID for each request. Audit persistence can lag or be unavailable; feedback
+is rejected until ownership can be established. Feedback for unmanaged or historical requests with
+no recorded App owner is unavailable through this public endpoint.
+
+Public feedback is stored with `variant: "unknown"`. Callers cannot assert `baseline` or `canary`
+and thereby supply automatic-promotion evidence. Trusted operator evaluation evidence follows
+its separate governance workflow. Client-supplied `source`, ratings, scores, and comments remain
+caller assertions, not independently verified evaluation results.
+
 
 ## Request
 
@@ -31,9 +42,8 @@ curl --fail-with-body "${AI_BASE_URL}/feedback" \
   }'
 ```
 
-`AI_BASE_URL` ends in `/v1`. The example assumes your additional access boundary is configured.
-A recognized credential can select its tenant; an absent or unknown credential must be rejected
-by that boundary rather than treated as authorized feedback.
+`AI_BASE_URL` ends in `/v1`. API keys also support `x-api-key` and `Authorization: ApiKey`.
+Credential rotation within the owning App retains access; revoked subscriptions do not.
 
 | Field | Accepted value |
 |---|---|
@@ -41,7 +51,7 @@ by that boundary rather than treated as authorized feedback.
 | `rating` | Required: `positive`, `negative`, or `neutral`. |
 | `source` | `human` (default), `auto`, or `judge`. |
 | `score` | Optional numeric value between 0 and 1. |
-| `variant` | Optional: `baseline`, `canary`, or `unknown`. |
+| `variant` | Optional: `unknown` only. Stored as `unknown` when omitted. |
 | `evalCaseId`, `label`, `comment` | Optional strings. Keep prompts, credentials, and personal data out of comments. |
 
 A successful write returns HTTP `201`:
@@ -50,8 +60,10 @@ A successful write returns HTTP `201`:
 {"feedbackId":"fb_<id>","correlationId":"<response-correlation-id>","rating":"positive"}
 ```
 
-Invalid required fields or enumerations return `400`; a runtime without a database returns `501`
-with `feedback_unavailable`. Database write failures return `500`. Do not automatically retry an
+Missing/invalid/inactive credentials return `401`; lost current entitlement returns `403`.
+Unknown, unowned, denied, or ambiguously attributed correlation IDs return `404`.
+Invalid required fields or enumerations return `400`. Authorization database/schema failures return
+`503`; database write failures return `500`. Do not automatically retry an
 uncertain write expecting deduplication: this endpoint creates a new feedback ID per accepted call.
 
 See [AI investigation](/operations/ai-investigation) for request evidence and
