@@ -4,9 +4,9 @@ description: "First-party connector matrix with maturity labels and the common a
 icon: "database"
 ---
 
-The catalog labels each connector's support maturity. **Production** applies to the listed supported
-configurations. **Beta** connectors require evaluation for your workload before production use;
-**Preview** behavior may change. Publisher trust and support maturity are separate.
+The first-party catalog has different maturity levels. **Production** rows meet the repository's
+documented production bar; **beta** rows have real drivers but missing evidence in one or more areas;
+**preview** behavior may change. Trust tier and maturity are separate.
 
 ## Production support profiles
 
@@ -22,17 +22,17 @@ runtime connectivity.
 
 | Connector | Catalog ID | Maturity | Primary use | Start here |
 | --- | --- | --- | --- | --- |
-| JDBC | `wasl-jdbc` | Production | SQL queries/updates and bounded pools | [SQL setup and JavaScript examples](/plugins/jdbc) |
-| Kafka | `wasl-kafka` | Production | Produce/consume and Worker listeners | [Kafka setup and JavaScript examples](/plugins/kafka) |
-| Redis | `wasl-redis` | Production | Key/value and cache-adjacent operations | [Redis setup and JavaScript examples](/plugins/redis) |
-| pgvector | `wasl-pgvector` | Beta | Vector retrieval for RAG | [Vector setup and retrieval examples](/plugins/pgvector) |
-| MongoDB | `wasl-mongodb` | Beta | Document operations | [Document setup and operations](/plugins/mongodb) |
-| RabbitMQ | `wasl-rabbitmq` | Beta | Queue publish/consume | [Publish, consume, and manual ack](/plugins/rabbitmq) |
-| OpenSearch | `wasl-opensearch` | Beta | Search/index operations | [Index and search examples](/plugins/opensearch) |
-| Object storage/S3 | `wasl-object-storage` | Beta | Object read/write | [S3 and object operations](/plugins/object-storage) |
-| AWS SQS/SNS | `wasl-aws-messaging` | Beta | AWS messaging | [SQS and SNS examples](/plugins/aws-messaging) |
-| MQTT | `wasl-mqtt` | Beta | IoT/edge messaging | [Publish and subscribe timing](/plugins/mqtt) |
-| Declarative connector | `wasl-httpbin-declarative` example | Beta | REST/GraphQL/SOAP through `connector.yaml` | [YAML operations and authentication](/plugins/declarative) |
+| JDBC | `wasl-jdbc` | Production | SQL queries/updates and bounded pools | [SQL connection, read, and update recipes](/plugins/jdbc) |
+| Kafka | `wasl-kafka` | Production | Produce/consume and Worker listeners | [Flow producer and consumer recipes](/plugins/kafka) |
+| Redis | `wasl-redis` | Production | Key/value and cache-adjacent operations | [Cache and key/value recipes](/plugins/redis) |
+| pgvector | `wasl-pgvector` | Beta | Vector retrieval for RAG | Pair with [AI policies](/policies/ai) and retention review |
+| MongoDB | `wasl-mongodb` | Beta | Document operations | Test deep health and real backend before production |
+| RabbitMQ | `wasl-rabbitmq` | Beta | Queue publish/consume | Verify listener ownership and DLQ behavior |
+| OpenSearch | `wasl-opensearch` | Beta | Search/index operations | Review operation telemetry and egress |
+| Object storage/S3 | `wasl-object-storage` | Beta | Object read/write | Use secret refs and bucket allowlists |
+| AWS SQS/SNS | `wasl-aws-messaging` | Beta | AWS messaging | Test against approved AWS/local emulation |
+| MQTT | `wasl-mqtt` | Beta | IoT/edge messaging | Review TLS, client identity, and reconnect behavior |
+| Declarative connector | `wasl-httpbin-declarative` example | Beta | REST/GraphQL/SOAP through `connector.yaml` | Validate schema, auth, and egress before install |
 
 <Note>
   Check the connector version, maturity and supported configuration in Marketplace before
@@ -47,6 +47,12 @@ runtime connectivity.
 4. Call the adapter through `adapters.query`, `adapters.update`, or `adapters.invoke` from Flow.
 5. Create a new revision and deploy to the intended runtime/fleet.
 6. Inspect adapter telemetry, trace, retries, and DLQ where applicable.
+
+## Call from Flow JS
+
+Use an installed alias plus an explicit named connection. The [Flow JS adapter guide](/build/flow-js-adapters) explains all helpers and result shapes. JDBC query helpers return rows; updates return `{updated, success}`. General `invoke` returns an envelope: Kafka publish acknowledgements and Redis values are in `attributes`. These contracts are different; do not read every result as `result.body`.
+
+The same revision can use `ordersDb`, `ordersProducer`, or `ordersCache` with different backend credentials in each fleet. Configure and verify every profile before promotion. A Studio connection check and a successful deployed operation are separate evidence.
 
 ## Declarative connectors
 

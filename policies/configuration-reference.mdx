@@ -1,0 +1,1053 @@
+---
+title: "Policy configuration reference"
+description: "Fields, Studio defaults, stages, dependencies, and JSON templates for all 26 built-in policy types."
+icon: "book-open"
+---
+
+Use this reference while creating a policy definition. Start with the [configuration walkthrough](/policies/configuration) for a complete protected API, and the [catalog](/policies/catalog) for failure codes and operational guidance.
+
+Fields belong at the root of the definition beside `type`. Shared metadata fields are `name`, `description`, `version`, and `enabled`. The field tables show the installed catalog's **Studio/template defaults**; runtime validation and dependency readiness still apply. A form-required field can have a default, and conditional requirements may depend on another field. Replace template placeholders with tenant-owned references before deployment.
+
+Each example is a starting configuration, not proof of connectivity or a complete authorization setup. Test accepted and rejected requests through the deployed runtime. Direct Flow tests do not execute the API policy chain.
+
+## Choose a policy
+
+| Type | Purpose |
+|---|---|
+| [`auth.basic`](#authbasic) | Basic auth with dynamic app credentials |
+| [`auth.apikey`](#authapikey) | App-issued API key validation with product/plan authorization |
+| [`auth.jwt`](#authjwt) | Provider-based JWT validation |
+| [`auth.oauth2`](#authoauth2) | Provider-ref based OAuth2/OIDC token validation |
+| [`auth.mtls`](#authmtls) | Mutual TLS certificate authentication with optional app binding for product/plan authorization |
+| [`security.jsonschema`](#securityjsonschema) | Validate request payloads against a JSON schema |
+| [`config.kvm`](#configkvm) | Resolve fleet-scoped secret aliases and inject them into flow.kvm before the flow executes |
+| [`rate.limit`](#ratelimit) | Smooth rate limiting using a token bucket — allows controlled bursts while enforcing an average rate. Redis-backed in cluster mode. |
+| [`rate.limit.fixed`](#ratelimitfixed) | Fixed time window rate limiting (e.g., 100 requests per minute) |
+| [`rate.limit.sliding`](#ratelimitsliding) | Sliding time window rate limiting for smoother traffic control |
+| [`quota`](#quota) | Long-term usage quota limits (daily, weekly, monthly) — Redis-backed in cluster mode |
+| [`cors`](#cors) | Configure cross-origin resource sharing policies |
+| [`ip.filter`](#ipfilter) | Whitelist or blacklist access based on client IP addresses |
+| [`security.request-validation`](#securityrequest-validation) | Validate requests against an OpenAPI 3.x spec before the flow executes. Returns RFC 7807 Problem JSON on failure. |
+| [`security.sizelimit`](#securitysizelimit) | Limit the size of request payloads and headers |
+| [`security.threat-protection`](#securitythreat-protection) | Guard against JSON/XML bombs, SQL injection, and XSS attacks |
+| [`security.data-masking`](#securitydata-masking) | Redact sensitive data (credit cards, SSNs, emails) from bodies and traces |
+| [`security.waf`](#securitywaf) | Inspect inbound requests for injection, traversal, and malformed input signatures |
+| [`security.bot-detection`](#securitybot-detection) | Detect scripted and bursty clients using user-agent and request-behavior heuristics |
+| [`security.ip-reputation`](#securityip-reputation) | Block IPs listed in operator-provided reputation feed URLs. Feed data is cached in Redis and refreshed asynchronously. |
+| [`traffic.concurrency-limit`](#trafficconcurrency-limit) | Limit in-flight work per runtime replica. Excess requests receive HTTP 429; permits release on completion or failure. |
+| [`traffic.header-transform`](#trafficheader-transform) | Remove, rename, then set headers at a request or response stage. Transport headers are protected. |
+| [`traffic.circuitbreaker`](#trafficcircuitbreaker) | Prevent cascading failures — fails fast when backend failure rate exceeds threshold. Redis-backed in cluster mode with per-tenant isolation. |
+| [`traffic.spike-arrest`](#trafficspike-arrest) | Smooth burst traffic over time without using a fixed-window rate limit |
+| [`traffic.response-cache`](#trafficresponse-cache) | Cache successful GET/HEAD responses with Redis-backed cluster mode and memory fallback |
+| [`ai.guardrail`](#aiguardrail) | Request-side AI safety checks for prompt injection, secrets, PII, and policy-defined categories. |
+
+## Compatibility aliases
+
+| Older type key | Canonical type key |
+|---|---|
+| `security.json-schema` | `security.jsonschema` |
+| `security.cors` | `cors` |
+| `security.ip-filter` | `ip.filter` |
+| `security.openapi-validation` | `security.request-validation` |
+| `security.request-size` | `security.sizelimit` |
+
+Use canonical keys for new definitions. Compatibility wrappers and stages are documented per type below; they do not create additional execution hooks.
+
+## Important configuration boundaries
+
+- `auth.apikey` uses Portal App keys. Its legacy `enforceProductPlan` value is accepted in existing documents but does not control authorization; App subscription checks belong to the gateway.
+- `security.jsonschema` supports a structural subset: types, required properties, enum, item schemas/counts, string lengths, and numeric bounds. Do not assume `additionalProperties`, formats, or every JSON Schema keyword is enforced.
+- `security.data-masking` changes data only where its hook executes. It cannot retract earlier trace events or logs.
+- `auth.mtls.enableRevocationCheck` is reserved and does not enforce certificate revocation.
+- `ai.guardrail` response behavior requires the AI response pipeline. A request-only hook does not provide post-response inspection.
+- No built-in type is offered at `post.client`. Use only stages declared for the type and verify the runtime supports that hook.
+
+## `auth.basic`
+
+Basic auth with dynamic app credentials
+
+**Category:** Authentication. **Stages:** `proxy.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects unauthenticated requests before flow execution; normal responses are not reached.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `mode` | `string` | `app_credentials` | Form required. Read-only in Studio. Use app_credentials to validate Authorization Basic against active app client credentials. |
+| `enforceProductPlan` | `boolean` | `true` | Optional or defaulted. When enabled, authenticated app must be subscribed to a product/plan for the API operation. |
+| `headerName` | `string` | `authorization` | Optional or defaulted. |
+| `realm` | `string` | `API` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "auth.basic",
+  "mode": "app_credentials"
+}
+```
+
+## `auth.apikey`
+
+App-issued API key validation with product/plan authorization
+
+**Category:** Authentication. **Stages:** `proxy.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects invalid or missing API keys before flow execution; normal responses are not reached.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `mode` | `string` | `app_keys` | Optional or defaulted. Read-only in Studio. Always validates app-issued API keys from consumer/portal credentials. |
+| `headerName` | `string` | `x-api-key` | Optional or defaulted. |
+| `queryParamName` | `string` | `apikey` | Optional or defaulted. |
+| `allowHeader` | `boolean` | `true` | Optional or defaulted. |
+| `allowQueryParam` | `boolean` | `false` | Optional or defaulted. |
+| `realm` | `string` | `API` | Optional or defaulted. |
+| `enforceProductPlan` | `boolean` | Not set | Optional or defaulted. Accepted for existing documents. API-key product/plan authorization is performed by the gateway independently of this legacy value. |
+
+**Starting definition**
+
+```json
+{
+  "type": "auth.apikey",
+  "mode": "app_keys"
+}
+```
+
+## `auth.jwt`
+
+Provider-based JWT validation
+
+**Category:** Authentication. **Stages:** `proxy.request`.
+
+**Dependencies:** `identity-provider`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects invalid or missing provider-backed JWTs before flow execution; normal responses are not reached.
+
+**Template inputs to supply:** `providerRef`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `mode` | `string` | `provider` | Form required. Read-only in Studio. Use provider mode to resolve JWT settings from Security -&gt; Identity Providers. |
+| `providerRef` | `string` | Not set | Form required. |
+| `enforceProductPlan` | `boolean` | `true` | Optional or defaulted. |
+| `appIdClaim` | `string` | `app_id` | Optional or defaulted. JWT claim used for direct app binding; when absent, client_id claim can map to app credentials. |
+| `headerName` | `string` | `authorization` | Optional or defaulted. |
+| `tokenPrefix` | `string` | `Bearer ` | Optional or defaulted. Prefix before the token (e.g., "Bearer ") |
+| `verifyExpiration` | `boolean` | `true` | Optional or defaulted. |
+| `issuer` | `string` | Not set | Optional or defaulted. Optional issuer validation |
+| `audience` | `string` | Not set | Optional or defaulted. Optional audience validation |
+| `usePortalKeys` | `boolean` | Not set | Optional or defaulted. Use the Portal-managed token integration. Authoring still requires an explicit tenant provider reference. |
+
+**Starting definition**
+
+```json
+{
+  "type": "auth.jwt",
+  "mode": "provider",
+  "providerRef": "example-jwt-provider"
+}
+```
+
+## `auth.oauth2`
+
+Provider-ref based OAuth2/OIDC token validation
+
+**Category:** Authentication. **Stages:** `proxy.request`.
+
+**Dependencies:** `identity-provider`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects invalid or missing provider-backed OAuth2 tokens before flow execution; normal responses are not reached.
+
+**Template inputs to supply:** `providerRef`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `providerRef` | `string` | Not set | Form required. Provider profile controls issuer, jwks/introspection endpoints, and gateway auth credential ref. |
+| `requiredScopes` | `string-or-array` | Not set | Optional or defaulted. Optional scopes required by this API policy (space/comma/newline separated). |
+| `scopeMatchMode` | `string` | `all` | Form required. Choices: all, any. |
+| `audienceMode` | `string` | `provider_default` | Form required. Choices: none, provider_default, explicit. |
+| `explicitAudiences` | `string-or-array` | Not set | Optional or defaulted. Audience allow-list when Audience Mode is explicit. |
+| `requireBearerToken` | `boolean` | `true` | Optional or defaulted. |
+| `enforceProductPlan` | `boolean` | `true` | Optional or defaulted. When enabled, OAuth token identity must be subscribed to an allowed product/plan for this API operation. |
+| `allowAnonymous` | `boolean` | `false` | Optional or defaulted. When enabled and token is missing, request continues without OAuth context. |
+| `onAuthFailure` | `string` | `deny` | Optional or defaulted. Choices: deny, custom_response. |
+| `headerName` | `string` | `authorization` | Optional or defaulted. |
+| `tokenPrefix` | `string` | `Bearer ` | Optional or defaulted. |
+| `cacheTokens` | `boolean` | `true` | Optional or defaulted. Cache successful introspection results to reduce load on the identity provider |
+| `cacheTimeoutSeconds` | `integer` | `300` | Optional or defaulted. |
+| `cacheExpiry` | `integer` | Not set | Optional or defaulted. Compatibility alias for cacheTimeoutSeconds; use cacheTimeoutSeconds for new configurations. |
+| `requiredScope` | `string-or-array` | Not set | Optional or defaulted. Compatibility alias for requiredScopes; use requiredScopes for new configurations. |
+| `usePortalKeys` | `boolean` | Not set | Optional or defaulted. Use the Portal-managed token integration. Authoring still requires an explicit tenant provider reference. |
+
+**Starting definition**
+
+```json
+{
+  "type": "auth.oauth2",
+  "providerRef": "example-oauth-provider",
+  "scopeMatchMode": "all",
+  "audienceMode": "provider_default"
+}
+```
+
+## `auth.mtls`
+
+Mutual TLS certificate authentication with optional app binding for product/plan authorization
+
+**Category:** Authentication. **Stages:** `proxy.request`.
+
+**Dependencies:** `certificate-store`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects requests with invalid client certificate bindings before flow execution; normal responses are not reached.
+
+**Template inputs to supply:** `one of trustedCertificates, trustedCertificateRefs, allowedSubjects, or allowedIssuers`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `requireClientCert` | `boolean` | `true` | Optional or defaulted. |
+| `validateExpiration` | `boolean` | `true` | Optional or defaulted. |
+| `enableRevocationCheck` | `boolean` | `false` | Optional or defaulted. |
+| `certificateHeader` | `string` | `x-client-cert` | Optional or defaulted. Header to read client certificate from when TLS terminates upstream |
+| `trustedCertificateRefs` | `string-or-array` | Not set | Optional or defaulted. Select trust anchors uploaded via Certificate Manager (recommended for production). |
+| `trustedCertificates` | `array` | Not set | Optional or defaulted. Fallback inline allowlist. One certificate or fingerprint per line. |
+| `allowedSubjects` | `array` | Not set | Optional or defaulted. One subject DN per line (e.g., CN=client.local,OU=API,O=Acme Corp) |
+| `allowedIssuers` | `array` | Not set | Optional or defaulted. One issuer DN per line (e.g., CN=Acme Root CA,O=Acme Corp) |
+| `appBindingMode` | `string` | `none` | Optional or defaulted. When set, certificate identity is mapped to application identity before product/plan authorization. Choices: none, subject_dn, san_dns, san_uri, thumbprint_sha256. |
+| `enforceProductPlan` | `boolean` | `true` | Optional or defaulted. |
+| `trustProxyHeader` | `boolean` | `false` | Optional or defaulted. Accept the certificate header only when the gateway is behind a trusted TLS terminating proxy. |
+
+**Starting definition**
+
+```json
+{
+  "type": "auth.mtls",
+  "requireClientCert": true,
+  "allowedSubjects": [
+    "CN=example.test"
+  ]
+}
+```
+
+## `security.jsonschema`
+
+Validate request payloads against a JSON schema
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects invalid request bodies when configured to reject; early rejection bypasses normal response policies.
+
+**Template inputs to supply:** `schema or schemaFile`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `mode` | `string` | `request` | Form required. Response validation will be available in a future release. Choices: request. |
+| `schema` | `object-or-string` | Not set | Optional or defaulted. Inline JSON Schema object. Provide schemaFile instead when the schema is stored in the bundle. |
+| `schemaFile` | `string` | Not set | Optional or defaulted. Optional path relative to the policy file, e.g., ../../schemas/order.json. |
+| `rejectOnFailure` | `boolean` | `true` | Optional or defaulted. |
+| `allowEmpty` | `boolean` | `false` | Optional or defaulted. |
+| `maxPayloadBytes` | `integer` | `262144` | Optional or defaulted. |
+| `errorStatus` | `integer` | `400` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.jsonschema",
+  "mode": "request",
+  "schema": {
+    "type": "object"
+  },
+  "rejectOnFailure": true,
+  "allowEmpty": false,
+  "maxPayloadBytes": 262144,
+  "errorStatus": 400
+}
+```
+
+## `config.kvm`
+
+Resolve fleet-scoped secret aliases and inject them into flow.kvm before the flow executes
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** `secret-store`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Fails the request when a required secret lookup is unavailable or missing; early rejection bypasses normal response policies.
+
+**Template inputs to supply:** `mappings`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `mappings` | `string` | Not set | Form required. One alias=contextKey mapping per line. The context key is available as flow.kvm[contextKey]. |
+| `attributePrefix` | `string` | `kvm.` | Optional or defaulted. Advanced: prefix used for context.getVariable(...). Most flows should keep kvm. |
+| `required` | `boolean` | `true` | Optional or defaulted. Recommended. The API fails closed instead of running with missing configuration. |
+
+**Starting definition**
+
+```json
+{
+  "type": "config.kvm",
+  "mappings": "orders.baseUrl=target.baseUrl"
+}
+```
+
+## `rate.limit`
+
+Smooth rate limiting using a token bucket — allows controlled bursts while enforcing an average rate. Redis-backed in cluster mode.
+
+**Category:** Rate Limiting. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** tenant + identifier + configured key strategy (trusted user/app, client IP, header, query, or global).
+
+**Failure/lifecycle behavior:** Returns rate-limit failure when the token bucket is exhausted; normally returned execution responses can continue through proxy.response.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `maxRequests` | `integer` | `100` | Form required. Max tokens in the bucket — also the burst ceiling. |
+| `timeWindowSeconds` | `integer` | `60` | Form required. Full bucket capacity is refilled over this window. |
+| `keyStrategy` | `string` | `ip` | Form required. Choices: ip, user, header, query, global. |
+| `keyName` | `string` | Not set | Optional or defaulted. Required when Key Strategy is "Per Header Value" or "Per Query Parameter". |
+| `identifier` | `string` | `default` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "rate.limit",
+  "maxRequests": 100,
+  "timeWindowSeconds": 60,
+  "keyStrategy": "ip",
+  "identifier": "default"
+}
+```
+
+## `rate.limit.fixed`
+
+Fixed time window rate limiting (e.g., 100 requests per minute)
+
+**Category:** Rate Limiting. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** tenant + identifier + configured key strategy (trusted user/app, client IP, header, query, or global).
+
+**Failure/lifecycle behavior:** Returns rate-limit failure when the fixed window is exhausted; normally returned execution responses can continue through proxy.response.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `maxRequests` | `integer` | `100` | Form required. |
+| `timeWindowSeconds` | `integer` | `60` | Form required. |
+| `keyStrategy` | `string` | `ip` | Form required. Choices: ip, user, header, query, global. |
+| `keyName` | `string` | Not set | Optional or defaulted. Header or query parameter name when using header/query strategy |
+| `identifier` | `string` | `default` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "rate.limit.fixed",
+  "maxRequests": 100,
+  "timeWindowSeconds": 60,
+  "keyStrategy": "ip",
+  "identifier": "default"
+}
+```
+
+## `rate.limit.sliding`
+
+Sliding time window rate limiting for smoother traffic control
+
+**Category:** Rate Limiting. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** tenant + identifier + configured key strategy (trusted user/app, client IP, header, query, or global).
+
+**Failure/lifecycle behavior:** Returns rate-limit failure when the sliding window is exhausted; normally returned execution responses can continue through proxy.response.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `maxRequests` | `integer` | `100` | Form required. |
+| `timeWindowSeconds` | `integer` | `60` | Form required. |
+| `keyStrategy` | `string` | `ip` | Form required. Choices: ip, user, header, query, global. |
+| `keyName` | `string` | Not set | Optional or defaulted. |
+| `identifier` | `string` | `default` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "rate.limit.sliding",
+  "maxRequests": 100,
+  "timeWindowSeconds": 60,
+  "keyStrategy": "ip",
+  "identifier": "default"
+}
+```
+
+## `quota`
+
+Long-term usage quota limits (daily, weekly, monthly) — Redis-backed in cluster mode
+
+**Category:** Rate Limiting. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** tenant + identifier + quota period + configured key strategy.
+
+**Failure/lifecycle behavior:** Returns quota failure when quota is exhausted; normally returned execution responses can continue through proxy.response.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `maxQuota` | `integer` | `1000` | Form required. Maximum requests allowed per quota period. |
+| `quotaPeriod` | `string` | `daily` | Form required. Choices: daily, weekly, monthly. |
+| `keyStrategy` | `string` | `user` | Form required. Choices: ip, user, header, query, global. |
+| `keyName` | `string` | Not set | Optional or defaulted. Required when Key Strategy is "Per Header Value" or "Per Query Parameter". |
+| `identifier` | `string` | `default` | Optional or defaulted. Namespace for global strategy — differentiates multiple quota policies on the same API. |
+| `allowOverage` | `boolean` | `false` | Optional or defaulted. When enabled, requests beyond the quota are still allowed but tagged with an overage cost multiplier. |
+| `overageMultiplier` | `number` | `2` | Optional or defaulted. Cost multiplier applied to requests in the overage window (must be &gt; 1.0). |
+
+**Starting definition**
+
+```json
+{
+  "type": "quota",
+  "maxQuota": 10000,
+  "quotaPeriod": "daily",
+  "keyStrategy": "user",
+  "identifier": "default"
+}
+```
+
+## `cors`
+
+Configure cross-origin resource sharing policies
+
+**Category:** Security. **Stages:** `proxy.request`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Handles preflight requests at proxy.request and adds CORS response headers at proxy.response; disallowed preflights are early rejections.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `allowedOrigins` | `string-or-array` | `*` | Form required. Origins accepted for CORS requests. Preflight handling executes at proxy.request; response headers are applied at proxy.response. |
+| `allowedMethods` | `string-or-array` | `GET,POST,PUT,DELETE,HEAD,OPTIONS,PATCH` | Optional or defaulted. |
+| `allowCredentials` | `boolean` | `false` | Optional or defaulted. Allow cookies and authentication headers |
+| `allowedHeaders` | `string-or-array` | `Content-Type,Authorization` | Optional or defaulted. Comma-separated list of allowed headers |
+| `maxAge` | `integer` | `86400` | Optional or defaulted. How long browsers can cache preflight responses |
+| `exposedHeaders` | `string-or-array` | `` | Optional or defaulted. Optional response headers exposed to browser clients. |
+
+**Starting definition**
+
+```json
+{
+  "type": "cors",
+  "allowedOrigins": "*",
+  "allowedMethods": "GET,POST,PUT,DELETE,HEAD,OPTIONS,PATCH",
+  "allowCredentials": false,
+  "allowedHeaders": "Content-Type,Authorization",
+  "maxAge": 3600
+}
+```
+
+## `ip.filter`
+
+Whitelist or blacklist access based on client IP addresses
+
+**Category:** Security. **Stages:** `proxy.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects requests that do not satisfy the configured IP rule; early rejection bypasses normal response policies.
+
+**Template inputs to supply:** `allowedIps when filterType=whitelist, or deniedIps when filterType=blacklist`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `filterType` | `string` | `whitelist` | Form required. Choices: whitelist, blacklist. |
+| `allowedIps` | `string-or-array` | Not set | Optional or defaulted. Comma-separated list of IPs/CIDR blocks (e.g., 192.168.1.1,10.0.0.0/8) |
+| `deniedIps` | `string-or-array` | Not set | Optional or defaulted. Comma-separated list of IPs/CIDR blocks to block |
+| `defaultAction` | `string` | `deny` | Optional or defaulted. Choices: allow, deny. |
+| `trustProxyHeaders` | `boolean` | `true` | Optional or defaulted. Trust X-Forwarded-For and X-Real-IP headers |
+
+**Starting definition**
+
+```json
+{
+  "type": "ip.filter",
+  "filterType": "whitelist",
+  "allowedIps": [
+    "10.0.0.0/8"
+  ],
+  "defaultAction": "deny",
+  "trustProxyHeaders": true
+}
+```
+
+## `security.request-validation`
+
+Validate requests against an OpenAPI 3.x spec before the flow executes. Returns RFC 7807 Problem JSON on failure.
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** `bundle-resource`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects OpenAPI request violations when configured to reject; early rejection bypasses normal response policies.
+
+**Template inputs to supply:** `inlineSpec or specRef`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `inlineSpec` | `string` | Not set | Optional or defaulted. Inline OpenAPI JSON or YAML text. Use specRef instead when the specification is stored in the bundle. |
+| `specRef` | `string` | Not set | Optional or defaulted. Path to the OpenAPI spec file relative to the bundle revision root (e.g. resources/openapi.yaml). Used when Inline Spec is empty. |
+| `validateQueryParams` | `boolean` | `true` | Optional or defaulted. Check required query params, types, and enum values against the spec. |
+| `validateHeaders` | `boolean` | `true` | Optional or defaulted. Check required headers declared in the spec. |
+| `validateBody` | `boolean` | `true` | Optional or defaulted. Validate the request body against the spec's requestBody schema (type, required fields, enum, format, min/max). |
+| `onValidationFailure` | `string` | `reject` | Optional or defaulted. What to do when the request violates the spec. Use Warn/Log for gradual rollout. Choices: reject, warn, log. |
+| `failureStatus` | `integer` | `422` | Optional or defaulted. HTTP status code returned when the request is rejected (default: 422 Unprocessable Entity). |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.request-validation",
+  "inlineSpec": "{\"openapi\":\"3.0.0\",\"info\":{\"title\":\"Example\",\"version\":\"1.0.0\"},\"paths\":{}}"
+}
+```
+
+## `security.sizelimit`
+
+Limit the size of request payloads and headers
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects oversized requests before flow execution; early rejection bypasses normal response policies.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `maxRequestSizeBytes` | `integer` | `10485760` | Form required. Maximum request body size in bytes (default: 10MB). |
+| `maxHeaderSizeBytes` | `integer` | `8192` | Optional or defaulted. Maximum total header size in bytes (default: 8KB) |
+| `enforceContentLength` | `boolean` | `true` | Optional or defaulted. Reject a request early when its Content-Length exceeds maxRequestSizeBytes. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.sizelimit",
+  "maxRequestSizeBytes": 10485760,
+  "maxHeaderSizeBytes": 8192,
+  "enforceContentLength": true
+}
+```
+
+## `security.threat-protection`
+
+Guard against JSON/XML bombs, SQL injection, and XSS attacks
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects configured structural or injection threats before flow execution; early rejection bypasses normal response policies.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `jsonThreatProtection` | `object` | Not set | Optional or defaulted. |
+| `xmlThreatProtection` | `object` | Not set | Optional or defaulted. |
+| `sqlInjectionProtection` | `object` | Not set | Optional or defaulted. |
+| `xssProtection` | `object` | Not set | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.threat-protection",
+  "jsonThreatProtection": {
+    "enabled": true,
+    "maxContainerDepth": 10,
+    "maxObjectKeyCount": 50,
+    "maxObjectEntryNameLength": 128,
+    "maxObjectEntryValueLength": 4096,
+    "maxArrayElementCount": 100
+  },
+  "xmlThreatProtection": {
+    "enabled": true,
+    "maxNodeDepth": 10,
+    "maxAttributeCount": 20,
+    "maxAttributeNameLength": 128,
+    "maxTextNodeLength": 8192,
+    "maxChildCount": 100
+  },
+  "sqlInjectionProtection": {
+    "enabled": true,
+    "scanBody": true,
+    "scanQueryParams": true,
+    "scanHeaders": false
+  },
+  "xssProtection": {
+    "enabled": true,
+    "scanBody": true,
+    "scanQueryParams": true
+  }
+}
+```
+
+## `security.data-masking`
+
+Redact sensitive data (credit cards, SSNs, emails) from bodies and traces
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Masks configured request/response payload fields and telemetry values; it does not create a fictitious fault stage.
+
+**Template inputs to supply:** `rules`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `rules` | `array` | Not set | Form required. JSON array of masking rules. Use builtin:creditCard, builtin:ssn, builtin:email, builtin:phone, builtin:ipv4, builtin:jwt, builtin:bearerToken, or a custom regex pattern. |
+| `applyTo` | `array` | `["request.body","response.body"]` | Form required. Which parts of the message to scan and mask. Choices: request.body, response.body. |
+| `jsonPaths` | `array` | Not set | Optional or defaulted. Newline-separated JSON paths for surgical masking of specific fields. Regex rules are still applied to the full body. |
+| `maskInLogs` | `boolean` | `true` | Optional or defaulted. Tags the request so audit loggers omit raw body content. |
+| `maskInTraces` | `boolean` | `true` | Optional or defaulted. Tags the request so distributed trace payloads are redacted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.data-masking",
+  "rules": [
+    {
+      "pattern": "email",
+      "replacement": "***"
+    }
+  ],
+  "applyTo": [
+    "request.body",
+    "response.body"
+  ],
+  "maskInLogs": true,
+  "maskInTraces": true
+}
+```
+
+## `security.waf`
+
+Inspect inbound requests for injection, traversal, and malformed input signatures
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Blocks or tags configured WAF matches according to onMatch; normally returned execution responses can continue through proxy.response.
+
+**Template inputs to supply:** None.
+
+**Compatibility configuration:** waf: nested waf map replaces root runtime config.
+
+```json
+[
+  {
+    "name": "waf",
+    "label": "Compatibility waf wrapper",
+    "type": "object",
+    "configType": "object",
+    "hidden": true
+  }
+]
+```
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `ruleset` | `string` | `owasp-crs-lite` | Form required. Choices: owasp-crs-lite, custom, hybrid. |
+| `paranoia` | `integer` | `1` | Form required. Choices: 1, 2, 3, 4. |
+| `onMatch` | `string` | `block` | Form required. Choices: block, log, tag. |
+| `scoreThreshold` | `integer` | `6` | Optional or defaulted. Requests at or above this score trigger the selected action. |
+| `inspectPath` | `boolean` | `true` | Optional or defaulted. |
+| `inspectQueryParams` | `boolean` | `true` | Optional or defaulted. |
+| `inspectHeaders` | `boolean` | `false` | Optional or defaulted. Authorization and Cookie headers are excluded automatically. |
+| `inspectBody` | `boolean` | `true` | Optional or defaulted. |
+| `customRules` | `string-or-array` | Not set | Optional or defaulted. Optional JSON array. Each rule supports id, description, pattern, and severity. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.waf",
+  "ruleset": "owasp-crs-lite",
+  "paranoia": 1,
+  "onMatch": "block",
+  "scoreThreshold": 6,
+  "inspectPath": true,
+  "inspectQueryParams": true,
+  "inspectHeaders": false,
+  "inspectBody": true
+}
+```
+
+## `security.bot-detection`
+
+Detect scripted and bursty clients using user-agent and request-behavior heuristics
+
+**Category:** Security. **Stages:** `proxy.request`.
+
+**Dependencies:** None. **Counter/state scope:** per-node behavioral fingerprint and configured allow/deny lists.
+
+**Failure/lifecycle behavior:** Blocks, delays, logs, or tags bot matches according to challengeMode; early rejection bypasses normal response policies.
+
+**Template inputs to supply:** None.
+
+**Compatibility configuration:** botDetection: nested botDetection map replaces root runtime config.
+
+```json
+[
+  {
+    "name": "botDetection",
+    "label": "Compatibility botDetection wrapper",
+    "type": "object",
+    "configType": "object",
+    "hidden": true
+  }
+]
+```
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `checkUserAgent` | `boolean` | `true` | Optional or defaulted. |
+| `checkBehavior` | `boolean` | `true` | Optional or defaulted. |
+| `challengeMode` | `string` | `log` | Form required. Choices: log, block, delay, tag. |
+| `scoreThreshold` | `integer` | `5` | Optional or defaulted. Requests at or above this score trigger the selected action. |
+| `windowSeconds` | `integer` | `60` | Optional or defaulted. |
+| `burstThreshold` | `integer` | `30` | Optional or defaulted. Requests per fingerprint allowed inside the behavior window before scoring as suspicious. |
+| `delayMs` | `integer` | `200` | Optional or defaulted. Delay in milliseconds before allowing the request through. Capped at 200ms to protect gateway threads — use "Block" mode for high-confidence bots. |
+| `requireCommonBrowserHeaders` | `boolean` | `false` | Optional or defaulted. Scores missing Accept / Accept-Language headers when enabled. |
+| `allowList` | `string-or-array` | Not set | Optional or defaulted. Optional substring allow-list. One value per line or comma-separated. |
+| `denyList` | `string-or-array` | Not set | Optional or defaulted. Optional substring deny-list. One value per line or comma-separated. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.bot-detection",
+  "checkUserAgent": true,
+  "checkBehavior": true,
+  "challengeMode": "log",
+  "scoreThreshold": 5,
+  "windowSeconds": 60,
+  "burstThreshold": 30,
+  "delayMs": 0,
+  "requireCommonBrowserHeaders": false
+}
+```
+
+## `security.ip-reputation`
+
+Block IPs listed in operator-provided reputation feed URLs. Feed data is cached in Redis and refreshed asynchronously.
+
+**Category:** Security. **Stages:** `proxy.request`.
+
+**Dependencies:** `network-egress`. **Counter/state scope:** feed URL set shared through Redis when available plus per-node feed snapshot.
+
+**Failure/lifecycle behavior:** Blocks or logs IP feed matches; feed failures use the configured fallback and may return an error response.
+
+**Template inputs to supply:** `feedUrls`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `feedUrls` | `string-or-array` | Not set | Form required. One URL per line (or comma-separated). Each URL must return a newline-delimited list of CIDRs or IPs. Lines starting with # are ignored. |
+| `cacheTtlSeconds` | `integer` | `3600` | Optional or defaulted. How long feed data is stored in Redis before expiring. Default: 1 hour. |
+| `refreshIntervalSeconds` | `integer` | `3600` | Optional or defaulted. How often a background refresh is triggered per gateway node. Defaults to cacheTtlSeconds. |
+| `onMatch` | `string` | `block` | Form required. Choices: block, log. |
+| `fallback` | `string` | `allow` | Form required. What to do when all feeds have failed and no cached data is available. Choices: allow, block. |
+| `trustProxyHeaders` | `boolean` | `true` | Optional or defaulted. Read client IP from x-forwarded-for / x-real-ip before falling back to remote.address. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.ip-reputation",
+  "feedUrls": [
+    "https://feeds.example.test/blocked-ips.txt"
+  ],
+  "cacheTtlSeconds": 3600,
+  "refreshIntervalSeconds": 3600,
+  "onMatch": "block",
+  "fallback": "allow",
+  "trustProxyHeaders": true
+}
+```
+
+## `traffic.concurrency-limit`
+
+Limit in-flight work per runtime replica. Excess requests receive HTTP 429; permits release on completion or failure.
+
+**Category:** Traffic Management. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** per-node permit pool keyed by tenant + fleet + bundle + identifier + keyScope and API route, trusted app, or integration target.
+
+**Failure/lifecycle behavior:** Rejects when the configured concurrency permit is unavailable; normally returned execution responses can continue through proxy.response.
+
+**Template inputs to supply:** None.
+
+Additional stage restrictions:
+
+```json
+[
+  {
+    "field": "keyScope",
+    "equals": "target",
+    "allowedStages": [
+      "target.request"
+    ]
+  },
+  {
+    "field": "keyScope",
+    "notEquals": "target",
+    "allowedStages": [
+      "proxy.request"
+    ]
+  }
+]
+```
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `maxConcurrent` | `integer` | `20` | Form required. |
+| `keyScope` | `string` | `api` | Optional or defaulted. Choices: api, app, target. |
+| `identifier` | `string` | `default` | Form required. |
+
+**Starting definition**
+
+```json
+{
+  "type": "traffic.concurrency-limit",
+  "maxConcurrent": 20,
+  "keyScope": "api",
+  "identifier": "default"
+}
+```
+
+## `traffic.header-transform`
+
+Remove, rename, then set headers at a request or response stage. Transport headers are protected.
+
+**Category:** Traffic Management. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Transforms headers at the selected request or response stage; invalid stages fail validation.
+
+**Template inputs to supply:** `one of remove, rename, or set`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `remove` | `array` | `[]` | Optional or defaulted. Header names to remove. Configure at least one of remove, rename, or set. |
+| `rename` | `object` | `&#123;&#125;` | Optional or defaulted. Example: &#123;"x-old": "x-new"&#125; |
+| `set` | `object` | `&#123;&#125;` | Optional or defaulted. Static values only. Example: &#123;"x-service": "orders"&#125; |
+
+**Starting definition**
+
+```json
+{
+  "type": "traffic.header-transform",
+  "remove": [
+    "x-internal"
+  ],
+  "rename": {
+    "x-legacy": "x-current"
+  },
+  "set": {
+    "x-wasl": "gateway"
+  }
+}
+```
+
+## `traffic.circuitbreaker`
+
+Prevent cascading failures — fails fast when backend failure rate exceeds threshold. Redis-backed in cluster mode with per-tenant isolation.
+
+**Category:** Traffic Management. **Stages:** `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** tenant + fleet + bundle + integration target + policy reference + effective configuration fingerprint.
+
+**Failure/lifecycle behavior:** Rejects when the target circuit is open; target.response is a legacy compatibility read stage and is not a new attachment choice.
+
+**Template inputs to supply:** None.
+
+**Compatibility stages:** `target.response`. For circuit breaking, legacy `target.response` attachments are accepted for compatibility but do not govern admission. Attach at `target.request` for new configurations.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `failureThreshold` | `integer` | `5` | Form required. Number of consecutive backend failures that trips the circuit OPEN. |
+| `timeoutMs` | `integer` | `10000` | Form required. Downstream request timeout used as the failure signal in the flow connector. |
+| `recoveryTimeMs` | `integer` | `30000` | Form required. How long the circuit stays OPEN before moving to HALF-OPEN to probe recovery. |
+| `fallbackResponse` | `object` | Not set | Optional or defaulted. Response returned to callers while the circuit is OPEN. |
+
+**Starting definition**
+
+```json
+{
+  "type": "traffic.circuitbreaker",
+  "failureThreshold": 5,
+  "timeoutMs": 10000,
+  "recoveryTimeMs": 30000,
+  "fallbackResponse": {
+    "statusCode": 503,
+    "body": "{\"error\":\"Service temporarily unavailable\"}"
+  }
+}
+```
+
+## `traffic.spike-arrest`
+
+Smooth burst traffic over time without using a fixed-window rate limit
+
+**Category:** Traffic Management. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** tenant + fleet + bundle + identifier + route + configured key strategy (IP, user, header, query, or global).
+
+**Failure/lifecycle behavior:** Rejects when the configured spike rate is exceeded; normally returned execution responses can continue through proxy.response.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `rate` | `string` | `100ps` | Form required. Use Apigee-style values such as 100ps, 600pm, or 10000ph. |
+| `buffer` | `integer` | `0` | Optional or defaulted. Extra requests that may queue ahead of the smooth schedule. Use 0 for strict smoothing. |
+| `keyStrategy` | `string` | `global` | Form required. Choices: global, ip, user, header, query. |
+| `keyName` | `string` | Not set | Optional or defaulted. Required when Key Strategy is Per Header or Per Query Parameter. |
+| `identifier` | `string` | `default` | Optional or defaulted. Optional namespace used when multiple spike arrest policies apply to similar routes. |
+
+**Starting definition**
+
+```json
+{
+  "type": "traffic.spike-arrest",
+  "rate": "100ps",
+  "buffer": 0,
+  "keyStrategy": "global",
+  "identifier": "default"
+}
+```
+
+## `traffic.response-cache`
+
+Cache successful GET/HEAD responses with Redis-backed cluster mode and memory fallback
+
+**Category:** Traffic Management. **Stages:** `proxy.request`.
+
+**Dependencies:** `redis-optional`. **Counter/state scope:** cache key includes method + path + sorted query + configured varyBy; tenant scope adds tenant, environment adds tenant and fleet, global omits both.
+
+**Failure/lifecycle behavior:** Returns a cached response on a hit or stores a normally returned execution response after execution; early rejection and unhandled faults bypass cache storage.
+
+**Template inputs to supply:** None.
+
+**Compatibility configuration:** config: root fields override nested config fields.
+
+```json
+[
+  {
+    "name": "config",
+    "label": "Compatibility config wrapper",
+    "type": "object",
+    "configType": "object",
+    "hidden": true
+  }
+]
+```
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `ttlSeconds` | `integer` | `300` | Form required. How long a cached response remains valid. |
+| `backend` | `string` | `auto` | Optional or defaulted. Choices: auto, redis, memory. |
+| `scope` | `string` | `tenant` | Optional or defaulted. Choices: tenant, environment, global. |
+| `cacheMethods` | `string-or-array` | `["GET","HEAD"]` | Optional or defaulted. Keep this to GET/HEAD unless the endpoint is explicitly safe to cache. Choices: GET, HEAD, POST. |
+| `varyBy` | `string-or-array` | Not set | Optional or defaulted. Optional request header names. The runtime accepts a JSON array or comma/newline separated text. |
+| `cacheAuthenticated` | `boolean` | `false` | Optional or defaulted. Disabled by default to avoid caching personalized responses unless varyBy is configured safely. |
+| `maxBodyBytes` | `integer` | `1048576` | Optional or defaulted. Responses larger than this are not cached. |
+
+**Starting definition**
+
+```json
+{
+  "type": "traffic.response-cache",
+  "ttlSeconds": 300,
+  "backend": "auto",
+  "scope": "tenant",
+  "cacheMethods": [
+    "GET",
+    "HEAD"
+  ],
+  "varyBy": [
+    "header.accept-language"
+  ],
+  "cacheAuthenticated": false,
+  "maxBodyBytes": 1048576
+}
+```
+
+## `ai.guardrail`
+
+Request-side AI safety checks for prompt injection, secrets, PII, and policy-defined categories.
+
+**Category:** AI. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** `ai-gateway-response-pipeline`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Blocks or redacts configured AI request content; response JSON checks require the AI Gateway response pipeline and are not advertised for API Gateway stages.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `mode` | `string` | `report` | Optional or defaulted. Choices: report, block. |
+| `blockPromptInjection` | `boolean` | `true` | Optional or defaulted. |
+| `blockSecrets` | `boolean` | `true` | Optional or defaulted. |
+| `redact` | `boolean` | `true` | Optional or defaulted. |
+| `requireJsonOutput` | `boolean` | `false` | Optional or defaulted. Requires the AI Gateway response pipeline; API Gateway does not advertise response-stage enforcement. |
+| `blockedPatterns` | `array` | Not set | Optional or defaulted. Optional additional prompt-injection phrases. |
+| `requiredTopLevelFields` | `array` | Not set | Optional or defaulted. |
+| `stages` | `array` | Not set | Optional or defaulted. Advanced AI Gateway pipeline configuration; API Gateway attachments remain request-stage only. |
+| `categories` | `array` | Not set | Optional or defaulted. |
+| `policyVersion` | `string` | Not set | Optional or defaulted. Optional governance version copied into enterprise guardrail evaluation. |
+| `evaluator` | `string` | Not set | Optional or defaulted. Optional AI Gateway enterprise evaluator reference. |
+| `mandatoryEvaluator` | `boolean` | `false` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "ai.guardrail",
+  "mode": "report",
+  "blockPromptInjection": true,
+  "blockSecrets": true,
+  "redact": true,
+  "requireJsonOutput": false
+}
+```
+
+## Verify your definition
+
+Save in a Draft revision, inspect the effective attachment chain, preflight dependencies, and test the deployed API. Include missing identity, malformed body, limit exhaustion, scope mismatch, and unavailable dependency cases as appropriate. Read [policy lifecycle](/policies/lifecycle), [testing and debugging](/build/testing-debugging), and [traces](/operations/traces) for verification.

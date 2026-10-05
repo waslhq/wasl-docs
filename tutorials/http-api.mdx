@@ -113,7 +113,9 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
 
   <Step title="Create and verify a revision">
     1. Save the bundle and Flow changes.
-    2. Create a revision from the bundle editor. The revision is immutable after creation.
+    2. Select the numbered Draft and save in place. If you need a separate candidate, choose
+       **Save as new revision** after saving or discarding pending edits. A new Draft is editable
+       until sealed for deployment; undeployment does not unlock it later.
     3. In **Revisions**, inspect the generated API, Flow, target, policy, and resource files.
     4. Use the Studio Flow/API test only for design-time checks; it does not replace a deployed data-plane
        request.
@@ -132,10 +134,11 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
 
     1. Choose `orders-api`, the revision number, and `DOCS_FLEET`.
     2. Run **Preflight** and save the result with the change record.
-    3. Deploy the reviewed revision to the fleet.
-    4. Check deployment status, runtime heartbeat, and the reported revision before invoking the API.
+    3. Deploy the reviewed source. The first validated deployment attempt seals it. A successful
+       management response accepts placement; verify runtime application separately.
+    4. Check the fleet deployment row and the runtime heartbeat before invoking the API.
 
-    Select runtime type `api-gateway`; the former `gateway` alias is rejected. See
+    The runtime type is `api-gateway`; the former `gateway` alias is rejected. See
     [deployments](/build/deployments) for promote, history, rollback, and undeploy.
   </Step>
 
@@ -145,9 +148,10 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
     1. Create or select a Product containing the API bundle and operation.
     2. Create a Plan with the request rate, quota, and any product model/surface selectors that apply.
     3. Set the Product Status to **Active** after reviewing the publication and active Plan. A plan
-       snapshot is captured when the App subscribes; later edits do not silently rewrite that
+       snapshot is captured when the App subscribes with an explicitly selected Plan; later edits do not silently rewrite that
        subscription.
-    4. Create a consumer App and subscribe it to the Plan. Choose the credential mode required by the
+    4. Create a consumer App and explicitly select the Plan in its subscription. Selecting a Product
+       alone does not guarantee a captured Plan snapshot. Choose the credential mode required by the
        API policy.
     5. Copy the credential once into a secure local shell. The API key value is not documentation.
 
@@ -203,7 +207,7 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
 | `403` | Product/Plan/subscription or policy denial | Inspect [entitlement resolution](/publish/entitlements), then the trace decision. |
 | `502`/`504` | Target server, TLS, or upstream timeout | Test target health from the selected fleet and inspect Flow target errors. |
 | Preflight rejection | Revision references an unavailable resource | Fix target, policy, Flow, or runtime type before deploying. |
-| Request reaches old behavior | Revision not deployed to this fleet | Compare deployment history, fleet hostname, and the revision reported by the runtime. |
+| Request reaches old behavior | Revision not deployed to this fleet | Compare deployment history and runtime projection; do not copy files manually. |
 
 ## Next steps
 

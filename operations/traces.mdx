@@ -1,92 +1,76 @@
 ---
 title: "Request traces and correlation IDs"
-description: "Trace a request across policy, Flow, targets, adapters, and async Worker work"
+description: "Enable detailed tracing, inspect final API bodies, and understand missing, empty, redacted and truncated payloads."
 icon: "route"
 ---
 
-Correlation IDs connect a synchronous gateway request to policy evaluation, Flow execution, target
-calls, provider attempts, adapters, and asynchronous Worker work. Propagation is best-effort across
-systems that Wasl controls; retain the ID even when an upstream does not return a matching header.
+Correlation IDs connect a gateway request to policy evaluation, Flow execution, targets, adapters,
+provider attempts and asynchronous Worker work. Keep the ID with the tenant, fleet and serving
+revision; an external system may not propagate it.
 
-## Trace a request
+## Enable detailed capture
 
-1. Capture the response `X-Correlation-Id` (or the ID shown in a structured log) from a test request.
-2. In an authenticated Studio session, open **Observability → Trace** and search for the ID. Studio
-   management APIs use the session cookie created by the documented login and tenant-selection flow;
-   a generic bearer/operator token is not accepted as a substitute. Keep Studio reachable only from
-   the operator network.
-3. Check the revision, tenant, fleet, policy order, target/provider destination, and terminal
-   status. For a Worker job, follow the child job ID and retry/DLQ event.
-4. Save a redacted event timeline; trace payloads are truncated to 5 KB by the trace contract.
+For an API Gateway investigation, enable the API's tracing toggle in Studio, then make a fresh
+request. A controlled test request can also use `x-debug-session: true`. Super administrators can change
+global tracing configuration; prefer a narrow diagnostic session and turn it off after investigation.
+Sampling and telemetry privacy still apply. Minimal request metrics do not imply detailed body capture.
 
-## Configure tracing
+A Studio Flow test captures its own design-time trace. It does not traverse the deployed Gateway and
+cannot prove the final deployed API exchange or a consumer's access.
 
-Start with minimal tracing for routine traffic and opt into detailed evidence for a bounded
-non-production diagnostic request or selected API. Check the current installed configuration before
-assuming payload capture or downstream propagation is enabled.
+## Find the request
 
-### Trace one diagnostic request
+1. Send synthetic input through the deployed API using its required App credential.
+2. Capture `X-Correlation-Id` from the response, or the ID from a structured log.
+3. In an authenticated Studio session, open **Observability → Trace** and search for it.
+4. Check tenant, fleet, revision, policy order, destination, terminal status and retry attempts.
+   For Worker work, follow the child job ID and retry/DLQ evidence when available.
 
-With a disposable App credential and the deterministic quickstart API:
+Studio uses the session established by login and tenant selection. A data-plane App key or bearer
+credential does not replace that management session. Protect access to trace evidence.
 
-```bash
-curl --silent --show-error --include "$WASL_API_BASE_URL/orders/123" \
-  -H "x-api-key: $WASL_APP_API_KEY" \
-  -H 'x-debug-session: true'
-```
+## Inspect the final API response
 
-Capture the new correlation ID and inspect **Observability → Trace**. This diagnostic header can
-request detailed API tracing; use it only where you intend to capture diagnostic evidence. Trace
-input may contain sensitive data even when standard credential headers are protected. Do not use
-production personal data just to demonstrate a timeline.
+Select **API response** (`HTTP_RESPONSE`, phase `proxy.response`) for the final route response body
+and the request body available to the handler. Mock APIs and early route-policy responses can have
+this event without a Flow or target event. `REQUEST_SUCCESS` and `REQUEST_ERROR` are payload-free
+metrics events; inspect exchange events for bodies instead.
 
-### Trace a selected API
+Open **Event Details** from an event or the causal-event action. The responsive drawer provides:
 
-In the API editor, use the detailed-tracing control for the method/path being investigated. Its
-Studio management contract is `/api/analytics/config/tracing/api?method=GET&path=<encoded-api-path>`:
-GET inspects state, PUT enables, and DELETE disables. A Developer or Admin can change the selected
-API's tracing within the tenant. Inspect the reported state, send a fresh request, and disable the
-extra capture when the diagnostic period ends. An unavailable control connection can prevent the
-change from taking effect; verify actual request evidence, not only the editor toggle.
+- request and response details, including headers and available bodies;
+- **Previous** and **Next** navigation through the trace;
+- **Copy body** for the displayed payload;
+- policy/source evidence when available;
+- dismissal with the close button or Escape.
 
-### Global controls
+Review content before copying it into a ticket or exporting it.
 
-`GET /api/analytics/config/tracing` reports `enabled`, `tracingEnabled`, `debugLogging`,
-`metricsEnabled`, `eventRetentionDuration`, and `maxEventsPerSecond`. Updating global controls with
-PUT requires platform-admin access; these are not ordinary per-tenant developer settings.
-The update accepts the boolean switches and `maxEventsPerSecond`. It preserves the current retention
-duration; do not send a guessed retention or sampling field and assume it took effect. There is no
-sampling option in this documented update contract. Read back the state after a change and verify a
-fresh trace. Arrange retention changes through the deployment's supported operator configuration.
+## Understand payload states
 
-## Inspect Canvas and asynchronous evidence
+| Display | Meaning | Next action |
+|---|---|---|
+| `(empty body)` | The body was captured as empty, common on GET requests | Inspect the response and status. |
+| No captured body | That event did not record a body | Select API response, Flow or target evidence; make a fresh traced request if necessary. |
+| Redacted payload | Route/integration privacy suppresses bodies; unresolved privacy also suppresses them | Use status and non-sensitive metadata while retaining the privacy rule. |
+| Truncation notice | The final API body exceeded 5,000 characters | Treat the displayed body as a prefix, not the full exchange. |
 
-For Canvas execution, use its source/step trace view when available. Compare branch/iteration IDs,
-attempts, skipped/rejected/recovered steps, and final response. Parallel branches can overlap in
-time; timeline order alone does not establish a sequential business dependency. An inspection
-snapshot is bounded diagnostic data, not a full durable replay of the original input.
+Detailed tracing does not override privacy policy. Each final API body is limited to 5,000
+characters. Old traces cannot recover payloads that were never captured. Authentication failures
+before route resolution retain their existing payload-free behavior.
 
-For Worker, inspect the job ID, source, attempt, and terminal state along with its correlation
-evidence. A successful enqueue does not establish successful execution, and a new replay job can
-have a separate identity. For external targets/providers, compare the Wasl call outcome with the
-backend's own evidence before deciding whether to retry or compensate.
+## Diagnose missing evidence
 
-## Failure modes
-
-- `404` trace: wrong ID, tenant, retention window, or a runtime that did not emit a Wasl event; a missing
-  timeline does not prove the request never ran.
-- Missing child span: the adapter/provider/broker is outside the propagation boundary or timed out
-  before an event was persisted.
-- Duplicate events: retries or a replayed Worker job; inspect event type and attempt number rather
-  than assuming duplicate business delivery.
-- Sensitive payload: stop export, rotate credentials, and apply masking/data-retention policy.
-
-## Security boundary
-
-Tracing is operator evidence, not a consumer API. Protect the control endpoint, log sink, and
-exported files. Correlation IDs are identifiers, not secrets, but they can reveal tenant activity.
+| Symptom | Check |
+|---|---|
+| Trace missing | Correct ID, selected tenant, capture settings, sampling and retention. |
+| Tracing enabled but no body | Fresh request, correct event, route privacy, truncation and early rejection. |
+| Mock response lacks Flow events | Expected when no Flow ran; inspect **API response**. |
+| Child event missing | External propagation boundary or timeout before recording. |
+| Duplicate events | Retries/replay and attempt number; this alone does not prove duplicate business delivery. |
+| Studio test trace disappeared | Design-time traces are transient; rerun the saved test. |
 
 ## Next steps
 
-Pair this page with [logs and alerts](/operations/logs-alerts), then use the [Event-to-Worker tutorial](/tutorials/event-worker)
-to exercise a trace that crosses runtimes.
+Pair traces with [logs and Loki viewing](/operations/logs-alerts), then use
+[testing and debugging](/build/testing-debugging) to reproduce the failing boundary.

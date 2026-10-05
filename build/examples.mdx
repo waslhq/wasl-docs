@@ -1,0 +1,46 @@
+---
+title: "Runnable example bundles"
+description: "Download HTTP, JDBC, Kafka, Redis, and Canvas examples with setup and expected results."
+icon: "box-open"
+---
+
+Use these small projects to learn one contract at a time. **Bundle ZIP** contains only importable bundle assets. **Project ZIP** contains the same source plus setup guidance, fleet configuration templates where needed, and deterministic input/output fixtures. Both are generated from the published guides. Authored bundle definitions use `bundle.yaml`, `apis/*.yaml`, and `flows/*.flow.yaml`; JSON fixtures and plugin configuration templates are separate from those definitions.
+
+## Choose an example
+
+| Example | Guide and prerequisites | Downloads |
+|---|---|---|
+| HTTP greeting | [Flow JS](/build/flow-js); no upstream needed. | [Bundle ZIP](/examples/downloads/http-greeting-bundle.zip) · [Project ZIP](/examples/downloads/http-greeting-project.zip) |
+| JDBC orders | [JDBC](/plugins/jdbc); signed plugin, test PostgreSQL, private password reference, setup SQL. | [Bundle ZIP](/examples/downloads/jdbc-orders-bundle.zip) · [Project ZIP](/examples/downloads/jdbc-orders-project.zip) |
+| Kafka event | [Kafka](/plugins/kafka); signed plugin, existing test topic, permitted producer connection. | [Bundle ZIP](/examples/downloads/kafka-event-bundle.zip) · [Project ZIP](/examples/downloads/kafka-event-project.zip) |
+| Redis store | [Redis](/plugins/redis); signed plugin, isolated key prefix and test server. | [Bundle ZIP](/examples/downloads/redis-store-bundle.zip) · [Project ZIP](/examples/downloads/redis-store-project.zip) |
+| Canvas customer | [Flow Canvas](/build/flow-canvas); a build supporting Canvas Preview, no upstream needed. | [Bundle ZIP](/examples/downloads/canvas-customer-bundle.zip) · [Project ZIP](/examples/downloads/canvas-customer-project.zip) |
+
+## Before you begin
+
+Start Studio and API Gateway, select an isolated tenant/fleet, and use authoring/deployment permission. For connector examples install the plugin and configure the fleet first. Replace host/user/secret-reference placeholders privately. The sample plaintext Kafka/Redis configuration is for isolated local testing; configure the required transport and authentication for your backend.
+
+## Import, test, and deploy
+
+1. Download the project for setup instructions and fixtures; download its separate Bundle ZIP for Studio import.
+2. Import through Studio's bundle import workflow. Select an editable Draft and inspect its API and Flow.
+3. Configure the plugin connection from the project template when needed. Prepare the JDBC test data or Kafka topic following the guide.
+4. Attach `auth.apikey` at `proxy.request` before deployment. The archives intentionally leave credential references and policy attachment to your tenant setup; they are not complete consumer authorization configuration.
+5. Run direct Flow tests using `fixtures.json`; then run API tests with the attached policies. The fixture backend outputs simulate connectors and are not seeded live services.
+6. Preflight/deploy, publish a Product/Plan, explicitly select that Plan when subscribing a test App, and invoke the gateway route using its privately loaded key.
+7. Verify response status/body, missing-credential rejection, and a fresh correlation trace.
+
+For Studio's **Run deployed API** action, also register a healthy API Gateway and configure the
+fleet's trusted **API Gateway URL**. Follow the [consumer test prerequisites](/build/testing-debugging#run-a-deployed-consumer-test).
+
+## Expected results
+
+HTTP returns a greeting for a valid name and `400` for invalid input. JDBC returns a row collection or valid empty result; invalid limits are rejected before SQL. Kafka success requires an ACK; Redis reports the stored operation. Canvas normalizes the documented customer fields, but this plan needs an explicit Check if your business contract requires mandatory values.
+
+Connector failures are not converted into successful responses. Kafka/JDBC/Redis writes are not rolled back by later Flow errors. Replaying a request may repeat a side effect.
+
+## Verification scope and cleanup
+
+Documentation CI checks that the actual guide scripts, fixtures, archive contents, and bundle references stay aligned. These fixture checks do not prove live driver compatibility, connectivity, provider IAM, TLS, or production readiness. Use the deployed verification above for your installation.
+
+Undeploy disposable placement and remove only the test rows/topic data/keys created for this exercise. Do not delete shared backend data. Continue with [testing and debugging](/build/testing-debugging) and [adapter failure recovery](/operations/playbooks/adapter-failure).

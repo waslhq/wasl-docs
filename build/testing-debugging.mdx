@@ -33,6 +33,35 @@ A passing isolated Flow test does not prove API authentication, fleet placement,
 headers, API, fleet, or mode makes earlier results stale, including edits made while a run was in
 flight. Run again after changing the request.
 
+## Run a deployed consumer test
+
+Open the API in the bundle and choose **Run deployed API**. This request goes from Studio to the
+fleet's API Gateway; it uses the deployed revision and an App credential, separately from a direct
+Flow test.
+
+Before running:
+
+1. Register a compatible API Gateway in the fleet and verify its current healthy heartbeat.
+2. Deploy the revision and verify runtime application.
+3. Ask the fleet administrator to set **Configuration → API Gateway URL** to the actual data-plane
+   ingress, including its port. Studio must be able to reach this address.
+4. Publish an active Product for this bundle and fleet, select an active Plan explicitly when
+   subscribing the test App, and supply that App's key in the consumer test.
+
+Studio accepts the expected `<tenantSlug>.<fleetSlug>.localhost` host or an operator-approved host.
+For another ingress, the operator configures `WASL_STUDIO_API_TEST_ALLOWED_HOSTS` (comma-separated
+exact hosts) or `WASL_STUDIO_API_TEST_ALLOWED_HOST_SUFFIX` (the suffix following the tenant/fleet
+host prefix) on Studio. Use HTTPS for non-local URLs and specify the ingress port explicitly.
+For an isolated local test, an administrator can approve `localhost` and configure, for example,
+`http://localhost:8090`. These settings approve the destination; they do not register a runtime or
+publish a Product.
+
+Run with a deterministic body and expected status. Inspect the returned status, assertions,
+runtime ID, deployed revision, and correlation ID. Then choose **Inspect trace**. A successful
+management deployment response alone does not prove this consumer request passed. If Studio
+reports a missing/untrusted URL, unhealthy runtime, or missing publication, repair that prerequisite
+before retrying. The consumer-test key is transient; supply it again for another run.
+
 ## Save cases you can trust
 
 In **Requests → Saved test cases**, save a named request with its fleet, mode, linked API, and
@@ -111,4 +140,20 @@ non-JSON body appears as text. No headers means no returned headers, not a passe
 Keep logs small and redacted. Record correlation ID, tenant, fleet, revision, expected status,
 actual status, and the failed assertion. Avoid copying complete customer payloads into a ticket.
 
+For mock APIs and early route-policy responses, enable detailed tracing and inspect the final
+**API response** event from a fresh deployed request; no Flow or target may have run. Detailed
+tracing still honors privacy. Save the selected Draft before copying or deploying it, and repeat
+tests after source changes.
+
 Continue with [traces](/operations/traces), then [deployment verification](/build/deployments).
+
+## Test a Canvas Flow
+
+[Canvas Test](/build/flow-canvas#test-inspect-and-release) runs real connector calls in the selected
+fleet. Inspect a task or iteration's bounded, redacted captures, save module edits before running,
+and export the cases you need to retain. Field-mapping preview is local expression verification;
+it does not invoke the backend or establish that deployed API policies accepted a request.
+
+## Start from a complete project
+
+Use [runnable example bundles](/build/examples) for importable YAML source, backend configuration templates, deterministic inputs/outputs, and cleanup steps. Follow a [recovery playbook](/operations/troubleshooting#follow-a-recovery-playbook) when a configured example fails in your fleet.

@@ -39,6 +39,121 @@ or repeat all gateway integration tests. Those operations would change a running
 are not required to validate a documentation edit. Existing licensing and supported-release decisions
 remain with the project owner.
 
+## PR #234 documentation follow-up (2026-10-05)
+
+Reviewed against merged application commit `f50a2032`. Updated customer-facing bundle authoring,
+deployment, policy lifecycle, HTTP tutorial, trace inspection and local log export guidance.
+
+- Numbered drafts save in place; copying uses selected saved source, including older revisions.
+- Sealing precedes placement publication; failure or undeployment does not restore editability.
+- Stale source tokens apply across bundle assets; source deletion guards use selected revision references.
+- Final API exchange events include mocks/early route-policy responses and honor resolved privacy,
+  fail-closed unresolved privacy and 5,000-character limits. Metrics events remain payload-free.
+- Native Event Details drawer supports event navigation, copying and keyboard dismissal.
+- Local Docker Loki/Grafana provisioning, generated ignored credentials, native structured export,
+  Docker hostname choice, LogQL filtering and retained volumes are documented.
+- Public deployment guidance removes table/projection implementation details and public version
+  guidance removes maintainer-only release tooling. No supported release or new runtime guarantee is declared.
+
+Source inspected: RevisionManagementService, PolicyEditGuard, BundleAssetReferences, revision
+controllers, ApiTraceSnapshot, GatewayRequestHandler, TraceViewer, .env.example and conf/observability.
+
+Verification for this follow-up: four validator tests passed; navigation/link/anchor/asset/frontmatter/JSON checks and MDX compilation passed across 111 pages; Mintlify reported no broken links. Browser preview confirmed the changed deployment, Loki/logs and trace pages render with their new sections and examples. This was documentation verification, not a fresh runtime qualification.
+
+## Independent documentation hosting
+
+The public repository now builds its MDX and `docs.json` navigation into a static HTML site.
+Pagefind indexes public article content; the build excludes maintainer notes and source files.
+The generated site ships local search and diagram assets and supports an optional hosting prefix.
+`README.md` documents build, preview, static hosting and search troubleshooting.
+
+Validation: eight unit/authoring tests, the 111-page content and MDX validators, and generated-site
+HTTP integration checks for root and `/wasl-docs` builds. Browser checks covered Loki/Kafka/revision
+search, matching section links, pagination, keyboard controls, mobile navigation and diagrams.
+This qualifies the documentation build; it does not qualify application runtime behavior.
+
+## Flow JS, adapter, policy, and fleet documentation expansion (2026-10-05)
+
+Added six public pages: Flow JS adapter recipes, JDBC, Kafka, Redis, a policy configuration
+walkthrough, and the complete policy configuration reference. Expanded the Flow JS binding guide
+and fleet operations guide. Connected the new guides through section overviews and navigation.
+
+Source reviewed: FlowEngine, AdapterBinding, HttpBinding, FlowRequestBinding, FlowResponseBinding,
+FlowModuleLoader, plugin configuration/secret resolution, JdbcAdapter, KafkaAdapter, RedisAdapter,
+policy-catalog.json, JSONSchemaValidationPolicy, policy configuration validation, policy attachment
+resolution, fleet controller/service, runtime enrollment, fleet UI, and bundle fleet variable loading.
+The customer guides distinguish Studio tests from deployed verification, JDBC affected-row results,
+Kafka ACK/offset commit boundaries, Redis SET/EXPIRE separation, optional-cache recovery, and
+non-atomic database-to-event workflows. They do not imply npm clients run inside Flow JS.
+
+Policy field tables and templates are generated from the checked-in maintainer snapshot. The
+public reference includes supported stages, dependencies, conditional stage restrictions, aliases,
+and compatibility wrappers. Corrected the earlier unsupported JSON Schema example and blanket
+API-key enforceProductPlan instruction. Documented partial schema keyword support, reserved
+post.client and mTLS revocation behavior, and response-hook/privacy boundaries. Fleet guidance
+includes registration tokens, logical profile names, rollout evidence, promotion, draining, and
+retirement. Workbench variables are not presented as automatic Flow env injection.
+
+Validation: all 18 authoring/example unit tests passed. JavaScript is extracted from the actual
+published guides and tested using fixture bindings for valid/invalid inputs, empty and missing
+rows, Kafka result envelopes and failures, Redis operations, optional cache failures, required
+database failures, and database-to-event behavior. The generated reference matches all 26 types
+and their fields/templates in the snapshot. Navigation, links, anchors, assets, icons, JSON syntax,
+and MDX compilation passed for 117 pages. Root and /wasl-docs HTTP site integration checks passed;
+Pagefind indexes all 117 public pages and excludes maintainer notes. Browser review verified
+JDBC search/deep links, copying the SQL script, combined adapter recipes, the policy walkthrough
+and all policy tables, direct policy navigation, and fleet guide rendering without console errors.
+
+These checks verify documentation rendering and example logic. They do not claim live backend
+connectivity, plugin qualification, runtime enrollment, or production deployment verification.
+
+
+## Preserved earlier checkout review
+
+The following notes were preserved from pending checkout commit `8c1d828`. They record the
+earlier documentation work; current page/source review is tracked in `implementation-audit.json`.
+
+# Source review for the user-journey refresh
+
+Reviewed against WASL application source commit `f6536846`, including the policy lifecycle development
+update. This documents a content review, not a supported-release declaration or a new runtime qualification.
+The public site now contains 110 pages, including 13 new task guides.
+
+## Key source-backed corrections
+
+| Topic | Correction | Source inspected |
+|---|---|---|
+| Setup | Fresh consolidated bootstrap, schema verification, distinct PG/client and JDBC/app configuration, temporary `superadmin` activation. | `.env.example`; consolidated SQL; migration and distribution scripts. |
+| Studio navigation | Design, Publish, Operate, Observability, Analyze, Security; Trace is under Observability. | `studio-control/.../composables/useWorkspaces.js`. |
+| Policy order | Stages and effective attachment order, not a fixed automatic type sort; editable drafts versus released revisions. | Policy lifecycle implementation and policy documentation. |
+| Policy types | `security.request-validation`; 26 current development types including concurrency and header transform. | Policy service registry and implementations. |
+| Concurrency | Per-process admission, scoped API/App/target identity, runtime cleanup and replica limits. | Concurrency policy and request/target lifetime integration. |
+| Mapping and utilities | Versioned mapping resources and fixtures; exact decimal strings, array contexts, date/CSV/XML limits. | Mapping and Flow integration utility guides. |
+| Flow retries and testing | Correct two-argument `blocks.retry` form; direct Flow test versus API path and deployed verification. | Flow JS guide and test-fixture CLI. |
+| AI onboarding | Provider discovery versus compatibility, profile approval, exact route/model release evidence, public alias and consumer entitlement. | AI quickstart, capability matrix, system/evaluation services. |
+| Consumer Plans | Snapshot does not freeze serving AI route/provider state. | Product/Plan and AI consumer workflow. |
+| Event acknowledgment | `200` on accepted single produce; `207` partial failure; Kafka acceptance and Worker enqueue are not atomic. | `EventRecordHandler`; Worker runtime design fan-out section. |
+| Worker | Accepted/queued versus completed, retry/DLQ/cancel boundaries, idempotency. | Worker getting started, public job handling, runtime design. |
+| A2A | Preview fixed tenant, unauthenticated agent-header boundary, synchronous execution, in-memory task store, no control port. | Actual A2A entry point and message handler. |
+| MCP | Stateless served protocol supports round-robin replicas; egress compatibility remains distinct. | MCP compatibility matrix and operations guide. |
+| Recovery | Checksum-paired backup, nonempty-target refusal, transactional restore, DR drill and external recovery dependencies. | `db-backup.sh`, `db-restore.sh`, `dr-drill.sh`, `dr-drill.py`. |
+| Docs tooling | Mintlify rather than stale Docusaurus configuration; no invented version-generation command. | Actual `docs.json`, repository files, pinned Mintlify package. |
+
+## Verification
+
+- Parser-based checks cover navigation completeness, frontmatter, Markdown and component links,
+  heading anchors, local assets, group icon uniqueness, JSON example syntax, and diagram orientation.
+- All MDX pages compile. Unit tests exercise the validator's failure cases and code-block exclusions.
+- Mintlify's native broken-link check passes.
+- Browser preview verified the landing page, mapping guide/code blocks, policy Mermaid diagram, AI tutorial, and A2A reference. At 390px, the mapping and A2A pages had no document-level horizontal overflow. Temporary viewport overrides were reset.
+- Local Mintlify search requires an authenticated Mintlify session; search qualification is not included in this offline content review.
+
+Examples were reviewed against source and statically checked where applicable. This pass did not
+execute database bootstrap/restore, change live tenants or deployments, call paid model providers,
+or repeat all gateway integration tests. Those operations would change a running environment and
+are not required to validate a documentation edit. Existing licensing and supported-release decisions
+remain with the project owner.
+
 ## External user guidance expansion — 2026-10-03
 
 Added detailed log-export, Kafka, JDBC, and Redis task guides and linked them from the landing page,

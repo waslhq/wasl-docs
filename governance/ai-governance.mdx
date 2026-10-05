@@ -102,3 +102,25 @@ for fail-closed controls, egress allowlists, and database requirements.
 ## Complete the governance workflow
 
 Start with [approved provider profiles](/governance/ai-providers), bind the route to an [AI System](/governance/ai-systems), and use [request investigation](/operations/ai-investigation) to review outcomes. Follow the [AI application tutorial](/tutorials/ai-application) for the complete release and consumer journey.
+
+## Canary and automatic promotion (Preview)
+
+A canary can serve a candidate model to a sampled fraction of **buffered, tool-free** requests.
+Set `WASL_AI_CANARY_MODEL` and a fraction from 0 to 1 in `WASL_AI_CANARY_SAMPLE_RATE`; a blank model
+or zero fraction disables it. Streaming and requests with tools do not take this path. The
+candidate still needs to be allowed by the applicable Plan. Served canary responses are flagged
+with `X-WASL-Canary`; this traffic reaches the consumer, unlike a shadow experiment.
+
+Automatic promotion is a separate opt-in loop, disabled by default.
+`WASL_AI_AUTO_PROMOTE_ENABLED=true` requires a database and `WASL_AI_AUTO_PROMOTE_TENANT`. The loop
+compares baseline and canary feedback over a window, then widens, holds, or resets the live canary
+fraction on regression. It does not act while either variant has too few samples. Defaults are a
+300-second interval, 60-minute window, 30 samples per variant, fraction increment 0.10, and maximum
+fraction 1.0; the `WASL_AI_AUTO_PROMOTE_*` variables configure these values.
+
+Keep feedback provenance and the [feedback access boundary](/api-reference/ai/feedback) enforced
+before using its ratings to influence rollout. The feedback `variant` distinguishes `baseline`
+and `canary`; missing/unknown variants do not establish a valid comparison. Monitor decisions and
+verify backend/provider outcomes before enabling automation. This changes a live, process-local
+canary fraction; it is not a substitute for revision-specific evaluation evidence, deployment
+approval, or coordination across replicas.

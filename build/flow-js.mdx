@@ -1,165 +1,307 @@
 ---
-title: "Flow(JS)"
-description: "Flow(JS) is Wasl's JavaScript execution model over GraalJS, where an HTTP API hands the request to a Flow that can transform input, call targets, invoke adapters, apply blocks, and write a response"
+title: "Flow JS development guide"
+description: "Read requests, validate input, transform data, call targets and adapters, reuse scripts, handle failures, and test a deployed integration."
 icon: "code"
 ---
 
-Flow(JS) is Wasl's JavaScript execution model over GraalJS. An HTTP API hands the request to a Flow;
-the Flow can transform input, call a named target, invoke an adapter, apply retry/circuit/auth
-blocks, and write a response. The same model can run as a Worker job with job-specific input.
+Flow(JS) executes JavaScript with Wasl's bindings over GraalJS. An API invokes its selected Flow
+synchronously; a Worker executes a Flow as an asynchronous job. A script can validate and transform
+input, call a named target, execute an adapter operation, and write the result.
 
-## Mental model
+Start with the [first HTTP API tutorial](/tutorials/http-api), or use the complete
+[adapter recipes](/build/flow-js-adapters) for JDBC, Kafka, and Redis. The scripts on this page are
+Flow script bodies to paste into Studio; they are not standalone Node.js programs.
+
+## Development workflow
+
+1. Open **Design → Bundles**, select a Draft revision, and create or open a Flow(JS).
+2. Paste a script body and save it. Store reusable code in the bundle's `resources/scripts/`.
+3. Attach the Flow to an API's method/path. Configure logical bundle targets and fleet plugin
+   connections before calling a backend.
+4. Run a direct Flow test for input/output logic, then an API test for attached policies.
+5. Preflight and deploy the selected revision to a test fleet.
+6. Give a test App access through a Product/Plan, invoke the deployed gateway URL, and inspect traces.
+
+A Sealed revision stays read-only after undeployment. Use **Save as new revision** before editing
+its assets. Saving a script does not deploy it. See [revision lifecycle](/build/deployments).
+
+## Execution model
 
 ```mermaid
 flowchart TB
-  Request[HTTP or Worker input] --> Bind[request input flow context]
-  Bind --> Policies[Policy stages]
-  Policies --> Script[Flow JS]
-  Script --> Target[Named target server]
-  Script --> Adapter[Adapter or connector]
-  Script --> Blocks[Retry circuit auth blocks]
+  Request[HTTP request or Worker job input] --> Bind[Request and Flow bindings]
+  Bind --> Script[Flow script]
+  Script --> Transform[In-process transformation]
+  Script --> Target[Named HTTP target]
+  Script --> Adapter[Named plugin connection]
+  Transform --> Result[Explicit response or job result]
   Target --> Script
   Adapter --> Script
-  Blocks --> Script
-  Script --> Result[Response or job result]
+  Script --> Result
 ```
 
-The Flow source names logical targets and adapters. Runtime configuration supplies fleet-specific
-URLs, credentials, and plugin instances. This separation allows a revision to move between fleets
-without changing code.
+API policies surround the Flow and its matching backend calls. Worker retry/queue behavior belongs
+to the Worker lifecycle. A direct Flow test does not execute an API's inbound policy chain.
 
-## Request and response bindings
+## Binding reference
 
-Common bindings include:
+| Binding | Read or call | Purpose |
+|---|---|---|
+| `input` | Parsed initial input | Incoming HTTP/job input. Use the current `request.body` after request transformations. |
+| `request` | `body`, `content`, `method`, `path`, `query` | Parsed body, raw content, and HTTP metadata. |
+| `request` | `queryParams`, `pathParams`, `headers` | Current request values. Headers are case-insensitive through helpers. |
+| `request` | `getHeader`, `setHeader`, `getQueryParam`, `setQueryParam`, `getPathParam`, `setPathParam`, `json` | Read/update request state deliberately. |
+| `response` | `status`, `content`, `headers` | HTTP/result status, raw response content, and headers. |
+| `response` | `json(value)`, `setHeader`, `getHeader`, `setStatus`, `setContent` | Serialize JSON or explicitly set response state. |
+| `http` | `request`, `get`, `post`, `getJson`, `postJson`, `expectSuccess` | Named target calls and response handling. |
+| `adapters` | `invoke`, `query`, `queryJson`, `update`, `updateCount` | Installed plugin operations; see the [complete result reference](/build/flow-js-adapters#helper-and-result-reference). |
+| `flow` | `name`, `version`, `trigger`, `flowId`, `correlationId` | Execution metadata. |
+| `flow` | `env`, `require`, `map`, `utils` | Configured bundle fleet variables, reusable modules, named mappings, and integration helpers. |
+| `context` | `getVariable(name)`, `setVariable(name, value)` | Request-scoped policy/Flow variables. |
+| `blocks` | `retry`, `circuitBreaker`, `auth` | Script-level wrappers with the limits described below. |
+| `console` | `log`, `info`, `warn`, `error` | Redacted diagnostic messages. |
 
-| Binding | Use |
-| --- | --- |
-| `input` | Parsed request/job input when available |
-| `request.body` | Parsed request body |
-| `request.method`, `request.path` | HTTP metadata |
-| `request.queryParams` | Query values |
-| `request.headers` | Request headers (treat as untrusted) |
-| `request.pathParams` | Named path parameters |
-| `response.status` | HTTP status or job result status |
-| `response.setHeader(name, value)` | Response headers |
-| `response.json(value)` | JSON response serialization |
-| `flow` | Flow metadata, environment, correlation, and require helpers |
-| `context` | Apigee-compatible variables for policy/Flow interoperability |
+Flow uses a controlled runtime, rather than a Node.js process. Use the provided bindings for I/O.
+`flow.require` loads bundle-local scripts; it does not install npm packages. Do not assume `process`,
+filesystem access, timers, or arbitrary host Java classes are available to a script.
 
-Keep responses explicit and set content types deliberately:
+### Parsed body versus raw content
+
+Use `request.body` for an expected JSON object and `request.content` when a text payload is the
+intended contract. Validate body shape before reading properties. `input` represents the initial
+input and can differ from a body changed by a request policy or your script.
+
+`response.json(value)` serializes the value and sets `application/json; charset=utf-8`.
+`response.content`/`setContent` set raw content; choose its content type explicitly.
+Use `response.content`, rather than an assumed `response.body` property.
+
+## Validate input and return a useful response
+
+Use the immediately invoked function shown below when a script needs an early `return`. It works
+with context pooling enabled or disabled; a bare top-level `return` is not valid JavaScript.
+
+Attach this script to a demonstration `POST /flow-demo/greeting` API:
 
 ```javascript
-const body = Object.keys(request.body || {}).length ? request.body : input || {};
-
-response.status = 200;
-response.setHeader('content-type', 'application/json; charset=utf-8');
-response.json({received: body, correlationId: flow.correlationId});
+(() => {
+  const body = request.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      typeof body.name !== 'string' || body.name.trim().length === 0 || body.name.length > 80) {
+    response.status = 400;
+    response.json({error: 'name must be a non-empty string of at most 80 characters'});
+    return;
+  }
+  const name = body.name.trim();
+  response.status = 200;
+  response.setHeader('x-correlation-id', flow.correlationId);
+  response.json({message: `Hello, ${name}`, correlationId: flow.correlationId});
+})();
 ```
 
-## Target calls
+Input `{"name":"Ada"}` returns a greeting and the current correlation ID. Empty input or
+`{"name":42}` returns `400` before any backend call. Test both cases. JSON-schema policy validation
+can enforce the boundary before the Flow, while script checks enforce business rules.
 
-Use the bundle target name, never a fleet URL embedded in source:
+## Read query, path, and header values
 
 ```javascript
-const profile = http.get('crm-target', {
-  path: `/customers/${request.pathParams?.id || 'example'}`,
-  query: request.queryParams,
-  headers: {'x-correlation-id': flow.correlationId}
-});
-
-if ((profile.status || 500) >= 400) {
-  throw new Error(`crm target returned ${profile.status}`);
-}
-
-response.json({profile: profile.body});
+(() => {
+  const limit = Number(request.getQueryParam('limit') || 20);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    response.status = 400;
+    response.json({error: 'limit must be an integer from 1 to 100'});
+    return;
+  }
+  const id = request.getPathParam('id');
+  const language = request.getHeader('accept-language') || 'en';
+  response.json({id: id || null, limit, language});
+})();
 ```
 
-The target server binding supplies URL and secret references. Private/loopback destinations remain
-subject to egress policy; a target that resolves in Studio may still be rejected in a production
-fleet.
+Path parameters depend on the API's configured path pattern. Query values start as request strings;
+convert and bound them explicitly. Treat supplied IDs, headers, and filters as untrusted. Use verified
+App identity and entitlements for authorization instead of trusting a caller's tenant/user header.
 
-## Adapter calls
+## Call a named HTTP target
 
-Adapters are resolved by tenant, fleet/environment, plugin alias, and connection profile:
+Configure `crm-target` using [target servers](/build/target-servers). This example expects an API
+that supplies a customer ID in the query string:
 
 ```javascript
-const rows = adapters.query('sales-db', {
-  sql: 'SELECT id, status FROM orders WHERE status = ?',
+(() => {
+  const customerId = String(request.queryParams.customerId || '');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(customerId)) {
+    response.status = 400;
+    response.json({error: 'Provide a valid customerId'});
+    return;
+  }
+  const upstream = http.get('crm-target', {
+    path: `/customers/${encodeURIComponent(customerId)}`,
+    query: {include: 'orders'},
+    headers: {'x-correlation-id': flow.correlationId}
+  });
+  if (upstream.status === 404) {
+    response.status = 404;
+    response.json({error: 'Customer not found'});
+    return;
+  }
+  if (upstream.status >= 400) {
+    response.status = 502;
+    response.json({error: 'Customer service could not complete the request'});
+    return;
+  }
+  response.json({customer: upstream.body});
+})();
+```
+
+`http.get/post/request` returns an envelope containing status, headers, and parsed-or-text body.
+Inspect status explicitly when the business contract distinguishes errors such as `404`.
+`http.getJson/postJson` returns only the decoded JSON body and checks HTTP success by default;
+responses with status 400 or higher throw. A lower status is not a guarantee of business success. `http.expectSuccess(envelope)` provides that status check explicitly.
+Network/TLS/egress failures can throw before any response envelope exists.
+
+The bundle owns the logical target name; the selected fleet supplies its target server and
+credentials. Configure timeouts and TLS there. Keeping endpoints outside source allows the same
+revision to move between fleets.
+
+## Call adapters
+
+For a database read:
+
+```javascript
+const rows = adapters.queryJson('wasl-jdbc', {
+  connection: 'ordersDb',
+  sql: 'SELECT id, status FROM wasl_doc_orders WHERE status = ? ORDER BY id LIMIT 50',
   params: ['OPEN']
 });
-
-const published = adapters.invoke('event-bus', {
-  operation: 'produce',
-  topic: 'orders.audit',
-  payload: JSON.stringify({orderId: request.pathParams?.id})
-});
-
-response.json({rows, published});
+response.json({count: rows.length, orders: rows});
 ```
 
-For complete setup and JavaScript examples, read [Kafka](/plugins/kafka), [JDBC SQL](/plugins/jdbc),
-and [Redis](/plugins/redis). `adapters.invoke` returns an envelope with `headers`, `attributes`, and
-`payload`; inspect the connector guide to find its result fields. SQL helpers simplify this envelope:
-`adapters.query` returns rows, and `adapters.update` returns the affected-row result.
+The complete [JDBC walkthrough](/plugins/jdbc) supplies the connection and table. For a Kafka
+publish, use [the keyed event recipe](/plugins/kafka#publish-a-keyed-json-event); for Redis,
+use [JSON storage and retrieval](/plugins/redis). [Combined recipes](/build/flow-js-adapters) show
+cache-aside and database-to-event workflows, their outputs, and failure boundaries.
 
-Use the [adapter catalog](/plugins/adapters) for plugin-specific operation names. A Flow should
-serialize payloads explicitly and avoid assuming a connector is production-qualified merely because
-it appears in the marketplace.
+## Reuse bundle-local modules
 
-## Blocks and errors
-
-Use retry only for classified transient failures and keep the attempt budget bounded. Use a circuit
-breaker to fail fast when a target is unhealthy. `blocks.auth` checks header presence or string equality. Use an attached authentication policy
-referencing a registered identity provider for JWT/OAuth verification.
+Create `resources/scripts/order-validation.js` with:
 
 ```javascript
-const result = blocks.retry({attempts: 3, delayMs: 250}, () => {
-  const response = http.get('crm-target', {path: '/health'});
-  if (response.status >= 500) throw new Error('retryable upstream failure');
-  return response;
-});
-
-if (!result || result.status >= 500) {
-  throw new Error('retryable: crm did not return a usable response');
-}
+exports.requireOrderId = function(value) {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid order ID');
+  return id;
+};
 ```
 
-The Worker retry classifier is separate from a Flow's own retry block. A thrown error may become a
-job retry, a DLQ record, or an HTTP `500` depending on the runtime and policy stage.
+Then call it from a Flow in the same revision:
 
-## Debugging
+```javascript
+const validation = flow.require('order-validation.js');
+const orderId = validation.requireOrderId(request.queryParams.orderId);
+response.json({orderId});
+```
 
-1. Use Studio's Flow test for input/binding mistakes.
-2. Add a correlation ID to downstream calls and inspect the trace.
-3. Log structured, redacted fields; never dump tokens, secrets, or full request bodies by default.
-4. Confirm target/adapter resolution in the selected fleet.
-5. Reproduce with a new revision and a non-production fleet before promotion.
+Use exports for shared functions, keep initialization free of backend side effects, and avoid
+cross-request mutable state. Module files travel with the revision. This module throws on invalid
+input; catch and map that business error deliberately if your API contract requires a `400`.
+Do not map every exception to a successful response.
 
-Tracing may be minimal by default and payloads are bounded. See [traces](/operations/traces) for
-debug headers, per-API tracing, and retention controls.
+For reusable field transformation, use `flow.map(name, input)` with supported mapping assets or
+Flow Canvas mapping. For exact decimals, dates, collections, CSV/XML, and encoding, use
+[flow.utils](/build/integration-utilities).
+
+## Retry and circuit breakers
+
+`blocks.retry({attempts, delayMs}, fn)` makes a bounded number of attempts for thrown failures.
+It retries every thrown failure; it does not automatically distinguish a bad request, missing
+configuration, or transient network failure. A returned HTTP `500` is not an exception until your
+code turns it into one. Restrict it to operations where all retried outcomes are safe and classified.
+
+A script-level circuit breaker can wrap a dependency:
+
+```javascript
+const upstream = blocks.circuitBreaker('crm-read', {
+  failureThreshold: 3,
+  resetMs: 60000
+}, () => {
+  const result = http.get('crm-target', {path: '/health'});
+  return http.expectSuccess(result);
+});
+response.json({upstream: upstream.body});
+```
+
+The script circuit is process-local and named; use names that avoid unintended sharing between
+unrelated integrations. It counts thrown failures, so the success check matters. It is distinct
+from attached circuit policies and a plugin's own breaker. Review total retry attempts and timeout
+budgets across every layer. Never retry non-idempotent writes solely because they timed out.
+
+`blocks.auth` checks a configured request header and optional expected literal; it does not replace
+Portal App validation, OAuth/JWT verification, or Product/Plan enforcement. Use
+[authentication policies](/policies/authentication) for those controls.
+
+## Policy and Flow context
+
+```javascript
+context.setVariable('integration.orderCount', 2);
+const count = context.getVariable('integration.orderCount');
+response.json({count});
+```
+
+Variables are request-scoped. Their existence does not establish verified identity. Attach policies
+at the appropriate [stage and target scope](/policies/model), and inspect the effective chain.
+Keep operational configuration in fleet profiles and bundle fleet variables. `flow.env` is optional;
+read it defensively and do not use it as a secret store.
+
+## Test and investigate
+
+| Layer | What it proves | What to test |
+|---|---|---|
+| Direct Flow test | Input/output and script behavior in the selected test context | Valid input, invalid types, empty collections, business branches. |
+| API policy test | API definition and selected effective policy chain | Missing credential, malformed payload, limit rejection, target scope match. |
+| Backend connection test | Selected connection's health path | Driver, secret, TLS, server reachability and supported health permissions. |
+| Deployed gateway call | Placement, routing, entitlement, and real runtime execution | Expected output and actual database record/broker event/cache key. |
+| Worker job test | Async execution and retry/DLQ behavior | Job input, repeated delivery, failure classification and recovery. |
+
+Use [saved tests](/build/testing-debugging) for repeatable cases. Log small structured identifiers:
+
+```javascript
+console.info('Order lookup completed', {
+  correlationId: flow.correlationId,
+  flowId: flow.flowId
+});
+```
+
+Enable detailed capture only for appropriate synthetic traffic. Inspect the adapter/target request,
+response, policy result, and final client body in [traces](/operations/traces). Payloads may be
+missing, suppressed, or truncated according to tracing/privacy configuration.
 
 ## Failure modes
 
-| Error | Meaning | Fix |
-| --- | --- | --- |
-| `target not found in bundle` | Flow name has no bundle target | Add the target name and create a new revision. |
-| `target server not found` | Fleet binding missing | Bind the target server to the deployed fleet. |
-| `plugin not installed` | Adapter scope or alias mismatch | Install/configure the plugin for the tenant/fleet and test connection. |
-| `Script timeout` | Flow exceeded execution ceiling | Bound loops/remote calls and review `FLOW_EXECUTION_TIMEOUT_MS`. |
-| `413` | Request body exceeded gateway limit | Review `GATEWAY_MAX_BODY_BYTES` and policy size limits. |
-| Downstream `5xx` | Backend or policy failure | Inspect circuit/target trace; do not retry non-idempotent writes blindly. |
-
-## Security boundary
-
-Flow source is not a secret store. Target, adapter, OAuth, and certificate material must resolve
-through configured references. Egress, body-size, sandbox, and tenant controls still apply when a
-Flow makes a call.
+| Symptom | Check and action |
+|---|---|
+| Undefined module/binding | Correct bundle resource name and documented Flow API; remove assumptions about Node.js APIs. |
+| Target not found | Logical name, bundle target, selected fleet target server. |
+| Adapter/connection not found | Installed alias, tenant scope, explicit connection, executing fleet. |
+| Wrong result shape | Adapter helper versus general envelope; inspect the documented attributes. |
+| Script timeout | Bound loops, backend calls, retry delay, and `FLOW_EXECUTION_TIMEOUT_MS`. |
+| Policies absent from trace | Direct Flow tests bypass API policies; repeat an API/gateway test. |
+| Editor works, deployed call fails | Revision, runtime placement, secrets/network access, hostname routing and entitlements. |
 
 ## Next steps
 
-Try [visual mappings](/build/mappings), [integration utilities](/build/integration-utilities), and
-[test cases](/build/testing-debugging). Read [target servers](/build/target-servers), then [policy model](/policies/model) to place protections
-around the Flow.
+Build a [complete adapter integration](/build/flow-js-adapters), configure [policies](/policies/configuration),
+and deploy with the [fleet readiness workflow](/operations/fleets).
 
-For exact signatures, options, return shapes, and execution limits, use the
-[Flow JavaScript binding reference](/build/flow-reference).
+## Choose Canvas or a module
+
+The examples on this page use the ordinary Flow JS script bindings, including `response`.
+[Flow Canvas](/build/flow-canvas) saves a plan and generates its executable script.
+[Module-based Flow entries](/build/flow-modules) instead call a named `(input, ctx)` export and
+return its JSON result. These are explicit implementation choices; an existing script is not
+automatically converted. Visual field mapping belongs to [Canvas tasks](/build/mappings), while
+`flow.map` continues to execute [existing mapping resources](/build/mapping-resources).
+
+## Look up a method
+
+Use the [Flow binding reference](/reference/flow/overview) for method signatures, result shapes, failure behavior, and differences between ordinary scripts, modules, Canvas, and Worker jobs.

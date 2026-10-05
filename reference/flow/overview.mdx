@@ -1,0 +1,29 @@
+---
+title: "Flow binding reference"
+description: "Choose a binding by task and understand script, module, Canvas, and Worker contexts."
+icon: "list"
+---
+
+The [Flow JS development guide](/build/flow-js) teaches the workflow. These pages describe callable contracts for ordinary Flow scripts.
+
+| Task | Binding |
+|---|---|
+| Read or modify incoming values | [request](/reference/flow/request) |
+| Return JSON, text, status, or headers | [response](/reference/flow/response) |
+| Call a named target | [http](/reference/flow/http) |
+| Query a database or invoke a plugin | [adapters](/reference/flow/adapters) |
+| Load a module, mapping, or utility | [flow](/reference/flow/metadata) |
+| Exchange request-scoped variables | [context](/reference/flow/context) |
+| Wrap a synchronous call | [blocks](/reference/flow/blocks) |
+
+## Choose the execution context
+
+API Gateway runs its selected Flow synchronously. Worker runs a Flow as a job; HTTP-shaped bindings do not turn a job into a public API response. A module entry receives `(input, ctx)` and returns JSON instead of assuming top-level `request`/`response`. Canvas owns its task expressions and generated execution; use its value picker and task contracts.
+
+These are GraalJS bindings, not Node.js libraries. Calls are synchronous; do not use npm imports, Promise-based I/O, timers, filesystem APIs, or arbitrary host classes. Configured target/plugin credentials belong to the selected fleet.
+
+## Failures and testing
+
+Validate input before performing I/O. A connector can throw before producing an envelope; a returned body may have the wrong business shape even after transport success. Write explicit responses and avoid catching required-operation errors as success. Flow deadlines still apply to retries and connector calls.
+
+Use [runnable examples](/build/examples), [Canvas](/build/flow-canvas), and [module contracts](/build/flow-modules) for executable starting points.

@@ -27,78 +27,26 @@ mix a development issuer with a production audience.
 
 ## Runtime behavior
 
-JWT verification checks the signature, issuer, audience, expiry, and configured claims before the
-request reaches a Flow or provider. OAuth2 introspection or JWKS refresh is bounded by the provider
+JWT verification checks the signature, expiry, and the issuer, audience, algorithm, and claim
+rules configured on the selected tenant provider. Specify the issuer and audience you require;
+optional settings are not an implicit claim that every installation checks the same values. OAuth2 introspection or JWKS refresh is bounded by the provider
 configuration; an unavailable verifier must fail closed for protected routes. Portal client
 credentials produce tokens whose issuer is `PORTAL_BASE_URL`; the signing key is protected by the
 Portal key-encryption configuration.
 
-## Register an external JWKS provider
-
-In **Security → Identity providers**, create an active provider using these profile fields.
-Replace the issuer, audience, and JWKS URL with values from your actual provider; these are
-placeholders, not a working identity service.
-
-```json
-{
-  "name": "Demo issuer",
-  "providerKey": "demo-issuer",
-  "providerType": "generic_oidc",
-  "validationMode": "jwks",
-  "issuer": "https://<idp-host>/<issuer-path>",
-  "jwksUri": "https://<idp-host>/<jwks-path>",
-  "expectedAudience": "wasl-orders-api",
-  "allowedAlgs": ["RS256"],
-  "clockSkewSeconds": 60,
-  "cacheTtlSeconds": 300,
-  "timeoutMs": 3000,
-  "status": "active"
-}
-```
-
-Run the provider connection test. Endpoint reachability is only a connectivity check; verify a real
-signed token against the deployed policy next. OIDC discovery can populate endpoint fields; review
-its returned issuer and URLs before saving. For introspection, configure the provider's
-`introspectionUri`, authentication credential reference, and client authentication method in protected
-configuration. Keep its client secret outside the policy.
-
-## Attach the JWT policy
-
-Use the provider's stable `providerKey` in `providerRef`, rather than the display name.
-Attach at the API request stage:
+Example policy using a provider already configured in **Security → Identity Providers**:
 
 ```json
 {
   "type": "auth.jwt",
   "config": {
-    "providerRef": "demo-issuer",
-    "headerName": "authorization",
-    "tokenPrefix": "Bearer ",
+    "mode": "provider",
+    "providerRef": "example-jwt-provider",
+    "audience": "wasl-api",
     "verifyExpiration": true
   }
 }
 ```
-
-Issuer, JWKS, and allowed algorithms belong to the registered provider. Do not replace this profile
-with an inline `secretKey` or assume unsupported `requiredClaims` options grant tenant access.
-JWT authentication and Product/Plan entitlement need separate verification.
-
-Obtain a short-lived test access token from your provider using its supported client flow, then call
-the deployed API with `Authorization: Bearer <token>`. Verify the same route rejects a missing token,
-wrong audience/issuer, expired token, and a token from another tenant. A valid token still needs the
-App/Product/Plan access required by the API. Check a fresh trace after each denied request.
-
-## Portal-issued tokens and rotation
-
-For the built-in issuer, register/select the `wasl_internal` provider and use its configured stable
-provider reference. Keep `PORTAL_BASE_URL` equal to the token issuer seen by consumers and configure
-`PORTAL_KEY_ENCRYPTION_KEY` plus the operator admin gate. Use the documented Portal issuance flow;
-a Studio cookie is not an OAuth access token.
-
-During external key rotation, publish the new JWKS key before issuing tokens with its key ID, keep
-the old key for the intended overlap/cache/token lifetime, and test both old and new tokens. Remove
-the old key only after its allowed lifetime and verify a new request again. For introspection
-credential rotation, update the protected credential profile and test resolution before revocation.
 
 ## Verify and troubleshoot
 
@@ -122,3 +70,6 @@ issuer, and decision metadata in evidence.
 
 Pair this guide with [Products and Plans](/publish/products-plans) and [Portal onboarding](/publish/portal),
 then define [credential rotation](/security/credentials) before enabling production traffic.
+
+`providerRef` is required in provider mode. Configure JWKS and claim rules on the provider rather
+than using unsupported inline policy fields. See the [JWT configuration reference](/policies/configuration-reference#authjwt).

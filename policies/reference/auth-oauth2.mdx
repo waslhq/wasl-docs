@@ -1,0 +1,93 @@
+---
+title: "auth.oauth2 policy"
+description: "Provider-ref based OAuth2/OIDC token validation"
+icon: "fingerprint"
+---
+
+Use this page to configure and verify `auth.oauth2`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Validate bearer tokens with a tenant-scoped provider in `internal`, `jwks`, `introspection`, or `hybrid` mode. Endpoints and provider credentials are not placed in the policy document.
+- **Phase/surface:** `proxy.request`; API, AI, MCP, or Event where OAuth is configured.
+- **Essential fields:** `providerRef` (required unless `usePortalKeys:true`), `headerName` (`authorization`), `tokenPrefix` (the string `Bearer` followed by one space), `requiredScopes` (alias `requiredScope`), `scopeMatchMode` (`all`/`any`), `audienceMode` (`none`/`provider_default`/`explicit`), `explicitAudiences` when explicit, `requireBearerToken` (`true`), `allowAnonymous` (`false`), `cacheTokens` (`true`), `cacheTimeoutSeconds` (alias `cacheExpiry`), `onAuthFailure` (`deny`/`custom_response`), `usePortalKeys`, and `enforceProductPlan` (`true`).
+- **Minimal example:**
+
+  ```json
+  {"type":"auth.oauth2","providerRef":"<tenant-provider-key>","requiredScopes":["orders:read"],"scopeMatchMode":"all","audienceMode":"provider_default"}
+  ```
+
+- **Common errors:** missing/malformed/expired or inactive tokens are `401`; insufficient scope or a denied audience is `403`; provider validation/configuration failures are surfaced as an auth failure (often `503` when the provider is unavailable). `allowAnonymous:true` is an intentional pass-through, not authentication.
+- **Related guide:** [Authentication policies](/policies/authentication#jwt-and-oauth2) and [identity providers](/security/identity-providers).
+
+## Configuration
+
+Provider-ref based OAuth2/OIDC token validation
+
+**Category:** Authentication. **Stages:** `proxy.request`.
+
+**Dependencies:** `identity-provider`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects invalid or missing provider-backed OAuth2 tokens before flow execution; normal responses are not reached.
+
+**Template inputs to supply:** `providerRef`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `providerRef` | `string` | Not set | Form required. Provider profile controls issuer, jwks/introspection endpoints, and gateway auth credential ref. |
+| `requiredScopes` | `string-or-array` | Not set | Optional or defaulted. Optional scopes required by this API policy (space/comma/newline separated). |
+| `scopeMatchMode` | `string` | `all` | Form required. Choices: all, any. |
+| `audienceMode` | `string` | `provider_default` | Form required. Choices: none, provider_default, explicit. |
+| `explicitAudiences` | `string-or-array` | Not set | Optional or defaulted. Audience allow-list when Audience Mode is explicit. |
+| `requireBearerToken` | `boolean` | `true` | Optional or defaulted. |
+| `enforceProductPlan` | `boolean` | `true` | Optional or defaulted. When enabled, OAuth token identity must be subscribed to an allowed product/plan for this API operation. |
+| `allowAnonymous` | `boolean` | `false` | Optional or defaulted. When enabled and token is missing, request continues without OAuth context. |
+| `onAuthFailure` | `string` | `deny` | Optional or defaulted. Choices: deny, custom_response. |
+| `headerName` | `string` | `authorization` | Optional or defaulted. |
+| `tokenPrefix` | `string` | `Bearer ` | Optional or defaulted. |
+| `cacheTokens` | `boolean` | `true` | Optional or defaulted. Cache successful introspection results to reduce load on the identity provider |
+| `cacheTimeoutSeconds` | `integer` | `300` | Optional or defaulted. |
+| `cacheExpiry` | `integer` | Not set | Optional or defaulted. Compatibility alias for cacheTimeoutSeconds; use cacheTimeoutSeconds for new configurations. |
+| `requiredScope` | `string-or-array` | Not set | Optional or defaulted. Compatibility alias for requiredScopes; use requiredScopes for new configurations. |
+| `usePortalKeys` | `boolean` | Not set | Optional or defaulted. Use the Portal-managed token integration. Authoring still requires an explicit tenant provider reference. |
+
+**Starting definition**
+
+```json
+{
+  "type": "auth.oauth2",
+  "providerRef": "example-oauth-provider",
+  "scopeMatchMode": "all",
+  "audienceMode": "provider_default"
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | A valid provider token with the configured scopes/audience. |
+| Negative or degraded | Remove a required scope; use an expired/inactive token; isolate provider unavailability. |
+| Evidence | Distinguish 401 identity failures, 403 scope/audience failures, and provider failures. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

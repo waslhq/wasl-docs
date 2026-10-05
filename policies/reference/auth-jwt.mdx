@@ -1,0 +1,86 @@
+---
+title: "auth.jwt policy"
+description: "Provider-based JWT validation"
+icon: "id-card"
+---
+
+Use this page to configure and verify `auth.jwt`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Validate a JWT with a tenant-scoped Identity Provider. Static `secretKey` and `secretRef` fields are rejected.
+- **Phase/surface:** `proxy.request`; API, AI, MCP, or another runtime that resolves the same tenant provider.
+- **Essential fields:** `providerRef` (required; `wasl-internal` is selected only with `usePortalKeys:true`), `mode` (`provider`), `headerName` (`authorization`), `tokenPrefix` (the string `Bearer` followed by one space), `verifyExpiration` (`true`), optional `audience`, `appIdClaim` (`app_id`), and `enforceProductPlan` (`true`). `issuer`, `jwksUri`, `allowedAlgs`, claim mappings, and clock skew come from the provider record.
+- **Minimal example:**
+
+  ```json
+  {"type":"auth.jwt","providerRef":"<tenant-provider-key>","verifyExpiration":true,"appIdClaim":"app_id"}
+  ```
+
+- **Common errors:** missing/wrong prefix or an invalid token is `401`; when product-plan binding is requested but no app identity can be resolved, the policy returns `403` (`jwt.app_binding_required`). Missing provider configuration fails closed during policy setup.
+- **Related guide:** [Identity providers](/security/identity-providers).
+
+## Configuration
+
+Provider-based JWT validation
+
+**Category:** Authentication. **Stages:** `proxy.request`.
+
+**Dependencies:** `identity-provider`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects invalid or missing provider-backed JWTs before flow execution; normal responses are not reached.
+
+**Template inputs to supply:** `providerRef`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `mode` | `string` | `provider` | Form required. Read-only in Studio. Use provider mode to resolve JWT settings from Security -&gt; Identity Providers. |
+| `providerRef` | `string` | Not set | Form required. |
+| `enforceProductPlan` | `boolean` | `true` | Optional or defaulted. |
+| `appIdClaim` | `string` | `app_id` | Optional or defaulted. JWT claim used for direct app binding; when absent, client_id claim can map to app credentials. |
+| `headerName` | `string` | `authorization` | Optional or defaulted. |
+| `tokenPrefix` | `string` | `Bearer ` | Optional or defaulted. Prefix before the token (e.g., "Bearer ") |
+| `verifyExpiration` | `boolean` | `true` | Optional or defaulted. |
+| `issuer` | `string` | Not set | Optional or defaulted. Optional issuer validation |
+| `audience` | `string` | Not set | Optional or defaulted. Optional audience validation |
+| `usePortalKeys` | `boolean` | Not set | Optional or defaulted. Use the Portal-managed token integration. Authoring still requires an explicit tenant provider reference. |
+
+**Starting definition**
+
+```json
+{
+  "type": "auth.jwt",
+  "mode": "provider",
+  "providerRef": "example-jwt-provider"
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | A current signed token from the referenced provider. |
+| Negative or degraded | Use expired tokens and a token missing required App binding. |
+| Evidence | Inspect token rejection versus jwt.app_binding_required; never alter signature verification to make the sample pass. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

@@ -1,30 +1,33 @@
 ---
-title: "SQL with the JDBC adapter"
-description: "Configure a database connection, query with parameters, update rows, and verify a deployed Flow"
-icon: "table"
+title: "JDBC from Flow JS"
+description: "Configure a named database connection, query with parameters, update rows, and verify a deployed API."
+icon: "table-cells"
 ---
 
-Use `wasl-jdbc` to query and update a relational database from Flow JavaScript. Named connections
-let the same Flow use different databases in different fleets. Check the
-[connector catalog](/plugins/adapters) for supported database versions before deployment.
+Use the `wasl-jdbc` plugin for relational queries and updates. This walkthrough builds two APIs:
+`GET /adapter-demo/orders` and `POST /adapter-demo/order-status`. The scripts use one named
+connection, `ordersDb`, whose endpoint and credentials are configured separately in each fleet.
 
-## Install and configure
+## Before you begin
 
-1. Install **WASL JDBC Adapter** from **Design → Marketplace**.
-2. Open **Installed Plugins → WASL JDBC Adapter → Configure** in the intended tenant/fleet.
-3. Add a named connection, for example `orders-db`, with your JDBC URL, credentials, and driver.
-4. Save and run **Test Connection** for that fleet.
+You need an editable bundle revision, permission to configure the plugin, and a reachable test
+PostgreSQL database. Install the signed JDBC plugin using the [Marketplace guide](/plugins/marketplace).
+Check the [qualified backend configurations](/plugins/adapters#production-support-profiles) for
+production use. Examples below use a dedicated demonstration table; run its SQL in your test database.
 
-The following development example assumes a PostgreSQL database and a driver available to the
-runtime. Supply the password through your deployment's supported secret configuration.
+## Configure the connection
+
+Open **Design → Plugins**, select the installed JDBC plugin, and configure the intended fleet.
+If your Studio build labels this workspace **Integrations**, use its Installed Plugins page.
+Save this configuration, replacing the host, database, username, and secret reference:
 
 ```json
 {
   "connections": {
-    "orders-db": {
-      "jdbcUrl": "jdbc:postgresql://localhost:5432/orders",
+    "ordersDb": {
+      "jdbcUrl": "jdbc:postgresql://<database-host>:5432/<database-name>",
       "username": "<database-user>",
-      "password": "<database-password>",
+      "password": "env:DEMO_DB_PASSWORD",
       "driverClass": "org.postgresql.Driver",
       "connectTimeoutMs": 5000,
       "poolEnabled": true,
@@ -32,101 +35,184 @@ runtime. Supply the password through your deployment's supported secret configur
       "poolMaxSize": 5,
       "poolBorrowTimeoutMs": 5000,
       "poolIdleTimeoutMs": 60000,
-      "validationQuery": "SELECT 1"
+      "validationQuery": "SELECT 1",
+      "circuitBreakerEnabled": true,
+      "circuitBreakerFailureThreshold": 5,
+      "circuitBreakerOpenMs": 30000
     }
   }
 }
 ```
 
-Replace placeholders in protected configuration, never in a Flow script or exported bundle.
-For remote databases, configure the JDBC driver's supported TLS settings and verify certificates.
-If a driver is not included in your distribution, install the compatible driver through your
-operator's plugin/driver workflow. A successful connection test does not prove access to every table.
+`env:DEMO_DB_PASSWORD` resolves an environment variable in the process executing the operation.
+Set it privately on both Studio, if Studio performs the connection test, and the executing runtime.
+You can use a configured vault reference instead. A successful Studio test does not establish that
+an independently deployed runtime has the same secret or network access.
 
-| Setting | Purpose |
-| --- | --- |
-| `jdbcUrl` | JDBC connection URL beginning with `jdbc:` |
-| `driverClass` | Driver for the selected database |
-| `connectTimeoutMs` | Bounds connection setup |
-| `poolEnabled` | Reuse a bounded pool; default `true` |
-| `poolMinSize` | Initially opened connections; default `0` |
-| `poolMaxSize` | Maximum idle plus active connections; default `5` |
-| `poolBorrowTimeoutMs` | Wait for a free pool slot; defaults to the connection timeout |
-| `poolIdleTimeoutMs` | Reclaim idle connections above the minimum; default `0` disables idle reclamation |
+| Setting | Meaning and default |
+|---|---|
+| `connections.ordersDb` | Name selected by `connection: 'ordersDb'` in the script. |
+| `jdbcUrl` | JDBC URL for the selected driver; the `jdbc:` prefix is required. |
+| `driverClass` | Driver implementation. PostgreSQL uses `org.postgresql.Driver`. |
+| `driverJars` | Optional list of accessible driver JAR paths when the driver is not supplied by the installed plugin/runtime. Verify availability on every executing node. |
+| `defaultSchema` | Optional schema selected on the connection. Use the appropriate database permissions. |
+| `connectTimeoutMs` | Bounds opening a connection; example: 5000 ms. It does not define a SQL statement execution timeout. |
+| `poolEnabled` | Defaults to `true`; disabled opens a connection per call. |
+| `poolMinSize` / `poolMaxSize` | Defaults to 0 / 5; set a finite maximum for each named connection. |
+| `poolBorrowTimeoutMs` | Wait for an available pooled connection; defaults to the connection timeout. |
+| `poolIdleTimeoutMs` | Reclaim idle connections above the minimum; default 0 disables idle reclaim. |
+| `validationQuery` | Query used to verify database connectivity. |
+| `circuitBreakerFailureThreshold` / `circuitBreakerOpenMs` | Failures before opening / time before another attempt; defaults 5 / 30000 ms. |
 
-Keep the pool budget within the database connection limit across all runtime replicas and named
-connections. Use a database identity with only the privileges required by the Flow.
+Run **Test Connection** for that fleet. If the driver is missing, install the correct driver through
+the supported plugin configuration. Keep the database account limited to the tables and operations
+the integration needs.
 
-## Read rows with parameters
+## Prepare deterministic test data
 
-This example assumes an existing `orders` table with `id`, `status`, and `total_amount` columns.
-Create a Flow for a GET API, then query a maximum of 50 rows:
+In the test database, run:
 
-```javascript
-const status = request.queryParams?.status || 'OPEN';
-const rows = adapters.query('wasl-jdbc', {
-  connection: 'orders-db',
-  sql: 'SELECT id, status, total_amount FROM orders WHERE status = ? ORDER BY id LIMIT 50',
-  params: [status]
-});
-
-response.status = 200;
-response.json({count: rows.length, orders: rows});
+```sql
+CREATE TABLE IF NOT EXISTS wasl_doc_orders (
+  id INTEGER PRIMARY KEY,
+  customer_id VARCHAR(40) NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  amount_cents INTEGER NOT NULL
+);
+INSERT INTO wasl_doc_orders (id, customer_id, status, amount_cents)
+VALUES (101, 'CUSTOMER-1', 'OPEN', 4999),
+       (102, 'CUSTOMER-2', 'OPEN', 2500)
+ON CONFLICT (id) DO NOTHING;
 ```
 
-`adapters.query` returns rows as an array. Use `?` placeholders with `params` for values; never
-concatenate request values into SQL. Table and column identifiers cannot be supplied as value
-parameters: use a fixed query or an explicit allowlist when selecting them dynamically.
+The insert preserves existing rows on a repeated run. Expected examples assume these two rows have
+not yet been updated. Amounts use integer cents so the API does not introduce floating-point rounding.
 
-## Update rows
+## Query rows with bound parameters
 
-Create a separate Flow for a write API. Restrict write access with the API's authentication and
-entitlement policies.
+Create a Flow(JS), paste the following script, and attach it to `GET /adapter-demo/orders`:
 
 ```javascript
-const body = request.body || input || {};
-const allowedStatuses = ['OPEN', 'SHIPPED', 'CANCELLED'];
-if (!body.orderId || !allowedStatuses.includes(body.status)) {
-  response.status = 400;
-  response.json({error: 'orderId and a supported status are required'});
-} else {
+(() => {
+  const status = String(request.queryParams.status || 'OPEN');
+  const limit = Number(request.queryParams.limit || 50);
+  if (!['OPEN', 'SHIPPED', 'CANCELLED'].includes(status) ||
+      !Number.isInteger(limit) || limit < 1 || limit > 100) {
+    response.status = 400;
+    response.json({error: 'Use a valid status and an integer limit between 1 and 100'});
+    return;
+  }
+
+  const rows = adapters.queryJson('wasl-jdbc', {
+    connection: 'ordersDb',
+    sql: 'SELECT id, customer_id, status, amount_cents FROM wasl_doc_orders WHERE status = ? ORDER BY id LIMIT ?',
+    params: [status, limit]
+  });
+  response.status = 200;
+  response.json({count: rows.length, data: rows});
+})();
+```
+
+`params` binds values in the order of the `?` placeholders. Do not concatenate caller input into
+SQL. Parameters represent values; they cannot safely select a table name, column, or sort direction.
+Use an allowlist when those choices must vary.
+
+`query` and `queryJson` return rows, rather than the complete adapter result envelope. For JavaScript
+array methods, first use `Array.from(rows)`. For example:
+
+```javascript
+const rows = adapters.queryJson('wasl-jdbc', {
+  connection: 'ordersDb',
+  sql: 'SELECT id FROM wasl_doc_orders WHERE status = ?',
+  params: ['OPEN']
+});
+response.json({ids: Array.from(rows).map(row => row.id)});
+```
+
+An empty query returns `[]`; it is not a database outage. Decide whether your API returns an empty
+collection or a `404` for its particular contract.
+
+## Update a row
+
+Create another Flow(JS) for `POST /adapter-demo/order-status`:
+
+```javascript
+(() => {
+  const body = request.body || {};
+  const orderId = Number(body.orderId);
+  const status = String(body.status || '');
+  if (!Number.isSafeInteger(orderId) || orderId < 1 ||
+      !['OPEN', 'SHIPPED', 'CANCELLED'].includes(status)) {
+    response.status = 400;
+    response.json({error: 'orderId must be a positive integer and status must be supported'});
+    return;
+  }
+
   const result = adapters.update('wasl-jdbc', {
-    connection: 'orders-db',
-    sql: 'UPDATE orders SET status = ? WHERE id = ?',
-    params: [body.status, body.orderId]
+    connection: 'ordersDb',
+    sql: 'UPDATE wasl_doc_orders SET status = ? WHERE id = ?',
+    params: [status, orderId]
   });
   response.status = result.updated > 0 ? 200 : 404;
-  response.json({updated: result.updated, orderId: body.orderId});
-}
+  response.json({updated: result.updated, orderId, status});
+})();
 ```
 
-`adapters.update` returns an object with `updated`, the affected-row count. An update affecting zero
-rows is a valid database result; the Flow decides how to represent it to the caller.
-Do not assume separate adapter calls share a transaction. Repeating inserts, increments, or external
-side effects after a timeout can create duplicates; define idempotency before adding retries.
+`update` returns an object with `updated` and `success`; `updateCount` returns the affected-row
+count directly. A zero count is a normal outcome that your API must interpret. It does not prove a
+connection failure.
 
-## Deploy and verify
+Each helper invocation owns its database call. These helpers do not expose a multi-call transaction
+API. If several writes must succeed together, use a backend operation that provides the required
+transactional boundary. Do not assume two sequential `adapters.update` calls share a transaction.
 
-1. Save and test the Flow using a disposable row and the correct connection profile.
-2. Create a reviewed revision, preflight it, and deploy to the fleet with the database connection.
-3. Call the read API with a permitted App credential and `?status=OPEN`.
-4. Verify the row count and shape. Call the update API on the disposable row and confirm the change
-   with a read query.
-5. Inspect the request trace and adapter logs without logging credentials or sensitive row values.
-6. Restore or remove the disposable data using your normal database maintenance procedure.
+## Test, deploy, and call
 
-## Troubleshoot
+1. Run each Flow test with the intended fleet selected and the connection configured.
+2. Add API-key and input-validation policies to the API test path; direct Flow tests bypass API policies.
+3. Preflight and deploy the chosen revision to that fleet.
+4. Publish the API to the Product/Plan used by your test App, then call the deployed route.
 
-| Symptom | Check | Action |
-| --- | --- | --- |
-| Driver not found | Driver class and installed driver | Install a compatible driver for the runtime |
-| Login/TLS failure | Fleet credential, certificate trust, JDBC URL | Correct the connection profile and retest |
-| Table not found | Database, schema, selected fleet | Use the correct schema/table and permissions |
-| Pool borrow timeout | Active calls and database connection budget | Resolve slow queries, then tune bounded pool capacity |
-| Query succeeds in Studio only | Runtime network and deployed fleet | Verify connectivity and configuration from the runtime |
-| Repeated write after retry | Idempotency and timeout handling | Verify the first result before repeating a side effect |
+In a private shell, substitute your routed gateway URL and Portal-issued App key:
+
+```bash
+API_BASE_URL='http://<tenant-slug>.<fleet-slug>.localhost:8090'
+APP_API_KEY='<portal-issued-app-key>'
+curl --fail-with-body "${API_BASE_URL}/adapter-demo/orders?status=OPEN&limit=2" \
+  -H "x-api-key: ${APP_API_KEY}"
+curl --fail-with-body "${API_BASE_URL}/adapter-demo/order-status" \
+  -H "x-api-key: ${APP_API_KEY}" -H 'content-type: application/json' \
+  --data '{"orderId":101,"status":"SHIPPED"}'
+```
+
+Before the update, the read returns:
+
+```json
+{"count":2,"data":[{"id":101,"customer_id":"CUSTOMER-1","status":"OPEN","amount_cents":4999},{"id":102,"customer_id":"CUSTOMER-2","status":"OPEN","amount_cents":2500}]}
+```
+
+The write returns `{"updated":1,"orderId":101,"status":"SHIPPED"}`. Repeat the read with
+`status=SHIPPED` and confirm row 101 appears. Also test an invalid status (`400`), a missing order
+(`404`), and a database connection failure. Use a fresh correlation ID to locate the adapter event
+in [traces](/operations/traces); do not return a raw database exception to the caller.
+
+## Troubleshooting and operations
+
+| Symptom | Check |
+|---|---|
+| Adapter not found | Active tenant, installed plugin alias, and configuration for the executing fleet. |
+| No suitable driver | JDBC URL, driver class, packaged driver, and configured driver paths on the runtime. |
+| Authentication or secret failure | Runtime secret availability and database account permissions. |
+| Pool wait timeout | Concurrent calls, pool maximum, borrow timeout, and database connection limits across replicas. |
+| Circuit open | Database health and recent query/update failures; allow recovery before repeating calls. |
+| Empty or unexpected rows | Selected database/schema, filter values, row changes from previous tests, and deployment revision. |
+
+SQL tracing can contain table names and input values. Apply your [masking and retention controls](/operations/traces)
+before enabling detailed diagnostics. Monitor pool active/idle/max gauges and operation latency.
+When finished, remove only the demonstration rows/table you created in the test database, following
+your database's normal change procedure.
 
 ## Next steps
 
-Use [testing and debugging](/build/testing-debugging) to save representative cases and
-[deployments](/build/deployments) to promote the same Flow revision between fleets.
+Publish an event with [Kafka](/plugins/kafka), add a [Redis cache](/plugins/redis), or combine the
+operations using [Flow adapter recipes](/build/flow-js-adapters).

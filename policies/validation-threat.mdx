@@ -27,16 +27,28 @@ forwarded headers cannot spoof the source IP.
 ## Size, schema, and OpenAPI validation
 
 Apply `security.sizelimit` before Flow execution to cap body/header memory. Use JSON Schema for a
-focused payload or `security.request-validation` for an OpenAPI operation. `reject` is safest for
-new APIs; `warn`/`log` can support migrations but should have an owner and expiry.
+focused payload or `security.request-validation` for an OpenAPI operation. JSON Schema uses
+`rejectOnFailure`; OpenAPI validation uses `onValidationFailure` (`reject`, `warn`, or `log`).
+Reject invalid contracts for new APIs; warning/log modes need an owner and expiry.
 
 ```json
 {
   "type": "security.jsonschema",
-  "schemaRef": "resources/order.schema.json",
-  "onValidationFailure": "reject"
+  "mode": "request",
+  "schema": {
+    "type": "object",
+    "required": ["orderId"],
+    "properties": {"orderId": {"type": "integer", "minimum": 1}}
+  },
+  "rejectOnFailure": true,
+  "errorStatus": 400
 }
 ```
+
+The current JSON Schema validator supports structural types, required properties, enum, item
+schemas/counts, string lengths, and numeric bounds. Do not assume `additionalProperties`, formats,
+or every JSON Schema keyword is enforced. Test the boundary fields your API relies on. See the
+[configuration example](/policies/configuration#3-validate-the-json-contract).
 
 Use [OpenAPI import](/build/openapi-import) to package a spec, then inspect generated `specRef` and
 operation mapping.
@@ -72,7 +84,7 @@ that an upstream is safe.
 
 ## Data masking
 
-Use `security.data-masking` at response/log stages for fields such as emails, tokens, or card-like
+Use `security.data-masking` at supported request/response stages for fields such as emails, tokens, or card-like
 values. Test nested arrays and request-side logs. Masking does not retract data already exported to
 an external sink.
 

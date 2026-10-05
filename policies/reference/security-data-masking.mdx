@@ -1,0 +1,86 @@
+---
+title: "security.data-masking policy"
+description: "Redact sensitive data (credit cards, SSNs, emails) from bodies and traces"
+icon: "eye-slash"
+---
+
+Use this page to configure and verify `security.data-masking`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Mask configured patterns in request/response bodies and mark log/trace data for suppression.
+- **Phase/surface:** request/response body hooks and observability; API, Event, and AI evidence where attached.
+- **Essential fields:** `rules` (each requires `pattern`; optional `name`, `replacement` default `[REDACTED]`), `applyTo` (defaults `request.body` and `response.body`), optional `jsonPaths`, `maskInLogs` (`true`), and `maskInTraces` (`true`). Built-in patterns include `builtin:creditCard`, `builtin:ssn`, `builtin:email`, `builtin:phone`, `builtin:ipv4`, `builtin:jwt`, and `builtin:bearerToken`; replacements support `{last4}`, `{first2}`, and `{length}`.
+- **Minimal example:** `{"type":"security.data-masking","rules":[{"name":"email","pattern":"builtin:email","replacement":"[EMAIL]"}],"applyTo":["request.body","response.body"],"jsonPaths":["$.customer.email"],"maskInLogs":true,"maskInTraces":true}`
+- **Common errors:** an invalid regex or missing pattern fails setup; a wrong `jsonPaths` selector can leave data unmasked. Masking is not retroactive for data already exported.
+- **Related guide:** [Security baseline](/security/overview) and [logs and alerts](/operations/logs-alerts).
+
+## Configuration
+
+Redact sensitive data (credit cards, SSNs, emails) from bodies and traces
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Masks configured request/response payload fields and telemetry values; it does not create a fictitious fault stage.
+
+**Template inputs to supply:** `rules`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `rules` | `array` | Not set | Form required. JSON array of masking rules. Use builtin:creditCard, builtin:ssn, builtin:email, builtin:phone, builtin:ipv4, builtin:jwt, builtin:bearerToken, or a custom regex pattern. |
+| `applyTo` | `array` | `["request.body","response.body"]` | Form required. Which parts of the message to scan and mask. Choices: request.body, response.body. |
+| `jsonPaths` | `array` | Not set | Optional or defaulted. Newline-separated JSON paths for surgical masking of specific fields. Regex rules are still applied to the full body. |
+| `maskInLogs` | `boolean` | `true` | Optional or defaulted. Tags the request so audit loggers omit raw body content. |
+| `maskInTraces` | `boolean` | `true` | Optional or defaulted. Tags the request so distributed trace payloads are redacted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.data-masking",
+  "rules": [
+    {
+      "pattern": "email",
+      "replacement": "***"
+    }
+  ],
+  "applyTo": [
+    "request.body",
+    "response.body"
+  ],
+  "maskInLogs": true,
+  "maskInTraces": true
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | A synthetic sensitive field matching the selected path/pattern. |
+| Negative or degraded | Change the selector/path and inspect both matching and nonmatching fields. |
+| Evidence | Verify the specific hook and later trace/log evidence; earlier exported events are not retracted. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

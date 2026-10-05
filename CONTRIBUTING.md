@@ -5,7 +5,7 @@ Keep changes factual, task-oriented, and explicit about support boundaries.
 
 ## Authoring conventions
 
-- The site is Mintlify: every page is an `.mdx` file with `title`, `description`, and `icon`
+- The site uses Mintlify-compatible MDX: every page is an `.mdx` file with `title`, `description`, and `icon`
   frontmatter.
 - Use sentence-case headings and descriptive link text.
 - Prefer one task per page. End every page with a useful next step.
@@ -18,7 +18,7 @@ Keep changes factual, task-oriented, and explicit about support boundaries.
 - Keep diagrams legible at the normal documentation viewport. Use `flowchart TB` for a workflow with
   more than five relationships or verbose labels; reserve `flowchart LR` for short, compact paths.
 - Add new pages to the relevant group in `docs.json`, then run
-  `npm test`, `npm run validate`, and `npm run check:links`.
+  `npm test` and `npm run test:site`. Mintlify authors can also run `npm run check:links`.
 - Section groups in `docs.json` are collapsible accordions: set `"expanded": true` for the group a
   reader should see first (the active group auto-expands when a reader lands on one of its pages).
 
@@ -35,7 +35,7 @@ needed to operate Wasl safely.
 ## Scope and provenance
 
 The source of truth is the parent Wasl repository. When behavior is uncertain, omit the
-claim and consult a verified source rather than guessing. The project owner must choose and
+claim and link to a verified source rather than guessing. The project owner must choose and
 add a license before publishing this repository; see `LICENSE`.
 
 ## Layout notes
@@ -47,14 +47,77 @@ add a license before publishing this repository; see `LICENSE`.
   public surface changes, update both the gateway guide and its `api-reference/` pages.
 - `meta/design.md` and `meta/docs-coverage.md` are maintainer-facing contracts, not served pages.
 
-## Task guide completeness
+## Static rendering and search
 
-For each user task, include prerequisites, the Studio path or supported configuration, a complete
-example, expected result, deployment/runtime verification, common failures, and cleanup where needed.
-Verify option names and result shapes against the current implementation before writing examples.
-Do not invent operations or copy outdated examples unchanged. Keep source-file provenance in `meta/`.
+`npm run build` produces the independently hostable site in `dist/`. `docs.json` is the
+public-page allowlist. Do not copy the whole repository to a web root. Maintainer files under
+`meta/` must stay outside the site and search index.
 
-Published pages explain customer behavior and decisions. Keep database table layouts, internal class
-names, reconciliation mechanics, authoring checklists, release gate histories, and maintainer notes
-out of the site. Retain customer-relevant deployment variables, private-port restrictions, upgrade
-commands, SDK contracts, and support limits. Use `meta/public-content-safety.md` for author review.
+Keep root-absolute source links; the renderer adds `DOCS_BASE_PATH` for deployments under a path.
+When adding a component, implement it in `scripts/static/site.mjs` and verify its rendered
+content. Run `npm run test:site` for both a root build and a prefixed build when changing routing,
+assets, or search. Search must include useful article content and exclude navigation chrome.
+
+Render diagrams from locally shipped modules, keep code examples copyable, and test changes
+with browser search, section links, keyboard dismissal, and mobile navigation. The hosting
+commands and environment variables are documented in `README.md`.
+
+## Policy reference and Flow examples
+
+`scripts/generate-policy-reference.mjs` renders all policy field tables and templates from
+`meta/policy-catalog.snapshot.json`. When the product catalog changes, review the snapshot against
+the installed catalog, update it, and run `npm run generate:policies`. Keep interpretation and
+configuration caveats in the generator so regeneration preserves them. The snapshot is not published.
+
+`scripts/flow-examples.test.mjs` extracts the actual JavaScript blocks from the adapter guides.
+Its fixtures verify syntax, helper parameters, result envelopes, validation, cache degradation, and
+required-operation failures. They do not qualify live driver connectivity or backend permissions.
+Retest through the intended fleet before declaring runtime compatibility.
+
+## Review against the implementation
+
+`meta/implementation-audit.json` maps every navigation page to reviewed Wasl source paths. The
+source fingerprints include directory contents, so new and removed implementation files trigger
+review as well as edits. Reviewed page digests also make undocumented content changes visible.
+These records are maintenance evidence, not served pages or a runtime support guarantee.
+
+For a product change or a public-doc correction:
+
+1. Run `npm run check:implementation -- --wasl-root /path/to/wasl` (or set `WASL_SOURCE_ROOT`).
+2. Review the reported source changes against actual handlers, UI, configuration fields, and tests.
+   Update the affected guides, navigation, examples, support labels, and related endpoint pages.
+   Check retired features for retained runtime compatibility before removing their documentation.
+3. If the policy catalog changed, update `meta/policy-catalog.snapshot.json` from the current
+   runtime catalog, review its defaults against implementation, and run `npm run generate:policies`.
+4. After semantic review, explicitly record it with
+   `npm run check:implementation -- --record-review --profile canvas --reason "Describe the reviewed change" --wasl-root /path/to/wasl`.
+   Use the relevant profile from the manifest; `--all` is for a complete section audit.
+5. Run `npm test`, `npm run check:implementation -- --wasl-root /path/to/wasl`, and
+   `npm run test:site`. Verify the changed journeys in a browser. Use a prefixed build when routing
+   or search changed. Add every new public page to the manifest with its source profiles before
+   recording the review.
+
+Do not acknowledge fingerprints simply to silence a failure. If source is unavailable,
+`npm run check:coverage` checks only public-page review coverage; report the missing implementation
+verification. CI performs that coverage check and static-site checks without requiring a private
+source checkout. Product changes must also run `scripts/check-user-docs.sh` in the Wasl repository.
+Hash checks identify watched drift; human review and appropriate deployed qualification remain
+necessary to establish that prose and examples are correct.
+
+## Task and reference quality
+
+A task guide follows **goal → prerequisites/permissions → steps → expected result → verification → troubleshooting → cleanup → next step**. State whether it is a tutorial, task guide, conceptual explanation, or lookup reference. Use the actual Studio labels; retain existing URLs when regrouping navigation.
+
+A policy reference must include reviewed behavior, defaults versus runtime enforcement, allowed stages, dependencies/state scope, field tables, a complete starting definition, specific positive/negative/degraded cases, and troubleshooting. `generate:policies` generates both the consolidated reference and focused policy pages from the snapshot and reviewed catalog; change the generator's interpretation and verification cases when behavior changes.
+
+Run `npm run generate:examples` after changing published example scripts or packaging inputs. The example generator creates canonical YAML bundle assets and deterministic ZIP downloads, with separate project setup templates and fixtures. `npm test` checks archived bundle alignment and executes normal/invalid/empty/outage fixture paths. Those checks simulate connectors; live qualification still requires the intended runtime, plugin, driver/backend, TLS, and permissions.
+
+Before publishing a product release, confirm its build/version, supported surfaces, Preview limits, migration instructions, and live tutorial results. Preserve a release-specific documentation archive only for an actual published release; do not relabel development-tree docs as stable. Update the public documentation release notes and baseline metadata when the set changes. The development baseline is shown on every page.
+
+Review navigation/search with a reader's actual terms, including legacy names. Keep search aliases narrow; never rewrite technical IDs or policy field names. Browser QA covers topic filters, keyboard dismissal/focus, breadcrumbs, section links, downloads, and mobile navigation. The feedback link opens a user-authored GitHub issue; the site does not collect payloads or automatically transmit diagnostic data.
+
+## Public authoring checklist
+
+Keep author review notes in `meta/public-content-safety.md`, outside navigation and search.
+The pending-checkout work is preserved in commit `8c1d828`; when reconciling it, retain current
+runtime contracts and verify added guides against the implementation.

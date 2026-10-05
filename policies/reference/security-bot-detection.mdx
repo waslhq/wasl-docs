@@ -1,0 +1,101 @@
+---
+title: "security.bot-detection policy"
+description: "Detect scripted and bursty clients using user-agent and request-behavior heuristics"
+icon: "robot"
+---
+
+Use this page to configure and verify `security.bot-detection`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Score user-agent and burst signals, then log, tag, delay, or block suspicious clients.
+- **Phase/surface:** `proxy.request`; API/Event ingress or another HTTP surface.
+- **Essential fields:** optional nested `botDetection` object; `checkUserAgent` (`true`), `checkBehavior` (`true`), `challengeMode` (`log`, `block`, `delay`, or `tag`; default `log`), `allowList`, `denyList`, `scoreThreshold` (`5`), `windowSeconds` (`60`), `burstThreshold` (`30`), `delayMs` (`0`, clamped to 200), and `requireCommonBrowserHeaders` (`false`).
+- **Minimal example:** `{"type":"security.bot-detection","checkUserAgent":true,"checkBehavior":true,"challengeMode":"log","scoreThreshold":5,"windowSeconds":60,"burstThreshold":30}`
+- **Common errors:** `BOT_DETECTED` (`403`) only in `block` mode; `delay` sleeps up to 200 ms; unknown challenge modes normalize to `log`. Behavior counters use Redis when available and otherwise are node-local.
+- **Related guide:** [Validation and threat protection](/policies/validation-threat#waf-bot-and-reputation).
+
+## Configuration
+
+Detect scripted and bursty clients using user-agent and request-behavior heuristics
+
+**Category:** Security. **Stages:** `proxy.request`.
+
+**Dependencies:** None. **Counter/state scope:** per-node behavioral fingerprint and configured allow/deny lists.
+
+**Failure/lifecycle behavior:** Blocks, delays, logs, or tags bot matches according to challengeMode; early rejection bypasses normal response policies.
+
+**Template inputs to supply:** None.
+
+**Compatibility configuration:** botDetection: nested botDetection map replaces root runtime config.
+
+```json
+[
+  {
+    "name": "botDetection",
+    "label": "Compatibility botDetection wrapper",
+    "type": "object",
+    "configType": "object",
+    "hidden": true
+  }
+]
+```
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `checkUserAgent` | `boolean` | `true` | Optional or defaulted. |
+| `checkBehavior` | `boolean` | `true` | Optional or defaulted. |
+| `challengeMode` | `string` | `log` | Form required. Choices: log, block, delay, tag. |
+| `scoreThreshold` | `integer` | `5` | Optional or defaulted. Requests at or above this score trigger the selected action. |
+| `windowSeconds` | `integer` | `60` | Optional or defaulted. |
+| `burstThreshold` | `integer` | `30` | Optional or defaulted. Requests per fingerprint allowed inside the behavior window before scoring as suspicious. |
+| `delayMs` | `integer` | `200` | Optional or defaulted. Delay in milliseconds before allowing the request through. Capped at 200ms to protect gateway threads — use "Block" mode for high-confidence bots. |
+| `requireCommonBrowserHeaders` | `boolean` | `false` | Optional or defaulted. Scores missing Accept / Accept-Language headers when enabled. |
+| `allowList` | `string-or-array` | Not set | Optional or defaulted. Optional substring allow-list. One value per line or comma-separated. |
+| `denyList` | `string-or-array` | Not set | Optional or defaulted. Optional substring deny-list. One value per line or comma-separated. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.bot-detection",
+  "checkUserAgent": true,
+  "checkBehavior": true,
+  "challengeMode": "log",
+  "scoreThreshold": 5,
+  "windowSeconds": 60,
+  "burstThreshold": 30,
+  "delayMs": 0,
+  "requireCommonBrowserHeaders": false
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | A normal client pattern under the configured score. |
+| Negative or degraded | Exercise a bounded suspicious pattern and compare log versus block mode. |
+| Evidence | Only block mode denies; behavior counters can be node-local. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

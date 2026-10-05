@@ -1,0 +1,32 @@
+---
+title: "blocks binding"
+description: "Synchronous retry, process-local circuit breaking, and header checks."
+icon: "rotate"
+---
+
+## Retry
+
+`blocks.retry(options, function)` returns the callback result or rethrows the final caught guest exception. The one-argument function form uses defaults. `attempts` is the total number of attempts (default 3, minimum 1); `delayMs` is the fixed delay between failures (default 0, minimum 0).
+
+```javascript
+const result = blocks.retry({attempts: 2, delayMs: 0}, function () {
+  return http.getJson('orders-target', {path: '/orders/101'});
+});
+response.json(result);
+```
+
+A non-2xx envelope returned by `http.get` is a normal callback return and will not trigger retry. Use a status check deliberately. Retry a read only when failure is recoverable; a write can have completed before an error is seen. Keep attempts/delays within the Flow deadline. These wrappers do not persist retry state or apply Canvas's narrower retry contract.
+
+## Circuit breaker
+
+`blocks.circuitBreaker(name, options, function)` returns the callback result or throws. The `(name, function)` form uses defaults. `failureThreshold` defaults to 3 (minimum 1); `resetMs` defaults to 60000 (minimum 1000). State is process-local and keyed by the supplied name. Use a distinct tenant/bundle/operation name to avoid unintentionally sharing a breaker. It is not the Redis-aware target policy.
+
+## Header check
+
+`blocks.auth({header, value}, function)` requires the header (default `authorization`) and, when supplied, its exact expected value before executing the callback. It does not verify JWT signatures, Portal App credentials, or Product/Plan entitlements. Use authentication policies for those tasks; do not embed secret comparisons in a public example.
+
+## Verify behavior
+
+Test callback success, a thrown error on the first attempt, final exhaustion, and an open circuit. Inspect `block.*` events where available. Test failures through a deployed API as well as direct Flow testing.
+
+Continue with [limits and resilience policies](/policies/limits-resilience) and [Canvas retries](/build/flow-canvas#retry-and-recover-technical-errors).

@@ -13,12 +13,15 @@ Plan, and the consumer's App credential.
 - `POST /v1/chat/completions` — buffered or SSE streaming chat responses.
 - `POST /v1/embeddings` — buffered embeddings for qualified providers/models.
 - `GET /v1/models` — subscription- and plan-filtered model catalog.
-- `GET /v1/jobs/{jobId}` — disabled by default and non-durable Preview when enabled; not a Batch API.
+- `POST /v1/responses` — [stateless Responses compatibility](/api-reference/ai/responses), Preview.
+- `GET /v1/responses/{id}` — background Responses retrieval, Preview.
+- `GET /v1/jobs/{jobId}` — [database-backed async job state](/api-reference/ai/jobs), Preview and disabled by default.
+- `POST /v1/feedback` — [online feedback](/api-reference/ai/feedback), Preview with App ownership and current route entitlement checks.
 
-`/v1/responses`, images, audio, realtime, batch/files, and fine-tuning are outside the current
-surface. Provider and model support is qualification-specific: OpenAI, Anthropic, and Gemini have
-protected evidence for named revisions; Azure OpenAI, Vertex, and Bedrock remain Preview until
-their contracts are qualified. Check the owner's capability matrix before selecting a model.
+Responses is a constrained translation, not the full hosted-tool or conversation API. Images,
+audio, realtime, batch/files, and fine-tuning are outside the current surface. Provider and model support is qualification-specific: OpenAI, Anthropic, and Gemini have
+qualification evidence for specific tested provider/model combinations; Azure OpenAI, Vertex, and Bedrock remain Preview until
+their contracts are qualified. Confirm the installed build and provider/model capability before selecting a model.
 
 ## Call shape
 
@@ -35,7 +38,7 @@ curl -s "${AI_BASE_URL}/chat/completions" \
   }'
 ```
 
-Set `"stream": true` or request `Accept: text/event-stream` for OpenAI `chat.completion.chunk`
+For chat completions, set `"stream": true` or request `Accept: text/event-stream` for OpenAI `chat.completion.chunk`
 SSE frames. Provider-native shapes are translated server-side; metadata such as correlation ID,
 route, provider, fallback, and cost is exposed in `X-WASL-*` response headers.
 
@@ -56,3 +59,11 @@ for the lifecycle and evidence model.
 
 Use [OpenAI-shaped request verification](/getting-started/verify) and keep the [ports reference](/reference/ports)
 near your client configuration.
+
+## Preview access boundaries
+
+Background job/Response reads and feedback authenticate a Portal App credential, establish its
+tenant, verify recorded App ownership, and recheck current route/fleet subscription access.
+External JWT and Basic credentials alone do not satisfy these Preview resource endpoints.
+Public feedback cannot label itself baseline/canary promotion evidence. See [jobs](/api-reference/ai/jobs)
+and [feedback](/api-reference/ai/feedback) for status codes, historical-resource limits, and recovery.

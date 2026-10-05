@@ -1,0 +1,46 @@
+---
+title: "http binding"
+description: "Named target requests, success checks, response envelopes, and JSON decoding."
+icon: "globe"
+---
+
+## Configure the target first
+
+Resolution is **Flow alias → bundle target → fleet target server**. Configure endpoint, credentials, TLS, and timeouts through [target servers](/build/target-servers). Passing an arbitrary URL is not a replacement for a configured target alias.
+
+## Methods
+
+| Signature | Result |
+|---|---|
+| `request(name, options)` | Envelope with `status`, `headers`, and parsed-or-text `body`. Method defaults to target configuration. |
+| `get(name, options?)` | Same envelope, with method GET. |
+| `post(name, options?)` | Same envelope, with method POST. |
+| `getJson(name, options?)` / `postJson(name, options?)` | Parsed JSON body; checks for status 400 or higher unless `skipStatusCheck: true`. Non-JSON text or malformed JSON text throws. |
+| `expectSuccess(envelope)` | Returns the envelope unless status is 400 or higher; throws for those errors. |
+
+Options include `method` for `request`, relative `path`, a `query` object, header overrides, and `body`. `timeoutMs` must be an integer from 1 to 60000 and can shorten the configured target timeout. JSON-compatible bodies are serialized; use a suitable content type. `skipStatusCheck` only applies to the JSON helpers and does not suppress network/TLS/egress errors.
+
+## Example: distinguish business and transport failures
+
+```javascript
+(() => {
+  const upstream = http.get('orders-target', {path: '/orders/101'});
+  if (upstream.status === 404) {
+    response.status = 404;
+    response.json({error: 'Order not found'});
+    return;
+  }
+  http.expectSuccess(upstream);
+  response.json({order: upstream.body});
+})();
+```
+
+A successful status does not validate the business schema. Test 200, 404, 5xx, malformed JSON when using JSON helpers, and unreachable dependencies. Catch only errors for which your contract has an intentional recovery. Encode path segments derived from callers.
+
+A returned redirect status below 400 is not rejected by `expectSuccess` itself. Validate the exact status your business contract requires instead of assuming this helper accepts only 2xx. The envelope also exposes `rawBody` and header values as lists.
+
+## Context and limits
+
+Calls are synchronous and consume the Flow deadline. Target-stage policies apply where supported. Ordinary calls do not retry automatically because a script uses this helper. Canvas parallel branches allow permitted read-only HTTP operations; writes and unsupported bindings are rejected there.
+
+Continue with [retry wrappers](/reference/flow/blocks), [target troubleshooting](/operations/playbooks/target-failure), or [adapter calls](/reference/flow/adapters).

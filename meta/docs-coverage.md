@@ -41,7 +41,7 @@ the corresponding source document, controller, or runtime contract changes.
 
 ## Added and refreshed task coverage
 
-The documentation now contains 135 navigable MDX pages. The 13 new pages below close gaps in the
+The earlier task expansion recorded 110 navigable MDX pages. The 13 new pages below closed gaps in the
 reader journeys; existing installation, policy model, database operations, AI tutorial, Worker,
 consumer contracts, navigation, and troubleshooting pages were also refreshed.
 
@@ -121,3 +121,16 @@ backend, identity-provider, cluster, deployment, or recovery workflows.
 The workspace task guide covers every current sidebar entry with a corresponding user guide.
 All 135 pages compile and pass navigation/link/anchor/JSON checks. This is documentation/source
 validation and browser preview, not live enrollment, access-control, paging, or certificate qualification.
+
+## Pending checkout reconciliation — 2026-10-06
+
+The reconciled current site contains **188 public pages**: 22 additional task/reference guides and
+the author-only checklist moved from public navigation to `meta/`. Earlier counts above describe
+historical reviews. All 75 original pending file changes are retained in snapshot commit `8c1d828`.
+Shared pages keep the newer merged Flow/Canvas, revision, tracing, and JDBC/Kafka/Redis contracts.
+
+The added connector source profile watches the actual Beta adapter implementations/manifests;
+operator UI evidence watches workspace routing, alert/SLA editors, and the registration wizard.
+Review records cover all 188 pages. Example fixtures verify direct script syntax, operation sequences,
+envelope parsing, acknowledgement identity, and propagation of required connector failures. These
+checks do not qualify live backend connectivity or infrastructure.

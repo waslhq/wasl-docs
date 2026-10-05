@@ -6,7 +6,7 @@ import GithubSlugger from 'github-slugger';
 export async function findMdx(directory) {
   const files = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || ['node_modules', '_logs'].includes(entry.name)) continue;
+    if (entry.name.startsWith('.') || ['node_modules', '_logs', 'dist'].includes(entry.name)) continue;
     const path = join(directory, entry.name);
     if (entry.isDirectory()) files.push(...await findMdx(path));
     else if (entry.name.endsWith('.mdx')) files.push(path);

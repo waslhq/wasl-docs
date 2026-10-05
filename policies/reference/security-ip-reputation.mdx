@@ -1,0 +1,83 @@
+---
+title: "security.ip-reputation policy"
+description: "Block IPs listed in operator-provided reputation feed URLs. Feed data is cached in Redis and refreshed asynchronously."
+icon: "ban"
+---
+
+Use this page to configure and verify `security.ip-reputation`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Check client IPs against operator-provided newline-delimited IP/CIDR feeds.
+- **Phase/surface:** `proxy.request`; API/Event ingress or another HTTP surface.
+- **Essential fields:** non-empty `feedUrls` (list or comma-separated string), `cacheTtlSeconds` (`3600`), `refreshIntervalSeconds` (defaults to cache TTL), `onMatch` (`block`/`log`, default `block`), `fallback` (`allow`/`block`, default `allow`), and `trustProxyHeaders` (`true`).
+- **Minimal example:** `{"type":"security.ip-reputation","feedUrls":["https://feeds.example.invalid/blocked.txt"],"cacheTtlSeconds":3600,"refreshIntervalSeconds":3600,"onMatch":"block","fallback":"allow","trustProxyHeaders":true}`
+- **Common errors:** an empty feed with `fallback:block` returns `IPREP_FEED_UNAVAILABLE` (`503`); a matched address in block mode returns `IPREP_BLOCKED` (`403`); feed fetching is an operator egress dependency.
+- **Related guide:** [Validation and threat protection](/policies/validation-threat#waf-bot-and-reputation).
+
+## Configuration
+
+Block IPs listed in operator-provided reputation feed URLs. Feed data is cached in Redis and refreshed asynchronously.
+
+**Category:** Security. **Stages:** `proxy.request`.
+
+**Dependencies:** `network-egress`. **Counter/state scope:** feed URL set shared through Redis when available plus per-node feed snapshot.
+
+**Failure/lifecycle behavior:** Blocks or logs IP feed matches; feed failures use the configured fallback and may return an error response.
+
+**Template inputs to supply:** `feedUrls`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `feedUrls` | `string-or-array` | Not set | Form required. One URL per line (or comma-separated). Each URL must return a newline-delimited list of CIDRs or IPs. Lines starting with # are ignored. |
+| `cacheTtlSeconds` | `integer` | `3600` | Optional or defaulted. How long feed data is stored in Redis before expiring. Default: 1 hour. |
+| `refreshIntervalSeconds` | `integer` | `3600` | Optional or defaulted. How often a background refresh is triggered per gateway node. Defaults to cacheTtlSeconds. |
+| `onMatch` | `string` | `block` | Form required. Choices: block, log. |
+| `fallback` | `string` | `allow` | Form required. What to do when all feeds have failed and no cached data is available. Choices: allow, block. |
+| `trustProxyHeaders` | `boolean` | `true` | Optional or defaulted. Read client IP from x-forwarded-for / x-real-ip before falling back to remote.address. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.ip-reputation",
+  "feedUrls": [
+    "https://feeds.example.test/blocked-ips.txt"
+  ],
+  "cacheTtlSeconds": 3600,
+  "refreshIntervalSeconds": 3600,
+  "onMatch": "block",
+  "fallback": "allow",
+  "trustProxyHeaders": true
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | A test IP absent from a reachable operator-owned feed. |
+| Negative or degraded | Include a test IP; isolate an empty/unavailable feed with the selected fallback. |
+| Evidence | Compare IPREP_BLOCKED with IPREP_FEED_UNAVAILABLE and intentional allow fallback. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

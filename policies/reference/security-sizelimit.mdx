@@ -1,0 +1,75 @@
+---
+title: "security.sizelimit policy"
+description: "Limit the size of request payloads and headers"
+icon: "ruler"
+---
+
+Use this page to configure and verify `security.sizelimit`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Reject oversized request bodies or total headers before Flow execution.
+- **Phase/surface:** `proxy.request`; POST/PUT/PATCH API, Event, or AI ingress.
+- **Essential fields:** `maxRequestSizeBytes` (`10485760`), `maxHeaderSizeBytes` (`8192`), and `enforceContentLength` (`true`).
+- **Minimal example:** `{"type":"security.sizelimit","maxRequestSizeBytes":1048576,"maxHeaderSizeBytes":4096,"enforceContentLength":true}`
+- **Common errors:** oversized body/content length is `PAYLOAD_TOO_LARGE` (`413`); oversized headers are `HEADERS_TOO_LARGE` (`431`); malformed `Content-Length` is `INVALID_CONTENT_LENGTH` (`400`).
+- **Related guide:** [Validation and threat protection](/policies/validation-threat#size-schema-and-openapi-validation).
+
+## Configuration
+
+Limit the size of request payloads and headers
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Rejects oversized requests before flow execution; early rejection bypasses normal response policies.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `maxRequestSizeBytes` | `integer` | `10485760` | Form required. Maximum request body size in bytes (default: 10MB). |
+| `maxHeaderSizeBytes` | `integer` | `8192` | Optional or defaulted. Maximum total header size in bytes (default: 8KB) |
+| `enforceContentLength` | `boolean` | `true` | Optional or defaulted. Reject a request early when its Content-Length exceeds maxRequestSizeBytes. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.sizelimit",
+  "maxRequestSizeBytes": 10485760,
+  "maxHeaderSizeBytes": 8192,
+  "enforceContentLength": true
+}
+```
+
+## Compatibility and limits
+
+Older type aliases: `security.request-size`. Use the canonical type for new definitions.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | A body and headers below their configured limits. |
+| Negative or degraded | Exceed each limit independently using synthetic content. |
+| Evidence | Separate policy rejection from the runtime/edge maximum body-size gate. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

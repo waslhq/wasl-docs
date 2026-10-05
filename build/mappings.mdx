@@ -1,139 +1,86 @@
 ---
-title: "Visual data mappings"
-description: "Transform business payloads with field rules, arrays, exact decimals, previews, and saved fixtures."
+title: "Field mapping in Flow Canvas"
+description: "Map fields inside Canvas tasks, preview transformations, and define connector output and final results."
 icon: "arrows-turn-to-dots"
 ---
 
-Use a mapping when an integration repeatedly converts one data shape to another: a customer profile
-into a CRM record, an order into an ERP payload, or event fields into a downstream contract. Studio
-stores it as a versioned bundle resource. The visual editor, preview, fixture runner, API Gateway,
-and Worker use the same mapping definition.
+Visual field mapping lives inside [Flow Canvas](/build/flow-canvas). Use a **Data mapping** task to
+shape an object, a connector's output mapping to shape its raw result, or **Result** to return a
+value to the caller. The standalone Bundle Mappings editor is retired. Existing
+`resources/mappings/*.mapping.json` assets remain supported through
+[resource mappings](/build/mapping-resources) and `flow.map(name, input)`.
 
-## Before you begin
+## Build an object mapping
 
-Open a bundle with write access and an editable revision. Prepare a synthetic source JSON sample
-and the destination shape you need. Decide which fields are required, how missing values behave,
-and where money or dates need explicit conversion.
+1. Open a Canvas Flow in an editable bundle revision and add **Data mapping**.
+2. Name its output, for example `customer`.
+3. Add destination fields, select their source from the value picker, and choose a transformation.
+4. Use **Preview mapping** with representative input and preceding task values.
+5. Set Result to `state.customer`, save the Flow, and run a Studio test.
 
-## Create and preview a mapping
+For input `{"customerId":"C-42","name":" Sara ","country":"sa"}`, configure:
 
-1. Expand **Mappings** in the bundle explorer and select **+**.
-2. Enter a display name and resource name, such as `customer-to-crm`.
-3. Import a JSON sample or schema in **Source fields** and **Destination fields**. Sample inference
-   helps discover fields; review required fields and types yourself.
-4. Connect a source field to a destination, or use **Add rule**. **Auto-map matching fields** helps
-   with unambiguous compatible names; inspect the suggested rules.
-5. Select a rule to set its transformation, defaults, required behavior, and condition.
-6. Inspect **Preview & test**. A stale indicator means the displayed output belongs to an earlier
-   draft. Wait for the current preview before evaluating the result.
-7. Choose **Save as test** for an expected output, or **Save error test** for an expected diagnostic.
-8. Run the saved cases, then **Save mapping**.
+| Destination | Source | Transformation | Expected |
+|---|---|---|---|
+| `externalId` | `input.customerId` | Copy value | `"C-42"` |
+| `displayName` | `input.name` | Trim whitespace | `"Sara"` |
+| `countryCode` | `input.country` | Uppercase | `"SA"` |
 
-**Check:** each expected field appears with its intended type, and missing required fields fail
-with a rule-specific diagnostic. Click a diagnostic or trace entry to return to that rule.
-
-**Expand workspace** gives more room without saving or reloading the editor. Escape or
-**Return to bundle** restores the embedded view. Save before reloading the browser; in-session
-preserved drafts are not a replacement for a saved revision resource.
-
-## A small complete example
-
-Save the following definition as `resources/mappings/customer-to-crm.mapping.json`, or enter it in
-Studio's **Definition** view and apply it:
-
-```json
-{
-  "version": 1,
-  "name": "Customer to CRM",
-  "rules": [
-    {"id": "id", "source": "$.customerId", "target": "externalId", "required": true},
-    {"id": "name", "source": "$.name", "target": "displayName", "operation": "trim", "required": true},
-    {"id": "country", "source": "$.country", "target": "countryCode", "operation": "upper", "default": "SA"}
-  ],
-  "tests": [{
-    "name": "Normalize customer",
-    "input": {"customerId": "C-42", "name": " Sara ", "country": "sa"},
-    "expected": {"externalId": "C-42", "displayName": "Sara", "countryCode": "SA"}
-  }]
-}
-```
-
-Call it from a Flow in the same bundle revision:
+The editor creates an object expression. This equivalent expression also explains what runs:
 
 ```javascript
-const customer = flow.map('customer-to-crm', input);
-response.json(customer);
+({
+  externalId: input.customerId,
+  displayName: String(input.name ?? '').trim(),
+  countryCode: String(input.country ?? '').toUpperCase()
+})
 ```
 
-**Expected:** the fixture returns the three destination fields shown above. `flow.map` resolves
-inside the caller's tenant and revision; it does not select the latest mapping from another release.
+The [Canvas guide](/build/flow-canvas#a-complete-first-plan) includes the complete executable plan.
 
-## Choose the right rule
+## Supported visual transformations
 
-| Need | Rule or option | Detail that matters |
+| Transformation | Behavior | Example |
 |---|---|---|
-| Rename a field | `copy` (the default) | Preserves its JSON value and type. |
-| Supply a constant | `constant` with `value` | Useful for a downstream source-system code. |
-| Normalize text | `trim`, `upper`, `lower`, `replace` | Replacements are literal, not regular expressions. |
-| Combine fields | `concat` | Arguments are source references or explicit values. |
-| Convert a code | `lookup` | Set a fallback deliberately; an unknown key can otherwise fail. |
-| Calculate money | `decimal`, `multiply`, `round`, `sum` | Exact results are strings; decide the rounding point. |
-| Convert dates | `formatDate` | Set input/output patterns and time zones explicitly. |
-| Transform array objects | `each` | Nested rules run for each item. |
-| Reuse a mapping | `mapping` | Resolves another mapping in the same revision. |
-| Apply domain logic | `custom` | A synchronous named JavaScript function with JSON input/output. |
+| Copy value | Preserves the selected value's JSON type. | ID or Boolean field. |
+| Trim whitespace | Converts missing/null to empty text and trims. | `" Sara "` → `"Sara"`. |
+| Uppercase / Lowercase | Converts to text and changes case. | `"sa"` → `"SA"`. |
+| Convert to text | Uses text conversion; missing/null becomes `""`. | `42` → `"42"`. |
+| Convert to number | Uses JavaScript `Number` conversion. | `"42"` → `42`. |
+| Default when missing | Replaces null or absent values; preserves `0`, `false`, and `""`. | Missing country → `"SA"`. |
+| Add / Subtract / Multiply (decimal) | Uses exact decimal utilities and returns decimal text. | `"0.10" + "0.20"` → `"0.30"`. |
+| Date → UTC timestamp | Parses a calendar date with `uuuu-MM-dd` in UTC. | `"2026-10-05"` → UTC date timestamp. |
+| Map array to field | Projects a selected field from each array entry. | Items → SKU array. |
+| Filter array by field | Keeps entries whose field strictly equals the configured value. | Keep items with `status === "active"`. |
 
-**Then transform the result** adds ordered operations, for example trim → uppercase. Keep the
-order visible: rounding each line before summing can differ from rounding only the final total.
+Number conversion is not strict input validation: empty text and null can become zero. Add a Check
+for your business contract before converting. Use decimal strings for money and decide explicitly
+where to round. Use [integration utilities](/build/integration-utilities) or a Transform module when
+you need additional date formats, rounding, XML, CSV, or domain logic.
 
-## Arrays and source paths
+## Select the right context
 
-Choose **Map each item**, then **Edit item mapping** for an object array. Inside the item mapping,
-`@` refers to the current item; `$` still refers to the original input. Use breadcrumbs to return
-to the parent mapping.
+- `input` is the caller's payload.
+- `state.<name>` refers to an output from a preceding task or an initialized local variable.
+- `item` and `index` are available inside For each bodies.
+- `result` is available while checking or mapping a connector's raw result.
 
-- `$.customer.name` selects a field from the original input.
-- `@.sku` selects the current item's SKU.
-- `$.items[].price` projects values while preserving item count; a missing value becomes `null`.
-- Use JSON Pointer syntax such as `$/customer.name` for a literal property containing a dot.
+For a JDBC query, first check `result.length === 1`, then map `result[0].id` and `result[0].name`.
+A successful mapping preview does not establish that the query returned exactly one row. Add the
+[connector result check](/build/flow-canvas#validate-a-connector-result) to the actual Flow.
 
-Destination paths must not collide. Assigning both `customer` and `customer.name` is rejected,
-as are duplicate destination assignments.
+## Expressions and preview boundaries
 
-## Missing fields, nulls, and validation
+Generated visual expressions can be reopened as field rules. An arbitrary JavaScript expression
+may stay in code mode because the visual editor cannot safely represent it. **Replace expression
+with field mapping** replaces that expression; review and save the original before choosing it.
+There is no automatic migration from an old mapping resource to a Canvas object mapping.
 
-A default replaces an absent or null source and preserves `false`, `0`, and an empty string.
-An absent optional field is omitted; `required` demands a non-null result. Set `omitIfNull` to omit
-a null result. These rules do not automatically imply a non-empty string or a business-valid value.
+Preview supports the editor's bounded expression syntax; it does not execute arbitrary JavaScript,
+HTTP calls, or adapters. Collection previews are bounded to 1000 items. Canvas For each has a
+separate runtime limit of 100 items. A task's output schema guides field selection; it is not an
+implicit runtime validator.
 
-Optional input/output schemas validate the whole document. Local JSON Schema references are
-supported; remote references are rejected. A preview error is useful evidence—do not replace all
-failures with defaults simply to make a sample pass.
-
-## Custom functions
-
-Choose **Custom JavaScript function → Edit or create function**. Export a named synchronous function:
-
-```javascript
-exports.normalizeAccount = function (value) {
-  return String(value).trim().toUpperCase();
-};
-```
-
-The function receives the selected value and configured arguments. It has the shared `utils`
-toolkit, but no HTTP, adapters, secrets, filesystem, process, or Java host access. Return
-JSON-compatible data; promises and non-finite numbers are not supported. Save both the function
-resource and its mapping reference.
-
-## Test and release
-
-Include a normal record, missing required value, explicit null, zero/false, empty array, and
-malformed date or number. Saved fixtures compare expected output or an expected diagnostic code.
-Preview permissions do not imply permission to save: viewers and released revisions can inspect
-and test, while editing requires an editable revision and write access.
-
-Deploy the containing bundle revision. Run an API or Worker request that invokes the mapping;
-preview success alone does not verify the caller's authentication, target, or deployed revision.
-
-Continue with [integration utilities](/build/integration-utilities) for scripted transformations,
-or [test and debug](/build/testing-debugging) for the complete request path.
+Test missing fields, nulls, zero, false, empty text, empty arrays, invalid numbers, and malformed
+dates. Save the Flow and run it in the selected test fleet, then verify the deployed API or Worker
+entry point. See [test and debug](/build/testing-debugging).

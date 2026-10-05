@@ -1,105 +1,192 @@
 ---
 title: "Deployments and revisions"
-description: "Preflight, deploy, promote, roll back, and verify a bundle revision in a fleet"
+description: "Edit numbered drafts, copy sealed source, review preflight, and verify deployments, promotion, rollback and undeployment."
 icon: "rocket"
 ---
 
-A deployment assigns a bundle revision to a fleet. Use Studio to preflight and deploy a reviewed
-revision, verify it on the destination runtime, and retain a known-good revision for rollback.
+A bundle revision contains the APIs, Flows, resources, targets, policies and triggers for one
+candidate. Editing source and choosing which revision a fleet serves are separate actions.
+This guide covers bundle revisions; [AI routes](/tutorials/ai-application) have their own workflow.
 
-```mermaid
-flowchart TB
-  Revision[Reviewed bundle revision] --> Preflight[Preflight destination fleet]
-  Preflight --> Deploy[Deploy in Studio]
-  Deploy --> Verify[Verify readiness and serving revision]
-  Verify --> Request[Test authenticated request]
-  Request --> Observe[Inspect trace and logs]
-  Observe --> Promote[Promote or roll back]
-```
+## Select the revision before editing
 
-## Prepare the revision
+Open **Design → Bundles**, choose the bundle, and use the header's revision selector. Review its
+number, Draft/Sealed state, copy origin when shown, and active fleets. Studio remembers the selected
+revision for this tenant and bundle in the browser.
 
-Draft revisions are editable. Released revisions are protected; create a new editable revision for
-changes. Test the API and policy chain before selecting the revision for deployment. Keep the
-revision number with your test evidence.
+| Source state | Editing | Deployment |
+|---|---|---|
+| Draft | Save in place, even if a newer draft exists | Preflight and deploy when ready |
+| Sealed, deployed | Inspect or copy with **Save as new revision** | Promote or restore the same source |
+| Sealed, undeployed | Inspect or copy with **Save as new revision** | Redeploy the same source if appropriate |
 
-## Preflight
+Undeployed describes fleet placement, not editability. A revision that was sealed remains read only
+when no fleets serve it. Preparing a copy does not require stopping the deployed API.
 
-Preflight validates the selected revision against the fleet and runtime type. Review at least:
+## Save in place or create a candidate
 
-- target server and adapter bindings;
-- Flow/resource references and policy configuration;
-- runtime type (`api-gateway`, `ai-gateway`, `event-gateway`, `worker`, `mcp-gateway`);
-- the dependencies actually reported by preflight; verify database, Redis, secret, and certificate readiness separately;
-- conflicting deployment or revision state.
+1. Select a Draft and edit its API, Flow/Canvas, resource, policy or target.
+2. Save. The revision number stays the same; it does not allocate a new number for every change.
+3. Test the saved source with synthetic input and record the selected number.
+4. To make a separate candidate, save or discard all pending editor changes, then choose
+   **Save as new revision**. Studio copies the selected saved source and selects the new Draft.
+5. Check its copy origin before continuing.
 
-Preflight is a decision aid, not a guarantee that a backend stays healthy after deployment.
+For example, if revision 2 is Sealed and revision 4 is Draft, selecting 2 and copying creates the
+next Draft from 2's assets. Selecting Draft 4 and saving changes updates 4. Studio does not redirect
+an explicit selection to whichever revision is newest. Unsaved browser edits are not included in a copy.
 
-## Deploy
+## Delete an asset
 
-In Studio **Deployments** select bundle name, revision number, and fleet slug. The public operation
-records the revision to run in that fleet. Wait for the runtime to load it using the fleet's
-configured distribution mode (`shared-fs` or `pull`), then verify a request.
+Select a Draft and use the required developer/admin access. Remove or replace references, save,
+then delete. A Flow referenced by an API or policy, or a resource with a known authored reference,
+can be blocked from deletion. Review the references reported by the error. Dynamically constructed
+resource names still need your own review.
 
-Use the Studio **Deployments** workspace for preflight. Select the bundle, revision, and fleet,
-then run **Preflight** before choosing **Deploy**. The underlying Studio route is
-`POST /api/deployments/preflight`; it requires the authenticated Studio session created by login
-and tenant selection, not a data-plane bearer token or App key. Keep automation behind the same
-session-cookie flow and do not paste operator credentials into shared scripts.
+Deleting an API or asset from a Draft does not remove it from an already deployed Sealed revision.
+Deploy the changed candidate to change live behavior. If deletion shows a read-only warning after
+undeployment, use **Save as new revision** and delete from the copy.
 
-## Promote
+## Handle concurrent edits
 
-Promotion means deploying the same revision number to the next fleet after its preflight and review.
-Use the deployment workflow again with the destination fleet. Review target and adapter connections
-there before opening production traffic.
+Studio includes the selected revision and a content token with source writes. A change by another
+editor or browser tab can invalidate the token, including a change to another asset in that revision.
+Creating a newer revision alone does not invalidate an unchanged older Draft.
 
-## Roll back
+| Result | Recovery |
+|---|---|
+| `409` stale edit | Preserve unsaved work, reload the selected revision, compare current content, then reapply and save. Do not repeatedly resend the stale request. |
+| `428` missing edit context | Automation must read a fresh source token before mutation; use Studio if your client does not implement this contract. |
+| Read-only revision | Copy the selected Sealed source with **Save as new revision**. |
 
-1. Open **Operate → Deployments** and select the affected bundle and fleet.
-2. Review deployment history and select a previous known-good revision.
-3. Check that its target/adapter bindings and backend contract still work in the destination fleet.
-4. Use the rollback action, then wait for runtime status to report the selected revision.
-5. Make a fresh authenticated consumer request and compare its status, stable body fields, and trace
-   with the known-good result. Check listener/job behavior for Worker deployments.
-6. Preserve the failed revision and redacted evidence for investigation.
+The resource editor retains local unsaved content when a stale save is rejected. Preserve the work
+you need before choosing reload or discard. An unsuccessful save is not evidence of stored changes.
 
-If no previous successful deployment is available, deploy an explicitly reviewed known-good revision.
-Rollback restores serving behavior; it does not undo database writes, Kafka records, completed jobs,
-or schema changes. See the [operations runbook](/operations/runbook#roll-back-serving-behavior).
+## Preflight and deploy
+
+In **Operate → Deployments**:
+
+1. Select the saved bundle revision and intended API Gateway or Worker fleet.
+2. Run **Preflight** and review blocking checks and warnings. Check targets, adapter bindings,
+   scripts/resources, policies and runtime compatibility. Verify external dependencies from the
+   runtime's network when preflight cannot establish their readiness.
+3. Deploy the reviewed revision. Studio sends the reviewed source token and observed fleet placement;
+   if either changed, refresh and run preflight again.
+4. Check deployment status and runtime heartbeat, then invoke a fresh deployed API request or Worker
+   job. A passing design-time test does not establish runtime activation or consumer entitlement.
+
+The first deployment attempt seals the source after validation, before placement is published.
+A later deployment failure can leave a Sealed revision without an active fleet. Copy it if you need
+to change source; its state does not establish that a runtime applied it.
+
+A successful management response accepts the requested placement. Verify that the runtime has
+applied it and test actual behavior; acceptance alone does not guarantee immediate activation or
+zero downtime. See [fleets and health](/operations/fleets).
+
+## Promote, restore or roll back
+
+**Promote** by deploying the same Sealed revision to the next fleet after its own preflight. Review
+the destination's target, secret and adapter bindings; source can stay identical while backends differ.
+
+**Rollback** selects the previous distinct revision in that fleet's deployment history. Review the
+from/to numbers, perform the action and verify a fresh request. If you want another known-good
+number, deploy that revision explicitly. Rollback does not change your selected editing Draft or
+modify either revision's source.
 
 ## Undeploy
 
-1. Review consumers, Products/Plans, schedules, listeners, and MCP tools that depend on the revision.
-2. Remove or disable the relevant publication and pause affected background work before retirement.
-3. In **Operate → Deployments**, select the bundle/revision and the fleets to undeploy.
-4. Confirm runtime status no longer reports that placement. Test each retired consumer URL with a
-   fresh request and confirm it no longer invokes the capability.
-5. Retain the revision and history for recovery and the required evidence period.
+Select the revision and fleets to undeploy. This removes those placements, while other fleets can
+continue serving their revisions. Source and history remain. Check the intended hostname stops
+routing the operation and review consumer publication dependencies.
 
-Undeploy does not delete the bundle/revision, revoke every credential, or undo previous business
-side effects. Check other fleets before concluding that the service is retired.
+Undeployment never unlocks Sealed source. Create a Draft copy to attach policies, delete routes or
+change resources after undeployment.
 
-## History and desired state
+## Management API automation
 
-Use deployment history to compare intent, actor, revision, fleet, and status. If the runtime serves
-an unexpected revision:
+Use the authenticated [Studio session flow](/authentication), including tenant selection. These
+management routes do not accept a consumer App key as the Studio session. Studio supplies the
+following context automatically; custom clients must preserve the selected source explicitly.
 
-1. Compare the bundle, revision, and fleet in Studio deployment history.
-2. Check the runtime's reported deployment status and serving revision.
-3. Check runtime heartbeat and loading errors in logs.
-4. Confirm the request hostname selects that fleet, then repeat a test request.
-5. Correct failed deployments through Studio; avoid copying files into a running node.
+Read `GET /api/policies/context?bundle=orders-api&revision=2` to obtain the source token. JSON asset
+mutations include it as `_edit`; raw resource/legacy target writes use `X-Wasl-Edit` containing that
+JSON token. Flow reads also return `_edit`, and raw resource reads return the header. Read fresh
+context after an acknowledged write or sealing; do not manufacture or reuse a stale token.
 
-## Failure modes
+To copy the selected saved source, send `POST /api/revisions`:
 
-| Symptom | Boundary | Action |
-| --- | --- | --- |
-| Preflight rejects | Missing/invalid resource or runtime gate | Fix the source artifact or fleet binding. |
-| Deploy accepted but runtime unchanged | Reconciliation/heartbeat lag or failure | Inspect deployment status, runtime heartbeat, and loading errors. |
-| Promote serves wrong backend | Fleet target layering | Compare target server binding in the destination fleet. |
-| Rollback unavailable | No prior successful deployment | Deploy a reviewed known-good revision explicitly. |
-| Undeploy leaves consumer success | Another fleet/host serves the request | Check hostname resolution and all active fleets. |
+```json
+{
+  "bundleName": "orders-api",
+  "sourceRevisionNumber": 2,
+  "description": "Add validation",
+  "requestId": "936fc40a-ea8b-4269-8430-22b5911efc10",
+  "_edit": { "revisionNumber": 2, "etag": "<source-token>" }
+}
+```
+
+Use a fresh UUID for a new copy operation; reuse its request ID and arguments if retrying that same
+operation after an unknown outcome. Do not use a request ID from another copy.
+
+Run `POST /api/deployments/preflight` for one fleet at a time:
+
+```json
+{ "bundleName": "orders-api", "revisionNumber": 3, "fleetSlug": "test" }
+```
+
+Review `ready` and `checks`, then pass its returned `_edit` unchanged to `POST /api/deployments`.
+Set `expectedCurrentRevision` to preflight's observed `currentRevision`, or `0` when none is active:
+
+```json
+{
+  "bundleName": "orders-api",
+  "revisionNumber": 3,
+  "fleetSlug": "test",
+  "expectedCurrentRevision": 2,
+  "_edit": { "revisionNumber": 3, "etag": "<preflight-token>" }
+}
+```
+
+Legacy deployment clients can omit source context, but including it protects the reviewed source.
+Promotion uses this same deploy route with the destination fleet. There is no separate bundle
+`/deploy` or `/promote` route. Rollback uses `POST /api/deployments/rollback`; the expected numbers
+check fleet history rather than selecting an arbitrary destination:
+
+```json
+{
+  "bundleName": "orders-api",
+  "fleetSlug": "test",
+  "expectedFromRevision": 3,
+  "expectedToRevision": 2
+}
+```
+
+Undeploy uses `POST /api/deployments/undeploy` with a revision and a fleet list:
+
+```json
+{
+  "bundleName": "orders-api",
+  "revisionNumber": 3,
+  "fleetSlugs": ["test"],
+  "reason": "Retire test placement"
+}
+```
+
+Check returned outcomes for each fleet and verify actual routing. Keep session cookies and runtime
+credentials out of saved examples, source control and shared logs.
+
+## Deployment failures
+
+| Symptom | Action |
+|---|---|
+| Preflight rejects | Repair the selected Draft or the destination fleet binding, then review again. |
+| Source changed after review | Save intended changes, rerun preflight and deploy the newly reviewed content. |
+| Deploy accepted but old behavior remains | Inspect activation status and heartbeat; compare serving revision with your candidate. |
+| Promote calls a different backend | Compare the destination fleet's target binding. |
+| Rollback unavailable | No previous distinct deployment is available; deploy a reviewed number explicitly. |
+| Undeploy leaves an API reachable | Check the request hostname and every remaining active fleet placement. |
 
 ## Next steps
 
-Use [target servers](/build/target-servers) to fix fleet configuration, then complete the [HTTP API tutorial](/tutorials/http-api).
+Use [testing and debugging](/build/testing-debugging) to qualify the candidate, then complete the
+[HTTP API tutorial](/tutorials/http-api) and [consumer publication](/publish/products-plans).

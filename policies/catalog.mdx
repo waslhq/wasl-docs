@@ -4,10 +4,12 @@ description: "All 26 policy type keys with fields, examples, failures, and relat
 icon: "list"
 ---
 
-Use this catalog to choose among the 26 built-in policy types and configure their fields.
-Authentication and Product/Plan access are separate checks: a valid credential can still receive
-an entitlement denial. Configure both for protected APIs as described in
-[publish and consume](/publish/products-plans).
+This catalog explains the purpose and failure behavior of the 26 built-in policy types. Use the
+[field-by-field reference](/policies/configuration-reference) for configuration defaults and supported stages,
+and the [configuration walkthrough](/policies/configuration) for a complete API. A policy's
+context attributes can be consumed by a gateway or another policy; a field named
+`enforceProductPlan` therefore does not, by itself, prove that the policy performs entitlement
+resolution. Product and Plan checks are described in [publish and consume](/publish/products-plans).
 
 Each entry gives the usual execution phase, the surfaces where the policy is useful, a minimal
 placeholder-only example, and the failure boundary to investigate. Provider records, secrets, and
@@ -26,7 +28,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
   {"type":"auth.apikey","headerName":"x-api-key","allowHeader":true,"allowQueryParam":false,"realm":"Orders API"}
   ```
 
-- **Common errors:** `apikey.provider_unavailable` (`503`) when the app-key backend is unavailable; missing or invalid values are `401`. The policy publishes resolved app context when the gateway has already validated the key. Product/Plan enforcement is a separate gateway concern, not a policy field.
+- **Common errors:** `apikey.provider_unavailable` (`503`) when the app-key backend is unavailable; missing or invalid values are `401`. The policy publishes resolved app context when the gateway has already validated the key. Product/Plan enforcement is a separate gateway concern. A legacy `enforceProductPlan` value is accepted but does not control that check.
 - **Related guide:** [Authentication policies](/policies/authentication#api-key-and-basic-auth).
 
 ### `auth.basic`
@@ -253,7 +255,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 ### `traffic.circuitbreaker`
 
 - **Purpose:** Fail fast after consecutive target failures and probe recovery after a cool-down.
-- **Phase/surface:** target request/response around backend calls; API/Flow and adapter calls.
+- **Phase/surface:** `target.request` around matching backend calls. The legacy `target.response` attachment is accepted for compatibility but does not govern admission; use `target.request` in new configurations.
 - **Essential fields:** `failureThreshold` (`5`), `timeoutMs` (`10000`), `recoveryTimeMs` (`30000`), and optional `fallbackResponse.statusCode` (`503`) / `fallbackResponse.body` (`{"error":"Service temporarily unavailable"}`).
 - **Minimal example:** `{"type":"traffic.circuitbreaker","failureThreshold":3,"timeoutMs":5000,"recoveryTimeMs":60000,"fallbackResponse":{"statusCode":503,"body":"{\"error\":\"temporarily unavailable\"}"}}`
 - **Common errors:** an open circuit returns `CIRCUIT_BREAKER_OPEN` with the configured fallback status; non-positive timing/threshold values fail setup. Redis state is shared when available; a memory fallback is per JVM.

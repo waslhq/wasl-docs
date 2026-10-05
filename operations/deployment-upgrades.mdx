@@ -1,12 +1,13 @@
 ---
 title: "Runtime deployment and upgrades"
 description: "Deploy, promote, rollback, and upgrade runtimes with intent-based placement"
-icon: "rocket"
+icon: "server"
 ---
 
-Deploy through Studio by selecting a bundle revision and destination fleet. The runtime loads
-that revision using the fleet's configured distribution mode. Promote by deploying the same
-reviewed revision to the next fleet, then verify the revision actually serving traffic.
+Deployment selects a particular revision for a fleet; copying bundle files alone does not make
+it serve traffic. Studio records desired placement, and each runtime loads or receives the
+revision through its configured distribution mode. Promote by deploying the same reviewed
+revision to the next fleet.
 
 ## Safe rollout
 
@@ -14,7 +15,7 @@ reviewed revision to the next fleet, then verify the revision actually serving t
 2. Deploy to a disposable or canary fleet and verify readiness, policy, entitlement, and trace.
 3. Promote the same revision to the next fleet using the Studio deployment workflow.
 4. Observe analytics and logs; keep the previous revision available for rollback.
-5. Roll back by selecting the known-good revision and confirm the runtime reports and serves the selected revision.
+5. Roll back by selecting the known-good revision and confirm the runtime reports and serves that revision.
 
 ## Runtime upgrades
 
@@ -25,10 +26,10 @@ served protocol revision and external-egress compatibility before scaling replic
 ## Verify and failure modes
 
 - Preflight rejects: fix missing target, secret, policy, provider, or fleet binding before deploy.
-- Desired state differs from runtime: check the selected fleet, runtime heartbeat, deployment status,
-  and loading errors. Retry the deployment through Studio after fixing the reported failure.
+- Desired state differs from runtime: inspect reconciliation and runtime identity; do not edit the
+  deployment state through direct database edits.
 - Rollback changes no traffic: check that the selected revision is deployed to the requested fleet
-  and that the runtime reports the selected revision.
+  and that the runtime has refreshed its loaded revision.
 - Upgrade starts with insecure mode: stop and restore the production profile; do not use the
   umbrella to bypass a migration or credential gate.
 

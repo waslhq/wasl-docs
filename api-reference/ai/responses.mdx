@@ -1,0 +1,87 @@
+---
+title: "Responses compatibility (Preview)"
+description: "POST /v1/responses for stateless text generation and GET /v1/responses/{id} for background results."
+icon: "message"
+---
+
+The AI Gateway implements a **Preview** subset of the Responses API over its governed chat path.
+This is a compatibility translation, with explicit errors for unsupported items, tools, and stateful
+parameters. Use the same published public model alias and App credential as a chat request.
+
+## Generate text
+
+```bash
+curl --fail-with-body "${AI_BASE_URL}/responses" \
+  -H "Authorization: Bearer ${AI_KEY}" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "<public-model-alias>",
+    "instructions": "Answer in one sentence.",
+    "input": "What does an API gateway do?",
+    "max_output_tokens": 128,
+    "store": false
+  }'
+```
+
+Set `AI_BASE_URL` to the tenant/fleet URL ending in `/v1`, for example
+`http://<tenant-slug>.<fleet-slug>.localhost:8092/v1`. A successful buffered request returns a
+Responses-shaped envelope with an `id`, `status: "completed"`, message items in `output`, and
+reported token usage. It passes through the route's authentication, entitlement, limits, and
+provider governance stages.
+
+| Field | Current behavior |
+|---|---|
+| `model` | Required public alias allowed by the App's subscription. |
+| `input` | Text or supported message/input items; multimodal content is not supported by this translation. |
+| `instructions` | Becomes a system instruction on the governed chat request. |
+| `max_output_tokens` | Translates to the chat completion token ceiling. |
+| `temperature`, `top_p` | Forwarded subject to the provider and route contract. |
+| `tools`, `tool_choice` | Function tools use the supported chat translation. Hosted tools have separate limits below. |
+| `stream` | Text streaming emits Responses events rather than chat completion chunks. |
+| `background` | Requires async Preview to be enabled; incompatible with streaming or MCP tool requests. |
+
+## Streaming
+
+Use `"stream": true` and a client that reads SSE. Events include `response.created`,
+`response.output_item.added`, `response.content_part.added`, `response.output_text.delta`,
+`response.output_text.done`, `response.output_item.done`, and `response.completed`. Do not parse
+this endpoint as `chat.completion.chunk`; that format belongs to `/chat/completions`.
+
+## Background execution and retrieval
+
+An operator must enable `WASL_AI_ASYNC_JOBS_ENABLED=true`. A request with `background: true` returns
+`202` with a `resp_…` ID and `status: "queued"`. Poll:
+
+```bash
+curl --fail-with-body "${AI_BASE_URL}/responses/<response-id>" \
+  -H "Authorization: Bearer ${AI_KEY}"
+```
+
+The retrieval envelope progresses through `queued`, `in_progress`, `completed`, or `failed`.
+A failed job can return HTTP `200` with `status: "failed"`; inspect the envelope, not only the HTTP
+status. A normal buffered response is not added to a general response-history store for later GET.
+Unknown IDs, disabled async jobs, other Apps' results, and results without recorded App ownership
+return `404`. Poll with an active credential belonging to the submitting Portal App; current
+route/fleet subscription access and OAuth scopes are rechecked. Missing/invalid credentials return
+`401`, lost entitlement `403`, and authorization outages `503`. See [job access](/api-reference/ai/jobs)
+for supported credentials and historical/unmanaged resource limits.
+
+Background state and results are database-backed. Recovery does not guarantee exactly-once provider
+execution: work interrupted while running can be failed to avoid repeating an uncertain external
+operation. See [async jobs](/api-reference/ai/jobs) for the current retrieval security boundary.
+
+## Unsupported and separately gated features
+
+`previous_response_id` and `store: true` are rejected with `422`. This endpoint does not maintain
+conversations. Images, audio, files, web search, file search, code interpreter, computer use, and
+image generation are not supported by this translation; unsupported content/tools produce typed
+compatibility errors rather than simulated success.
+
+MCP tools are a separate buffered Preview, enabled by `WASL_AI_RESPONSES_MCP_ENABLED=true` and
+subject to MCP egress approval/allowlist controls. Streaming or background execution with MCP tools
+is rejected. An AI bearer authenticates the AI route; it is not automatically forwarded as an
+arbitrary upstream tool credential. Confirm the supported tool fields and upstream identity with
+your operator before adopting this mode.
+
+Continue with [AI Gateway](/gateways/ai), [chat completions](/api-reference/ai/chat-completions), and
+[egress controls](/security/egress).
