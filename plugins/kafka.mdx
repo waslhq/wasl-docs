@@ -1,0 +1,246 @@
+---
+title: "Kafka with Flow JavaScript"
+description: "Configure Kafka, publish JSON from a Flow, consume a bounded sample, and deploy Worker listeners"
+icon: "stream"
+---
+
+Use the `wasl-kafka` adapter to publish records from an API or Worker Flow, consume a bounded
+sample, or trigger processing on the Worker. Use the [Event Gateway](/gateways/event) when clients
+need a governed HTTP interface to Kafka instead of calling an adapter from a Flow.
+
+## Before you begin
+
+- Install **WASL Kafka Adapter** through **Design → Marketplace**.
+- Select the tenant and fleet where the Flow will run.
+- Make the broker's advertised addresses reachable from that runtime, and create a test topic
+  named `orders.events` with the appropriate produce/consume permissions.
+- Keep `simulate` disabled to test actual Kafka connectivity.
+- Check [supported connector profiles](/plugins/adapters) before production deployment.
+
+## Configure named connections
+
+Open **Design → Plugins → WASL Kafka Adapter → Configure** and select the fleet.
+For a local development broker reachable at `localhost:29092`, the configuration is:
+
+```json
+{
+  "producers": {
+    "orders-out": {
+      "bootstrapServers": "localhost:29092",
+      "defaultTopic": "orders.events",
+      "allowedTopics": ["orders.events"],
+      "connectTimeoutMs": 5000,
+      "simulate": false
+    }
+  },
+  "consumers": {
+    "orders-sample": {
+      "bootstrapServers": "localhost:29092",
+      "groupId": "orders-demo-sample",
+      "topics": ["orders.events"],
+      "autoOffsetReset": "earliest",
+      "pollIntervalMs": 1000,
+      "simulate": false
+    }
+  }
+}
+```
+
+Use your broker endpoint and authentication/TLS configuration in a remote fleet. Keep credentials
+in the connection configuration using the supported secret controls, outside Flow scripts.
+`localhost` refers to the runtime's own host/container. A host-mapped Docker broker port is often
+different from the address reachable by another container.
+
+| Field | Use |
+| --- | --- |
+| `producers` / `consumers` | Named connection profiles for publishing and consuming |
+| `bootstrapServers` | Broker host/port list used to discover the cluster |
+| `defaultTopic` | Producer topic when the call omits `topic` |
+| `allowedTopics` | Restrict the producer to the listed topics |
+| `groupId` | Consumer group; select deliberately because it owns offsets |
+| `topics` | Topics subscribed by the consumer connection |
+| `autoOffsetReset` | Starting position when the group has no committed offset; does not rewind an existing group |
+| `connectTimeoutMs` | Connection setup timeout |
+| `pollIntervalMs` | Consumer polling interval |
+| `simulate` | Local fixture mode; simulated results do not prove broker delivery |
+
+Save, then use **Test Connection** in the same tenant/fleet. Test topic permissions with an actual
+produce/consume operation as well as a connectivity check.
+
+## TLS and SASL settings
+
+The named connection accepts Kafka client settings in `properties`. For a broker requiring
+SASL over TLS, configure the protocol and the mechanism supported by your broker:
+
+```json
+{
+  "bootstrapServers": "broker.example.com:9093",
+  "defaultTopic": "orders.events",
+  "allowedTopics": ["orders.events"],
+  "properties": {
+    "security.protocol": "SASL_SSL",
+    "sasl.mechanism": "SCRAM-SHA-512",
+    "sasl.jaas.config": "<broker-specific JAAS configuration supplied securely>",
+    "ssl.truststore.location": "<mounted-truststore-path>",
+    "ssl.truststore.password": "<truststore-password>"
+  }
+}
+```
+
+This is the value of a named producer entry, not the complete plugin configuration. Replace the
+JAAS placeholder with your broker's credential configuration through protected settings, and mount
+the truststore on the runtime. Configure equivalent security properties on the consumer connection.
+Retain certificate hostname verification. A working TCP connection does not prove SASL authentication
+or topic authorization.
+
+## Publish a JSON record
+
+Create a Flow for `POST /orders/events` and paste this into its JavaScript editor. The first argument
+is the installed plugin alias `wasl-kafka`; `connection` is the named producer `orders-out`.
+
+```javascript
+const order = request.body || input || {};
+if (!order.orderId) {
+  response.status = 400;
+  response.json({error: 'orderId is required'});
+} else {
+  const event = {
+    eventId: flow.utils.uuid(),
+    orderId: String(order.orderId),
+    status: order.status || 'accepted',
+    correlationId: flow.correlationId
+  };
+  const published = adapters.invoke('wasl-kafka', {
+    operation: 'produce',
+    connection: 'orders-out',
+    topic: 'orders.events',
+    key: event.orderId,
+    payload: JSON.stringify(event)
+  });
+
+  response.status = 200;
+  response.json({
+    eventId: event.eventId,
+    topic: published.attributes.topic,
+    partition: published.attributes.partition,
+    offset: published.attributes.offset
+  });
+}
+```
+
+`payload` is the message value; explicitly serialize JSON with `JSON.stringify`.
+Use a stable business key when related records should share Kafka's key-based partitioning.
+The returned `attributes` describe the acknowledgement, including topic, partition, offset,
+connection, and byte count. `payload` contains the returned message body.
+An acknowledgement confirms publishing, not completion of a downstream listener.
+
+The current plugin operations are `produce` and `consume` (`publish` and `send` are produce aliases).
+There is no `batch_produce` operation. For a small bounded set, call `produce` once per record;
+large workloads belong in bounded Worker jobs. Do not assume a multi-record loop is transactional.
+The producer does not forward arbitrary Flow `headers` as Kafka record headers; include application
+correlation metadata in your event payload when consumers need it.
+
+## Deploy and verify publishing
+
+1. Save the Flow, attach it to the POST API, and create a reviewed revision.
+2. Preflight and deploy to the API Gateway fleet with the configured Kafka connection.
+3. Use the API's tenant/fleet hostname and its required App credential:
+
+```bash
+curl --request POST 'http://<tenant>.<fleet>.localhost:8090/orders/events'   --header 'Content-Type: application/json'   --header 'X-API-Key: <app-api-key>'   --data '{"orderId":"demo-order-001","status":"accepted"}'
+```
+
+4. Expect a JSON response containing `eventId`, `topic`, `partition`, and `offset`.
+5. Inspect `orders.events` with your Kafka consumer tool or the sample below. Confirm the order ID
+   and event ID. Use the same cluster as the producer.
+
+If the API's authentication policy uses a different header or bearer token, use that credential
+instead. See [authentication](/authentication).
+
+## Consume a bounded sample
+
+Use a separate demo consumer group so inspecting messages does not advance your production
+listener's offsets. Consumer topics come from the connection profile, not a per-call `topics` option.
+
+```javascript
+const sampled = adapters.invoke('wasl-kafka', {
+  operation: 'consume',
+  connection: 'orders-sample',
+  maxMessages: 5,
+  timeoutMs: 5000,
+  pollIntervalMs: 500
+});
+
+const records = sampled.payload || [];
+response.json({
+  count: records.length,
+  records: records.map(record => ({
+    topic: record.topic,
+    partition: record.partition,
+    offset: record.offset,
+    key: record.key,
+    event: JSON.parse(record.payload)
+  }))
+});
+```
+
+This example assumes all sampled values are JSON. Handle parse errors if the topic accepts other
+formats. An empty array can mean no available records before the timeout; it is not necessarily a
+connection failure. Keep polling below the Flow execution timeout.
+
+<Warning>
+  Sample consumption advances the group's offsets. Use it for controlled inspection, not a
+  production processing loop or replay tool. Use a Worker listener for continuous processing.
+</Warning>
+
+## Process records with a Worker listener
+
+1. In the Kafka plugin configuration, add a consumer connection with the intended group and topics.
+2. Choose **Add Listener**, the **Worker Fleet**, processing **Bundle**, connection, and processing mode.
+3. Choose **Async** for durable Worker jobs and configure bounded retries and DLQ handling.
+4. Open the generated processing Flow and implement the business action.
+5. Deploy the newly created bundle revision to the selected Worker fleet. A staged listener does
+   not run until its revision is deployed. With auto-start enabled, deployment starts it.
+6. Publish one event, inspect listener status and the Worker job, then confirm the business result.
+
+A processing Flow can inspect the input and Kafka metadata:
+
+```javascript
+const event = input || {};
+const headers = request.headers || {};
+const record = {
+  topic: headers['x-kafka-topic'],
+  partition: headers['x-kafka-partition'],
+  offset: headers['x-kafka-offset'],
+  key: headers['x-kafka-key']
+};
+
+if (!event.orderId) throw new Error('orderId is required');
+// Perform your idempotent business action using event.eventId or a business key.
+console.log('order event received', event.eventId, record.topic, record.offset);
+response.json({orderId: event.orderId, received: true});
+```
+
+Keep offset metadata as strings when storing it to avoid JavaScript integer precision loss.
+Duplicates can occur during retries or replay; publishing and business processing are separate
+steps. Stop a deployed listener to pause consumption, and undeploy its revision to remove its
+placement. Avoid multiple unmanaged owners of the same listener. See the
+[Event → Worker tutorial](/tutorials/event-worker) for the job and DLQ workflow.
+
+## Troubleshoot
+
+| Symptom | Check | Action |
+| --- | --- | --- |
+| Missing bootstrap servers | Named profile and selected fleet | Add `bootstrapServers` and save configuration |
+| Connection timeout | Broker advertised address, network, TLS/auth | Test from the runtime network, not only Studio's host |
+| Unknown connection | `connection` spelling and producer/consumer section | Use the configured profile name |
+| Produce rejected | Topic allowlist and broker permissions | Add the approved topic and grant producer access |
+| Empty or malformed value | `payload` serialization | Send `JSON.stringify(event)` |
+| Consumer returns no records | Cluster, topic, group offsets, timeout | Use a separate test group and verify the producer acknowledgement |
+| Listener remains staged | Revision deployment and Worker fleet | Deploy the generated revision to its Worker fleet |
+| Repeated business actions | Worker retry/replay and idempotency | Deduplicate using event identity before applying side effects |
+
+## Next steps
+
+Read [Flow(JS)](/build/flow-js), [Worker operations](/gateways/worker), and
+[log export](/operations/log-export) to observe your integration.

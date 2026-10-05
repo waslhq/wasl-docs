@@ -1,25 +1,20 @@
 ---
 title: "Deployments and revisions"
-description: "Wasl separates authored revisions from fleet placement, where bundle_deployments is the intent source of truth and runtime_deployments is the derived projection"
+description: "Preflight, deploy, promote, roll back, and verify a bundle revision in a fleet"
 icon: "rocket"
 ---
 
-Wasl separates authored revisions from fleet placement. `bundle_deployments` is the intent source of
-truth for API bundles; `runtime_deployments` is the derived desired-state projection that a runtime
-agent reads. Operators edit intent through Studio, not the projection table or runtime filesystem.
+A deployment assigns a bundle revision to a fleet. Use Studio to preflight and deploy a reviewed
+revision, verify it on the destination runtime, and retain a known-good revision for rollback.
 
 ```mermaid
 flowchart TB
-  Bundle[Saved bundle] --> Revision[Reviewed revision]
-  Revision --> Preflight[Preflight checks]
-  Preflight --> Intent[bundle_deployments intent]
-  Intent --> Reconcile[Studio reconciliation]
-  Reconcile --> Projection[runtime_deployments projection]
-  Projection --> Agent[Runtime pull or shared-fs loader]
-  Agent --> Health[Runtime health and revision]
-  Health --> History[Deployment history]
-  History --> Rollback[Rollback or undeploy]
-  Rollback --> Intent
+  Revision[Reviewed bundle revision] --> Preflight[Preflight destination fleet]
+  Preflight --> Deploy[Deploy in Studio]
+  Deploy --> Verify[Verify readiness and serving revision]
+  Verify --> Request[Test authenticated request]
+  Request --> Observe[Inspect trace and logs]
+  Observe --> Promote[Promote or roll back]
 ```
 
 ## Prepare the revision
@@ -43,8 +38,8 @@ Preflight is a decision aid, not a guarantee that a backend stays healthy after 
 ## Deploy
 
 In Studio **Deployments** select bundle name, revision number, and fleet slug. The public operation
-is a database transaction that records desired placement. Runtime reconciliation then loads the
-revision according to the fleet distribution mode (`shared-fs` or `pull`).
+records the revision to run in that fleet. Wait for the runtime to load it using the fleet's
+configured distribution mode (`shared-fs` or `pull`), then verify a request.
 
 Use the Studio **Deployments** workspace for preflight. Select the bundle, revision, and fleet,
 then run **Preflight** before choosing **Deploy**. The underlying Studio route is
@@ -55,35 +50,52 @@ session-cookie flow and do not paste operator credentials into shared scripts.
 ## Promote
 
 Promotion means deploying the same revision number to the next fleet after its preflight and review.
-There is no separate `/deploy` or `/promote` route. The deployment operation is the same; the fleet
-slug changes.
+Use the deployment workflow again with the destination fleet. Review target and adapter connections
+there before opening production traffic.
 
 ## Roll back
 
-Rollback selects a previous known-good revision for a fleet. Keep the failed revision and trace for
-evidence. A rollback does not mutate either revision or rewrite history.
+1. Open **Operate → Deployments** and select the affected bundle and fleet.
+2. Review deployment history and select a previous known-good revision.
+3. Check that its target/adapter bindings and backend contract still work in the destination fleet.
+4. Use the rollback action, then wait for runtime status to report the selected revision.
+5. Make a fresh authenticated consumer request and compare its status, stable body fields, and trace
+   with the known-good result. Check listener/job behavior for Worker deployments.
+6. Preserve the failed revision and redacted evidence for investigation.
+
+If no previous successful deployment is available, deploy an explicitly reviewed known-good revision.
+Rollback restores serving behavior; it does not undo database writes, Kafka records, completed jobs,
+or schema changes. See the [operations runbook](/operations/runbook#roll-back-serving-behavior).
 
 ## Undeploy
 
-Undeploy removes the placement intent for a fleet. It does not delete the bundle or revision. Confirm
-that no consumer Product/Plan should still route traffic before undeploying.
+1. Review consumers, Products/Plans, schedules, listeners, and MCP tools that depend on the revision.
+2. Remove or disable the relevant publication and pause affected background work before retirement.
+3. In **Operate → Deployments**, select the bundle/revision and the fleets to undeploy.
+4. Confirm runtime status no longer reports that placement. Test each retired consumer URL with a
+   fresh request and confirm it no longer invokes the capability.
+5. Retain the revision and history for recovery and the required evidence period.
+
+Undeploy does not delete the bundle/revision, revoke every credential, or undo previous business
+side effects. Check other fleets before concluding that the service is retired.
 
 ## History and desired state
 
 Use deployment history to compare intent, actor, revision, fleet, and status. If the runtime serves
 an unexpected revision:
 
-1. Compare `bundle_deployments` intent in Studio history.
-2. Check reconciliation and `runtime_deployments` projection status.
-3. Check runtime heartbeat and loader logs.
-4. Do not hand-edit the projection or copy revision files into a running node.
+1. Compare the bundle, revision, and fleet in Studio deployment history.
+2. Check the runtime's reported deployment status and serving revision.
+3. Check runtime heartbeat and loading errors in logs.
+4. Confirm the request hostname selects that fleet, then repeat a test request.
+5. Correct failed deployments through Studio; avoid copying files into a running node.
 
 ## Failure modes
 
 | Symptom | Boundary | Action |
 | --- | --- | --- |
 | Preflight rejects | Missing/invalid resource or runtime gate | Fix the source artifact or fleet binding. |
-| Deploy accepted but runtime unchanged | Reconciliation/heartbeat lag or failure | Inspect projection and runtime agent status. |
+| Deploy accepted but runtime unchanged | Reconciliation/heartbeat lag or failure | Inspect deployment status, runtime heartbeat, and loading errors. |
 | Promote serves wrong backend | Fleet target layering | Compare target server binding in the destination fleet. |
 | Rollback unavailable | No prior successful deployment | Deploy a reviewed known-good revision explicitly. |
 | Undeploy leaves consumer success | Another fleet/host serves the request | Check hostname resolution and all active fleets. |

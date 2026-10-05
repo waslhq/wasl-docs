@@ -38,3 +38,109 @@ execute database bootstrap/restore, change live tenants or deployments, call pai
 or repeat all gateway integration tests. Those operations would change a running environment and
 are not required to validate a documentation edit. Existing licensing and supported-release decisions
 remain with the project owner.
+
+## External user guidance expansion — 2026-10-03
+
+Added detailed log-export, Kafka, JDBC, and Redis task guides and linked them from the landing page,
+section overviews, Flow guide, catalog, and environment reference. Removed the authoring checklist
+from public navigation and replaced deployment table/projection explanations and maintainer release
+instructions with customer workflows. Retained operator configuration and SDK contracts.
+
+Reviewed exact configuration and result shapes against `LogExportConfig`, `LogExportPipeline`,
+`HttpSinkDelivery`, all seven sink implementations, `RuntimeId`, `AdapterBinding`, Kafka adapter and
+listener implementations/manifests, Redis adapter, and the JDBC guide. Corrected the retry variable
+to `LOG_EXPORT_RETRY_MAX`; documented OTLP/gRPC separately from raw HTTP delivery, queue-loss limits,
+and manual dead-letter replay. Kafka examples use `produce`/`consume`, `maxMessages`, connection-level
+topics, serialized payloads, and acknowledgement attributes. No unsupported batch operation or
+producer record-header forwarding is promised.
+
+This pass validates documentation syntax and links, not live Kafka/Redis/database/collector delivery.
+No running tenant, deployment, runtime, or customer data was changed.
+
+## Lifecycle completeness review — 2026-10-03
+
+Added a public integration lifecycle with completion checks for setup, workload choice, authoring,
+testing, deployment, publication, promotion, operations, change, recovery, and retirement. Added an
+operations runbook covering routine and workload-specific checks, release, incidents, rollback,
+three distinct replay boundaries, rotation, backup/recovery, and retirement. Expanded deployment
+rollback/undeploy and test-to-ingress verification. Reviewed against existing public tutorials,
+Studio workspace guide, deployment contract, fixture runner, database scripts/guides, credential
+lifecycle, and gateway-specific behavior. No live deployment or integration qualification is claimed.
+
+Kubernetes task guidance was checked against chart values, templates, production preflight, ingress,
+NetworkPolicy, and overlays. The documented overlay passes `helm lint` and `helm template`. Each
+external-database component is instructed to supply actual `POSTGRES_PASSWORD` through its own
+Secret; no assumption is made that `externalDatabase.existingSecret` alone resolves it. The example
+uses externally managed PgBouncer, with the required prepared-statement/reset safeguards stated.
+The chart's ingress-only NetworkPolicy and the difference between Helm and bundle rollback are
+explicit. No cluster was installed and no credentials were read or created.
+
+Browser preview confirmed lifecycle → operations navigation, the runbook content, and the Kubernetes page/layout. All 117 MDX pages compile; native broken-link checking and new shell syntax checks pass. Local Mintlify search requires CLI login and was not qualified in this pass.
+
+
+## Additional task detail and fresh-user review — 2026-10-03
+
+Reviewed connector configurations and operation dispatch/result construction against the seven
+adapter implementations and manifests. Results consistently use `adapters.invoke(...).payload`;
+SQL helper unwrapping is separate. Recorded Mongo updateMany/deleteMany filter risks, Rabbit autoAck
+and messageId acknowledgement, MQTT bounded subscription timing, OpenSearch raw bulk index metadata,
+pgvector delete-by-id/dimension behavior, S3 GET presigning/text decoding, and AWS credential-chain,
+receipt-handle, visibility/redelivery boundaries. Added a declarative connector task based on its
+current guide and sample package. No new backend/topology support is claimed.
+
+Reviewed Flow request/response/HTTP/adapter/context/utils/blocks bindings and generated Canvas
+helpers, including worker metadata and deliberate retry/terminal/cancellation hooks. Corrected
+blocks.auth identity-provider implications and used the actual 60-second block breaker reset default.
+Reviewed five-field cron, schedule deployment UI, overlap, and current-time scheduler advancement.
+Reviewed fixture runner flags, secret injection, real exit/report behavior, deployment endpoints,
+OAuth provider profile fields and canonical providerRef, SecretProviderFactory/profile configuration,
+and secret alias versus direct runtime provider resolution.
+
+Fresh-user review followed the public installation → quickstart → test → deployment/publication →
+promotion/rollback → operations → retirement sequence, adding explicit roles, consumer-credential
+requirements, exact fixture naming, and stage completion checks. Preview testing caught a JSON
+asset URL returning 404 despite static link validation. The public guide now embeds the complete
+copyable fixture and identifies its repository file rather than promising an unserved download.
+Moved authenticated fixture replay after App credential setup in the learning sequence.
+
+Validation: all 129 MDX pages compile; navigation, anchors, assets, JSON examples, and native broken
+links pass; 4 docs-validator tests pass; 8 existing fixture-runner tests pass (the temporary localhost
+server test required socket access outside the sandbox); 13 new JavaScript and 4 shell examples pass
+syntax checks; the quickstart fixture passes the actual offline CLI. Browser preview verified the
+updated learning path and rendered Flow reference, including tables/navigation. Maintainer material
+remains under meta and is absent from served navigation. No live customer credentials, backend
+resources, deployments, schedules, or database data were changed. Authenticated real-backend,
+Kubernetes, identity-provider, and disaster-recovery acceptance remain unperformed.
+
+
+## Design/Operate/Publish/Analyze/Observability/Security review — 2026-10-03
+
+Matched public coverage to `useWorkspaces.js`, router paths, and existing section/task guidance.
+Added six pages: Studio workspace task guide, runtime registration/maintenance, dashboards/reports,
+alert configuration, managed Portal operation, and App/subscription management. Corrected stale
+Integrations navigation to Design, separated Design logical Targets from fleet endpoint bindings,
+and linked every current workspace leaf to its workflow and completion check.
+
+Reviewed fleet registration wizard, fleet member actions, enrollment docs, and GatewayRouter health
+handlers. Documented one-time enrollment tokens and per-instance credential paths; Drain is currently
+informational and removal does not stop the process. Corrected API public probes to `/__health/live`
+and `/__health/ready`; standardized `/health/*` probes remain on protected runtime control ports.
+
+Reviewed CustomReportsView, ApiMetricsView, DeveloperAnalysisView, UsageCostView, OAuthProviderHealthView,
+AlertsView, AlertRulesView, SlaConfigView, AnalyticsController/Service, provider egress guard/shared
+EgressGuard, PortalDetailView, ConsumerAppDetailView, Session, and AuditLogController. Tracing PUT
+supports switches/rate cap, preserves retention, and has no sampling option; global writes require
+platform administration, selected API changes require Developer/Admin. Cost absence is not zero cost;
+MCP rate-card accounting is not promised. Rules, SLA form defaults/units, ack persistence checks, and
+notification delivery boundaries are explicit. Saved reports are definitions, not result snapshots.
+
+Expanded security guidance for role changes/session verification, tenant-versus-consumer identities,
+certificate inventory versus actual TLS attachment, best-effort audit writes and scoped time filters,
+and hostname-based allowlists with independent address/transport restrictions. No internal roadmap,
+class names, tables, or maintainer details were added to served guidance.
+
+Validation: 135 MDX pages compile and pass navigation, assets, anchors, links, icons, and JSON checks;
+4 validator tests pass and native broken-link checking passes. Browser preview confirms the workspace
+map and navigation into the reports page with rendered tables. Live runtime enrollment, consumer
+approvals/credential issuance, alert firing/notification delivery, and TLS/security scenarios were not
+executed; no tenant, credential, deployment, runtime membership, or user access was changed.

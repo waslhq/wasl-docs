@@ -1,0 +1,167 @@
+---
+title: "Operate an integration"
+description: "Routine health checks, release verification, incident response, rollback, credential rotation, and recovery"
+icon: "clipboard-check"
+---
+
+Use this runbook once an integration is deployed and published. Set its owner, operating fleet,
+consumer base URL, runtime type, known-good revision, and alert destination before opening traffic.
+Use [build, test, deploy, and operate](/getting-started/integration-lifecycle) for the full setup path.
+
+## Establish an operating record
+
+Keep a non-secret record for each service:
+
+| Record | Why you need it |
+| --- | --- |
+| Tenant, fleet, runtime, and serving revision | Identify the installation and artifact to investigate |
+| Published URL and credential mode | Run a representative consumer check |
+| Product, Plan, App identifiers | Investigate authorization and usage limits |
+| Target/provider/broker/database connection names | Identify dependencies without copying credentials |
+| Owner, alert recipient, and response objective | Decide who acts and when |
+| Log destination, tracing settings, retention | Find evidence during an incident |
+| Known-good revision and rollback procedure | Restore serving behavior |
+| Backup location and last successful recovery rehearsal | Recover state and artifacts |
+
+Store secret values separately. Use a dedicated monitoring App with narrow permissions if
+synthetic checks need authentication. Choose a read-only check or an explicitly disposable operation
+so monitoring does not create repeated production side effects.
+
+## Routine checks
+
+Check at the frequency appropriate to your traffic and response objectives:
+
+1. **Health:** review fleet/runtime heartbeat and readiness in **Operate → Runtimes**.
+2. **Consumer path:** make a representative authenticated request through the actual ingress URL.
+   Check status, stable response fields, latency, and business outcome.
+3. **Traffic:** review volume, error rate, latency, and policy denials in **Observability** for the
+   correct tenant/fleet and time range. Compare with the normal workload, not only yesterday's total.
+4. **Dependencies:** review target/provider/broker/database failures, connection-pool pressure,
+   Redis health for clusters, and storage usage.
+5. **Evidence:** confirm logs arrive at the collector and inspect queue-loss/dead-letter warnings.
+6. **Changes:** review unexpected deployment, credential, secret, grant, and plugin actions in
+   **Security → Audit Log** with an administrator account.
+7. **Recovery:** confirm scheduled backups succeeded and the backup/artifact/key material needed
+   for restore remains accessible.
+
+A healthy process can serve the wrong revision, deny a consumer, or fail downstream.
+Pair readiness with the consumer check. Use [analytics](/operations/analytics),
+[fleet health](/operations/fleets), and [log export](/operations/log-export) for setup details.
+
+## Workload-specific checks
+
+| Workload | Verify beyond HTTP status |
+| --- | --- |
+| API integration | Correct revision, target result, policy outcomes, and latency |
+| AI | Published alias, provider attempts, completed stream, limits, usage/cost accounting |
+| Event | Per-record acknowledgement, consumer offsets/lag, and fan-out outcomes |
+| Worker | Terminal job state, processing delay, retries, DLQ growth, and listener ownership |
+| Served MCP | Granted tool appears in discovery and permitted calls succeed |
+| External MCP | Approved catalog, drift/review state, egress access, and tool outcome |
+
+Use [AI investigation](/operations/ai-investigation), [Event/Worker tutorial](/tutorials/event-worker),
+and [MCP governance](/governance/mcp-governance) for their specific diagnostics. A Worker acceptance
+response is not completion; a Kafka acknowledgement is not proof of business processing.
+
+## Release a change
+
+1. Record the current known-good revision and a representative consumer result.
+2. Create an editable revision and implement the change.
+3. Run [saved tests](/build/testing-debugging), including access failures and relevant backend errors.
+4. Preflight and deploy to a test/canary fleet. Verify the runtime revision and consumer result.
+5. Review destination target/adapter/provider bindings, secret access, limits, and support compatibility.
+6. Deploy the same reviewed revision to the destination fleet and repeat the consumer check.
+7. Observe errors, latency, policy decisions, and job/DLQ trends for your release window.
+8. Retain the previous revision until the change is accepted and the rollback window closes.
+
+For AI, include evaluation/release requirements from the [AI Systems guide](/governance/ai-systems).
+For runtime binaries, coordinate database and plugin compatibility through
+[upgrade operations](/operations/deployment-upgrades). Changing a Plan does not automatically
+rewrite every existing subscription; verify the resulting access for each affected consumer.
+
+## Respond to an incident
+
+1. Record the time, tenant/fleet, affected URL/runtime, revision, sanitized error, and correlation/job ID.
+2. Determine scope: one App, one operation, one fleet/replica, or all consumers.
+3. Compare with recent deployments, grants, credential rotations, and dependency changes.
+4. Use the [troubleshooting index](/operations/troubleshooting) and trace the first failing boundary.
+5. Contain the failure: pause the affected listener/schedule, stop promotion, revoke a compromised
+   credential, or roll back the serving revision as appropriate to the incident.
+6. Fix one identified boundary, run a fresh consumer check, and verify the business outcome.
+7. Confirm recovery in analytics and logs before closing the alert. Record the cause and a regression case.
+
+Avoid blind retries of writes, Event partial successes, and Worker DLQ entries. First determine what
+already happened downstream. For security incidents, follow
+[audit and incident response](/security/audit-incident).
+
+## Roll back serving behavior
+
+Use [deployment rollback](/build/deployments#roll-back) in the affected fleet:
+
+1. Select the previous known-good revision from deployment history.
+2. Confirm its connections, secrets, and backend contract still work in the current fleet.
+3. Perform the rollback, wait for the runtime to report it, and make a fresh consumer request.
+4. Verify status, body, latency, and job/listener behavior where applicable.
+5. Preserve the failed revision and redacted trace for diagnosis.
+
+A bundle rollback does not revert schema migrations, external side effects, Plan snapshots,
+or the runtime binary version. Use the appropriate recovery procedure for those changes.
+
+## Handle retries and dead letters
+
+Distinguish the three recovery queues:
+
+| Location | Contains | Recovery guide |
+| --- | --- | --- |
+| Worker DLQ | Failed business jobs | [Worker](/gateways/worker) and [Event → Worker](/tutorials/event-worker) |
+| Kafka topic/group offsets | Broker records and consumer progress | [Kafka](/plugins/kafka) |
+| Log-export disk dead letters | Failed collector delivery batches | [Log export](/operations/log-export#verify-export-and-recover-failures) |
+
+Fix the cause before replay. Inspect identity and previous effects, choose a bounded replay batch,
+observe results, and stop if duplicates or repeated failures appear. Retain failed payloads under
+your data-access and retention controls. Replaying log batches does not retry a business job.
+
+## Rotate a credential
+
+For a routine rotation:
+
+1. Issue the replacement using the appropriate [credential workflow](/security/credentials).
+2. Update the consumer or protected target/provider/adapter configuration.
+3. Verify access with the replacement without logging it.
+4. Revoke the previous value and confirm it is rejected.
+5. Inspect dependent integrations and audit events.
+
+For compromise, revoke immediately and follow incident response. For secret references and
+certificates, use [secret rotation](/security/secrets#rotation-workflow) and
+[mTLS/certificates](/security/mtls-certificates); do not assume all credential types share a rotation API.
+
+## Back up and rehearse recovery
+
+Follow [database backup and restore](/operations/database). Preserve artifact storage, protected
+keys, secret access, and fleet configuration alongside database backups.
+
+1. Verify backups and checksum pairs, retention, and off-host access.
+2. Restore to a separate non-serving database and run schema verification.
+3. Rehearse artifact/key/secret restoration and the dependencies required by your integration.
+4. Verify a representative consumer request against the recovered test installation.
+5. Record measured recovery time and any manual steps; correct omissions before relying on the plan.
+
+A successful database restore alone is not a full service recovery. Do not restore over an active
+production database as a routine verification step.
+
+## Retire a service
+
+1. Identify consumers, subscriptions, schedules, listeners, and tools that depend on it.
+2. Coordinate migration or retirement with those consumers.
+3. Remove/disable the relevant publication and revoke credentials that are no longer needed.
+4. Pause affected schedules/listeners and undeploy the revision from every relevant fleet.
+5. Verify fresh calls no longer reach the retired capability and pending work has been handled.
+6. Retain history and evidence for the required period, then remove unused resources deliberately.
+
+Do not delete shared targets, plugins, or credentials while another integration uses them.
+
+## Next steps
+
+Configure [logs and alerts](/operations/logs-alerts), keep
+[release operations](/operations/deployment-upgrades) with your change checklist, and rehearse the
+[recovery workflow](/operations/database) before an outage.

@@ -1,0 +1,148 @@
+---
+title: "Redis with Flow JavaScript"
+description: "Configure a named Redis connection and use get, set, delete, increment, and publish operations"
+icon: "bolt"
+---
+
+Use `wasl-redis` for bounded key/value operations from a Flow. This adapter connection is separate
+from the shared Redis configuration used for [gateway clustering](/operations/clustering).
+Check the [supported connector profile](/plugins/adapters) before deployment.
+
+## Install and configure
+
+Install **WASL Redis Adapter** from **Design → Marketplace**, then open its configuration
+in **Installed Plugins** for the intended tenant/fleet. A local development connection is:
+
+```json
+{
+  "connections": {
+    "cache": {
+      "host": "localhost",
+      "port": 6379,
+      "database": 0,
+      "keyPrefix": "orders-demo:",
+      "defaultTtlSeconds": 300,
+      "connectTimeoutMs": 5000,
+      "pool": {
+        "maxTotal": 8,
+        "maxIdle": 8,
+        "minIdle": 0,
+        "maxWaitMs": 5000
+      },
+      "circuitBreaker": {
+        "failureThreshold": 5,
+        "openDurationMs": 30000
+      }
+    }
+  }
+}
+```
+
+Use a protected connection for a remote server: `tls:true` with host/port, or a `rediss://` URI.
+Supply the password through protected configuration. Avoid credential-bearing URIs in logs and
+exports. Save and run **Test Connection**. The test performs a temporary key round-trip, so the
+connection needs the corresponding key permissions.
+
+The adapter prepends `keyPrefix` to supplied keys and channels. Choose a tenant/application-specific
+prefix on a shared database. A prefix is a naming convention; Redis permissions and separate
+credentials must enforce access. Pools are per named connection, so budget for every replica.
+
+## Store and retrieve JSON
+
+```javascript
+const body = request.body || input || {};
+if (!body.orderId) {
+  response.status = 400;
+  response.json({error: 'orderId is required'});
+} else {
+  const key = `order:${body.orderId}`;
+  adapters.invoke('wasl-redis', {
+    operation: 'set',
+    connection: 'cache',
+    key,
+    value: JSON.stringify({orderId: body.orderId, status: body.status || 'OPEN'}),
+    ttlSeconds: 300
+  });
+
+  const cached = adapters.invoke('wasl-redis', {
+    operation: 'get',
+    connection: 'cache',
+    key
+  });
+  const value = cached.payload.value;
+  response.json({order: value === null ? null : JSON.parse(value)});
+}
+```
+
+Redis values are strings; serialize and parse JSON explicitly. A missing key returns a null value.
+For this connection, `order:demo-order-001` is stored as `orders-demo:order:demo-order-001`.
+Use positive `ttlSeconds` for expiring entries. If omitted, the connection's default TTL applies.
+The `set` and expiration steps are separate; do not use this helper as an atomic lock primitive.
+
+## Operation reference
+
+`adapters.invoke` returns an envelope with `headers`, `attributes`, and `payload`.
+Redis operation results are in `payload`:
+
+| Operation | Options in addition to `connection` | Result field |
+| --- | --- | --- |
+| `get` | `key` | `payload.value`: stored string or null |
+| `set` | `key`, `value`, optional `ttlSeconds` | `payload.stored`: true on success |
+| `delete` (or `del`) | `key` | `payload.deleted`: number of removed keys |
+| `incr` | `key`, optional `by` (default 1) | `payload.value`: resulting integer |
+| `publish` | `channel` (or `key`), `message` | `payload.receivers`: number of receiving subscribers |
+
+Increment a disposable counter:
+
+```javascript
+const counter = adapters.invoke('wasl-redis', {
+  operation: 'incr', connection: 'cache', key: 'demo-counter', by: 1
+});
+response.json({count: counter.payload.value});
+```
+
+Publish to a channel:
+
+```javascript
+const sent = adapters.invoke('wasl-redis', {
+  operation: 'publish',
+  connection: 'cache',
+  channel: 'notifications',
+  message: JSON.stringify({type: 'order-updated', orderId: 'demo-order-001'})
+});
+response.json({receivers: sent.payload.receivers});
+```
+
+Redis pub/sub does not durably store a message for offline subscribers. A result of zero receivers
+is possible even when publishing succeeds. For durable processing, use
+[Kafka listeners](/plugins/kafka) and [Worker jobs](/gateways/worker).
+An increment does not automatically get the connection's default TTL; that setting applies to `set`.
+
+## Deploy, verify, and clean up
+
+1. Test with a unique demo key in the selected tenant/fleet.
+2. Save a reviewed revision and deploy to a fleet with the `cache` connection.
+3. Call the API with its permitted credential and confirm the stored JSON is returned.
+4. Wait past the TTL and verify the key is absent with a `get` operation.
+5. Remove only your demo keys with `delete`; never flush a shared database.
+
+```javascript
+const removed = adapters.invoke('wasl-redis', {
+  operation: 'delete', connection: 'cache', key: 'demo-counter'
+});
+response.json({deleted: removed.payload.deleted});
+```
+
+| Symptom | Check | Action |
+| --- | --- | --- |
+| Authentication/TLS failure | Fleet password, endpoint, trust | Correct protected connection settings and retest |
+| Key not found | Prefix, database number, connection, expiration | Use the same connection and logical key |
+| Pool exhausted | Slow operations and concurrent calls | Fix latency and tune bounded pool/wait settings |
+| Circuit open | Recent Redis failures | Restore connectivity and allow the recovery window |
+| Increment fails | Existing value is not an integer | Use a dedicated counter key |
+| Publish has zero receivers | Subscription and prefixed channel | Confirm a subscriber is online on the same channel |
+
+## Next steps
+
+Read [Flow(JS)](/build/flow-js), [secrets](/security/secrets), and
+[log export](/operations/log-export) before promoting the integration.

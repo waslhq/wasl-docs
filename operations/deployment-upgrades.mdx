@@ -4,10 +4,9 @@ description: "Deploy, promote, rollback, and upgrade runtimes with intent-based 
 icon: "rocket"
 ---
 
-Deployment is a database operation, not a file copy. `bundle_deployments` records the revision
-intended for a fleet; `runtime_deployments` is a derived placement projection consumed by pull
-agents or shared-fs runtimes. Promote by deploying the same revision to the next fleet; there is no
-separate `/deploy` or `/promote` route.
+Deploy through Studio by selecting a bundle revision and destination fleet. The runtime loads
+that revision using the fleet's configured distribution mode. Promote by deploying the same
+reviewed revision to the next fleet, then verify the revision actually serving traffic.
 
 ## Safe rollout
 
@@ -15,7 +14,7 @@ separate `/deploy` or `/promote` route.
 2. Deploy to a disposable or canary fleet and verify readiness, policy, entitlement, and trace.
 3. Promote the same revision to the next fleet using the Studio deployment workflow.
 4. Observe analytics and logs; keep the previous revision available for rollback.
-5. Roll back by selecting the known-good revision and confirm the runtime projection reconciles.
+5. Roll back by selecting the known-good revision and confirm the runtime reports and serves the selected revision.
 
 ## Runtime upgrades
 
@@ -26,10 +25,10 @@ served protocol revision and external-egress compatibility before scaling replic
 ## Verify and failure modes
 
 - Preflight rejects: fix missing target, secret, policy, provider, or fleet binding before deploy.
-- Desired state differs from runtime: inspect reconciliation and runtime identity; do not edit the
-  derived row directly.
+- Desired state differs from runtime: check the selected fleet, runtime heartbeat, deployment status,
+  and loading errors. Retry the deployment through Studio after fixing the reported failure.
 - Rollback changes no traffic: check that the selected revision is deployed to the requested fleet
-  and that the runtime has refreshed its projection.
+  and that the runtime reports the selected revision.
 - Upgrade starts with insecure mode: stop and restore the production profile; do not use the
   umbrella to bypass a migration or credential gate.
 

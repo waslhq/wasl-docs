@@ -5,8 +5,7 @@ icon: "sliders"
 ---
 
 Runtime configuration is environment-driven. The names below are safe public references; values,
-tokens, keys, hostnames, and provider credentials belong in a deployment secret manager. The parent
-distribution's `.env.example` and runtime entry points remain the authority for a specific release.
+tokens, keys, hostnames, and provider credentials belong in a deployment secret manager. Use the `.env.example` shipped with your Wasl version to check release-specific settings.
 
 ## Safety and ports
 
@@ -52,8 +51,12 @@ Cluster mode is an honesty switch: every replica must set it and reach Redis or 
 ## Logging
 
 `LOG_EXPORT_SINKS` accepts `stdout`, `file`, `http`, `elasticsearch`, `datadog`, `loki`, and `otlp`.
-`<RUNTIME>_`-prefixed overrides scope a sink to one data plane. Retry and dead-letter controls use
-`LOG_EXPORT_RETRY_*` and `LOG_EXPORT_DEADLETTER_*` families.
+Runtime prefixes are `API_GATEWAY_`, `AI_GATEWAY_`, `EVENT_GATEWAY_`, `WORKER_`, and `MCP_GATEWAY_`.
+For example, `WORKER_LOG_EXPORT_SINKS=stdout,file` overrides the global sink list for Worker.
+Configuration is read at startup; restart after changes. See
+[log export configuration](/operations/log-export) for exact variable names, defaults, and sink recipes.
+Raw HTTP retries use `LOG_EXPORT_RETRY_MAX` (default 3 additional retries), and failed batches use
+`LOG_EXPORT_DEADLETTER_DIR` when dead-letter export is enabled.
 
 ## Next steps
 

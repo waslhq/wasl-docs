@@ -1,0 +1,132 @@
+---
+title: "SQL with the JDBC adapter"
+description: "Configure a database connection, query with parameters, update rows, and verify a deployed Flow"
+icon: "table"
+---
+
+Use `wasl-jdbc` to query and update a relational database from Flow JavaScript. Named connections
+let the same Flow use different databases in different fleets. Check the
+[connector catalog](/plugins/adapters) for supported database versions before deployment.
+
+## Install and configure
+
+1. Install **WASL JDBC Adapter** from **Design → Marketplace**.
+2. Open **Installed Plugins → WASL JDBC Adapter → Configure** in the intended tenant/fleet.
+3. Add a named connection, for example `orders-db`, with your JDBC URL, credentials, and driver.
+4. Save and run **Test Connection** for that fleet.
+
+The following development example assumes a PostgreSQL database and a driver available to the
+runtime. Supply the password through your deployment's supported secret configuration.
+
+```json
+{
+  "connections": {
+    "orders-db": {
+      "jdbcUrl": "jdbc:postgresql://localhost:5432/orders",
+      "username": "<database-user>",
+      "password": "<database-password>",
+      "driverClass": "org.postgresql.Driver",
+      "connectTimeoutMs": 5000,
+      "poolEnabled": true,
+      "poolMinSize": 0,
+      "poolMaxSize": 5,
+      "poolBorrowTimeoutMs": 5000,
+      "poolIdleTimeoutMs": 60000,
+      "validationQuery": "SELECT 1"
+    }
+  }
+}
+```
+
+Replace placeholders in protected configuration, never in a Flow script or exported bundle.
+For remote databases, configure the JDBC driver's supported TLS settings and verify certificates.
+If a driver is not included in your distribution, install the compatible driver through your
+operator's plugin/driver workflow. A successful connection test does not prove access to every table.
+
+| Setting | Purpose |
+| --- | --- |
+| `jdbcUrl` | JDBC connection URL beginning with `jdbc:` |
+| `driverClass` | Driver for the selected database |
+| `connectTimeoutMs` | Bounds connection setup |
+| `poolEnabled` | Reuse a bounded pool; default `true` |
+| `poolMinSize` | Initially opened connections; default `0` |
+| `poolMaxSize` | Maximum idle plus active connections; default `5` |
+| `poolBorrowTimeoutMs` | Wait for a free pool slot; defaults to the connection timeout |
+| `poolIdleTimeoutMs` | Reclaim idle connections above the minimum; default `0` disables idle reclamation |
+
+Keep the pool budget within the database connection limit across all runtime replicas and named
+connections. Use a database identity with only the privileges required by the Flow.
+
+## Read rows with parameters
+
+This example assumes an existing `orders` table with `id`, `status`, and `total_amount` columns.
+Create a Flow for a GET API, then query a maximum of 50 rows:
+
+```javascript
+const status = request.queryParams?.status || 'OPEN';
+const rows = adapters.query('wasl-jdbc', {
+  connection: 'orders-db',
+  sql: 'SELECT id, status, total_amount FROM orders WHERE status = ? ORDER BY id LIMIT 50',
+  params: [status]
+});
+
+response.status = 200;
+response.json({count: rows.length, orders: rows});
+```
+
+`adapters.query` returns rows as an array. Use `?` placeholders with `params` for values; never
+concatenate request values into SQL. Table and column identifiers cannot be supplied as value
+parameters: use a fixed query or an explicit allowlist when selecting them dynamically.
+
+## Update rows
+
+Create a separate Flow for a write API. Restrict write access with the API's authentication and
+entitlement policies.
+
+```javascript
+const body = request.body || input || {};
+const allowedStatuses = ['OPEN', 'SHIPPED', 'CANCELLED'];
+if (!body.orderId || !allowedStatuses.includes(body.status)) {
+  response.status = 400;
+  response.json({error: 'orderId and a supported status are required'});
+} else {
+  const result = adapters.update('wasl-jdbc', {
+    connection: 'orders-db',
+    sql: 'UPDATE orders SET status = ? WHERE id = ?',
+    params: [body.status, body.orderId]
+  });
+  response.status = result.updated > 0 ? 200 : 404;
+  response.json({updated: result.updated, orderId: body.orderId});
+}
+```
+
+`adapters.update` returns an object with `updated`, the affected-row count. An update affecting zero
+rows is a valid database result; the Flow decides how to represent it to the caller.
+Do not assume separate adapter calls share a transaction. Repeating inserts, increments, or external
+side effects after a timeout can create duplicates; define idempotency before adding retries.
+
+## Deploy and verify
+
+1. Save and test the Flow using a disposable row and the correct connection profile.
+2. Create a reviewed revision, preflight it, and deploy to the fleet with the database connection.
+3. Call the read API with a permitted App credential and `?status=OPEN`.
+4. Verify the row count and shape. Call the update API on the disposable row and confirm the change
+   with a read query.
+5. Inspect the request trace and adapter logs without logging credentials or sensitive row values.
+6. Restore or remove the disposable data using your normal database maintenance procedure.
+
+## Troubleshoot
+
+| Symptom | Check | Action |
+| --- | --- | --- |
+| Driver not found | Driver class and installed driver | Install a compatible driver for the runtime |
+| Login/TLS failure | Fleet credential, certificate trust, JDBC URL | Correct the connection profile and retest |
+| Table not found | Database, schema, selected fleet | Use the correct schema/table and permissions |
+| Pool borrow timeout | Active calls and database connection budget | Resolve slow queries, then tune bounded pool capacity |
+| Query succeeds in Studio only | Runtime network and deployed fleet | Verify connectivity and configuration from the runtime |
+| Repeated write after retry | Idempotency and timeout handling | Verify the first result before repeating a side effect |
+
+## Next steps
+
+Use [testing and debugging](/build/testing-debugging) to save representative cases and
+[deployments](/build/deployments) to promote the same Flow revision between fleets.

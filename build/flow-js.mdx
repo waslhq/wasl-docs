@@ -97,6 +97,11 @@ const published = adapters.invoke('event-bus', {
 response.json({rows, published});
 ```
 
+For complete setup and JavaScript examples, read [Kafka](/plugins/kafka), [JDBC SQL](/plugins/jdbc),
+and [Redis](/plugins/redis). `adapters.invoke` returns an envelope with `headers`, `attributes`, and
+`payload`; inspect the connector guide to find its result fields. SQL helpers simplify this envelope:
+`adapters.query` returns rows, and `adapters.update` returns the affected-row result.
+
 Use the [adapter catalog](/plugins/adapters) for plugin-specific operation names. A Flow should
 serialize payloads explicitly and avoid assuming a connector is production-qualified merely because
 it appears in the marketplace.
@@ -104,8 +109,8 @@ it appears in the marketplace.
 ## Blocks and errors
 
 Use retry only for classified transient failures and keep the attempt budget bounded. Use a circuit
-breaker to fail fast when a target is unhealthy. Authentication blocks should reference configured
-identity providers or secret refs, not literal credentials.
+breaker to fail fast when a target is unhealthy. `blocks.auth` checks header presence or string equality. Use an attached authentication policy
+referencing a registered identity provider for JWT/OAuth verification.
 
 ```javascript
 const result = blocks.retry({attempts: 3, delayMs: 250}, () => {
@@ -155,3 +160,6 @@ Flow makes a call.
 Try [visual mappings](/build/mappings), [integration utilities](/build/integration-utilities), and
 [test cases](/build/testing-debugging). Read [target servers](/build/target-servers), then [policy model](/policies/model) to place protections
 around the Flow.
+
+For exact signatures, options, return shapes, and execution limits, use the
+[Flow JavaScript binding reference](/build/flow-reference).

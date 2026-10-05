@@ -35,7 +35,7 @@ needed to operate Wasl safely.
 ## Scope and provenance
 
 The source of truth is the parent Wasl repository. When behavior is uncertain, omit the
-claim and link to an verified source rather than guessing. The project owner must choose and
+claim and consult a verified source rather than guessing. The project owner must choose and
 add a license before publishing this repository; see `LICENSE`.
 
 ## Layout notes
@@ -46,3 +46,15 @@ add a license before publishing this repository; see `LICENSE`.
 - The **API Reference** tab documents the consumer data-plane wire surfaces. When a gateway's
   public surface changes, update both the gateway guide and its `api-reference/` pages.
 - `meta/design.md` and `meta/docs-coverage.md` are maintainer-facing contracts, not served pages.
+
+## Task guide completeness
+
+For each user task, include prerequisites, the Studio path or supported configuration, a complete
+example, expected result, deployment/runtime verification, common failures, and cleanup where needed.
+Verify option names and result shapes against the current implementation before writing examples.
+Do not invent operations or copy outdated examples unchanged. Keep source-file provenance in `meta/`.
+
+Published pages explain customer behavior and decisions. Keep database table layouts, internal class
+names, reconciliation mechanics, authoring checklists, release gate histories, and maintainer notes
+out of the site. Retain customer-relevant deployment variables, private-port restrictions, upgrade
+commands, SDK contracts, and support limits. Use `meta/public-content-safety.md` for author review.

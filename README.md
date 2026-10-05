@@ -31,7 +31,7 @@ link checker and a browser preview complement those checks; neither proves live 
 - `gateways/` and `api-reference/`: runtime operation and consumer wire contracts, including A2A Preview.
 - `governance/`: AI providers, AI Systems, AI/MCP governance.
 - `plugins/` and `security/`: integration development, tenant identity, credentials, secrets, and egress.
-- `operations/`: production, recovery, fleets, traces, usage, AI investigation, and troubleshooting.
+- `operations/`: production, recovery, fleets, traces, usage, AI investigation, log sink configuration, and troubleshooting.
 - `reference/`: ports, configuration, support boundaries, terminology, and documentation map.
 - `meta/`: maintainer provenance and authoring/design notes, not served as documentation pages.
 

@@ -20,11 +20,16 @@ external tool call.
 Example environment placeholders:
 
 ```bash
-export WASL_AI_EGRESS_ALLOWLIST='https://api.example.invalid'
-export WASL_MCP_EGRESS_ALLOWLIST='https://mcp.example.invalid'
+export WASL_AI_EGRESS_ALLOWLIST='api.example.invalid'
+export WASL_MCP_EGRESS_ALLOWLIST='mcp.example.invalid'
 ```
 
-Use the neutral `WASL_EGRESS_*` aliases only when intentionally coupling the two boundaries.
+Allowlists contain comma-separated hostnames, with optional `*.suffix` matching; they are not full
+URLs, path rules, or CIDR lists. `.invalid` hosts above are placeholders and will not resolve. Keep
+the actual resource URL HTTPS and review every allowed host. A host allowlist does not override
+private-address or insecure-transport blocking by itself. Neutral `WASL_EGRESS_*` aliases supply
+fallback configuration where supported; runtime-specific values take precedence. Review each
+runtime's settings before sharing an exception across boundaries.
 
 <Warning>
   Keep `WASL_AI_ALLOW_INSECURE_EGRESS` and private-egress flags disabled outside a disposable
@@ -33,8 +38,7 @@ Use the neutral `WASL_EGRESS_*` aliases only when intentionally coupling the two
 
 ## Runtime behavior
 
-The runtime validates the resolved destination after policy and entitlement checks and before DNS,
-connection, or tool dispatch. Redirects and IP literals must remain within the approved policy. A
+The runtime validates the resolved destination before connection or tool dispatch, including checks on DNS-resolved addresses. Redirects and IP literals must remain within the approved policy. A
 catalog drift or revoked approval can freeze an external MCP entry while other served tools continue
 to work.
 

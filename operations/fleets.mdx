@@ -18,27 +18,32 @@ identity providers, and bundle or AI-route deployments. Operators choose fleet n
 
 ## Health probes
 
-Use public liveness/readiness probes at the edge or platform orchestrator. Keep each runtime's
+Use the runtime-specific liveness/readiness probes from the operator or orchestrator network. Keep each runtime's
 control port (`8190`–`8194`) private; `/control/health` is a compatibility alias, not the preferred
 new probe. A ready runtime can still reject a request because a bundle, plan, policy, or credential
 is not entitled.
 
 ```bash
-curl --fail-with-body "http://<runtime-host>:8090/health/live"
-curl --fail-with-body "http://<runtime-host>:8090/health/ready"
+curl --fail-with-body "http://<runtime-host>:8090/__health/live"
+curl --fail-with-body "http://<runtime-host>:8090/__health/ready"
 ```
 
-Use the matching public port for AI, Event, Worker, or MCP. Do not expose the control health route
-as a consumer endpoint.
+The commands above are API Gateway public probes. Standardized `/health/live` and `/health/ready`
+for the five GA runtimes are on their protected control ports; follow
+[the per-service probe table](/getting-started/verify). Do not infer that changing the public port
+produces the same health path for another runtime. Keep control health routes private.
 
 ## Failure modes
 
 - Runtime registered but not ready: inspect database, secret, control-token, egress, or Redis gates.
-- Fleet shows deployed but runtime has no artifact: compare deployment intent and derived runtime
-  projection; reconcile rather than copying files by hand.
+- Fleet shows deployed but runtime has no artifact: compare the selected revision in deployment
+  history with runtime status, heartbeat, and loading errors. Correct the deployment through Studio.
 - Requests route to the wrong fleet: inspect host mapping, default fleet, and ingress preservation.
 
 ## Next steps
 
 Follow [deployments](/build/deployments), then review [clustering](/operations/clustering) before adding a
 second replica.
+
+Use [runtime enrollment and maintenance](/operations/runtime-registration) for the registration
+wizard, persistent instance identity, replacement, and retirement checks.

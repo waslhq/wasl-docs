@@ -1,0 +1,98 @@
+---
+title: "MQTT publish and bounded subscribe"
+description: "Configure connections, run Flow JavaScript operations, and verify backend effects."
+icon: "tower-broadcast"
+---
+
+The `wasl-mqtt` connector is **Beta**. Qualify the installed plugin version against your backend,
+TLS, failure recovery, and workload before production. A simulation or connection test alone does
+not establish production readiness.
+
+## Prerequisites and setup
+
+Use a disposable backend resource and synthetic data for these examples. Install the signed
+plugin through [Marketplace](/plugins/marketplace), then open its fleet configuration in Studio.
+Select the same tenant and fleet you will use for Flow testing and deployment. Replace endpoint
+and credential placeholders in protected configuration; do not commit credentials into bundles.
+
+```json
+{
+  "connections": {
+    "demo": {
+      "brokerUrl": "tcp://<mqtt-host>:1883",
+      "clientId": "wasl-docs-demo",
+      "username": "<mqtt-user>",
+      "password": "<mqtt-password>",
+      "defaultTopic": "wasl/docs/demo",
+      "maxInflight": 10,
+      "maxConcurrentOperations": 4,
+      "connectTimeoutMs": 5000
+    }
+  }
+}
+```
+
+Run the connection test from the intended fleet. Confirm the runtime can reach the backend and
+that its identity has the required permissions. For remote endpoints, enable the backend's
+supported TLS configuration and verify certificates.
+
+## Flow JavaScript example
+
+Create a Flow with the following script, then run it with the configured fleet selected.
+`adapters.invoke` returns an envelope with `headers`, `attributes`, and decoded `payload`.
+Read business results from `.payload`; they are not top-level properties.
+
+```javascript
+const sent = adapters.invoke('wasl-mqtt', {
+  connection: 'demo', operation: 'publish', topic: 'wasl/docs/demo',
+  qos: 1, retained: false, payload: JSON.stringify({demoId: 'docs-order-1'})
+});
+response.json(sent.payload);
+```
+
+## Operations and results
+
+| Operation | Inputs | Decoded payload |
+| --- | --- | --- |
+| `publish` / `send` | `topic`, `payload`, `qos` (0–2), `retained` | `published`, `topic`, `qos`, `retained` |
+| `subscribe` / `receive` | `topic`, `maxMessages`, `timeoutMs` | `messages`; each contains `topic`, text `payload` |
+
+## Behavior and limits
+
+- The example URL is for an isolated local broker. For remote traffic use an approved TLS
+  broker URL and verify trust and client credentials.
+- A bounded subscribe waits for messages and then closes its subscription. Run the subscriber
+  before publishing from another client. Publishing a non-retained message and subscribing
+  afterward does not create a backlog.
+- `subscribe` defaults to one message and a 2,000 ms wait. Keep both message count and wait
+  below your Flow execution budget.
+- Use a unique client identity across concurrent connections. QoS transport delivery does not
+  make business side effects exactly-once; make processing idempotent.
+- Simulation is an in-memory test aid and cannot validate broker TLS, reconnect, or delivery.
+
+## Verify and clean up
+
+Start an authorized external subscriber on `wasl/docs/demo`, then execute the Flow. Expect
+`published: true` and the matching synthetic payload at the subscriber. For a Flow subscriber,
+run `adapters.invoke('wasl-mqtt', {connection: 'demo', operation: 'subscribe',
+topic: 'wasl/docs/demo', maxMessages: 1, timeoutMs: 2000})` while another client publishes, and
+inspect `.payload.messages`. Stop test subscribers and remove disposable broker identities.
+If you used retained test messages, clear them using the broker's documented mechanism.
+
+After the isolated test, create a revision and [deploy it](/build/deployments) to the intended fleet.
+Repeat the operation through the actual gateway or Worker path with a consumer credential and
+check the backend side effect. Record the serving revision and correlation ID. Studio success
+alone does not prove runtime placement or consumer access.
+
+## Troubleshoot
+
+| Symptom | Check |
+| --- | --- |
+| Connection name not found | Named profile, installed plugin scope, active tenant, and fleet. |
+| Access denied | Resolved credential and backend resource permissions; do not widen tenant access. |
+| Timeout or capacity exhausted | Backend latency, request bounds, connection limits, and replica count. |
+| Empty results | Actual resource, filters, acknowledgement state, and backend data. |
+| Works in Studio only | Runtime plugin availability, fleet binding, deployed revision, and egress. |
+
+Use [traces](/operations/traces) and [structured log export](/operations/log-export) for diagnosis.
+Log resource names and safe error codes rather than credentials or message bodies.

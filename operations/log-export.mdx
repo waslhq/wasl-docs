@@ -1,0 +1,225 @@
+---
+title: "Configure log export sinks"
+description: "Choose and configure stdout, rotating files, HTTP, Elasticsearch, Datadog, Loki, and OpenTelemetry logs"
+icon: "file-lines"
+---
+
+Wasl exports structured operational events from the API Gateway, AI Gateway, Event Gateway,
+Worker, and MCP Gateway. Choose one or more destinations with `LOG_EXPORT_SINKS`.
+Configuration is read at startup: update the runtime's environment and restart it to apply changes.
+There is no Studio form for changing export sinks while a runtime is running.
+
+## Supported sinks
+
+| Sink key | Destination and format | Required setting | Typical use |
+| --- | --- | --- | --- |
+| `stdout` | JSON, one record per line | None; default sink | Container logs and log agents |
+| `file` | Rotating JSON-lines files | Optional file path | Local retention or a file collector |
+| `http` | HTTP POST of newline-delimited JSON (NDJSON) | `LOG_EXPORT_HTTP_URL` | A custom log collector |
+| `elasticsearch` | Elasticsearch bulk API | `LOG_EXPORT_ELASTICSEARCH_URL` | Search and dashboards |
+| `datadog` | Datadog logs intake | `LOG_EXPORT_DATADOG_API_KEY` | Datadog Logs |
+| `loki` | Loki push API | `LOG_EXPORT_LOKI_URL` | Grafana log exploration |
+| `otlp` | OpenTelemetry logs over OTLP/gRPC | `OTEL_EXPORTER_OTLP_ENDPOINT` | An OpenTelemetry Collector |
+
+For example, `stdout,file,loki` sends events to all three destinations. Keep `stdout` explicitly
+in the list if you also want structured console output. Missing required settings can cause a sink
+to be skipped; check startup output for the active destinations. If no sink can be created, Wasl
+falls back to stdout. A running gateway alone does not prove external export is working.
+
+## Configure one runtime or all runtimes
+
+A runtime-specific value overrides the global value, which overrides the default.
+
+| Runtime | Prefix | Default OTLP service name |
+| --- | --- | --- |
+| API Gateway | `API_GATEWAY_` | `wasl-api-gateway` |
+| AI Gateway | `AI_GATEWAY_` | `wasl-ai-gateway` |
+| Event Gateway | `EVENT_GATEWAY_` | `wasl-event-gateway` |
+| Worker | `WORKER_` | `wasl-worker` |
+| MCP Gateway | `MCP_GATEWAY_` | `wasl-mcp-gateway` |
+
+```bash
+# Shared default for runtimes receiving these environment variables.
+export LOG_EXPORT_SINKS='stdout'
+export LOG_EXPORT_MIN_LEVEL='INFO'
+
+# Only the Worker additionally writes a file.
+export WORKER_LOG_EXPORT_SINKS='stdout,file'
+export WORKER_LOG_EXPORT_FILE_PATH='/var/log/wasl/worker.jsonl'
+```
+
+The API Gateway logging prefix is `API_GATEWAY_`, even though its port variable is `GATEWAY_PORT`.
+OTLP settings also accept the prefix, for example `WORKER_OTEL_SERVICE_NAME`.
+Configure separate file paths for processes sharing a host or volume.
+
+All examples below are runtime environment settings. Use your deployment secret manager to supply
+credential variables; replace example hosts with destinations reachable from the runtime network.
+Local HTTP examples are for a development environment. Use protected transport for remote collectors.
+
+## Stdout and rotating files
+
+```bash
+export LOG_EXPORT_SINKS='stdout,file'
+export LOG_EXPORT_FILE_PATH='/var/log/wasl/api-gateway.jsonl'
+export LOG_EXPORT_FILE_MAX_SIZE_MB='100'
+export LOG_EXPORT_FILE_MAX_FILES='10'
+```
+
+The defaults are `logs/wasl-export.log`, 100 MB per file, and 10 archived files. Relative paths
+resolve from the runtime working directory. Mount a persistent, writable directory if files must
+survive a container restart. File rotation is local retention, so also define archive/export retention.
+
+After restarting and making a request to a deployed API, inspect the configured file:
+
+```bash
+tail -n 5 /var/log/wasl/api-gateway.jsonl
+```
+
+Look for valid JSON records with `@timestamp`, `level`, `source`, and `event`. Request records can
+also contain `correlationId`, path, method, status, and latency. Fields vary by event type.
+This export contains structured operational events; do not assume every JVM or Flow console line is
+forwarded to each sink.
+
+## Generic HTTP collector
+
+```bash
+export LOG_EXPORT_SINKS='stdout,http'
+export LOG_EXPORT_HTTP_URL='https://logs.example.com/ingest'
+export LOG_EXPORT_HTTP_BATCH_SIZE='100'
+export LOG_EXPORT_HTTP_FLUSH_INTERVAL_MS='5000'
+export LOG_EXPORT_HTTP_TIMEOUT_MS='10000'
+```
+
+Supply `LOG_EXPORT_HTTP_AUTH_HEADER` through your secret manager when the collector requires
+an Authorization header. Its value is the complete header value, such as `Bearer <collector-token>`.
+The collector must accept POST requests containing NDJSON and return a successful HTTP status.
+A batch flushes when the batch size or flush interval is reached.
+
+Verify in the collector's request logs that the request reached the correct path and that each
+line is a JSON object. Do not send production logs to a public request-inspection service.
+
+## Elasticsearch
+
+```bash
+export LOG_EXPORT_SINKS='stdout,elasticsearch'
+export LOG_EXPORT_ELASTICSEARCH_URL='https://search.example.com:9200'
+export LOG_EXPORT_ELASTICSEARCH_INDEX='wasl-logs'
+export LOG_EXPORT_ELASTICSEARCH_BATCH_SIZE='50'
+export LOG_EXPORT_ELASTICSEARCH_FLUSH_INTERVAL_MS='5000'
+export LOG_EXPORT_ELASTICSEARCH_TIMEOUT_MS='30000'
+```
+
+Use a lowercase index name. Supply `LOG_EXPORT_ELASTICSEARCH_API_KEY`, or the pair
+`LOG_EXPORT_ELASTICSEARCH_USERNAME` and `LOG_EXPORT_ELASTICSEARCH_PASSWORD`, through secret
+configuration. The API key takes precedence when both authentication methods are set.
+Ensure the identity can access the configured index and create it if it does not exist.
+
+After test traffic, search the configured index for the request's correlation ID. Inspect exporter
+warnings as well as document counts: an HTTP-successful bulk response can contain item errors.
+
+## Datadog
+
+```bash
+export LOG_EXPORT_SINKS='stdout,datadog'
+export LOG_EXPORT_DATADOG_SITE='datadoghq.com'
+export LOG_EXPORT_DATADOG_BATCH_SIZE='500'
+export LOG_EXPORT_DATADOG_TIMEOUT_MS='30000'
+```
+
+Supply `LOG_EXPORT_DATADOG_API_KEY` as a secret. Use the site for your Datadog account; an EU
+account, for example, uses `datadoghq.eu`. In Datadog Logs, filter on
+`service:wasl-integration-platform`. Exported records have `ddsource:wasl-gateway` and include
+Wasl event fields under the `wasl` attribute. Allow time for intake and indexing before retrying.
+
+## Grafana Loki
+
+```bash
+export LOG_EXPORT_SINKS='stdout,loki'
+export LOG_EXPORT_LOKI_URL='http://localhost:3100'
+export LOG_EXPORT_LOKI_TENANT_ID='example-team'
+export LOG_EXPORT_LOKI_TIMEOUT_MS='30000'
+```
+
+Set the base URL; Wasl sends to its `/loki/api/v1/push` path. When a Loki tenant ID is configured,
+Wasl sends it in `X-Scope-OrgID`. This is Loki's tenant identifier, not a Wasl login or credential.
+The dedicated sink does not expose an Authorization-header setting. Use an appropriately secured
+collector/proxy when your destination requires authentication.
+
+In Grafana Explore, choose the Loki data source and query:
+
+```text
+{service="wasl-integration-platform"} | json
+```
+
+Select the matching Loki tenant and a time range including your request.
+
+## OpenTelemetry Collector
+
+```bash
+export LOG_EXPORT_SINKS='stdout,otlp'
+export OTEL_EXPORTER_OTLP_ENDPOINT='http://localhost:4317'
+export OTEL_SERVICE_NAME='wasl-api-gateway'
+export LOG_EXPORT_OTLP_TIMEOUT_MS='10000'
+```
+
+Enable an OTLP **gRPC logs receiver** and a logs pipeline in your collector. The endpoint is a
+gRPC endpoint, commonly port `4317`; do not use the OTLP/HTTP `/v1/logs` URL.
+Omit `OTEL_SERVICE_NAME` to keep the default runtime-specific name.
+
+Check the collector and final log backend for the service name and attributes such as
+`wasl.correlationId`, `wasl.tenantId`, `wasl.source`, and `wasl.event`. Configuring logs does not
+by itself configure a metrics or traces pipeline. The OTLP sink uses OpenTelemetry delivery;
+the raw HTTP retry/dead-letter controls below do not apply to it.
+
+## Levels, buffering, and delivery limits
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `LOG_EXPORT_MIN_LEVEL` | `INFO` | Minimum exported level: `DEBUG`, `INFO`, `WARN`, `ERROR`, or `CRITICAL` |
+| `LOG_EXPORT_QUEUE_SIZE` | `10000` | Maximum queued events; use a positive capacity |
+| `LOG_EXPORT_QUEUE_OFFER_TIMEOUT_MS` | `0` | Milliseconds to wait for queue space; `0` drops immediately when full |
+| `LOG_EXPORT_RETRY_MAX` | `3` | Additional attempts after the first raw HTTP delivery attempt |
+| `LOG_EXPORT_RETRY_BACKOFF_MS` | `200` | Initial exponential retry delay in milliseconds |
+| `LOG_EXPORT_RETRY_MAX_BACKOFF_MS` | `5000` | Maximum retry delay in milliseconds |
+| `LOG_EXPORT_DEADLETTER_ENABLED` | `true` | Persist failed raw HTTP batches to disk |
+| `LOG_EXPORT_DEADLETTER_DIR` | `data/log-export-deadletter` | Directory for failed batches, grouped by sink |
+
+Raw HTTP delivery (`http`, `elasticsearch`, `datadog`, `loki`) retries network failures,
+timeouts, HTTP `429`, and server errors. Other client errors go to dead letter without repeated
+attempts. With `LOG_EXPORT_RETRY_MAX=3`, there are at most four delivery attempts.
+
+<Warning>
+  Log export is not a durable message queue. Events can be lost when the in-memory queue fills,
+  the process exits abruptly, or dead-letter storage cannot be written. A disk dead letter protects
+  failed HTTP batches after export; it does not protect events dropped before export.
+</Warning>
+
+Use a persistent dead-letter volume with restricted permissions, disk-space alerts, and a retention
+policy. Increasing queue wait time can add latency to event producers; measure before changing it.
+
+## Verify export and recover failures
+
+1. Restart the selected runtime and confirm the active sink list in startup output.
+2. Make one authenticated request to a deployed resource. Keep its correlation ID if available.
+3. Wait for the sink flush interval, then find the event in the destination.
+4. In a test environment, make the collector unavailable and send another request. For a raw HTTP
+   sink, confirm retry warnings and files under the configured dead-letter directory.
+5. Restore the collector. Review failed batches and replay them through your collector's supported
+   ingestion procedure. Wasl does not automatically replay the disk spool. Files contain the
+   sink-specific request body even when their filename ends in `.ndjson`.
+6. Confirm receipt before archiving or removing replayed files. Replays can create duplicates.
+
+| Symptom | Check | Action |
+| --- | --- | --- |
+| Sink absent at startup | Required URL/key, spelling, runtime prefix | Correct the environment and restart |
+| Console records but none remotely | Network, credentials, flush interval, exporter warnings | Test collector access from the runtime network |
+| Successful requests missing | `LOG_EXPORT_MIN_LEVEL` | Use `INFO` when successful request events are needed |
+| Repeated `401`/`403` | Collector credential/permissions | Rotate or correct the credential; inspect dead letters |
+| Queue-full warnings | Slow sink, queue capacity, traffic bursts | Fix delivery, then tune bounded buffering |
+| Dead-letter write fails | Volume permissions and free space | Restore writable storage and investigate lost records |
+| OTLP receives no logs | gRPC endpoint and collector logs pipeline | Enable the logs receiver/pipeline and inspect collector errors |
+
+## Next steps
+
+Use [logs, alerts, and SLOs](/operations/logs-alerts) to define alerts and
+[traces](/operations/traces) to investigate individual requests.

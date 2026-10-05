@@ -20,6 +20,24 @@ A trust anchor may be a TLS authority or an explicitly trusted plugin publisher.
 signing is separate from website TLS and client identity; follow
 [managed publisher signing](/plugins/managed-signing) for OCI-signed plugins.
 
+## Import and rotate a tenant certificate
+
+1. Open **Security → Certificates**, select the correct tenant, and choose the intended import kind.
+2. For a trust anchor, import the public certificate/chain and record its fingerprint and owner.
+   For an outbound client identity, import the certificate plus protected private key through the
+   supported editor; do not put the key in a bundle, ticket, or browser transcript.
+3. Verify subject/issuer, validity dates, fingerprint, and intended use before selecting the certificate
+   reference on its consuming target/provider configuration.
+4. Run a connection test and a deployed request from each intended fleet. An inventory entry alone
+   does not attach the certificate to every runtime truststore or enable inbound mTLS.
+5. For rotation, import the replacement under a new reference, update its consuming bindings, verify
+   the new identity, and retain the old trust/identity for the required overlap window.
+6. Remove the old reference only after checking dependent bindings and verifying the replacement.
+
+Trust anchors, outbound client identities, plugin publisher certificates, and inbound client CAs
+have different purposes. Do not broaden a server/client truststore to resolve an unrelated publisher
+signature problem. Private keys require a protected backup/rotation plan independent of public PEM.
+
 ## Prerequisites
 
 - A certificate authority and rotation process owned by your platform team.

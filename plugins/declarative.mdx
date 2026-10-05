@@ -1,0 +1,91 @@
+---
+title: "Declarative HTTP connectors"
+description: "Define named HTTP operations and call them from Flow without writing a Java adapter."
+icon: "file-code"
+---
+
+Declarative connectors are **Beta**. Package a `connector.yaml` with an adapter manifest and install
+it using the [plugin workflow](/plugins/marketplace). Use [the adapter SDK guide](/plugins/adapter-sdk)
+for packaging, compatibility, and signature requirements. A YAML file alone is not an installed plugin.
+
+## Define a connector
+
+This minimal REST definition targets an operator-managed test service. Replace its URL and paths
+with your actual service contract before packaging it.
+
+```yaml
+apiVersion: wasl.dev/v1
+id: wasl-orders-demo
+name: Orders Demo
+protocol: rest
+connections:
+  - name: default
+    baseUrl: https://<orders-test-host>
+    healthPath: /health
+    timeoutMs: 3000
+    maxConcurrentRequests: 4
+    acquireTimeoutMs: 1000
+    auth:
+      type: bearer
+      params:
+        token: "${config.token}"
+operations:
+  - name: getOrder
+    connection: default
+    method: GET
+    path: /orders/{id}
+  - name: createOrder
+    connection: default
+    method: POST
+    path: /orders
+    body: ${input.body}
+```
+
+Save a protected fleet configuration such as `{"token":"env:ORDERS_TEST_TOKEN"}` and supply that
+variable to the runtime. The connection name, operation name, plugin ID, and manifest ID must
+agree. Permit the target through your [egress policy](/security/egress).
+
+## Invoke an operation
+
+```javascript
+const result = adapters.invoke('wasl-orders-demo', {
+  operation: 'getOrder', id: 'docs-order-1'
+});
+if (result.statusCode < 200 || result.statusCode >= 300) {
+  throw new Error('Order service rejected the request');
+}
+response.json(result.payload);
+```
+
+Path `{id}` values come from invoke parameters. `${input.field}` resolves input parameters/payload;
+`${input.body}` can carry the operation's request body. `${config.field}` reads saved configuration.
+Read the backend response from `payload`, not `body`; JSON becomes an object and XML/text remains text.
+
+## Authentication options
+
+| Type | Parameters |
+| --- | --- |
+| `none` | Only for an intentionally public endpoint. |
+| `bearer` | `token` |
+| `apikey` | `in` (`header` or `query`), `name`, `value` |
+| `basic` | `username`, `password` |
+| `oauth2-client-credentials` | `tokenUrl`, `clientId`, `clientSecret`, optional `scope` |
+
+Reference saved secret configuration instead of embedding credential values in YAML. Query API keys
+can enter URL logs; prefer a header when the upstream supports one. Protocols also include GraphQL
+and SOAP; their operation body must follow the actual upstream contract. REST YAML is not itself a
+GraphQL schema or SOAP envelope generator.
+
+## Verify and operate
+
+1. Validate the definition and manifest, then install a signed test package in the intended tenant.
+2. Save the fleet configuration and run the read-only health test. `healthPath` must accept the
+   configured auth and must not create or consume business data.
+3. Invoke a known existing synthetic order and assert status plus stable payload fields.
+4. Test a missing order, denied credential, and timeout against the disposable service.
+5. Deploy a bundle revision and repeat through ingress; inspect the correlation trace.
+6. Remove the disposable order, revoke its token, and uninstall only when no deployed bundle uses it.
+
+A healthy endpoint does not prove every operation's schema or write permissions. Empty config
+substitutions usually mean a missing saved key or wrong fleet. A rejected URL requires correcting
+the approved target/egress configuration. Do not disable the guard for production connectivity.

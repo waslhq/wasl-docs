@@ -1,8 +1,4 @@
----
-title: "Public-content safety checklist"
-description: "Release checklist for copying internal notes into the public documentation"
-icon: "shield"
----
+# Public-content safety checklist
 
 Use this checklist before copying an internal note into the public documentation site.
 

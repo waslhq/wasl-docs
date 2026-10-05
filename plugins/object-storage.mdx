@@ -1,0 +1,103 @@
+---
+title: "Object storage and S3"
+description: "Configure connections, run Flow JavaScript operations, and verify backend effects."
+icon: "box-archive"
+---
+
+The `wasl-object-storage` connector is **Beta**. Qualify the installed plugin version against your backend,
+TLS, failure recovery, and workload before production. A simulation or connection test alone does
+not establish production readiness.
+
+## Prerequisites and setup
+
+Use a disposable backend resource and synthetic data for these examples. Install the signed
+plugin through [Marketplace](/plugins/marketplace), then open its fleet configuration in Studio.
+Select the same tenant and fleet you will use for Flow testing and deployment. Replace endpoint
+and credential placeholders in protected configuration; do not commit credentials into bundles.
+
+```json
+{
+  "connections": {
+    "demo": {
+      "provider": "s3",
+      "region": "<aws-region>",
+      "defaultBucket": "<demo-bucket>",
+      "pathStyle": false,
+      "maxConcurrentRequests": 4,
+      "requestTimeoutMs": 5000
+    }
+  }
+}
+```
+
+Run the connection test from the intended fleet. Confirm the runtime can reach the backend and
+that its identity has the required permissions. For remote endpoints, enable the backend's
+supported TLS configuration and verify certificates.
+
+## Flow JavaScript example
+
+Create a Flow with the following script, then run it with the configured fleet selected.
+`adapters.invoke` returns an envelope with `headers`, `attributes`, and decoded `payload`.
+Read business results from `.payload`; they are not top-level properties.
+
+```javascript
+const key = 'wasl-docs/demo-order.json';
+const stored = adapters.invoke('wasl-object-storage', {
+  connection: 'demo', operation: 'put', key,
+  payload: JSON.stringify({demoId: 'docs-order-1', status: 'NEW'})
+});
+const loaded = adapters.invoke('wasl-object-storage', {
+  connection: 'demo', operation: 'get', key
+});
+response.json({stored: stored.payload.stored, order: loaded.payload});
+```
+
+## Operations and results
+
+| Operation | Inputs | Decoded payload |
+| --- | --- | --- |
+| `put` / `upload` | `bucket` or configured default, `key`, `payload` | `stored`, `bytes`, `bucket`, `key` |
+| `get` / `download` | `bucket`, `key` | Object body; JSON is decoded into `payload` |
+| `list` | `bucket`, optional `prefix` | `keys`, `count` |
+| `delete` / `remove` | `bucket`, `key` | `deleted` |
+| `presign` | `bucket`, `key`, `expiresInSeconds` | Download URL result |
+
+## Behavior and limits
+
+- Providers are `filesystem`, `s3`, and `minio`. Azure Blob and Google Cloud Storage are not
+  providers in this connector.
+- S3 can use the AWS default credential chain when `accessKey` and `secretKey` are omitted.
+  Grant only the required bucket/prefix permissions to the runtime identity.
+- For MinIO, set `provider: 'minio'`, `endpoint`, `accessKey`, `secretKey`, and appropriate
+  `pathStyle`. For local filesystem tests, use `provider: 'filesystem'` and a disposable
+  `storageRoot`. Filesystem persistence requires a mounted volume when containers restart.
+- Flow decodes object bytes as UTF-8 before JSON parsing. The shown example is for text/JSON;
+  do not use it to promise lossless arbitrary binary downloads.
+- S3 presigning creates a GET download URL; an input `method` does not change that to an upload.
+  Default expiry is 900 seconds. Treat signed URLs as credentials until expiry.
+- Filesystem `publicBaseUrl` URLs are placeholders for an operator-managed serving layer,
+  not secure S3 signatures or an automatic public file server.
+
+## Verify and clean up
+
+Expect `stored: true` and the same JSON fields from the GET. Confirm the exact key with a backend
+client, then delete it with `operation: 'delete'`. List only prefix `wasl-docs/` to verify cleanup.
+Test missing-object handling without returning backend credentials or signed URLs to logs.
+
+After the isolated test, create a revision and [deploy it](/build/deployments) to the intended fleet.
+Repeat the operation through the actual gateway or Worker path with a consumer credential and
+check the backend side effect. Record the serving revision and correlation ID. Studio success
+alone does not prove runtime placement or consumer access.
+
+## Troubleshoot
+
+| Symptom | Check |
+| --- | --- |
+| Connection name not found | Named profile, installed plugin scope, active tenant, and fleet. |
+| Access denied | Resolved credential and backend resource permissions; do not widen tenant access. |
+| Timeout or capacity exhausted | Backend latency, request bounds, connection limits, and replica count. |
+| Empty results | Actual resource, filters, acknowledgement state, and backend data. |
+| Works in Studio only | Runtime plugin availability, fleet binding, deployed revision, and egress. |
+
+Use [traces](/operations/traces) and [structured log export](/operations/log-export) for diagnosis.
+Log resource names and safe error codes rather than credentials or message bodies.

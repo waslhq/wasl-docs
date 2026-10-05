@@ -21,13 +21,60 @@ systems that Wasl controls; retain the ID even when an upstream does not return 
 
 ## Configure tracing
 
-Use the Studio analytics configuration to set retention, sampling, and enabled event classes for a
-tenant. Keep a low-volume diagnostic profile for development and a reviewed profile for production;
-do not enable payload capture to compensate for missing ownership metadata.
+Start with minimal tracing for routine traffic and opt into detailed evidence for a bounded
+non-production diagnostic request or selected API. Check the current installed configuration before
+assuming payload capture or downstream propagation is enabled.
+
+### Trace one diagnostic request
+
+With a disposable App credential and the deterministic quickstart API:
+
+```bash
+curl --silent --show-error --include "$WASL_API_BASE_URL/orders/123" \
+  -H "x-api-key: $WASL_APP_API_KEY" \
+  -H 'x-debug-session: true'
+```
+
+Capture the new correlation ID and inspect **Observability → Trace**. This diagnostic header can
+request detailed API tracing; use it only where you intend to capture diagnostic evidence. Trace
+input may contain sensitive data even when standard credential headers are protected. Do not use
+production personal data just to demonstrate a timeline.
+
+### Trace a selected API
+
+In the API editor, use the detailed-tracing control for the method/path being investigated. Its
+Studio management contract is `/api/analytics/config/tracing/api?method=GET&path=<encoded-api-path>`:
+GET inspects state, PUT enables, and DELETE disables. A Developer or Admin can change the selected
+API's tracing within the tenant. Inspect the reported state, send a fresh request, and disable the
+extra capture when the diagnostic period ends. An unavailable control connection can prevent the
+change from taking effect; verify actual request evidence, not only the editor toggle.
+
+### Global controls
+
+`GET /api/analytics/config/tracing` reports `enabled`, `tracingEnabled`, `debugLogging`,
+`metricsEnabled`, `eventRetentionDuration`, and `maxEventsPerSecond`. Updating global controls with
+PUT requires platform-admin access; these are not ordinary per-tenant developer settings.
+The update accepts the boolean switches and `maxEventsPerSecond`. It preserves the current retention
+duration; do not send a guessed retention or sampling field and assume it took effect. There is no
+sampling option in this documented update contract. Read back the state after a change and verify a
+fresh trace. Arrange retention changes through the deployment's supported operator configuration.
+
+## Inspect Canvas and asynchronous evidence
+
+For Canvas execution, use its source/step trace view when available. Compare branch/iteration IDs,
+attempts, skipped/rejected/recovered steps, and final response. Parallel branches can overlap in
+time; timeline order alone does not establish a sequential business dependency. An inspection
+snapshot is bounded diagnostic data, not a full durable replay of the original input.
+
+For Worker, inspect the job ID, source, attempt, and terminal state along with its correlation
+evidence. A successful enqueue does not establish successful execution, and a new replay job can
+have a separate identity. For external targets/providers, compare the Wasl call outcome with the
+backend's own evidence before deciding whether to retry or compensate.
 
 ## Failure modes
 
-- `404` trace: wrong ID, tenant, retention window, or a runtime that did not emit a Wasl event.
+- `404` trace: wrong ID, tenant, retention window, or a runtime that did not emit a Wasl event; a missing
+  timeline does not prove the request never ran.
 - Missing child span: the adapter/provider/broker is outside the propagation boundary or timed out
   before an event was persisted.
 - Duplicate events: retries or a replayed Worker job; inspect event type and attempt number rather

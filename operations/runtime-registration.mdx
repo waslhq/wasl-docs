@@ -1,0 +1,99 @@
+---
+title: "Enroll and maintain fleet runtimes"
+description: "Register runtime members, verify identity and health, replace replicas, and retire safely."
+icon: "server"
+---
+
+Use **Operate → Runtimes** to manage fleets and their members. Fleets scope placement and connection
+bindings; a runtime process must enroll with the intended identity before Studio can manage it.
+Use an authorized operator account and a non-production fleet for the first enrollment.
+
+## Before registration
+
+- Choose the intended tenant, fleet, and runtime type: `api-gateway`, `ai-gateway`, `event-gateway`,
+  `worker`, or `mcp-gateway`. A2A remains Preview with different control-port behavior.
+- Provide a supported distribution/image, PostgreSQL connectivity, protected encryption/auth settings,
+  and the dependency configuration required by the runtime.
+- Make Studio reachable from the runtime's network and keep control ports private. Public consumer
+  ingress reaches the runtime HTTP port, not Studio's management APIs.
+- Use the secured [production profile](/operations/production) outside a disposable local setup.
+
+## Register from Studio
+
+1. Open **Operate → Runtimes**, choose/create the fleet, and open **Runtimes** in its workbench.
+2. Choose **Register runtime**. Select Docker, systemd, Kubernetes, or manual setup as offered.
+3. Set a unique display name and enrollment TTL. The wizard defaults to 60 minutes, with a maximum
+   of 24 hours. Choose a window appropriate for your installation process.
+4. Issue the token and review the generated deployment snippet. It contains credential material;
+   handle it in your protected deployment environment rather than a ticket or repository.
+5. Start the matching runtime using the snippet and the required database/secrets configuration.
+6. Wait for Studio to report a claimed runtime and a recent heartbeat in the correct fleet.
+
+Enrollment tokens are one-time and expire. If startup misses the window, issue a new token; repeated
+restarts with the same already-claimed token are not a re-enrollment strategy.
+
+## Persist a distinct runtime identity
+
+The runtime uses `WASL_CONTROL_PLANE_URL`, `WASL_RUNTIME_TOKEN` for initial enrollment, and
+`WASL_RUNTIME_DISPLAY_NAME` when configured. Persist the issued credential in a protected location
+using `WASL_RUNTIME_CREDENTIAL_FILE`. Each process instance needs its own credential path, including
+two replicas of the same runtime type. Do not clone a persisted identity onto another host/replica.
+
+The generated snippet is the recommended starting point. For manual source-checkout startup, an
+API Gateway example using secret environment injection is:
+
+```bash
+WASL_CONTROL_PLANE_URL="$WASL_STUDIO_URL" \
+WASL_RUNTIME_TOKEN="$WASL_ENROLLMENT_TOKEN" \
+WASL_RUNTIME_DISPLAY_NAME='docs-api-node-1' \
+WASL_RUNTIME_CREDENTIAL_FILE='/var/lib/wasl/runtime/docs-api-node-1.json' \
+./run-api-gateway.sh
+```
+
+The parent directory must be protected and writable by the runtime identity. Provide the rest of
+its required configuration separately. Match the launcher/image and fleet type; `gateway` is not
+an accepted API runtime type.
+
+## Verify placement and service
+
+1. Check displayed tenant, fleet, runtime type, instance ID, and fresh heartbeat.
+2. Run [liveness/readiness checks](/getting-started/verify) on the appropriate protected network.
+3. Inspect the deployment and loading status for the intended revision.
+4. Send an authorized synthetic request through the public consumer endpoint.
+5. Confirm its revision, response, correlation evidence, and backend effect.
+
+A ready process can still lack a usable fleet identity or active deployment. A heartbeat can be
+healthy while an individual target, consumer entitlement, or route fails.
+
+## Replace or maintain a replica
+
+Enroll the replacement with a new instance identity, verify dependencies and serving behavior, and
+only then move traffic. In multi-node deployments configure the required shared state and cluster
+mode using [HA guidance](/operations/clustering). Keep exactly the intended listener ownership for
+asynchronous consumption.
+
+The current fleet UI's Drain action is informational; do not treat it as a completed traffic-drain
+operation. Use your ingress/load-balancer/orchestrator to stop assigning new work, then account for
+in-flight requests, jobs, and listener deliveries before stopping a process. Verify the installed
+release's drain support before relying on a UI action for maintenance.
+
+## Remove and retire
+
+Remove a member from the fleet only after redirecting traffic and accounting for its work. Removing
+membership does **not** stop the operating-system/container process. Stop that process through your
+host/orchestrator workflow, revoke its unneeded registration identity, and remove its protected
+credential file under your retention policy. Confirm the fleet has the intended remaining members
+and the consumer path still behaves correctly.
+
+## Failure diagnosis
+
+| Symptom | Check |
+| --- | --- |
+| Token claim fails | Expiry, prior use, runtime type, Studio URL, and protected-network access. |
+| Duplicate or unexpected identity | A copied/shared credential path or stale instance configuration. |
+| Ready locally but absent/unhealthy in fleet | Enrollment identity, fleet membership, heartbeat reachability, and revocation. |
+| Runtime present but route missing | Destination fleet, active deployment, artifact/loading errors, and hostname. |
+| Requests fail after replacement | Replica dependency bindings, secrets, plugin availability, and shared-state configuration. |
+
+Keep safe IDs and timestamps in the change record, not token values. Continue with
+[deployments](/build/deployments), [Kubernetes](/operations/kubernetes), and [the runbook](/operations/runbook).

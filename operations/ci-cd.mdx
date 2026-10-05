@@ -1,0 +1,116 @@
+---
+title: "Test, release, and promote through CI/CD"
+description: "Repeatable fixture validation, authenticated replay, deployment gates, and ingress verification."
+icon: "arrows-rotate"
+---
+
+A release pipeline needs two kinds of evidence: repeatable design-time tests and requests against
+the deployed runtime. Promote the same reviewed bundle revision between fleets while each fleet
+supplies its own targets, credentials, and plugin configuration.
+
+## Prepare the project and runner
+
+1. Save synthetic test cases in Studio and export a versioned `.flow-tests.json` file.
+2. Review redaction and check the file into your integration project beside its release record.
+3. Use a Wasl source checkout with Node.js 22 or later for the fixture runner. The runner is not
+   included as a generic command in every binary distribution.
+4. Prepare the test Studio tenant, bundle/Flow, linked API, revision, targets, and plugins. The
+   runner replays cases; it does not create those resources.
+5. Give CI only the tenant access it needs. Keep Studio on a protected management network.
+
+## Validate without credentials
+
+From the Wasl source checkout, point to the exported fixture:
+
+```bash
+node scripts/flow-test.mjs --file '<integration-project>/tests/orders.flow-tests.json' --validate-only
+```
+
+A zero exit status means the file is structurally valid. It does not execute the Flow or prove a
+backend, policy, or gateway route works.
+
+## Replay against test Studio
+
+Supply these variables through the CI secret/environment configuration: `WASL_STUDIO_PASSWORD`,
+`WASL_STUDIO_URL`, `WASL_CI_USERNAME`, `WASL_TENANT_ID`, `WASL_TEST_FLEET`, and
+`WASL_BUNDLE_REVISION`. If the test API requires a consumer key, inject `WASL_FLOW_TEST_HEADERS`
+as a secret JSON object, for example `{"x-api-key":"<test-app-key>"}`.
+Do not echo those variables or enable shell command tracing.
+
+```bash
+node scripts/flow-test.mjs \
+  --file '<integration-project>/tests/orders.flow-tests.json' \
+  --studio-url "$WASL_STUDIO_URL" \
+  --tenant "$WASL_TENANT_ID" --fleet "$WASL_TEST_FLEET" \
+  --revision "$WASL_BUNDLE_REVISION" \
+  --login --username "$WASL_CI_USERNAME" \
+  --junit flow-results.xml --report flow-results.json
+```
+
+Fail the pipeline on a nonzero runner exit. Save reports in restricted CI artifacts and review
+whether response data needs further redaction. Cases execute sequentially without automatic retries;
+a test can perform real backend writes. Use unique synthetic business IDs and deliberate cleanup.
+The runner logs out after execution and keeps its session in memory.
+
+## Release gates
+
+| Gate | Required evidence |
+| --- | --- |
+| Contract | Valid fixtures and assertions for status, stable body fields, and important headers. |
+| Behavior | Happy path, invalid input, denied credential, backend rejection, and bounded timeout. |
+| Revision | Exact reviewed revision number; no changes after the successful review/test cycle. |
+| Dependencies | Target bindings, secret refs, plugin versions, and supported backend profile. |
+| Placement | Preflight for the destination fleet and healthy intended runtime members. |
+| Consumer | Product/Plan operation and fleet access plus a disposable authorized App. |
+| Recovery | Known-good prior revision and a tested rollback/verification procedure. |
+
+## Deploy and promote
+
+Use Studio **Deployments** to preflight and deploy the exact reviewed revision to the test fleet.
+After passing ingress checks, deploy the same revision to the next fleet. Promotion does not copy
+credentials and does not require editing Flow source.
+
+For an authenticated management API integration, the supported routes include
+`POST /api/deployments/preflight`, `POST /api/deployments`, and
+`POST /api/deployments/rollback`. Deployment/rollback bodies identify `bundleName`, `fleetSlug`,
+and `revisionNumber`. Use the Studio tenant session and preserve your organization's release gate.
+There is no generic `/promote` endpoint. Follow [deployment contracts](/build/deployments) rather
+than substituting a consumer App key for management authentication.
+
+Record the CI run, revision, destination fleet, dependency versions, preflight outcome, and approval
+in your release record. Restrict production deployment credentials independently of test credentials.
+
+## Verify actual ingress
+
+For the deterministic API in [the quickstart](/quickstart), inject the public base URL and test key
+into protected variables, then assert both an allowed and a missing-key request:
+
+```bash
+set -eu
+TASK_SMOKE_DIR=$(mktemp -d)
+trap 'rm -rf "$TASK_SMOKE_DIR"' EXIT
+TASK_STATUS=$(curl --silent --show-error --output "$TASK_SMOKE_DIR/body.json" \
+  --write-out '%{http_code}' "$WASL_API_BASE_URL/orders/123" \
+  -H "x-api-key: $WASL_APP_API_KEY" -H 'accept: application/json')
+test "$TASK_STATUS" = '200'
+node --input-type=module -e '
+  import fs from "node:fs";
+  const body = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  if (body.id !== "123" || body.status !== "accepted" || body.source !== "flow") process.exit(1);
+' "$TASK_SMOKE_DIR/body.json"
+TASK_DENIED=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+  "$WASL_API_BASE_URL/orders/123")
+test "$TASK_DENIED" = '401'
+```
+
+Adjust assertions to your API's actual contract and authentication policy. Verify serving revision,
+correlation evidence, and downstream effects as well as status. For Worker, wait for terminal job
+success; `202` alone is insufficient. For event consumers, verify delivery/acknowledgement. For AI
+and MCP, verify the selected surface and grants. Repeat after promotion and rollback.
+
+## Failed release and cleanup
+
+Stop promotion when any gate fails. Roll back placement to the known-good revision, then rerun
+fresh ingress checks. Bundle rollback does not reverse database migrations or downstream writes;
+use [upgrade procedures](/operations/deployment-upgrades) for those boundaries.
+Revoke disposable credentials, remove only test data, and retain restricted diagnostic evidence.

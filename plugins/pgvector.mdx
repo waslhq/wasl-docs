@@ -1,0 +1,108 @@
+---
+title: "pgvector retrieval and embeddings"
+description: "Configure connections, run Flow JavaScript operations, and verify backend effects."
+icon: "vector-square"
+---
+
+The `wasl-pgvector` connector is **Beta**. Qualify the installed plugin version against your backend,
+TLS, failure recovery, and workload before production. A simulation or connection test alone does
+not establish production readiness.
+
+## Prerequisites and setup
+
+Use a disposable backend resource and synthetic data for these examples. Install the signed
+plugin through [Marketplace](/plugins/marketplace), then open its fleet configuration in Studio.
+Select the same tenant and fleet you will use for Flow testing and deployment. Replace endpoint
+and credential placeholders in protected configuration; do not commit credentials into bundles.
+
+```json
+{
+  "connections": {
+    "demo": {
+      "jdbcUrl": "jdbc:postgresql://<postgres-host>:5432/wasl_demo",
+      "username": "<database-user>",
+      "password": "<database-password>",
+      "table": "docs_vectors",
+      "dimension": 3,
+      "poolEnabled": true,
+      "poolMinSize": 0,
+      "poolMaxSize": 4,
+      "poolBorrowTimeoutMs": 3000
+    }
+  }
+}
+```
+
+Run the connection test from the intended fleet. Confirm the runtime can reach the backend and
+that its identity has the required permissions. For remote endpoints, enable the backend's
+supported TLS configuration and verify certificates.
+
+## Flow JavaScript example
+
+Create a Flow with the following script, then run it with the configured fleet selected.
+`adapters.invoke` returns an envelope with `headers`, `attributes`, and decoded `payload`.
+Read business results from `.payload`; they are not top-level properties.
+
+```javascript
+adapters.invoke('wasl-pgvector', {
+  connection: 'demo', operation: 'createCollection', dimension: 3
+});
+adapters.invoke('wasl-pgvector', {
+  connection: 'demo', operation: 'upsert',
+  items: [{id: 'docs-order-1', content: 'Synthetic order',
+    embedding: [1, 0, 0], metadata: {source: 'docs-demo'}}]
+});
+const result = adapters.invoke('wasl-pgvector', {
+  connection: 'demo', operation: 'query', embedding: [1, 0, 0], topK: 1
+});
+response.json({matches: result.payload.matches});
+```
+
+## Operations and results
+
+| Operation | Inputs | Decoded payload |
+| --- | --- | --- |
+| `createCollection` | Optional `collection`, `dimension` | `collection`, `dimension`, `created` |
+| `upsert` | `items` with `id`, `content`, `embedding`, `metadata` | `upserted` |
+| `query` / `search` | `embedding`, positive `topK` | `matches` with `id`, `content`, `metadata`, `score` |
+| `delete` | `id` | `deleted` |
+
+## Behavior and limits
+
+- This connector requires PostgreSQL with the `vector` extension. Collection creation attempts
+  extension/table creation; have an operator provision them if the runtime identity lacks DDL rights.
+- All vectors must match the table dimension. The three-dimensional vectors above are synthetic
+  smoke-test data, not production embeddings. Use a single compatible embedding model and dimension
+  for stored documents and queries.
+- Scores use cosine similarity. Choose relevance thresholds using your own retrieval evaluation;
+  a top result alone is not evidence of a correct answer.
+- `createCollection` does not migrate an existing table's vector dimension. Use a new collection
+  and re-embed for a model/dimension change.
+- Pools multiply across replicas and connection profiles. Budget their total against database
+  capacity. Simulation cannot qualify real database performance or authorization.
+
+## Verify and clean up
+
+Expect the first match to have ID `docs-order-1` and a score near 1. Inspect the row in the demo
+table, then delete it with `operation: 'delete', id: 'docs-order-1'`. Repeat the query and
+confirm the row is absent. Remove the table only if it was dedicated to this example.
+For governed retrieval, pair the connection with [AI policies](/policies/ai) and test tenant,
+retention, and access boundaries independently of similarity scoring.
+
+After the isolated test, create a revision and [deploy it](/build/deployments) to the intended fleet.
+Repeat the operation through the actual gateway or Worker path with a consumer credential and
+check the backend side effect. Record the serving revision and correlation ID. Studio success
+alone does not prove runtime placement or consumer access.
+
+## Troubleshoot
+
+| Symptom | Check |
+| --- | --- |
+| Connection name not found | Named profile, installed plugin scope, active tenant, and fleet. |
+| Access denied | Resolved credential and backend resource permissions; do not widen tenant access. |
+| Timeout or capacity exhausted | Backend latency, request bounds, connection limits, and replica count. |
+| Empty results | Actual resource, filters, acknowledgement state, and backend data. |
+| Works in Studio only | Runtime plugin availability, fleet binding, deployed revision, and egress. |
+
+Use [traces](/operations/traces) and [structured log export](/operations/log-export) for diagnosis.
+Log resource names and safe error codes rather than credentials or message bodies.
