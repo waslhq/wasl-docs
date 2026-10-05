@@ -108,6 +108,25 @@ check that the entire output was deployed at the built prefix and clear stale HT
 Deploy each build atomically where supported. The preview server binds loopback and is for local
 verification; use your static host or web server for production.
 
+## Prepare a checked hosting artifact
+
+Run **Build hosting artifact** from GitHub Actions once this workflow is on the default branch.
+Select the Wasl source commit/tag/branch, the optional site origin, and optional path prefix.
+The workflow checks public documentation against that exact Wasl checkout, runs the example
+fixtures, builds the site, verifies all public routes/assets, and uploads the complete `dist/`
+contents as `wasl-docs-site-<run-id>`. It does not publish to a hosting provider.
+
+For a private Wasl source repository, configure `WASL_SOURCE_READ_TOKEN` with read access to
+`waslhq/wasl`; the default repository token might not have access across repositories. A missing
+checkout or stale implementation review fails the build. See
+[GitHub artifact download instructions](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/downloading-workflow-artifacts).
+Artifacts expire after 14 days; retain the validated output with your release records.
+
+Deploy the extracted contents at the exact origin/path used for the build. Include `pagefind/`
+and diagram modules, and check a deep URL, search result, downloadable example, and missing URL
+after publishing. Keep the prior complete build for rollback. Rebuild whenever the origin or path
+changes. Live connector qualification remains a separate check in the Wasl source repository.
+
 ## Content structure
 
 - `getting-started/`: role-based paths, installation, Studio orientation, first request, runtime quickstarts.
