@@ -5,28 +5,32 @@ icon: "globe"
 ---
 
 This page is a deliberately short support boundary. Provider, client, and transport details can
-change; use the generated compatibility matrices in an owner-approved release for exact qualification.
+change; match the installed version and confirm the provider/model and transport capability
+with your operator before depending on a Preview feature.
 
 ## API Gateway
 
 The API Gateway serves bundle-defined HTTP APIs, Flow(JS), direct proxies, mocks, policies, targets,
 adapters, and deployment-aware tenant/fleet routing. Flow execution uses GraalJS and the documented
-request/response bindings.
+request/response bindings. [Flow Canvas](/build/flow-canvas) is a Preview visual plan authoring
+option; existing script and resource mapping execution remain supported.
 
 ## AI Gateway
 
-The declared OpenAI-shaped surface is:
+The primary OpenAI-shaped surface is:
 
 - `POST /v1/chat/completions` — buffered and SSE responses.
 - `POST /v1/embeddings` — buffered embeddings for qualified provider/model combinations.
 - `GET /v1/models` — plan-filtered model catalog.
-- `GET /v1/jobs/{jobId}` — disabled by default and Preview when enabled.
+- [Responses](/api-reference/ai/responses) — stateless text compatibility; streaming uses Responses events.
+- [Jobs and background retrieval](/api-reference/ai/jobs) — database-backed Preview, disabled by default; protect retrieval with a caller-ownership boundary.
+- [Feedback](/api-reference/ai/feedback) — database-backed Preview; requires a separately enforced access boundary.
 
 Responses and streaming frames use OpenAI shapes; provider-native payloads are translated server-side.
 OpenAI, Anthropic, and Gemini have qualification evidence for specific tested provider/model
 combinations. Azure OpenAI, Vertex, and Bedrock are Preview; discovery or a successful connection
-check alone does not prove endpoint compatibility. Other OpenAI endpoints are outside
-the current declared surface.
+check alone does not prove endpoint compatibility. Images, audio, realtime, batch/files, and
+fine-tuning are outside the declared surface.
 
 ## Event Gateway
 
@@ -59,3 +63,10 @@ Task state is in memory and message execution remains synchronous. Read the
 ## Next steps
 
 Use [terminology](/reference/terminology) to translate UI labels into runtime records, then choose a [gateway guide](/gateways/overview).
+
+## MCP packaging boundary
+
+Stateless transport removes protocol session affinity. The shipped MCP Helm deployment currently
+restricts MCP to one replica and disables its HPA; this is a packaging/support limit, even though
+the served protocol is stateless. Do not infer a qualified multi-replica installation from the
+protocol alone. See [clustering](/operations/clustering).

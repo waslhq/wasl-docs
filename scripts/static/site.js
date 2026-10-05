@@ -1,0 +1,87 @@
+import { searchTerm } from './search-utils.js';
+const base = document.documentElement.dataset.base || '';
+const dialog = document.querySelector('#search-dialog');
+let searchReady = false;
+function openSearch() {
+  if (!searchReady) {
+    if (!window.PagefindUI) {
+      document.querySelector('#search').textContent = 'Search could not load. Reload the page and try again.';
+    } else {
+      new window.PagefindUI({ element: '#search', showImages: false, showSubResults: true,
+        baseUrl: `${base}/`, bundlePath: `${base}/pagefind/`, resetStyles: false, processTerm: searchTerm, showEmptyFilters: false });
+      searchReady = true;
+    }
+  }
+  dialog.showModal();
+  document.querySelector('#open-search').setAttribute('aria-expanded', 'true');
+  dialog.querySelector('input')?.focus();
+}
+document.querySelector('#open-search').addEventListener('click', openSearch);
+dialog.addEventListener('close', () => { document.querySelector('#open-search').setAttribute('aria-expanded', 'false'); document.querySelector('#open-search').focus(); });
+document.querySelector('#close-search').addEventListener('click', () => dialog.close());
+dialog.addEventListener('click', event => { if (event.target === dialog) {
+  const rect = dialog.getBoundingClientRect();
+  if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+} });
+document.addEventListener('keydown', event => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault(); if (dialog.open) dialog.close(); else openSearch();
+  }
+});
+document.querySelector('#theme-toggle').addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('wasl-docs-theme', theme); } catch { /* Optional preference. */ }
+});
+const menu = document.querySelector('#menu-toggle');
+menu.addEventListener('click', () => {
+  const expanded = menu.getAttribute('aria-expanded') !== 'true';
+  menu.setAttribute('aria-expanded', String(expanded));
+  document.querySelector('#sidebar').classList.toggle('is-open', expanded);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+    menu.click(); menu.focus();
+  }
+});
+for (const button of document.querySelectorAll('.copy-code')) {
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(button.parentElement.querySelector('code').textContent);
+      button.textContent = 'Copied';
+    } catch { button.textContent = 'Select code to copy'; }
+    setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+  });
+}
+if ('IntersectionObserver' in window) {
+  const links = [...document.querySelectorAll('.toc a')];
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) {
+      for (const link of links) link.classList.toggle('active', link.hash === `#${entry.target.id}`);
+    }
+  }, { rootMargin: '-10% 0px -65% 0px' });
+  for (const heading of document.querySelectorAll('.prose h2[id], .prose h3[id]')) observer.observe(heading);
+}
+const diagrams = document.querySelectorAll('code.language-mermaid');
+if (diagrams.length) {
+  try {
+    const { default: mermaid } = await import(`${base}/assets/mermaid/mermaid.esm.min.mjs`);
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
+      theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'neutral' });
+    let index = 0;
+    for (const code of diagrams) {
+      try {
+        const { svg } = await mermaid.render(`diagram-${index++}`, code.textContent);
+        const view = document.createElement('div');
+        view.className = 'mermaid-diagram'; view.innerHTML = svg;
+        code.parentElement.before(view); code.parentElement.hidden = true;
+      } catch {
+        const status = document.createElement('p'); status.className = 'diagram-status';
+        status.textContent = 'Diagram source shown below.'; code.parentElement.before(status);
+      }
+    }
+  } catch { /* Keep the readable diagram source if the renderer fails to load. */ }
+}
+
+// Close mobile navigation after following a page link. Escape remains keyboard-accessible.
+document.querySelector('#sidebar').addEventListener('click', event => { if (event.target.closest('a') && menu.getAttribute('aria-expanded') === 'true') menu.click(); });

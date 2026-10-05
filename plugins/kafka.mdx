@@ -1,0 +1,218 @@
+---
+title: "Kafka from Flow JS"
+description: "Configure producer and consumer connections, publish keyed JSON records, inspect acknowledgements, and choose a Worker listener for continuous processing."
+icon: "tower-broadcast"
+---
+
+Use `wasl-kafka` to publish records from a Flow. A producer result reports the broker acknowledgement,
+topic, partition, and offset. Continuous background consumption belongs on a Worker listener;
+a synchronous `consume` operation performs a bounded poll inside the Flow call.
+
+These examples use a test topic named `wasl.docs.orders` and an API route
+`POST /adapter-demo/events`. Create the topic with your broker administration tools first and
+use an isolated test consumer group. Check [backend support](/plugins/adapters#production-support-profiles)
+and install the plugin through [Marketplace](/plugins/marketplace).
+
+## Configure named connections
+
+Configure the plugin for the fleet that executes the Flow:
+
+```json
+{
+  "producers": {
+    "ordersProducer": {
+      "bootstrapServers": "<broker-host>:9092",
+      "defaultTopic": "wasl.docs.orders",
+      "allowedTopics": ["wasl.docs.orders"],
+      "connectTimeoutMs": 5000,
+      "properties": {"security.protocol":"PLAINTEXT","acks":"all"}
+    }
+  },
+  "consumers": {
+    "ordersReader": {
+      "bootstrapServers": "<broker-host>:9092",
+      "groupId": "wasl-docs-reader",
+      "topics": ["wasl.docs.orders"],
+      "autoOffsetReset": "earliest",
+      "pollIntervalMs": 500,
+      "sessionTimeoutMs": 45000,
+      "heartbeatIntervalMs": 3000,
+      "properties": {"security.protocol":"PLAINTEXT"}
+    }
+  },
+  "clientPool": {
+    "maxProducerClients": 4,
+    "maxConsumerClients": 4,
+    "acquireTimeoutMs": 1000,
+    "idleTimeoutMs": 300000
+  },
+  "circuitBreaker": {"enabled":true,"failureThreshold":5,"openDurationMs":30000}
+}
+```
+
+The plaintext transport above is for an isolated local test. For authenticated brokers, set the
+appropriate Kafka security properties on both connection types. For example, an operator-managed
+SASL/SSL connection can contain this `properties` object:
+
+```json
+{
+  "security.protocol": "SASL_SSL",
+  "sasl.mechanism": "PLAIN",
+  "sasl.jaas.config": "env:DEMO_KAFKA_JAAS",
+  "ssl.endpoint.identification.algorithm": "https"
+}
+```
+
+The environment reference must resolve to the full broker-appropriate JAAS value on the executing
+process. Use your broker's required mechanism, CA trust, and access controls. Keep credentials in
+private environment/secret configuration and verify they are available to both connection tests
+and runtime calls.
+
+| Setting | Purpose |
+|---|---|
+| `producers.<name>` | Named producer selected with the Flow's `connection` option. |
+| `bootstrapServers` | Bootstrap addresses reachable from the runtime; the broker's advertised addresses must also be reachable. |
+| `defaultTopic` | Used when an operation omits `topic`. |
+| `allowedTopics` | Allowlist for producer topics. Keep the example API bound to an approved topic. |
+| `properties` | Kafka client properties, including transport, authentication, and producer acknowledgements. |
+| `consumers.<name>.groupId` | Offset ownership for the consumer group. Use a separate demonstration group. |
+| `topics` | Consumer subscriptions; synchronous consume reads these configured topics. |
+| `autoOffsetReset` | Position when the group has no usable committed offset: `earliest`, `latest`, or `none`. |
+| `sessionTimeoutMs` / `heartbeatIntervalMs` | Group liveness. Heartbeat must be less than session timeout and both must fit broker limits. |
+| `clientPool` | Bounds producer instances, concurrent synchronous consumers, and waits for capacity. |
+| `circuitBreaker` | Fail-fast behavior after repeated connection/operation failures. |
+
+Run **Test Connection** in the selected fleet. The Kafka health path uses a cluster metadata
+request. Then test an actual permitted publish: cluster discovery alone does not prove topic write
+permissions. When Wasl runs on the host and Kafka runs in Docker, use the host-reachable advertised
+address. A container's `localhost` refers to that container.
+
+## Publish a keyed JSON event
+
+Create a Flow(JS), paste this script, and attach it to `POST /adapter-demo/events`:
+
+```javascript
+const body = request.body || {};
+const orderId = Number(body.orderId);
+const eventId = String(body.eventId || '');
+if (!Number.isSafeInteger(orderId) || orderId < 1 ||
+    !/^[A-Za-z0-9_-]{1,64}$/.test(eventId)) {
+  response.status = 400;
+  response.json({error: 'Provide a positive orderId and a stable eventId'});
+  return;
+}
+
+const event = {eventId, orderId, type: 'order.changed', correlationId: flow.correlationId};
+const result = adapters.invoke('wasl-kafka', {
+  connection: 'ordersProducer',
+  operation: 'produce',
+  topic: 'wasl.docs.orders',
+  key: String(orderId),
+  payload: JSON.stringify(event)
+});
+if (result.attributes.status !== 'ACK') {
+  throw new Error('Kafka did not acknowledge the event');
+}
+response.status = 200;
+response.json({
+  eventId,
+  topic: result.attributes.topic,
+  partition: result.attributes.partition,
+  offset: result.attributes.offset
+});
+```
+
+`payload` supplies record bytes; `key` supplies the Kafka key. `attributes.status` is the adapter
+acknowledgement, rather than an HTTP response status. The returned `payload` may be decoded from
+JSON by the Flow binding; use the acknowledgement metadata to confirm publishing.
+
+A broker ACK confirms the publish operation returned successfully. It does not confirm a consumer
+processed the event. Persist and deduplicate `eventId` in the consumer when repeats would cause
+incorrect side effects. A Kafka record key selects ordering/partition behavior; it is not a duplicate
+suppression mechanism.
+
+## Verify the deployed API
+
+Test the script, run the API policy test, deploy the revision, and entitle your test App through a
+Product/Plan. Then call:
+
+```bash
+API_BASE_URL='http://<tenant-slug>.<fleet-slug>.localhost:8090'
+APP_API_KEY='<portal-issued-app-key>'
+curl --fail-with-body "${API_BASE_URL}/adapter-demo/events" \
+  -H "x-api-key: ${APP_API_KEY}" -H 'content-type: application/json' \
+  --data '{"eventId":"docs-event-101","orderId":101}'
+```
+
+The response has this shape; partition and offset values depend on your broker:
+
+```json
+{"eventId":"docs-event-101","topic":"wasl.docs.orders","partition":0,"offset":42}
+```
+
+Use the broker's consumer tool with a separate test group and verify the JSON record contains the
+same `eventId`, `orderId`, and correlation ID. Test invalid input (`400`), a disallowed topic, and
+broker unavailability. A failure or timeout can leave the publish outcome uncertain; do not blindly
+retry a business event without a deduplication strategy.
+
+## Perform a bounded consume
+
+Use this as a dedicated test Flow, not a public production read API:
+
+```javascript
+const result = adapters.invoke('wasl-kafka', {
+  connection: 'ordersReader',
+  operation: 'consume',
+  maxMessages: 5,
+  timeoutMs: 3000,
+  pollIntervalMs: 500
+});
+const records = Array.from(result.payload || []);
+response.json({
+  count: result.attributes.count,
+  records: records.map(record => ({
+    topic: record.topic,
+    partition: record.partition,
+    offset: record.offset,
+    key: record.key,
+    event: JSON.parse(record.payload)
+  }))
+});
+```
+
+This decoder assumes every record on the demonstration topic is JSON. Decide how to handle malformed
+records in your own integration. Empty results are normal when no record is available within the
+poll window or offsets have already advanced.
+
+The adapter commits offsets before returning a successful synchronous consume result. Later Flow
+failure does not undo that commit. Do not use this pattern when business work must finish before
+acknowledgement. The timeout bounds polling, but connection, group join, and commit also contribute
+to the total call time; keep the runtime execution budget in mind.
+
+## Use a Worker for continuous processing
+
+Follow [Event and Worker integration](/tutorials/event-worker) when a listener should enqueue
+background jobs. Configure the listener's connection/topic/group, attach it to the intended bundle
+revision, deploy that revision to its Worker placement, and verify both the listener and job state.
+A listener hands work to the Worker; Kafka producer success does not prove enqueue or job success.
+Design job side effects for repeated deliveries and verify retries and dead-letter behavior.
+
+## Troubleshooting and operations
+
+| Symptom | Check |
+|---|---|
+| Bootstrap servers required | Correct named producer/consumer and its broker configuration. |
+| Metadata works but publish fails | Topic existence, allowlist, broker ACLs, and producer security settings. |
+| Host test works but runtime fails | Bootstrap and advertised listener addresses from the runtime's network. |
+| Consume returns no records | Topics, committed offsets, reset policy, competing group members, and poll duration. |
+| Capacity timeout or circuit open | Active clients, pool limits, breaker state, and broker health. |
+| Duplicate events | Caller retries, uncertain publish outcomes, and consumer deduplication. |
+
+Inspect broker metadata and adapter duration in [traces](/operations/traces). Use redacted synthetic
+events when enabling payload capture. Remove only your test topic/group through the broker's normal
+administration workflow when the demonstration is finished.
+
+## Next steps
+
+Combine a database read and Kafka publish with [adapter recipes](/build/flow-js-adapters), or configure
+[Worker operations](/gateways/worker) for durable asynchronous work.

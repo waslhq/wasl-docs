@@ -1,0 +1,38 @@
+---
+title: "response binding"
+description: "Write explicit status, headers, JSON, and text responses."
+icon: "arrow-right-from-bracket"
+---
+
+## Properties and methods
+
+| Member | Contract |
+|---|---|
+| `status` / `setStatus(code)` | Sets the result status. Use an HTTP status appropriate to your API contract. |
+| `content` / `setContent(value)` | Sets raw response content. Choose its content type explicitly. |
+| `headers` / `getHeaders()` | Current response headers. |
+| `getHeader(name)` / `setHeader(name, value)` | Reads/updates a header; `null` removes it. |
+| `json(value)` | Serializes a value and sets `application/json; charset=utf-8`. Use JSON-compatible values. |
+| `json()` | Reads the current response as JSON when parseable, otherwise as text; absent content returns null. |
+
+`response.body` is not the documented response member. Returning from an ordinary script is not a substitute for writing `response`. Legacy ordinary scripts clear content on `json(null)`; a structured Canvas/module outcome retains JSON null. Choose an explicit non-null response object when you need identical behavior across implementation styles.
+
+## JSON example
+
+```javascript
+response.status = 201;
+response.setHeader('x-correlation-id', flow.correlationId);
+response.json({created: true});
+```
+
+Verify status, content type, JSON body, and correlation header through the deployed API. Response policies may transform the final wire result.
+
+## Text example
+
+```javascript
+response.status = 200;
+response.setHeader('content-type', 'text/plain; charset=utf-8');
+response.content = 'ready';
+```
+
+Worker persists the job outcome rather than sending this as a client HTTP exchange. Module entries return JSON and use the module contract; Canvas uses Result. Continue with [HTTP calls](/reference/flow/http).

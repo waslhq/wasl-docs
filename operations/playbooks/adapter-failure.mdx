@@ -1,0 +1,28 @@
+---
+title: "Adapter or connection operation failed"
+description: "Resolve installed aliases, fleet configuration, credentials, and backend failures."
+icon: "plug"
+---
+
+## Symptom
+
+A Flow cannot find an adapter/connection, JDBC cannot load a driver, or Kafka/Redis operations fail.
+
+## Before you begin
+
+Record the operation, installed plugin version, selected connection, tenant/fleet, runtime, revision, and sanitized error. Use a disposable database/table, topic, or key for writes.
+
+## Diagnose
+
+1. Confirm the installed alias and explicit connection name match the [adapter helper contract](/reference/flow/adapters).
+2. Confirm configuration was saved for the fleet executing the request. Studio and the data plane can have different network and secret access.
+3. Resolve the configured secret privately and verify backend permissions. Never substitute a password in Flow source as a diagnostic shortcut.
+4. For JDBC check the configured driver and bound parameter count; for Kafka check topic access and acknowledgment attributes; for Redis check operation-specific option names.
+5. Compare a valid empty result with a thrown failure. An empty query or poll is not an outage.
+6. Inspect circuit state and the first connector failure; repeated retries can conceal the original cause.
+
+## Fix, verify, and cleanup
+
+Correct the narrow failed dependency and retest normal, empty, invalid-input, and required-operation failure cases. Validate a deployed invocation after the Studio connection test. Delete only disposable keys/events/rows you created. Repeated writes may require deduplication; retry does not guarantee exactly-once effects.
+
+Continue with [adapter recipes](/build/flow-js-adapters) and [runnable examples](/build/examples).

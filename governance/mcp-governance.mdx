@@ -64,9 +64,18 @@ server and select tools in a Product Plan. A consumer creates or receives an App
 subscribes to the plan. Revoking the subscription removes access immediately; freezing an agent
 blocks discovery and calls while the operational record remains auditable.
 
-Subscription approval controls whether an App may subscribe. It is not synchronous per-call human
-approval. For high-risk operations, bind the tool to Worker so the call returns a job identifier and
-can receive out-of-band review while scope, caps, and audit still apply.
+Subscription approval controls whether an App may subscribe. Per-call human approval is a
+separate gate for tools configured as approval-required. With database-backed approval configured,
+the gateway creates a request bound to the agent, server, tool, and exact arguments, then holds
+for up to `MCP_APPROVAL_HOLD_MS` (default 30,000 ms). An administrator reviews it in Studio
+**MCP → Approvals**. Approved calls consume approval once before dispatch.
+
+If the decision is still pending, the result has `_meta.status: "approval_pending"` and
+`_meta.waslApprovalId`; this is not a completed business operation even when `isError` is false.
+After approval, retry the same call and arguments. Changed arguments require a different approval.
+Without the approval store wired, an approval-required tool fails closed. For longer-running work,
+use a Worker binding and a separately designed review workflow rather than holding an HTTP call
+indefinitely.
 
 ## Protocol integrity
 

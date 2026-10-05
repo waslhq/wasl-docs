@@ -30,11 +30,11 @@ http://<tenant-slug>.<fleet-slug>.localhost:8090/<api-path>
 
 ## Response
 
-The response is whatever the Flow writes — typically JSON with an explicit content type. The
-gateway adds correlation metadata usable for tracing:
-
-<ResponseField name="status" type="number">HTTP status written by the Flow (default `200`).</ResponseField>
-<ResponseField name="correlationId" type="string">Correlation ID propagated across gateway, policies, adapters, and async workers; usable in Studio **Observability → Trace**.</ResponseField>
+The body and HTTP status follow the configured API style: a Flow writes them, a proxy forwards
+the downstream response, and a mock uses its configured response. Policies can reject or transform
+the response. There is no universal `status` or `correlationId` JSON field added to every body.
+Read the `X-Correlation-ID` response header and use it in **Observability → Trace**.
+A Flow response defaults to HTTP `200` unless the implementation sets another status.
 
 ## Request example
 
@@ -63,7 +63,7 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
 
 | Code | Meaning |
 | --- | --- |
-| `200` | Flow completed successfully. |
+| `200` | Successful HTTP response as reported by the API implementation; verify the body and backend effect. |
 | `401` | Missing, malformed, or revoked App key. |
 | `403` | Valid key without subscription, Plan scope, or published surface. |
 | `404` | API not deployed to the requested fleet, or hostname resolved no tenant/fleet. |

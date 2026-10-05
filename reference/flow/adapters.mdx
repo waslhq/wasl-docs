@@ -1,0 +1,44 @@
+---
+title: "adapters binding"
+description: "Operation options, SQL helper results, plugin envelopes, and failure boundaries."
+icon: "plug"
+---
+
+## Methods
+
+| Signature | Result |
+|---|---|
+| `invoke(alias, options)` | Plugin operation envelope; payload and attributes depend on the adapter operation. |
+| `query(alias, sqlOrOptions)` | Extracted query rows when the plugin supplies row attributes. |
+| `queryJson(alias, sqlOrOptions)` / `queryAsList(alias, sqlOrOptions)` | Copied query result suitable for guest JSON use. SQL plugins normally return a row array. |
+| `update(alias, sqlOrOptions)` | Normalized mutation result, commonly `updated` and `success`. |
+| `updateCount(alias, sqlOrOptions)` | Numeric update count. Prefer the full result when success metadata matters. |
+| `metrics(alias)` | Query/update/failure counters and last duration. A missing declared binding returns zero counters; this is not a connectivity test. |
+
+Use `{connection, sql, params}` for parameterized SQL helpers. `invoke` uses operation-specific options: Kafka produce expects `topic`, `key`, and `payload`; Redis set expects `key`, `value`, and optional TTL. These are not interchangeable generic envelopes.
+
+## Example
+
+```javascript
+const rows = adapters.queryJson('wasl-jdbc', {
+  connection: 'ordersDb',
+  sql: 'SELECT id, status FROM wasl_doc_orders WHERE id = ?',
+  params: [101]
+});
+if (rows.length === 0) {
+  response.status = 404;
+  response.json({error: 'Order not found'});
+  return;
+}
+response.json({order: rows[0]});
+```
+
+The plugin must be installed, configured for the executing fleet, and reachable from that runtime. Aliases and connection references are resolved by the installed binding/configuration; use the verified [adapter recipes](/build/flow-js-adapters#helper-and-result-reference).
+
+## Failures and effects
+
+Loading, credentials, connection, driver, circuit, or operation errors may throw before a result exists. Inspect required acknowledgment attributes on operations such as Kafka publish. Querying an empty table is a valid result, not necessarily a connection failure. A successful mutation/publish is not undone by a later script error.
+
+Keep SQL values in `params`; never concatenate untrusted filters. General adapter calls are not supported inside Canvas parallel branches. Worker job retries can repeat side effects; design deduplication before enabling them.
+
+Continue with [JDBC](/plugins/jdbc), [Kafka](/plugins/kafka), [Redis](/plugins/redis), or [adapter troubleshooting](/operations/playbooks/adapter-failure).

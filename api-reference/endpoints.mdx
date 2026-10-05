@@ -24,7 +24,10 @@ from the hostname.
 | `POST` | `/v1/chat/completions` | Bearer | [Buffered or streaming chat](/api-reference/ai/chat-completions) |
 | `POST` | `/v1/embeddings` | Bearer | [Buffered embeddings](/api-reference/ai/embeddings) |
 | `GET` | `/v1/models` | Bearer | [Subscription- and plan-filtered model catalog](/api-reference/ai/models) |
-| `GET` | `/v1/jobs/{jobId}` | Bearer | [Async job status](/api-reference/ai/jobs) (Preview, disabled by default) |
+| `POST` | `/v1/responses` | Bearer | [Text Responses translation](/api-reference/ai/responses), Preview |
+| `GET` | `/v1/responses/{id}` | Separate ownership boundary | [Background result](/api-reference/ai/responses), Preview |
+| `POST` | `/v1/feedback` | Separate access boundary | [Record feedback](/api-reference/ai/feedback), Preview |
+| `GET` | `/v1/jobs/{jobId}` | Separate ownership boundary | [Async job status](/api-reference/ai/jobs) (Preview, disabled by default) |
 
 ## Event Gateway (`8091`)
 
@@ -33,8 +36,8 @@ from the hostname.
 | `POST` | `/events/{endpointId}/records` | `x-api-key` | [Produce a record](/api-reference/event/produce) |
 | `POST` | `/events/{endpointId}/records:batch` | `x-api-key` | Produce a batch of records |
 | `GET` | `/events/{endpointId}/stream?subscriptionId=…` | `x-api-key` | [Consume via SSE](/api-reference/event/consume) |
-| `GET` | `/subscriptions/{subscriptionId}/records` | `x-api-key` | Long-poll consume |
-| `POST` | `/subscriptions/{subscriptionId}/commit` | `x-api-key` | Commit consumed offsets |
+| `GET` | `/events/{endpointId}/subscriptions/{subscriptionId}/records` | `x-api-key` | Long-poll consume |
+| `POST` | `/events/{endpointId}/subscriptions/{subscriptionId}/commit` | `x-api-key` | Commit consumed offsets |
 
 ## Worker (`8093`)
 
@@ -42,7 +45,7 @@ from the hostname.
 | --- | --- | --- | --- |
 | `POST` | `/jobs` | Bearer | [Submit a durable job](/api-reference/worker/jobs) |
 | `GET` | `/jobs/{jobId}` | Bearer | Poll job status |
-| `POST` | `/jobs/{jobId}/cancel` | Bearer | Cancel a pending job |
+| `POST` | `/jobs/{jobId}/cancel` | Bearer | Request cancellation |
 | `POST` | `/jobs/{jobId}/replay` | Bearer | Replay a dead-lettered job |
 
 ## MCP Gateway (`8094`)
@@ -56,11 +59,11 @@ from the hostname.
 
 ## Health probes
 
-Internal control ports expose `GET /health/live` and `GET /health/ready` per runtime (`8190`–`8194`
-for the five data planes, `9090` Studio, `9091` Portal). These are operator/probe surfaces only —
-never consumer ingress.
+Use `GET /health/live` and `GET /health/ready` on the runtime HTTP port for new probes. These
+operator endpoints do not represent a consumer workload. Keep runtime control ports `8190`–`8194`
+private; do not expose them merely to support a health probe.
 
 <Note>
-  Endpoint existence does not grant access. Each App credential is resolved to its tenant,
-  subscription, Product, Plan, and surface scope before execution.
+  Endpoint existence does not grant access. Follow the per-surface authentication and entitlement
+  contract, including the additional access boundaries documented for Preview endpoints.
 </Note>

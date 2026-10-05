@@ -20,7 +20,7 @@ flowchart TB
   TargetResponse --> FlowResult[Flow continues or returns]
   FlowResult --> ProxyResponse[proxy.response]
   ProxyResponse --> Client[Client response]
-  Client --> PostClient[post.client hooks]
+  Client --> PostClient[post.client reserved stage]
 ```
 
 A Flow can make zero, one, or several target calls. Each matching call reaches its target stages.
@@ -36,7 +36,9 @@ control that requires verified App identity.
 | `target.request` | Prepare or govern an individual backend/adapter call. |
 | `target.response` | Inspect or transform that call's response. |
 | `proxy.response` | Shape the final API response. |
-| `post.client` | Run supported completion hooks; it is too late to change the response already sent. |
+| `post.client` | Reserved after-response stage; no current built-in policy is offered here. |
+
+A normal returned response, including a returned `4xx` or `5xx`, can reach response attachments. An early request rejection or thrown execution failure can bypass that normal response chain. Verify error behavior separately.
 
 A policy type must support the selected stage and runtime hook. Response caching, for example,
 needs a lookup before Flow execution and a store after a successful result. It is not simply a
@@ -63,7 +65,7 @@ on that call. Conditions further restrict execution; verify both matching and no
 
 The effective chain combines **bundle defaults → API-selected Policy Sets → direct API attachments**.
 Matching references at the same stage and normalized scope are deduplicated; the later attachment
-wins. Moving an attachment to another stage or scope changes its identity rather than overriding
+wins while retaining the first occurrence's position in the chain. Moving an attachment to another stage or scope changes its identity rather than overriding
 the old attachment. Inspect the effective chain after changes instead of assuming two entries cancel.
 
 The referenced policy file owns its type. An attachment's type hint must agree with it. Policy Sets

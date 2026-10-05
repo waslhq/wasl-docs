@@ -1,0 +1,83 @@
+---
+title: "Reusable Flow modules"
+description: "Export synchronous JavaScript transformations for Canvas tasks or module-based Flow entries."
+icon: "cubes"
+---
+
+A Flow module is a JavaScript resource with named CommonJS exports. Use a module for logic shared
+by Canvas Transform tasks, or select a module implementation for a Flow entry. Ordinary Flow JS
+scripts and script references remain supported; adopting a module does not automatically convert
+them.
+
+## Export a transformation
+
+Save this resource as `resources/scripts/normalize-customer.js` in your bundle revision:
+
+```javascript
+exports.run = function (input, ctx) {
+  if (!input || !input.customerId) {
+    throw new Error('customerId is required');
+  }
+  return {
+    externalId: String(input.customerId),
+    displayName: String(input.name ?? '').trim(),
+    countryCode: String(input.country ?? 'SA').toUpperCase()
+  };
+};
+```
+
+In a Canvas **Transform** task, select `scripts/normalize-customer.js`, export `run`, and the task's
+input expression. Name the output `customer`, then use `state.customer` in Result. Keep caller
+validation in an explicit Check when you need a particular business rejection status.
+
+## Use a module as the Flow entry
+
+A module-based Flow definition selects its resource relative to the bundle's `resources/` folder:
+
+```json
+{
+  "name": "normalize-customer",
+  "version": "3.1",
+  "implementation": {
+    "type": "module",
+    "version": 1,
+    "resource": "scripts/normalize-customer.js",
+    "export": "run"
+  }
+}
+```
+
+The selected function receives `(input, ctx)` and returns the response JSON. A successful module
+entry returns status `200`; an entry failure returns the module failure response. Use a Canvas
+Result or ordinary Flow JS response bindings when your API needs explicit status/header control.
+
+## Module contract
+
+`ctx` supplies `http`, `adapters`, `blocks`, `utils`, `env`, and `correlationId`. Use these explicit
+bindings instead of assuming the module has the top-level script's `request` or `response` objects.
+`ctx.utils` is the [integration utility toolkit](/build/integration-utilities).
+
+```javascript
+exports.total = function (input, ctx) {
+  return {total: ctx.utils.decimal.add(input.subtotal, input.tax)};
+};
+```
+
+Functions are synchronous. Return JSON-compatible values: no Promise, cyclic object, non-finite
+number, or Java/host object. Returned values are bounded; the current contract limits
+JSON depth to 32, nodes to 16,384, and serialized content to 262,144 characters. Flow deadlines
+apply to module execution too.
+
+Canvas parallel branches restrict module bindings to the permitted read-only operations; a
+module cannot use an adapter or HTTP write there. Outside that context, connector calls still use
+the selected fleet's target and adapter bindings. Do not include credentials in the resource.
+
+## Test and version
+
+Save the resource and Flow definition together in an editable revision. Test normal and rejected
+input, inspect the returned JSON types, and run a deployed invocation after preflight. Module edits
+in Studio must be saved before a test run. Deploying another revision does not replace the module
+inside a previously sealed revision.
+
+Continue with [Flow Canvas](/build/flow-canvas), [Flow JS](/build/flow-js), and
+[adapter recipes](/build/flow-js-adapters).

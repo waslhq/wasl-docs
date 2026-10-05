@@ -1,0 +1,58 @@
+---
+title: "Record feedback (Preview)"
+description: "POST /v1/feedback records a rating linked to an AI request correlation ID."
+icon: "thumbs-up"
+---
+
+`POST /v1/feedback` is a database-backed **Preview** for recording online feedback. Send the
+correlation ID from the AI response's `X-Correlation-ID` header. A rating records an observation; it does not itself approve evaluation evidence. If an operator
+enables the [automatic canary promotion Preview](/governance/ai-governance#canary-and-automatic-promotion-preview),
+aggregated feedback can change the live canary fraction.
+
+<Warning>
+The current feedback handler does not independently enforce App entitlement or verify ownership
+of the supplied correlation ID. Keep this Preview behind an authenticated operator/application
+boundary that validates the caller and permitted tenant. Supplying a bearer header alone is not
+proof that this endpoint applied the chat route's authorization pipeline.
+</Warning>
+
+## Request
+
+```bash
+curl --fail-with-body "${AI_BASE_URL}/feedback" \
+  -H "Authorization: Bearer ${AI_KEY}" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "correlationId": "<response-correlation-id>",
+    "rating": "positive",
+    "source": "human",
+    "score": 0.9,
+    "label": "helpful"
+  }'
+```
+
+`AI_BASE_URL` ends in `/v1`. The example assumes your additional access boundary is configured.
+A recognized credential can select its tenant; an absent or unknown credential must be rejected
+by that boundary rather than treated as authorized feedback.
+
+| Field | Accepted value |
+|---|---|
+| `correlationId` | Required non-empty string from the prior request. |
+| `rating` | Required: `positive`, `negative`, or `neutral`. |
+| `source` | `human` (default), `auto`, or `judge`. |
+| `score` | Optional numeric value between 0 and 1. |
+| `variant` | Optional: `baseline`, `canary`, or `unknown`. |
+| `evalCaseId`, `label`, `comment` | Optional strings. Keep prompts, credentials, and personal data out of comments. |
+
+A successful write returns HTTP `201`:
+
+```json
+{"feedbackId":"fb_<id>","correlationId":"<response-correlation-id>","rating":"positive"}
+```
+
+Invalid required fields or enumerations return `400`; a runtime without a database returns `501`
+with `feedback_unavailable`. Database write failures return `500`. Do not automatically retry an
+uncertain write expecting deduplication: this endpoint creates a new feedback ID per accepted call.
+
+See [AI investigation](/operations/ai-investigation) for request evidence and
+[AI governance](/governance/ai-governance) for governed evaluation and release decisions.

@@ -1,0 +1,26 @@
+---
+title: "API key validation unavailable"
+description: "Distinguish invalid keys from unavailable validation dependencies."
+icon: "route"
+---
+
+## Symptom
+
+A governed request returns `503` with “API key validation is temporarily unavailable”; the API-key policy can report `apikey.provider_unavailable`. Missing/invalid keys normally return `401`. A `503` is not evidence that the user needs a new key.
+
+## Before you begin
+
+Use operator access to the selected fleet and sanitized logs. Keep the tenant, fleet, deployed revision, timestamp, and correlation ID. Never paste the key into a ticket.
+
+## Diagnose
+
+1. Confirm the caller uses the correct tenant/fleet hostname and the policy's configured key header.
+2. Inspect the first failed auth event in [Trace](/operations/traces), or runtime logs if the rejection occurred before trace capture.
+3. Check Portal/App-key integration and its credential-store/database readiness from the executing runtime. A Studio health check alone does not prove the data plane can validate keys.
+4. Compare the policy mode and attached revision with [auth.apikey](/policies/reference/auth-apikey). Do not add static keys or obsolete `usePortalValidation` fields.
+
+## Fix and verify
+
+Restore the failed validation dependency or its runtime configuration, then retry with the same active test key. Verify an authorized key passes, a missing key returns `401`, and a valid key without the required subscription is denied according to the gateway entitlement path. Keep authentication enabled during recovery.
+
+Continue with [credentials](/security/credentials) and [entitlements](/publish/entitlements).

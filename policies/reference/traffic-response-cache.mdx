@@ -1,0 +1,102 @@
+---
+title: "traffic.response-cache policy"
+description: "Cache successful GET/HEAD responses with Redis-backed cluster mode and memory fallback"
+icon: "memory"
+---
+
+Use this page to configure and verify `traffic.response-cache`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Perform a pre-flow lookup and store successful responses after execution.
+- **Phase/surface:** pre-flow and post-response hooks; HTTP API or another cacheable route.
+- **Essential fields:** `ttlSeconds` (`300`), `scope` (`tenant`, `environment`, or `global`; default `tenant`), `backend` (`auto`, `redis`, or `memory`; default `auto`), `cacheAuthenticated` (`false`), `maxBodyBytes` (`1048576`), `cacheMethods` (`GET`, `HEAD`), and `varyBy` entries using `header.<name>`, `query.<name>`, `body`, `path`, or `method` (default empty).
+- **Minimal example:** `{"type":"traffic.response-cache","ttlSeconds":60,"scope":"tenant","backend":"auto","cacheAuthenticated":false,"cacheMethods":["GET"],"varyBy":["header.accept-language"]}`
+- **Common errors:** invalid scope/backend or unsupported `varyBy` fails setup; authenticated requests are skipped unless explicitly enabled. Only successful non-204 responses within `maxBodyBytes` are stored, and memory state is per node.
+- **Related guide:** [Limits and resilience](/policies/limits-resilience#retry-and-circuit-example).
+
+## Configuration
+
+Cache successful GET/HEAD responses with Redis-backed cluster mode and memory fallback
+
+**Category:** Traffic Management. **Stages:** `proxy.request`.
+
+**Dependencies:** `redis-optional`. **Counter/state scope:** cache key includes method + path + sorted query + configured varyBy; tenant scope adds tenant, environment adds tenant and fleet, global omits both.
+
+**Failure/lifecycle behavior:** Returns a cached response on a hit or stores a normally returned execution response after execution; early rejection and unhandled faults bypass cache storage.
+
+**Template inputs to supply:** None.
+
+**Compatibility configuration:** config: root fields override nested config fields.
+
+```json
+[
+  {
+    "name": "config",
+    "label": "Compatibility config wrapper",
+    "type": "object",
+    "configType": "object",
+    "hidden": true
+  }
+]
+```
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `ttlSeconds` | `integer` | `300` | Form required. How long a cached response remains valid. |
+| `backend` | `string` | `auto` | Optional or defaulted. Choices: auto, redis, memory. |
+| `scope` | `string` | `tenant` | Optional or defaulted. Choices: tenant, environment, global. |
+| `cacheMethods` | `string-or-array` | `["GET","HEAD"]` | Optional or defaulted. Keep this to GET/HEAD unless the endpoint is explicitly safe to cache. Choices: GET, HEAD, POST. |
+| `varyBy` | `string-or-array` | Not set | Optional or defaulted. Optional request header names. The runtime accepts a JSON array or comma/newline separated text. |
+| `cacheAuthenticated` | `boolean` | `false` | Optional or defaulted. Disabled by default to avoid caching personalized responses unless varyBy is configured safely. |
+| `maxBodyBytes` | `integer` | `1048576` | Optional or defaulted. Responses larger than this are not cached. |
+
+**Starting definition**
+
+```json
+{
+  "type": "traffic.response-cache",
+  "ttlSeconds": 300,
+  "backend": "auto",
+  "scope": "tenant",
+  "cacheMethods": [
+    "GET",
+    "HEAD"
+  ],
+  "varyBy": [
+    "header.accept-language"
+  ],
+  "cacheAuthenticated": false,
+  "maxBodyBytes": 1048576
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | Repeated eligible successful GETs against a deterministic safe response. |
+| Negative or degraded | Compare authenticated/oversized/ineligible requests and configured varyBy values. |
+| Evidence | Verify skip and key variation; do not cache personalized data without a reviewed isolation strategy. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

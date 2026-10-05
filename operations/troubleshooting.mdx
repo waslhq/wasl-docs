@@ -12,7 +12,11 @@ caused it. Keep the tenant, fleet, revision, App, and correlation ID together wh
 | `401` | Credential header, issuer, expiry, and tenant context | [Identity providers](/security/identity-providers) and [credentials](/security/credentials) |
 | `403` | Product/Plan subscription, App state, grant, and policy scope | [Entitlement resolution](/publish/entitlements) |
 | `404` | Host/fleet route, API path, server slug, and deployed revision | [Ports and surfaces](/reference/surfaces) |
-| `409` or policy rejection | Revision conflict, freeze, validation, or preflight result | [Policy model](/policies/model) |
+| `409` while saving/deploying | Stale source token, changed fleet placement, references or validation | [Revisions and recovery](/build/deployments) |
+| `428` while authoring | Missing selected-source edit context | [Revisions and recovery](/build/deployments) |
+| Read-only after undeploy | Source is Sealed; copy it before editing | [Revisions and recovery](/build/deployments) |
+| Tracing on but no body | Fresh request, event selection and privacy state | [Payload states](/operations/traces) |
+| Loki has no logs | Sink URL/overrides, readiness, new traffic and time range | [Local Loki](/operations/logs-alerts) |
 | `429` | Rate limit, quota, concurrency cap, AI cap, or broker backpressure | [Limits and resilience](/policies/limits-resilience) |
 | `5xx` | Trace timeline, target/provider health, retry/circuit state | [Traces](/operations/traces) and the gateway guide |
 | Empty MCP catalog | Catalog review/drift, grant, plan, identity freeze | [MCP governance](/governance/mcp-governance) |
@@ -59,3 +63,12 @@ host forwarding; do not map production names to a local gateway.
 
 Use the [documentation map](/reference/documentation-map) to route an incident to the developer,
 operator, security, AI governance, or plugin owner.
+
+## Follow a recovery playbook
+
+- [API key validation unavailable](/operations/playbooks/api-key-unavailable) — Distinguish invalid keys from unavailable validation dependencies.
+- [Wrong route or deployed revision](/operations/playbooks/routing-deployment) — Investigate 404 responses and requests that still reach old behavior.
+- [Read-only revisions and edit conflicts](/operations/playbooks/revision-conflict) — Recover from sealed sources, stale edits, and deployment preflight conflicts.
+- [Missing trace payloads or Loki logs](/operations/playbooks/missing-observability) — Trace a fresh request and locate logging/export failures.
+- [Adapter or connection operation failed](/operations/playbooks/adapter-failure) — Resolve installed aliases, fleet configuration, credentials, and backend failures.
+- [HTTP target, TLS, or egress failure](/operations/playbooks/target-failure) — Separate target binding, connectivity, transport, and business response problems.

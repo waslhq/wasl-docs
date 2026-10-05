@@ -1,0 +1,2788 @@
+{
+  "version": 1,
+  "policyTypes": {
+    "auth.basic": {
+      "name": "Basic Authentication",
+      "description": "Basic auth with dynamic app credentials",
+      "icon": "user-check",
+      "category": "Authentication",
+      "fields": [
+        {
+          "name": "mode",
+          "label": "Validation Mode",
+          "type": "text",
+          "required": true,
+          "default": "app_credentials",
+          "readonly": true,
+          "help": "Use app_credentials to validate Authorization Basic against active app client credentials.",
+          "configType": "string"
+        },
+        {
+          "name": "enforceProductPlan",
+          "label": "Enforce Product/Plan Authorization",
+          "type": "boolean",
+          "default": true,
+          "help": "When enabled, authenticated app must be subscribed to a product/plan for the API operation.",
+          "configType": "boolean"
+        },
+        {
+          "name": "headerName",
+          "label": "Header Name",
+          "type": "text",
+          "default": "authorization",
+          "configType": "string"
+        },
+        {
+          "name": "realm",
+          "label": "Authentication Realm",
+          "type": "text",
+          "default": "API",
+          "configType": "string"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Rejects unauthenticated requests before flow execution; normal responses are not reached.",
+      "example": {
+        "type": "auth.basic",
+        "mode": "app_credentials"
+      },
+      "templateRequires": []
+    },
+    "auth.apikey": {
+      "name": "API Key Authentication",
+      "description": "App-issued API key validation with product/plan authorization",
+      "icon": "key",
+      "category": "Authentication",
+      "fields": [
+        {
+          "name": "mode",
+          "label": "Validation Mode",
+          "type": "text",
+          "default": "app_keys",
+          "readonly": true,
+          "help": "Always validates app-issued API keys from consumer/portal credentials.",
+          "configType": "string"
+        },
+        {
+          "name": "headerName",
+          "label": "Header Name",
+          "type": "text",
+          "default": "x-api-key",
+          "configType": "string"
+        },
+        {
+          "name": "queryParamName",
+          "label": "Query Parameter Name",
+          "type": "text",
+          "default": "apikey",
+          "configType": "string"
+        },
+        {
+          "name": "allowHeader",
+          "label": "Allow Header",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "allowQueryParam",
+          "label": "Allow Query Parameter",
+          "type": "boolean",
+          "default": false,
+          "configType": "boolean"
+        },
+        {
+          "name": "realm",
+          "label": "Authentication Realm",
+          "type": "text",
+          "default": "API",
+          "configType": "string"
+        },
+        {
+          "name": "enforceProductPlan",
+          "label": "Legacy product-plan flag",
+          "type": "boolean",
+          "configType": "boolean",
+          "hidden": true,
+          "help": "Accepted for existing documents. API-key product/plan authorization is performed by the gateway independently of this legacy value."
+        }
+      ],
+      "allowedStages": [
+        "proxy.request"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Rejects invalid or missing API keys before flow execution; normal responses are not reached.",
+      "example": {
+        "type": "auth.apikey",
+        "mode": "app_keys"
+      },
+      "templateRequires": []
+    },
+    "auth.jwt": {
+      "name": "JWT Authentication",
+      "description": "Provider-based JWT validation",
+      "icon": "lock",
+      "category": "Authentication",
+      "fields": [
+        {
+          "name": "mode",
+          "label": "Validation Mode",
+          "type": "text",
+          "required": true,
+          "default": "provider",
+          "readonly": true,
+          "help": "Use provider mode to resolve JWT settings from Security -> Identity Providers.",
+          "configType": "string"
+        },
+        {
+          "name": "providerRef",
+          "label": "JWT Provider",
+          "type": "select",
+          "required": true,
+          "optionsResolver": "oauth/providers",
+          "placeholder": "Select provider key from Security -> Identity Providers",
+          "configType": "string"
+        },
+        {
+          "name": "enforceProductPlan",
+          "label": "Enforce Product/Plan Authorization",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "appIdClaim",
+          "label": "App ID Claim",
+          "type": "text",
+          "default": "app_id",
+          "help": "JWT claim used for direct app binding; when absent, client_id claim can map to app credentials.",
+          "configType": "string"
+        },
+        {
+          "name": "headerName",
+          "label": "Header Name",
+          "type": "text",
+          "default": "authorization",
+          "configType": "string"
+        },
+        {
+          "name": "tokenPrefix",
+          "label": "Token Prefix",
+          "type": "text",
+          "default": "Bearer ",
+          "help": "Prefix before the token (e.g., \"Bearer \")",
+          "configType": "string"
+        },
+        {
+          "name": "verifyExpiration",
+          "label": "Verify Expiration",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "issuer",
+          "label": "Expected Issuer",
+          "type": "text",
+          "required": false,
+          "help": "Optional issuer validation",
+          "configType": "string"
+        },
+        {
+          "name": "audience",
+          "label": "Expected Audience",
+          "type": "text",
+          "required": false,
+          "help": "Optional audience validation",
+          "configType": "string"
+        },
+        {
+          "name": "usePortalKeys",
+          "label": "Portal-managed tokens",
+          "type": "boolean",
+          "configType": "boolean",
+          "help": "Use the Portal-managed token integration. Authoring still requires an explicit tenant provider reference."
+        }
+      ],
+      "allowedStages": [
+        "proxy.request"
+      ],
+      "dependencies": [
+        "identity-provider"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Rejects invalid or missing provider-backed JWTs before flow execution; normal responses are not reached.",
+      "example": {
+        "type": "auth.jwt",
+        "mode": "provider",
+        "providerRef": "example-jwt-provider"
+      },
+      "templateRequires": [
+        "providerRef"
+      ]
+    },
+    "auth.oauth2": {
+      "name": "OAuth2 Authentication",
+      "description": "Provider-ref based OAuth2/OIDC token validation",
+      "icon": "shield",
+      "category": "Authentication",
+      "fields": [
+        {
+          "name": "providerRef",
+          "label": "Identity Provider",
+          "type": "select",
+          "required": true,
+          "optionsResolver": "oauth/providers",
+          "placeholder": "Select provider key from Security -> Identity Providers",
+          "help": "Provider profile controls issuer, jwks/introspection endpoints, and gateway auth credential ref.",
+          "configType": "string"
+        },
+        {
+          "name": "requiredScopes",
+          "label": "Required Scopes",
+          "type": "textarea",
+          "required": false,
+          "placeholder": "orders.read orders.write",
+          "help": "Optional scopes required by this API policy (space/comma/newline separated).",
+          "configType": "string-or-array",
+          "itemType": "string"
+        },
+        {
+          "name": "scopeMatchMode",
+          "label": "Scope Match Mode",
+          "type": "select",
+          "default": "all",
+          "required": true,
+          "options": [
+            {
+              "value": "all",
+              "label": "All required scopes"
+            },
+            {
+              "value": "any",
+              "label": "Any required scope"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "audienceMode",
+          "label": "Audience Mode",
+          "type": "select",
+          "default": "provider_default",
+          "required": true,
+          "options": [
+            {
+              "value": "none",
+              "label": "No audience check"
+            },
+            {
+              "value": "provider_default",
+              "label": "Use provider default audience"
+            },
+            {
+              "value": "explicit",
+              "label": "Use explicit audiences"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "explicitAudiences",
+          "label": "Explicit Audiences",
+          "type": "textarea",
+          "required": false,
+          "conditionalDisplay": {
+            "field": "audienceMode",
+            "value": "explicit"
+          },
+          "placeholder": "api://orders-service",
+          "help": "Audience allow-list when Audience Mode is explicit.",
+          "configType": "string-or-array",
+          "itemType": "string"
+        },
+        {
+          "name": "requireBearerToken",
+          "label": "Require Bearer Token",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "enforceProductPlan",
+          "label": "Enforce Product/Plan Authorization",
+          "type": "boolean",
+          "default": true,
+          "help": "When enabled, OAuth token identity must be subscribed to an allowed product/plan for this API operation.",
+          "configType": "boolean"
+        },
+        {
+          "name": "allowAnonymous",
+          "label": "Allow Anonymous",
+          "type": "boolean",
+          "default": false,
+          "help": "When enabled and token is missing, request continues without OAuth context.",
+          "configType": "boolean"
+        },
+        {
+          "name": "onAuthFailure",
+          "label": "On Auth Failure",
+          "type": "select",
+          "default": "deny",
+          "options": [
+            {
+              "value": "deny",
+              "label": "Deny request"
+            },
+            {
+              "value": "custom_response",
+              "label": "Custom response (future)"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "headerName",
+          "label": "Header Name",
+          "type": "text",
+          "default": "authorization",
+          "configType": "string"
+        },
+        {
+          "name": "tokenPrefix",
+          "label": "Token Prefix",
+          "type": "text",
+          "default": "Bearer ",
+          "configType": "string"
+        },
+        {
+          "name": "cacheTokens",
+          "label": "Enable Token Cache",
+          "type": "boolean",
+          "default": true,
+          "help": "Cache successful introspection results to reduce load on the identity provider",
+          "configType": "boolean"
+        },
+        {
+          "name": "cacheTimeoutSeconds",
+          "label": "Cache Timeout (seconds)",
+          "type": "number",
+          "default": 300,
+          "configType": "integer"
+        },
+        {
+          "name": "cacheExpiry",
+          "label": "Legacy Cache Expiry (seconds)",
+          "type": "number",
+          "help": "Compatibility alias for cacheTimeoutSeconds; use cacheTimeoutSeconds for new configurations.",
+          "configType": "integer",
+          "hidden": true
+        },
+        {
+          "name": "requiredScope",
+          "label": "Legacy Required Scope",
+          "type": "textarea",
+          "configType": "string-or-array",
+          "help": "Compatibility alias for requiredScopes; use requiredScopes for new configurations.",
+          "hidden": true,
+          "itemType": "string"
+        },
+        {
+          "name": "usePortalKeys",
+          "label": "Portal-managed tokens",
+          "type": "boolean",
+          "configType": "boolean",
+          "help": "Use the Portal-managed token integration. Authoring still requires an explicit tenant provider reference."
+        }
+      ],
+      "allowedStages": [
+        "proxy.request"
+      ],
+      "dependencies": [
+        "identity-provider"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Rejects invalid or missing provider-backed OAuth2 tokens before flow execution; normal responses are not reached.",
+      "example": {
+        "type": "auth.oauth2",
+        "providerRef": "example-oauth-provider",
+        "scopeMatchMode": "all",
+        "audienceMode": "provider_default"
+      },
+      "templateRequires": [
+        "providerRef"
+      ]
+    },
+    "auth.mtls": {
+      "name": "mTLS Authentication",
+      "description": "Mutual TLS certificate authentication with optional app binding for product/plan authorization",
+      "icon": "certificate",
+      "category": "Authentication",
+      "fields": [
+        {
+          "name": "requireClientCert",
+          "label": "Require Client Certificate",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "validateExpiration",
+          "label": "Validate Expiration",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "enableRevocationCheck",
+          "label": "Enable Revocation Check (OCSP/CRL)",
+          "type": "boolean",
+          "default": false,
+          "configType": "boolean"
+        },
+        {
+          "name": "certificateHeader",
+          "label": "Certificate Header",
+          "type": "text",
+          "default": "x-client-cert",
+          "help": "Header to read client certificate from when TLS terminates upstream",
+          "configType": "string"
+        },
+        {
+          "name": "trustedCertificateRefs",
+          "label": "Trusted Certificate References",
+          "type": "multi-select",
+          "required": false,
+          "optionsResolver": "certificates/trustAnchors",
+          "help": "Select trust anchors uploaded via Certificate Manager (recommended for production).",
+          "configType": "string-or-array",
+          "itemType": "string"
+        },
+        {
+          "name": "trustedCertificates",
+          "label": "Trusted Certificates (PEM or SHA-256 fingerprints)",
+          "type": "textarea",
+          "required": false,
+          "help": "Fallback inline allowlist. One certificate or fingerprint per line.",
+          "configType": "array",
+          "itemType": "string"
+        },
+        {
+          "name": "allowedSubjects",
+          "label": "Allowed Subjects (Distinguished Names)",
+          "type": "textarea",
+          "required": false,
+          "help": "One subject DN per line (e.g., CN=client.local,OU=API,O=Acme Corp)",
+          "configType": "array",
+          "itemType": "string"
+        },
+        {
+          "name": "allowedIssuers",
+          "label": "Allowed Issuers (Certificate Authorities)",
+          "type": "textarea",
+          "required": false,
+          "help": "One issuer DN per line (e.g., CN=Acme Root CA,O=Acme Corp)",
+          "configType": "array",
+          "itemType": "string"
+        },
+        {
+          "name": "appBindingMode",
+          "label": "Application Binding Mode",
+          "type": "select",
+          "default": "none",
+          "options": [
+            {
+              "value": "none",
+              "label": "No App Binding"
+            },
+            {
+              "value": "subject_dn",
+              "label": "Certificate Subject DN"
+            },
+            {
+              "value": "san_dns",
+              "label": "Certificate SAN DNS"
+            },
+            {
+              "value": "san_uri",
+              "label": "Certificate SAN URI"
+            },
+            {
+              "value": "thumbprint_sha256",
+              "label": "Certificate SHA-256 Thumbprint"
+            }
+          ],
+          "help": "When set, certificate identity is mapped to application identity before product/plan authorization.",
+          "configType": "string"
+        },
+        {
+          "name": "enforceProductPlan",
+          "label": "Enforce Product/Plan Authorization",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "trustProxyHeader",
+          "label": "Trust Proxy Certificate Header",
+          "type": "boolean",
+          "default": false,
+          "help": "Accept the certificate header only when the gateway is behind a trusted TLS terminating proxy.",
+          "configType": "boolean"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request"
+      ],
+      "dependencies": [
+        "certificate-store"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Rejects requests with invalid client certificate bindings before flow execution; normal responses are not reached.",
+      "example": {
+        "type": "auth.mtls",
+        "requireClientCert": true,
+        "allowedSubjects": [
+          "CN=example.test"
+        ]
+      },
+      "templateRequires": [
+        "one of trustedCertificates, trustedCertificateRefs, allowedSubjects, or allowedIssuers"
+      ]
+    },
+    "security.jsonschema": {
+      "name": "JSON Schema Validation",
+      "description": "Validate request payloads against a JSON schema",
+      "icon": "file-check",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "mode",
+          "label": "Validation Mode",
+          "type": "select",
+          "default": "request",
+          "required": true,
+          "options": [
+            {
+              "value": "request",
+              "label": "Request Payload"
+            }
+          ],
+          "help": "Response validation will be available in a future release.",
+          "configType": "string"
+        },
+        {
+          "name": "schema",
+          "label": "Inline JSON Schema",
+          "type": "textarea",
+          "required": false,
+          "help": "Inline JSON Schema object. Provide schemaFile instead when the schema is stored in the bundle.",
+          "configType": "object-or-string"
+        },
+        {
+          "name": "schemaFile",
+          "label": "Schema File (relative path)",
+          "type": "text",
+          "required": false,
+          "help": "Optional path relative to the policy file, e.g., ../../schemas/order.json.",
+          "configType": "string"
+        },
+        {
+          "name": "rejectOnFailure",
+          "label": "Reject on Validation Failure",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "allowEmpty",
+          "label": "Allow Empty Payload",
+          "type": "boolean",
+          "default": false,
+          "configType": "boolean"
+        },
+        {
+          "name": "maxPayloadBytes",
+          "label": "Max Payload Size (bytes)",
+          "type": "number",
+          "default": 262144,
+          "configType": "integer"
+        },
+        {
+          "name": "errorStatus",
+          "label": "Error Status Code",
+          "type": "number",
+          "default": 400,
+          "configType": "integer"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Rejects invalid request bodies when configured to reject; early rejection bypasses normal response policies.",
+      "example": {
+        "type": "security.jsonschema",
+        "mode": "request",
+        "schema": {
+          "type": "object"
+        },
+        "rejectOnFailure": true,
+        "allowEmpty": false,
+        "maxPayloadBytes": 262144,
+        "errorStatus": 400
+      },
+      "templateRequires": [
+        "schema or schemaFile"
+      ]
+    },
+    "config.kvm": {
+      "name": "Secret & Configuration Aliases",
+      "description": "Resolve fleet-scoped secret aliases and inject them into flow.kvm before the flow executes",
+      "icon": "key",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "mappings",
+          "label": "Alias mappings",
+          "type": "textarea",
+          "required": true,
+          "placeholder": "orders_api_key=apiKey",
+          "help": "One alias=contextKey mapping per line. The context key is available as flow.kvm[contextKey].",
+          "configType": "string"
+        },
+        {
+          "name": "attributePrefix",
+          "label": "Context attribute prefix",
+          "type": "text",
+          "default": "kvm.",
+          "help": "Advanced: prefix used for context.getVariable(...). Most flows should keep kvm.",
+          "configType": "string"
+        },
+        {
+          "name": "required",
+          "label": "Fail when an alias cannot be resolved",
+          "type": "boolean",
+          "default": true,
+          "help": "Recommended. The API fails closed instead of running with missing configuration.",
+          "configType": "boolean"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request"
+      ],
+      "dependencies": [
+        "secret-store"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Fails the request when a required secret lookup is unavailable or missing; early rejection bypasses normal response policies.",
+      "example": {
+        "type": "config.kvm",
+        "mappings": "orders.baseUrl=target.baseUrl"
+      },
+      "templateRequires": [
+        "mappings"
+      ]
+    },
+    "rate.limit": {
+      "name": "Token Bucket Rate Limiting",
+      "description": "Smooth rate limiting using a token bucket — allows controlled bursts while enforcing an average rate. Redis-backed in cluster mode.",
+      "icon": "clock",
+      "category": "Rate Limiting",
+      "fields": [
+        {
+          "name": "maxRequests",
+          "label": "Bucket Capacity (requests)",
+          "type": "number",
+          "default": 100,
+          "required": true,
+          "help": "Max tokens in the bucket — also the burst ceiling.",
+          "configType": "integer"
+        },
+        {
+          "name": "timeWindowSeconds",
+          "label": "Refill Window (seconds)",
+          "type": "number",
+          "default": 60,
+          "required": true,
+          "help": "Full bucket capacity is refilled over this window.",
+          "configType": "integer"
+        },
+        {
+          "name": "keyStrategy",
+          "label": "Key Strategy",
+          "type": "select",
+          "default": "ip",
+          "required": true,
+          "options": [
+            {
+              "value": "ip",
+              "label": "Per Client IP"
+            },
+            {
+              "value": "user",
+              "label": "Per Authenticated User"
+            },
+            {
+              "value": "header",
+              "label": "Per Header Value"
+            },
+            {
+              "value": "query",
+              "label": "Per Query Parameter"
+            },
+            {
+              "value": "global",
+              "label": "Global"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "keyName",
+          "label": "Header / Query Name",
+          "type": "text",
+          "required": false,
+          "help": "Required when Key Strategy is \"Per Header Value\" or \"Per Query Parameter\".",
+          "configType": "string"
+        },
+        {
+          "name": "identifier",
+          "label": "Policy Identifier",
+          "type": "text",
+          "default": "default",
+          "configType": "string"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request"
+      ],
+      "dependencies": [],
+      "counterScope": "tenant + identifier + configured key strategy (trusted user/app, client IP, header, query, or global)",
+      "faultSemantics": "Returns rate-limit failure when the token bucket is exhausted; normally returned execution responses can continue through proxy.response.",
+      "example": {
+        "type": "rate.limit",
+        "maxRequests": 100,
+        "timeWindowSeconds": 60,
+        "keyStrategy": "ip",
+        "identifier": "default"
+      },
+      "templateRequires": []
+    },
+    "rate.limit.fixed": {
+      "name": "Fixed Window Rate Limiting",
+      "description": "Fixed time window rate limiting (e.g., 100 requests per minute)",
+      "icon": "timer",
+      "category": "Rate Limiting",
+      "fields": [
+        {
+          "name": "maxRequests",
+          "label": "Max Requests",
+          "type": "number",
+          "default": 100,
+          "required": true,
+          "configType": "integer"
+        },
+        {
+          "name": "timeWindowSeconds",
+          "label": "Time Window (seconds)",
+          "type": "number",
+          "default": 60,
+          "required": true,
+          "configType": "integer"
+        },
+        {
+          "name": "keyStrategy",
+          "label": "Rate Limit Strategy",
+          "type": "select",
+          "default": "ip",
+          "required": true,
+          "options": [
+            {
+              "value": "ip",
+              "label": "Per Client IP"
+            },
+            {
+              "value": "user",
+              "label": "Per User"
+            },
+            {
+              "value": "header",
+              "label": "Per Header Value"
+            },
+            {
+              "value": "query",
+              "label": "Per Query Parameter"
+            },
+            {
+              "value": "global",
+              "label": "Global"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "keyName",
+          "label": "Key Name",
+          "type": "text",
+          "required": false,
+          "help": "Header or query parameter name when using header/query strategy",
+          "configType": "string"
+        },
+        {
+          "name": "identifier",
+          "label": "Identifier",
+          "type": "text",
+          "default": "default",
+          "configType": "string"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request"
+      ],
+      "dependencies": [],
+      "counterScope": "tenant + identifier + configured key strategy (trusted user/app, client IP, header, query, or global)",
+      "faultSemantics": "Returns rate-limit failure when the fixed window is exhausted; normally returned execution responses can continue through proxy.response.",
+      "example": {
+        "type": "rate.limit.fixed",
+        "maxRequests": 100,
+        "timeWindowSeconds": 60,
+        "keyStrategy": "ip",
+        "identifier": "default"
+      },
+      "templateRequires": []
+    },
+    "rate.limit.sliding": {
+      "name": "Sliding Window Rate Limiting",
+      "description": "Sliding time window rate limiting for smoother traffic control",
+      "icon": "activity",
+      "category": "Rate Limiting",
+      "fields": [
+        {
+          "name": "maxRequests",
+          "label": "Max Requests",
+          "type": "number",
+          "default": 100,
+          "required": true,
+          "configType": "integer"
+        },
+        {
+          "name": "timeWindowSeconds",
+          "label": "Time Window (seconds)",
+          "type": "number",
+          "default": 60,
+          "required": true,
+          "configType": "integer"
+        },
+        {
+          "name": "keyStrategy",
+          "label": "Rate Limit Strategy",
+          "type": "select",
+          "default": "ip",
+          "required": true,
+          "options": [
+            {
+              "value": "ip",
+              "label": "Per Client IP"
+            },
+            {
+              "value": "user",
+              "label": "Per User"
+            },
+            {
+              "value": "header",
+              "label": "Per Header Value"
+            },
+            {
+              "value": "query",
+              "label": "Per Query Parameter"
+            },
+            {
+              "value": "global",
+              "label": "Global"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "keyName",
+          "label": "Key Name",
+          "type": "text",
+          "required": false,
+          "configType": "string"
+        },
+        {
+          "name": "identifier",
+          "label": "Counter Identifier",
+          "type": "text",
+          "default": "default",
+          "configType": "string"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request"
+      ],
+      "dependencies": [],
+      "counterScope": "tenant + identifier + configured key strategy (trusted user/app, client IP, header, query, or global)",
+      "faultSemantics": "Returns rate-limit failure when the sliding window is exhausted; normally returned execution responses can continue through proxy.response.",
+      "example": {
+        "type": "rate.limit.sliding",
+        "maxRequests": 100,
+        "timeWindowSeconds": 60,
+        "keyStrategy": "ip",
+        "identifier": "default"
+      },
+      "templateRequires": []
+    },
+    "quota": {
+      "name": "Quota Management",
+      "description": "Long-term usage quota limits (daily, weekly, monthly) — Redis-backed in cluster mode",
+      "icon": "pie-chart",
+      "category": "Rate Limiting",
+      "fields": [
+        {
+          "name": "maxQuota",
+          "label": "Quota Limit",
+          "type": "number",
+          "default": 1000,
+          "required": true,
+          "help": "Maximum requests allowed per quota period.",
+          "configType": "integer"
+        },
+        {
+          "name": "quotaPeriod",
+          "label": "Quota Period",
+          "type": "select",
+          "default": "daily",
+          "required": true,
+          "options": [
+            {
+              "value": "daily",
+              "label": "Daily"
+            },
+            {
+              "value": "weekly",
+              "label": "Weekly"
+            },
+            {
+              "value": "monthly",
+              "label": "Monthly"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "keyStrategy",
+          "label": "Key Strategy",
+          "type": "select",
+          "default": "user",
+          "required": true,
+          "options": [
+            {
+              "value": "ip",
+              "label": "Per Client IP"
+            },
+            {
+              "value": "user",
+              "label": "Per Authenticated User"
+            },
+            {
+              "value": "header",
+              "label": "Per Header Value"
+            },
+            {
+              "value": "query",
+              "label": "Per Query Parameter"
+            },
+            {
+              "value": "global",
+              "label": "Global (shared across all callers)"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "keyName",
+          "label": "Header / Query Parameter Name",
+          "type": "text",
+          "required": false,
+          "help": "Required when Key Strategy is \"Per Header Value\" or \"Per Query Parameter\".",
+          "configType": "string"
+        },
+        {
+          "name": "identifier",
+          "label": "Policy Identifier",
+          "type": "text",
+          "default": "default",
+          "help": "Namespace for global strategy — differentiates multiple quota policies on the same API.",
+          "configType": "string"
+        },
+        {
+          "name": "allowOverage",
+          "label": "Allow Overage",
+          "type": "boolean",
+          "default": false,
+          "help": "When enabled, requests beyond the quota are still allowed but tagged with an overage cost multiplier.",
+          "configType": "boolean"
+        },
+        {
+          "name": "overageMultiplier",
+          "label": "Overage Cost Multiplier",
+          "type": "number",
+          "default": 2,
+          "help": "Cost multiplier applied to requests in the overage window (must be > 1.0).",
+          "conditionalDisplay": {
+            "field": "allowOverage",
+            "value": true
+          },
+          "configType": "number"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request"
+      ],
+      "dependencies": [],
+      "counterScope": "tenant + identifier + quota period + configured key strategy",
+      "faultSemantics": "Returns quota failure when quota is exhausted; normally returned execution responses can continue through proxy.response.",
+      "example": {
+        "type": "quota",
+        "maxQuota": 10000,
+        "quotaPeriod": "daily",
+        "keyStrategy": "user",
+        "identifier": "default"
+      },
+      "templateRequires": []
+    },
+    "cors": {
+      "name": "CORS (Cross-Origin Resource Sharing)",
+      "description": "Configure cross-origin resource sharing policies",
+      "icon": "globe",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "allowedOrigins",
+          "label": "Allowed Origins",
+          "type": "textarea",
+          "default": "*",
+          "required": true,
+          "placeholder": "https://example.com,https://app.example.com or * for all origins",
+          "configType": "string-or-array",
+          "itemType": "string",
+          "help": "Origins accepted for CORS requests. Preflight handling executes at proxy.request; response headers are applied at proxy.response."
+        },
+        {
+          "name": "allowedMethods",
+          "label": "Allowed Methods",
+          "type": "text",
+          "default": "GET,POST,PUT,DELETE,HEAD,OPTIONS,PATCH",
+          "required": false,
+          "placeholder": "Comma-separated HTTP methods",
+          "configType": "string-or-array",
+          "itemType": "string"
+        },
+        {
+          "name": "allowCredentials",
+          "label": "Allow Credentials",
+          "type": "boolean",
+          "default": false,
+          "help": "Allow cookies and authentication headers",
+          "configType": "boolean"
+        },
+        {
+          "name": "allowedHeaders",
+          "label": "Allowed Headers",
+          "type": "text",
+          "default": "Content-Type,Authorization",
+          "help": "Comma-separated list of allowed headers",
+          "configType": "string-or-array",
+          "itemType": "string"
+        },
+        {
+          "name": "maxAge",
+          "label": "Max Age (seconds)",
+          "type": "number",
+          "default": 86400,
+          "help": "How long browsers can cache preflight responses",
+          "configType": "integer"
+        },
+        {
+          "name": "exposedHeaders",
+          "label": "Exposed Headers",
+          "type": "text",
+          "default": "",
+          "help": "Optional response headers exposed to browser clients.",
+          "configType": "string-or-array",
+          "itemType": "string"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "proxy.response"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Handles preflight requests at proxy.request and adds CORS response headers at proxy.response; disallowed preflights are early rejections.",
+      "example": {
+        "type": "cors",
+        "allowedOrigins": "*",
+        "allowedMethods": "GET,POST,PUT,DELETE,HEAD,OPTIONS,PATCH",
+        "allowCredentials": false,
+        "allowedHeaders": "Content-Type,Authorization",
+        "maxAge": 3600
+      },
+      "templateRequires": []
+    },
+    "ip.filter": {
+      "name": "IP Filtering",
+      "description": "Whitelist or blacklist access based on client IP addresses",
+      "icon": "shield-check",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "filterType",
+          "label": "Filter Type",
+          "type": "select",
+          "default": "whitelist",
+          "required": true,
+          "options": [
+            {
+              "value": "whitelist",
+              "label": "Whitelist (Allow only specified IPs)"
+            },
+            {
+              "value": "blacklist",
+              "label": "Blacklist (Block specified IPs)"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "allowedIps",
+          "label": "Allowed IPs",
+          "type": "textarea",
+          "required": false,
+          "help": "Comma-separated list of IPs/CIDR blocks (e.g., 192.168.1.1,10.0.0.0/8)",
+          "configType": "string-or-array",
+          "itemType": "string"
+        },
+        {
+          "name": "deniedIps",
+          "label": "Denied IPs",
+          "type": "textarea",
+          "required": false,
+          "help": "Comma-separated list of IPs/CIDR blocks to block",
+          "configType": "string-or-array",
+          "itemType": "string"
+        },
+        {
+          "name": "defaultAction",
+          "label": "Default Action",
+          "type": "select",
+          "default": "deny",
+          "options": [
+            {
+              "value": "allow",
+              "label": "Allow"
+            },
+            {
+              "value": "deny",
+              "label": "Deny"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "trustProxyHeaders",
+          "label": "Trust Proxy Headers",
+          "type": "boolean",
+          "default": true,
+          "help": "Trust X-Forwarded-For and X-Real-IP headers",
+          "configType": "boolean"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Rejects requests that do not satisfy the configured IP rule; early rejection bypasses normal response policies.",
+      "example": {
+        "type": "ip.filter",
+        "filterType": "whitelist",
+        "allowedIps": [
+          "10.0.0.0/8"
+        ],
+        "defaultAction": "deny",
+        "trustProxyHeaders": true
+      },
+      "templateRequires": [
+        "allowedIps when filterType=whitelist, or deniedIps when filterType=blacklist"
+      ]
+    },
+    "security.request-validation": {
+      "name": "OpenAPI Request Validation",
+      "description": "Validate requests against an OpenAPI 3.x spec before the flow executes. Returns RFC 7807 Problem JSON on failure.",
+      "icon": "file-check-2",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "inlineSpec",
+          "label": "OpenAPI Spec (YAML or JSON)",
+          "type": "textarea",
+          "required": false,
+          "placeholder": "openapi: \"3.0.3\"\ninfo:\n  title: My API\n  version: \"1.0\"\npaths:\n  /orders:\n    post:\n      parameters:\n        - name: X-Request-Id\n          in: header\n          required: true\n          schema:\n            type: string\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema:\n              type: object\n              required: [customerId]\n              properties:\n                customerId:\n                  type: string\n                  format: uuid",
+          "help": "Inline OpenAPI JSON or YAML text. Use specRef instead when the specification is stored in the bundle.",
+          "configType": "string"
+        },
+        {
+          "name": "specRef",
+          "label": "Spec File Path (alternative)",
+          "type": "text",
+          "required": false,
+          "placeholder": "resources/openapi.yaml",
+          "help": "Path to the OpenAPI spec file relative to the bundle revision root (e.g. resources/openapi.yaml). Used when Inline Spec is empty.",
+          "configType": "string"
+        },
+        {
+          "name": "validateQueryParams",
+          "label": "Validate Query Parameters",
+          "type": "boolean",
+          "default": true,
+          "help": "Check required query params, types, and enum values against the spec.",
+          "configType": "boolean"
+        },
+        {
+          "name": "validateHeaders",
+          "label": "Validate Request Headers",
+          "type": "boolean",
+          "default": true,
+          "help": "Check required headers declared in the spec.",
+          "configType": "boolean"
+        },
+        {
+          "name": "validateBody",
+          "label": "Validate Request Body",
+          "type": "boolean",
+          "default": true,
+          "help": "Validate the request body against the spec's requestBody schema (type, required fields, enum, format, min/max).",
+          "configType": "boolean"
+        },
+        {
+          "name": "onValidationFailure",
+          "label": "On Validation Failure",
+          "type": "select",
+          "default": "reject",
+          "options": [
+            {
+              "value": "reject",
+              "label": "Reject — block request and return RFC 7807 error"
+            },
+            {
+              "value": "warn",
+              "label": "Warn — pass through and log violations"
+            },
+            {
+              "value": "log",
+              "label": "Log — pass through, record violations only"
+            }
+          ],
+          "help": "What to do when the request violates the spec. Use Warn/Log for gradual rollout.",
+          "configType": "string"
+        },
+        {
+          "name": "failureStatus",
+          "label": "Failure HTTP Status Code",
+          "type": "number",
+          "default": 422,
+          "help": "HTTP status code returned when the request is rejected (default: 422 Unprocessable Entity).",
+          "configType": "integer"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request"
+      ],
+      "dependencies": [
+        "bundle-resource"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Rejects OpenAPI request violations when configured to reject; early rejection bypasses normal response policies.",
+      "example": {
+        "type": "security.request-validation",
+        "inlineSpec": "{\"openapi\":\"3.0.0\",\"info\":{\"title\":\"Example\",\"version\":\"1.0.0\"},\"paths\":{}}"
+      },
+      "templateRequires": [
+        "inlineSpec or specRef"
+      ]
+    },
+    "security.sizelimit": {
+      "name": "Request Size Limit",
+      "description": "Limit the size of request payloads and headers",
+      "icon": "file-text",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "maxRequestSizeBytes",
+          "label": "Max Payload Size (bytes)",
+          "type": "number",
+          "default": 10485760,
+          "required": true,
+          "help": "Maximum request body size in bytes (default: 10MB).",
+          "configType": "integer"
+        },
+        {
+          "name": "maxHeaderSizeBytes",
+          "label": "Max Header Size (bytes)",
+          "type": "number",
+          "default": 8192,
+          "help": "Maximum total header size in bytes (default: 8KB)",
+          "configType": "integer"
+        },
+        {
+          "name": "enforceContentLength",
+          "label": "Enforce Content-Length",
+          "type": "boolean",
+          "default": true,
+          "help": "Reject a request early when its Content-Length exceeds maxRequestSizeBytes.",
+          "configType": "boolean"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Rejects oversized requests before flow execution; early rejection bypasses normal response policies.",
+      "example": {
+        "type": "security.sizelimit",
+        "maxRequestSizeBytes": 10485760,
+        "maxHeaderSizeBytes": 8192,
+        "enforceContentLength": true
+      },
+      "templateRequires": []
+    },
+    "security.threat-protection": {
+      "name": "Threat Protection",
+      "description": "Guard against JSON/XML bombs, SQL injection, and XSS attacks",
+      "icon": "shield-alert",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "jsonThreatProtection",
+          "label": "JSON Threat Protection",
+          "type": "object",
+          "configType": "object",
+          "fields": [
+            {
+              "name": "enabled",
+              "label": "Enabled",
+              "type": "boolean",
+              "configType": "boolean",
+              "default": true,
+              "uiField": "jsonEnabled"
+            },
+            {
+              "name": "maxContainerDepth",
+              "label": "Max Container Depth",
+              "type": "number",
+              "configType": "integer",
+              "default": 10,
+              "uiField": "jsonMaxContainerDepth"
+            },
+            {
+              "name": "maxObjectKeyCount",
+              "label": "Max Object Key Count",
+              "type": "number",
+              "configType": "integer",
+              "default": 50,
+              "uiField": "jsonMaxObjectKeyCount"
+            },
+            {
+              "name": "maxObjectEntryNameLength",
+              "label": "Max Object Entry Name Length",
+              "type": "number",
+              "configType": "integer",
+              "default": 128,
+              "uiField": "jsonMaxObjectEntryNameLength"
+            },
+            {
+              "name": "maxObjectEntryValueLength",
+              "label": "Max Object Entry Value Length",
+              "type": "number",
+              "configType": "integer",
+              "default": 4096,
+              "uiField": "jsonMaxObjectEntryValueLength"
+            },
+            {
+              "name": "maxArrayElementCount",
+              "label": "Max Array Element Count",
+              "type": "number",
+              "configType": "integer",
+              "default": 100,
+              "uiField": "jsonMaxArrayElementCount"
+            }
+          ],
+          "uiSection": "json",
+          "properties": {
+            "enabled": {
+              "configType": "boolean",
+              "default": true
+            },
+            "maxContainerDepth": {
+              "configType": "integer",
+              "default": 10
+            },
+            "maxObjectKeyCount": {
+              "configType": "integer",
+              "default": 50
+            },
+            "maxObjectEntryNameLength": {
+              "configType": "integer",
+              "default": 128
+            },
+            "maxObjectEntryValueLength": {
+              "configType": "integer",
+              "default": 4096
+            },
+            "maxArrayElementCount": {
+              "configType": "integer",
+              "default": 100
+            }
+          }
+        },
+        {
+          "name": "xmlThreatProtection",
+          "label": "XML Threat Protection",
+          "type": "object",
+          "configType": "object",
+          "fields": [
+            {
+              "name": "enabled",
+              "label": "Enabled",
+              "type": "boolean",
+              "configType": "boolean",
+              "default": true,
+              "uiField": "xmlEnabled"
+            },
+            {
+              "name": "maxNodeDepth",
+              "label": "Max Node Depth",
+              "type": "number",
+              "configType": "integer",
+              "default": 10,
+              "uiField": "xmlMaxNodeDepth"
+            },
+            {
+              "name": "maxAttributeCount",
+              "label": "Max Attribute Count",
+              "type": "number",
+              "configType": "integer",
+              "default": 20,
+              "uiField": "xmlMaxAttributeCount"
+            },
+            {
+              "name": "maxAttributeNameLength",
+              "label": "Max Attribute Name Length",
+              "type": "number",
+              "configType": "integer",
+              "default": 128,
+              "uiField": "xmlMaxAttributeNameLength"
+            },
+            {
+              "name": "maxTextNodeLength",
+              "label": "Max Text Node Length",
+              "type": "number",
+              "configType": "integer",
+              "default": 8192,
+              "uiField": "xmlMaxTextNodeLength"
+            },
+            {
+              "name": "maxChildCount",
+              "label": "Max Child Count",
+              "type": "number",
+              "configType": "integer",
+              "default": 100,
+              "uiField": "xmlMaxChildCount"
+            }
+          ],
+          "uiSection": "xml",
+          "properties": {
+            "enabled": {
+              "configType": "boolean",
+              "default": true
+            },
+            "maxNodeDepth": {
+              "configType": "integer",
+              "default": 10
+            },
+            "maxAttributeCount": {
+              "configType": "integer",
+              "default": 20
+            },
+            "maxAttributeNameLength": {
+              "configType": "integer",
+              "default": 128
+            },
+            "maxTextNodeLength": {
+              "configType": "integer",
+              "default": 8192
+            },
+            "maxChildCount": {
+              "configType": "integer",
+              "default": 100
+            }
+          }
+        },
+        {
+          "name": "sqlInjectionProtection",
+          "label": "SQL Injection Protection",
+          "type": "object",
+          "configType": "object",
+          "fields": [
+            {
+              "name": "enabled",
+              "label": "Enabled",
+              "type": "boolean",
+              "configType": "boolean",
+              "default": true,
+              "uiField": "sqlEnabled"
+            },
+            {
+              "name": "scanBody",
+              "label": "Scan Body",
+              "type": "boolean",
+              "configType": "boolean",
+              "default": true,
+              "uiField": "sqlScanBody"
+            },
+            {
+              "name": "scanQueryParams",
+              "label": "Scan Query Params",
+              "type": "boolean",
+              "configType": "boolean",
+              "default": true,
+              "uiField": "sqlScanQueryParams"
+            },
+            {
+              "name": "scanHeaders",
+              "label": "Scan Headers",
+              "type": "boolean",
+              "configType": "boolean",
+              "default": false,
+              "uiField": "sqlScanHeaders"
+            }
+          ],
+          "uiSection": "sql",
+          "properties": {
+            "enabled": {
+              "configType": "boolean",
+              "default": true
+            },
+            "scanBody": {
+              "configType": "boolean",
+              "default": true
+            },
+            "scanQueryParams": {
+              "configType": "boolean",
+              "default": true
+            },
+            "scanHeaders": {
+              "configType": "boolean",
+              "default": false
+            }
+          }
+        },
+        {
+          "name": "xssProtection",
+          "label": "XSS Protection",
+          "type": "object",
+          "configType": "object",
+          "fields": [
+            {
+              "name": "enabled",
+              "label": "Enabled",
+              "type": "boolean",
+              "configType": "boolean",
+              "default": true,
+              "uiField": "xssEnabled"
+            },
+            {
+              "name": "scanBody",
+              "label": "Scan Body",
+              "type": "boolean",
+              "configType": "boolean",
+              "default": true,
+              "uiField": "xssScanBody"
+            },
+            {
+              "name": "scanQueryParams",
+              "label": "Scan Query Params",
+              "type": "boolean",
+              "configType": "boolean",
+              "default": true,
+              "uiField": "xssScanQueryParams"
+            }
+          ],
+          "uiSection": "xss",
+          "properties": {
+            "enabled": {
+              "configType": "boolean",
+              "default": true
+            },
+            "scanBody": {
+              "configType": "boolean",
+              "default": true
+            },
+            "scanQueryParams": {
+              "configType": "boolean",
+              "default": true
+            }
+          }
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Rejects configured structural or injection threats before flow execution; early rejection bypasses normal response policies.",
+      "example": {
+        "type": "security.threat-protection",
+        "jsonThreatProtection": {
+          "enabled": true,
+          "maxContainerDepth": 10,
+          "maxObjectKeyCount": 50,
+          "maxObjectEntryNameLength": 128,
+          "maxObjectEntryValueLength": 4096,
+          "maxArrayElementCount": 100
+        },
+        "xmlThreatProtection": {
+          "enabled": true,
+          "maxNodeDepth": 10,
+          "maxAttributeCount": 20,
+          "maxAttributeNameLength": 128,
+          "maxTextNodeLength": 8192,
+          "maxChildCount": 100
+        },
+        "sqlInjectionProtection": {
+          "enabled": true,
+          "scanBody": true,
+          "scanQueryParams": true,
+          "scanHeaders": false
+        },
+        "xssProtection": {
+          "enabled": true,
+          "scanBody": true,
+          "scanQueryParams": true
+        }
+      },
+      "templateRequires": []
+    },
+    "security.data-masking": {
+      "name": "PII Data Masking",
+      "description": "Redact sensitive data (credit cards, SSNs, emails) from bodies and traces",
+      "icon": "eye-off",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "rules",
+          "label": "Masking Rules (JSON array)",
+          "type": "textarea",
+          "required": true,
+          "placeholder": "[\n  { \"name\": \"creditCard\", \"pattern\": \"builtin:creditCard\", \"replacement\": \"****-****-****-{last4}\" },\n  { \"name\": \"email\",      \"pattern\": \"builtin:email\",      \"replacement\": \"[EMAIL]\" },\n  { \"name\": \"ssn\",        \"pattern\": \"builtin:ssn\",        \"replacement\": \"[SSN REDACTED]\" }\n]",
+          "help": "JSON array of masking rules. Use builtin:creditCard, builtin:ssn, builtin:email, builtin:phone, builtin:ipv4, builtin:jwt, builtin:bearerToken, or a custom regex pattern.",
+          "configType": "array",
+          "itemType": "object"
+        },
+        {
+          "name": "applyTo",
+          "label": "Apply To",
+          "type": "multi-select",
+          "required": true,
+          "default": [
+            "request.body",
+            "response.body"
+          ],
+          "options": [
+            {
+              "value": "request.body",
+              "label": "Request Body"
+            },
+            {
+              "value": "response.body",
+              "label": "Response Body"
+            }
+          ],
+          "help": "Which parts of the message to scan and mask.",
+          "configType": "array",
+          "itemType": "string"
+        },
+        {
+          "name": "jsonPaths",
+          "label": "JSON Path Targets (optional)",
+          "type": "textarea",
+          "required": false,
+          "placeholder": "$.user.ssn\n$.payment.cardNumber",
+          "help": "Newline-separated JSON paths for surgical masking of specific fields. Regex rules are still applied to the full body.",
+          "configType": "array",
+          "itemType": "string"
+        },
+        {
+          "name": "maskInLogs",
+          "label": "Suppress PII in Logs",
+          "type": "boolean",
+          "default": true,
+          "help": "Tags the request so audit loggers omit raw body content.",
+          "configType": "boolean"
+        },
+        {
+          "name": "maskInTraces",
+          "label": "Suppress PII in Traces",
+          "type": "boolean",
+          "default": true,
+          "help": "Tags the request so distributed trace payloads are redacted.",
+          "configType": "boolean"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Masks configured request/response payload fields and telemetry values; it does not create a fictitious fault stage.",
+      "example": {
+        "type": "security.data-masking",
+        "rules": [
+          {
+            "pattern": "email",
+            "replacement": "***"
+          }
+        ],
+        "applyTo": [
+          "request.body",
+          "response.body"
+        ],
+        "maskInLogs": true,
+        "maskInTraces": true
+      },
+      "templateRequires": [
+        "rules"
+      ]
+    },
+    "security.waf": {
+      "name": "WAF",
+      "description": "Inspect inbound requests for injection, traversal, and malformed input signatures",
+      "icon": "shield-alert",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "ruleset",
+          "label": "Ruleset",
+          "type": "select",
+          "default": "owasp-crs-lite",
+          "required": true,
+          "options": [
+            {
+              "value": "owasp-crs-lite",
+              "label": "OWASP CRS Lite"
+            },
+            {
+              "value": "custom",
+              "label": "Custom Only"
+            },
+            {
+              "value": "hybrid",
+              "label": "Hybrid (Built-in + Custom)"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "paranoia",
+          "label": "Paranoia Level",
+          "type": "select",
+          "default": 1,
+          "required": true,
+          "options": [
+            {
+              "value": 1,
+              "label": "1 - Low Noise"
+            },
+            {
+              "value": 2,
+              "label": "2 - Balanced"
+            },
+            {
+              "value": 3,
+              "label": "3 - Aggressive"
+            },
+            {
+              "value": 4,
+              "label": "4 - Strict"
+            }
+          ],
+          "configType": "integer"
+        },
+        {
+          "name": "onMatch",
+          "label": "On Match",
+          "type": "select",
+          "default": "block",
+          "required": true,
+          "options": [
+            {
+              "value": "block",
+              "label": "Block Request"
+            },
+            {
+              "value": "log",
+              "label": "Log and Continue"
+            },
+            {
+              "value": "tag",
+              "label": "Tag and Continue"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "scoreThreshold",
+          "label": "Score Threshold",
+          "type": "number",
+          "default": 6,
+          "help": "Requests at or above this score trigger the selected action.",
+          "configType": "integer"
+        },
+        {
+          "name": "inspectPath",
+          "label": "Inspect Request Path",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "inspectQueryParams",
+          "label": "Inspect Query Parameters",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "inspectHeaders",
+          "label": "Inspect Headers",
+          "type": "boolean",
+          "default": false,
+          "help": "Authorization and Cookie headers are excluded automatically.",
+          "configType": "boolean"
+        },
+        {
+          "name": "inspectBody",
+          "label": "Inspect Request Body",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "customRules",
+          "label": "Custom Rules (JSON array)",
+          "type": "textarea",
+          "required": false,
+          "placeholder": "[\n  { \"id\": \"admin-path\", \"description\": \"Block direct admin probes\", \"pattern\": \"/admin\", \"severity\": 4 }\n]",
+          "help": "Optional JSON array. Each rule supports id, description, pattern, and severity.",
+          "configType": "string-or-array",
+          "itemType": "object"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Blocks or tags configured WAF matches according to onMatch; normally returned execution responses can continue through proxy.response.",
+      "example": {
+        "type": "security.waf",
+        "ruleset": "owasp-crs-lite",
+        "paranoia": 1,
+        "onMatch": "block",
+        "scoreThreshold": 6,
+        "inspectPath": true,
+        "inspectQueryParams": true,
+        "inspectHeaders": false,
+        "inspectBody": true
+      },
+      "templateRequires": [],
+      "compatibilityConfig": {
+        "wrapper": "waf",
+        "precedence": "nested waf map replaces root runtime config"
+      },
+      "compatibilityFields": [
+        {
+          "name": "waf",
+          "label": "Compatibility waf wrapper",
+          "type": "object",
+          "configType": "object",
+          "hidden": true
+        }
+      ]
+    },
+    "security.bot-detection": {
+      "name": "Bot Detection",
+      "description": "Detect scripted and bursty clients using user-agent and request-behavior heuristics",
+      "icon": "bot",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "checkUserAgent",
+          "label": "Check User-Agent",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "checkBehavior",
+          "label": "Check Request Behavior",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "challengeMode",
+          "label": "On Detection",
+          "type": "select",
+          "default": "log",
+          "required": true,
+          "options": [
+            {
+              "value": "log",
+              "label": "Log and Continue"
+            },
+            {
+              "value": "block",
+              "label": "Block Request"
+            },
+            {
+              "value": "delay",
+              "label": "Delay Then Continue"
+            },
+            {
+              "value": "tag",
+              "label": "Tag and Continue"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "scoreThreshold",
+          "label": "Score Threshold",
+          "type": "number",
+          "default": 5,
+          "help": "Requests at or above this score trigger the selected action.",
+          "configType": "integer"
+        },
+        {
+          "name": "windowSeconds",
+          "label": "Behavior Window (seconds)",
+          "type": "number",
+          "default": 60,
+          "conditionalDisplay": {
+            "field": "checkBehavior",
+            "value": true
+          },
+          "configType": "integer"
+        },
+        {
+          "name": "burstThreshold",
+          "label": "Burst Threshold",
+          "type": "number",
+          "default": 30,
+          "help": "Requests per fingerprint allowed inside the behavior window before scoring as suspicious.",
+          "conditionalDisplay": {
+            "field": "checkBehavior",
+            "value": true
+          },
+          "configType": "integer"
+        },
+        {
+          "name": "delayMs",
+          "label": "Delay (ms)",
+          "type": "number",
+          "default": 200,
+          "help": "Delay in milliseconds before allowing the request through. Capped at 200ms to protect gateway threads — use \"Block\" mode for high-confidence bots.",
+          "conditionalDisplay": {
+            "field": "challengeMode",
+            "value": "delay"
+          },
+          "configType": "integer"
+        },
+        {
+          "name": "requireCommonBrowserHeaders",
+          "label": "Require Browser Headers",
+          "type": "boolean",
+          "default": false,
+          "help": "Scores missing Accept / Accept-Language headers when enabled.",
+          "conditionalDisplay": {
+            "field": "checkUserAgent",
+            "value": true
+          },
+          "configType": "boolean"
+        },
+        {
+          "name": "allowList",
+          "label": "Allow List",
+          "type": "textarea",
+          "required": false,
+          "placeholder": "googlebot\nuptimerobot",
+          "help": "Optional substring allow-list. One value per line or comma-separated.",
+          "configType": "string-or-array",
+          "itemType": "string"
+        },
+        {
+          "name": "denyList",
+          "label": "Deny List",
+          "type": "textarea",
+          "required": false,
+          "placeholder": "sqlmap\nmasscan",
+          "help": "Optional substring deny-list. One value per line or comma-separated.",
+          "configType": "string-or-array",
+          "itemType": "string"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request"
+      ],
+      "dependencies": [],
+      "counterScope": "per-node behavioral fingerprint and configured allow/deny lists",
+      "faultSemantics": "Blocks, delays, logs, or tags bot matches according to challengeMode; early rejection bypasses normal response policies.",
+      "example": {
+        "type": "security.bot-detection",
+        "checkUserAgent": true,
+        "checkBehavior": true,
+        "challengeMode": "log",
+        "scoreThreshold": 5,
+        "windowSeconds": 60,
+        "burstThreshold": 30,
+        "delayMs": 0,
+        "requireCommonBrowserHeaders": false
+      },
+      "templateRequires": [],
+      "compatibilityConfig": {
+        "wrapper": "botDetection",
+        "precedence": "nested botDetection map replaces root runtime config"
+      },
+      "compatibilityFields": [
+        {
+          "name": "botDetection",
+          "label": "Compatibility botDetection wrapper",
+          "type": "object",
+          "configType": "object",
+          "hidden": true
+        }
+      ]
+    },
+    "security.ip-reputation": {
+      "name": "IP Reputation",
+      "description": "Block IPs listed in operator-provided reputation feed URLs. Feed data is cached in Redis and refreshed asynchronously.",
+      "icon": "shield-x",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "feedUrls",
+          "label": "Feed URLs",
+          "type": "textarea",
+          "required": true,
+          "placeholder": "https://feeds.example.com/bad-ips.txt\nhttps://another.example.com/blocklist.txt",
+          "help": "One URL per line (or comma-separated). Each URL must return a newline-delimited list of CIDRs or IPs. Lines starting with # are ignored.",
+          "configType": "string-or-array",
+          "itemType": "string"
+        },
+        {
+          "name": "cacheTtlSeconds",
+          "label": "Cache TTL (seconds)",
+          "type": "number",
+          "default": 3600,
+          "help": "How long feed data is stored in Redis before expiring. Default: 1 hour.",
+          "configType": "integer"
+        },
+        {
+          "name": "refreshIntervalSeconds",
+          "label": "Refresh Interval (seconds)",
+          "type": "number",
+          "default": 3600,
+          "help": "How often a background refresh is triggered per gateway node. Defaults to cacheTtlSeconds.",
+          "configType": "integer"
+        },
+        {
+          "name": "onMatch",
+          "label": "On Match",
+          "type": "select",
+          "default": "block",
+          "required": true,
+          "options": [
+            {
+              "value": "block",
+              "label": "Block Request (403)"
+            },
+            {
+              "value": "log",
+              "label": "Log and Continue"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "fallback",
+          "label": "Feed Unavailable Fallback",
+          "type": "select",
+          "default": "allow",
+          "required": true,
+          "options": [
+            {
+              "value": "allow",
+              "label": "Allow (fail open)"
+            },
+            {
+              "value": "block",
+              "label": "Block (fail closed — 503)"
+            }
+          ],
+          "help": "What to do when all feeds have failed and no cached data is available.",
+          "configType": "string"
+        },
+        {
+          "name": "trustProxyHeaders",
+          "label": "Trust Proxy Headers",
+          "type": "boolean",
+          "default": true,
+          "help": "Read client IP from x-forwarded-for / x-real-ip before falling back to remote.address.",
+          "configType": "boolean"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request"
+      ],
+      "dependencies": [
+        "network-egress"
+      ],
+      "counterScope": "feed URL set shared through Redis when available plus per-node feed snapshot",
+      "faultSemantics": "Blocks or logs IP feed matches; feed failures use the configured fallback and may return an error response.",
+      "example": {
+        "type": "security.ip-reputation",
+        "feedUrls": [
+          "https://feeds.example.test/blocked-ips.txt"
+        ],
+        "cacheTtlSeconds": 3600,
+        "refreshIntervalSeconds": 3600,
+        "onMatch": "block",
+        "fallback": "allow",
+        "trustProxyHeaders": true
+      },
+      "templateRequires": [
+        "feedUrls"
+      ]
+    },
+    "traffic.concurrency-limit": {
+      "name": "Concurrency Limit",
+      "category": "Traffic Management",
+      "icon": "layers",
+      "description": "Limit in-flight work per runtime replica. Excess requests receive HTTP 429; permits release on completion or failure.",
+      "fields": [
+        {
+          "name": "maxConcurrent",
+          "label": "Maximum concurrent requests per replica",
+          "type": "number",
+          "default": 20,
+          "min": 1,
+          "required": true,
+          "configType": "integer"
+        },
+        {
+          "name": "keyScope",
+          "label": "Count by",
+          "type": "select",
+          "default": "api",
+          "options": [
+            {
+              "label": "API (Proxy Request)",
+              "value": "api"
+            },
+            {
+              "label": "Authenticated App (Proxy Request)",
+              "value": "app"
+            },
+            {
+              "label": "Target alias (Target Request)",
+              "value": "target"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "identifier",
+          "label": "Counter identifier",
+          "type": "text",
+          "default": "default",
+          "required": true,
+          "configType": "string"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request"
+      ],
+      "dependencies": [],
+      "counterScope": "per-node permit pool keyed by tenant + fleet + bundle + identifier + keyScope and API route, trusted app, or integration target",
+      "faultSemantics": "Rejects when the configured concurrency permit is unavailable; normally returned execution responses can continue through proxy.response.",
+      "example": {
+        "type": "traffic.concurrency-limit",
+        "maxConcurrent": 20,
+        "keyScope": "api",
+        "identifier": "default"
+      },
+      "templateRequires": [],
+      "stageRules": [
+        {
+          "field": "keyScope",
+          "equals": "target",
+          "allowedStages": [
+            "target.request"
+          ]
+        },
+        {
+          "field": "keyScope",
+          "notEquals": "target",
+          "allowedStages": [
+            "proxy.request"
+          ]
+        }
+      ]
+    },
+    "traffic.header-transform": {
+      "name": "Header Transformation",
+      "category": "Traffic Management",
+      "icon": "edit",
+      "description": "Remove, rename, then set headers at a request or response stage. Transport headers are protected.",
+      "fields": [
+        {
+          "name": "remove",
+          "label": "Remove headers (one per line)",
+          "type": "textarea",
+          "default": [],
+          "configType": "array",
+          "itemType": "string",
+          "help": "Header names to remove. Configure at least one of remove, rename, or set."
+        },
+        {
+          "name": "rename",
+          "label": "Rename headers (JSON object)",
+          "type": "textarea",
+          "default": {},
+          "help": "Example: {\"x-old\": \"x-new\"}",
+          "configType": "object"
+        },
+        {
+          "name": "set",
+          "label": "Set headers (JSON object)",
+          "type": "textarea",
+          "default": {},
+          "help": "Static values only. Example: {\"x-service\": \"orders\"}",
+          "configType": "object"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Transforms headers at the selected request or response stage; invalid stages fail validation.",
+      "example": {
+        "type": "traffic.header-transform",
+        "remove": [
+          "x-internal"
+        ],
+        "rename": {
+          "x-legacy": "x-current"
+        },
+        "set": {
+          "x-wasl": "gateway"
+        }
+      },
+      "templateRequires": [
+        "one of remove, rename, or set"
+      ]
+    },
+    "traffic.circuitbreaker": {
+      "name": "Circuit Breaker",
+      "description": "Prevent cascading failures — fails fast when backend failure rate exceeds threshold. Redis-backed in cluster mode with per-tenant isolation.",
+      "icon": "zap-off",
+      "category": "Traffic Management",
+      "fields": [
+        {
+          "name": "failureThreshold",
+          "label": "Failure Threshold",
+          "type": "number",
+          "default": 5,
+          "required": true,
+          "help": "Number of consecutive backend failures that trips the circuit OPEN.",
+          "configType": "integer"
+        },
+        {
+          "name": "timeoutMs",
+          "label": "Request Timeout (ms)",
+          "type": "number",
+          "default": 10000,
+          "required": true,
+          "help": "Downstream request timeout used as the failure signal in the flow connector.",
+          "configType": "integer"
+        },
+        {
+          "name": "recoveryTimeMs",
+          "label": "Recovery Window (ms)",
+          "type": "number",
+          "default": 30000,
+          "required": true,
+          "help": "How long the circuit stays OPEN before moving to HALF-OPEN to probe recovery.",
+          "configType": "integer"
+        },
+        {
+          "name": "fallbackResponse",
+          "label": "Fallback Response",
+          "type": "object",
+          "help": "Response returned to callers while the circuit is OPEN.",
+          "fields": [
+            {
+              "name": "statusCode",
+              "label": "Status Code",
+              "type": "number",
+              "default": 503
+            },
+            {
+              "name": "body",
+              "label": "Body",
+              "type": "textarea",
+              "default": "{\"error\":\"Service temporarily unavailable\"}",
+              "help": "JSON body returned with the fallback status."
+            }
+          ],
+          "configType": "object",
+          "properties": {
+            "statusCode": {
+              "configType": "integer",
+              "min": 100,
+              "max": 599
+            },
+            "body": {
+              "configType": "string"
+            }
+          }
+        }
+      ],
+      "allowedStages": [
+        "target.request"
+      ],
+      "dependencies": [],
+      "counterScope": "tenant + fleet + bundle + integration target + policy reference + effective configuration fingerprint",
+      "faultSemantics": "Rejects when the target circuit is open; target.response is a legacy compatibility read stage and is not a new attachment choice.",
+      "example": {
+        "type": "traffic.circuitbreaker",
+        "failureThreshold": 5,
+        "timeoutMs": 10000,
+        "recoveryTimeMs": 30000,
+        "fallbackResponse": {
+          "statusCode": 503,
+          "body": "{\"error\":\"Service temporarily unavailable\"}"
+        }
+      },
+      "templateRequires": [],
+      "compatibilityStages": [
+        "target.response"
+      ]
+    },
+    "traffic.spike-arrest": {
+      "name": "Spike Arrest",
+      "description": "Smooth burst traffic over time without using a fixed-window rate limit",
+      "icon": "activity",
+      "category": "Traffic Management",
+      "fields": [
+        {
+          "name": "rate",
+          "label": "Allowed Rate",
+          "type": "text",
+          "default": "100ps",
+          "required": true,
+          "help": "Use Apigee-style values such as 100ps, 600pm, or 10000ph.",
+          "configType": "string"
+        },
+        {
+          "name": "buffer",
+          "label": "Burst Buffer",
+          "type": "number",
+          "default": 0,
+          "help": "Extra requests that may queue ahead of the smooth schedule. Use 0 for strict smoothing.",
+          "configType": "integer"
+        },
+        {
+          "name": "keyStrategy",
+          "label": "Key Strategy",
+          "type": "select",
+          "default": "global",
+          "required": true,
+          "options": [
+            {
+              "value": "global",
+              "label": "Global per API"
+            },
+            {
+              "value": "ip",
+              "label": "Per Client IP"
+            },
+            {
+              "value": "user",
+              "label": "Per User"
+            },
+            {
+              "value": "header",
+              "label": "Per Header"
+            },
+            {
+              "value": "query",
+              "label": "Per Query Parameter"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "keyName",
+          "label": "Header / Query Name",
+          "type": "text",
+          "help": "Required when Key Strategy is Per Header or Per Query Parameter.",
+          "configType": "string"
+        },
+        {
+          "name": "identifier",
+          "label": "Policy Identifier",
+          "type": "text",
+          "default": "default",
+          "help": "Optional namespace used when multiple spike arrest policies apply to similar routes.",
+          "configType": "string"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request"
+      ],
+      "dependencies": [],
+      "counterScope": "tenant + fleet + bundle + identifier + route + configured key strategy (IP, user, header, query, or global)",
+      "faultSemantics": "Rejects when the configured spike rate is exceeded; normally returned execution responses can continue through proxy.response.",
+      "example": {
+        "type": "traffic.spike-arrest",
+        "rate": "100ps",
+        "buffer": 0,
+        "keyStrategy": "global",
+        "identifier": "default"
+      },
+      "templateRequires": []
+    },
+    "traffic.response-cache": {
+      "name": "Response Cache",
+      "description": "Cache successful GET/HEAD responses with Redis-backed cluster mode and memory fallback",
+      "icon": "database",
+      "category": "Traffic Management",
+      "fields": [
+        {
+          "name": "ttlSeconds",
+          "label": "TTL (seconds)",
+          "type": "number",
+          "default": 300,
+          "required": true,
+          "help": "How long a cached response remains valid.",
+          "configType": "integer"
+        },
+        {
+          "name": "backend",
+          "label": "Cache Backend",
+          "type": "select",
+          "default": "auto",
+          "options": [
+            {
+              "value": "auto",
+              "label": "Auto (Redis when available)"
+            },
+            {
+              "value": "redis",
+              "label": "Redis"
+            },
+            {
+              "value": "memory",
+              "label": "Memory"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "scope",
+          "label": "Cache Scope",
+          "type": "select",
+          "default": "tenant",
+          "options": [
+            {
+              "value": "tenant",
+              "label": "Tenant"
+            },
+            {
+              "value": "environment",
+              "label": "Tenant + Environment"
+            },
+            {
+              "value": "global",
+              "label": "Global"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "cacheMethods",
+          "label": "Cache Methods",
+          "type": "multi-select",
+          "default": [
+            "GET",
+            "HEAD"
+          ],
+          "options": [
+            {
+              "value": "GET",
+              "label": "GET"
+            },
+            {
+              "value": "HEAD",
+              "label": "HEAD"
+            },
+            {
+              "value": "POST",
+              "label": "POST"
+            }
+          ],
+          "help": "Keep this to GET/HEAD unless the endpoint is explicitly safe to cache.",
+          "configType": "string-or-array",
+          "itemType": "string"
+        },
+        {
+          "name": "varyBy",
+          "label": "Vary By",
+          "type": "textarea",
+          "placeholder": "header.accept-language\nquery.userId",
+          "help": "Optional request header names. The runtime accepts a JSON array or comma/newline separated text.",
+          "configType": "string-or-array",
+          "itemType": "string"
+        },
+        {
+          "name": "cacheAuthenticated",
+          "label": "Cache Authenticated Requests",
+          "type": "boolean",
+          "default": false,
+          "help": "Disabled by default to avoid caching personalized responses unless varyBy is configured safely.",
+          "configType": "boolean"
+        },
+        {
+          "name": "maxBodyBytes",
+          "label": "Max Body Bytes",
+          "type": "number",
+          "default": 1048576,
+          "help": "Responses larger than this are not cached.",
+          "configType": "integer"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request"
+      ],
+      "dependencies": [
+        "redis-optional"
+      ],
+      "counterScope": "cache key includes method + path + sorted query + configured varyBy; tenant scope adds tenant, environment adds tenant and fleet, global omits both",
+      "faultSemantics": "Returns a cached response on a hit or stores a normally returned execution response after execution; early rejection and unhandled faults bypass cache storage.",
+      "example": {
+        "type": "traffic.response-cache",
+        "ttlSeconds": 300,
+        "backend": "auto",
+        "scope": "tenant",
+        "cacheMethods": [
+          "GET",
+          "HEAD"
+        ],
+        "varyBy": [
+          "header.accept-language"
+        ],
+        "cacheAuthenticated": false,
+        "maxBodyBytes": 1048576
+      },
+      "templateRequires": [],
+      "compatibilityConfig": {
+        "wrapper": "config",
+        "precedence": "root fields override nested config fields"
+      },
+      "compatibilityFields": [
+        {
+          "name": "config",
+          "label": "Compatibility config wrapper",
+          "type": "object",
+          "configType": "object",
+          "hidden": true
+        }
+      ]
+    },
+    "ai.guardrail": {
+      "name": "AI Guardrail",
+      "description": "Request-side AI safety checks for prompt injection, secrets, PII, and policy-defined categories.",
+      "icon": "shield-check",
+      "category": "AI",
+      "fields": [
+        {
+          "name": "mode",
+          "label": "Mode",
+          "type": "select",
+          "default": "report",
+          "options": [
+            {
+              "value": "report",
+              "label": "Report"
+            },
+            {
+              "value": "block",
+              "label": "Block"
+            }
+          ],
+          "configType": "string"
+        },
+        {
+          "name": "blockPromptInjection",
+          "label": "Block Prompt Injection",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "blockSecrets",
+          "label": "Block Secrets",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "redact",
+          "label": "Redact Findings",
+          "type": "boolean",
+          "default": true,
+          "configType": "boolean"
+        },
+        {
+          "name": "requireJsonOutput",
+          "label": "Require JSON Output",
+          "type": "boolean",
+          "default": false,
+          "help": "Requires the AI Gateway response pipeline; API Gateway does not advertise response-stage enforcement.",
+          "configType": "boolean"
+        },
+        {
+          "name": "blockedPatterns",
+          "label": "Blocked Patterns",
+          "type": "textarea",
+          "configType": "array",
+          "help": "Optional additional prompt-injection phrases.",
+          "itemType": "string"
+        },
+        {
+          "name": "requiredTopLevelFields",
+          "label": "Required JSON Fields",
+          "type": "textarea",
+          "configType": "array",
+          "conditionalDisplay": {
+            "field": "requireJsonOutput",
+            "value": true
+          },
+          "itemType": "string"
+        },
+        {
+          "name": "stages",
+          "label": "Guardrail Pipeline Stages",
+          "type": "textarea",
+          "configType": "array",
+          "help": "Advanced AI Gateway pipeline configuration; API Gateway attachments remain request-stage only.",
+          "itemType": "object"
+        },
+        {
+          "name": "categories",
+          "label": "Guardrail Categories",
+          "type": "textarea",
+          "configType": "array",
+          "itemType": "object"
+        },
+        {
+          "name": "policyVersion",
+          "label": "Policy Version",
+          "type": "text",
+          "help": "Optional governance version copied into enterprise guardrail evaluation.",
+          "configType": "string"
+        },
+        {
+          "name": "evaluator",
+          "label": "Evaluator",
+          "type": "text",
+          "help": "Optional AI Gateway enterprise evaluator reference.",
+          "configType": "string"
+        },
+        {
+          "name": "mandatoryEvaluator",
+          "label": "Mandatory Evaluator",
+          "type": "boolean",
+          "default": false,
+          "configType": "boolean"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request"
+      ],
+      "dependencies": [
+        "ai-gateway-response-pipeline"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Blocks or redacts configured AI request content; response JSON checks require the AI Gateway response pipeline and are not advertised for API Gateway stages.",
+      "example": {
+        "type": "ai.guardrail",
+        "mode": "report",
+        "blockPromptInjection": true,
+        "blockSecrets": true,
+        "redact": true,
+        "requireJsonOutput": false
+      },
+      "templateRequires": []
+    }
+  },
+  "aliases": {
+    "security.json-schema": "security.jsonschema",
+    "security.cors": "cors",
+    "security.ip-filter": "ip.filter",
+    "security.openapi-validation": "security.request-validation",
+    "security.request-size": "security.sizelimit"
+  }
+}

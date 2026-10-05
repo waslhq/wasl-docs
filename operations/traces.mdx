@@ -1,45 +1,76 @@
 ---
 title: "Request traces and correlation IDs"
-description: "Trace a request across policy, Flow, targets, adapters, and async Worker work"
+description: "Enable detailed tracing, inspect final API bodies, and understand missing, empty, redacted and truncated payloads."
 icon: "route"
 ---
 
-Correlation IDs connect a synchronous gateway request to policy evaluation, Flow execution, target
-calls, provider attempts, adapters, and asynchronous Worker work. Propagation is best-effort across
-systems that Wasl controls; retain the ID even when an upstream does not return a matching header.
+Correlation IDs connect a gateway request to policy evaluation, Flow execution, targets, adapters,
+provider attempts and asynchronous Worker work. Keep the ID with the tenant, fleet and serving
+revision; an external system may not propagate it.
 
-## Trace a request
+## Enable detailed capture
 
-1. Capture the response `X-Correlation-Id` (or the ID shown in a structured log) from a test request.
-2. In an authenticated Studio session, open **Observability → Trace** and search for the ID. Studio
-   management APIs use the session cookie created by the documented login and tenant-selection flow;
-   a generic bearer/operator token is not accepted as a substitute. Keep Studio reachable only from
-   the operator network.
-3. Check the revision, tenant, fleet, policy order, target/provider destination, and terminal
-   status. For a Worker job, follow the child job ID and retry/DLQ event.
-4. Save a redacted event timeline; trace payloads are truncated to 5 KB by the trace contract.
+For an API Gateway investigation, enable the API's tracing toggle in Studio, then make a fresh
+request. A controlled test request can also use `x-debug-session: true`. Super administrators can change
+global tracing configuration; prefer a narrow diagnostic session and turn it off after investigation.
+Sampling and telemetry privacy still apply. Minimal request metrics do not imply detailed body capture.
 
-## Configure tracing
+A Studio Flow test captures its own design-time trace. It does not traverse the deployed Gateway and
+cannot prove the final deployed API exchange or a consumer's access.
 
-Use the Studio analytics configuration to set retention, sampling, and enabled event classes for a
-tenant. Keep a low-volume diagnostic profile for development and a reviewed profile for production;
-do not enable payload capture to compensate for missing ownership metadata.
+## Find the request
 
-## Failure modes
+1. Send synthetic input through the deployed API using its required App credential.
+2. Capture `X-Correlation-Id` from the response, or the ID from a structured log.
+3. In an authenticated Studio session, open **Observability → Trace** and search for it.
+4. Check tenant, fleet, revision, policy order, destination, terminal status and retry attempts.
+   For Worker work, follow the child job ID and retry/DLQ evidence when available.
 
-- `404` trace: wrong ID, tenant, retention window, or a runtime that did not emit a Wasl event.
-- Missing child span: the adapter/provider/broker is outside the propagation boundary or timed out
-  before an event was persisted.
-- Duplicate events: retries or a replayed Worker job; inspect event type and attempt number rather
-  than assuming duplicate business delivery.
-- Sensitive payload: stop export, rotate credentials, and apply masking/data-retention policy.
+Studio uses the session established by login and tenant selection. A data-plane App key or bearer
+credential does not replace that management session. Protect access to trace evidence.
 
-## Security boundary
+## Inspect the final API response
 
-Tracing is operator evidence, not a consumer API. Protect the control endpoint, log sink, and
-exported files. Correlation IDs are identifiers, not secrets, but they can reveal tenant activity.
+Select **API response** (`HTTP_RESPONSE`, phase `proxy.response`) for the final route response body
+and the request body available to the handler. Mock APIs and early route-policy responses can have
+this event without a Flow or target event. `REQUEST_SUCCESS` and `REQUEST_ERROR` are payload-free
+metrics events; inspect exchange events for bodies instead.
+
+Open **Event Details** from an event or the causal-event action. The responsive drawer provides:
+
+- request and response details, including headers and available bodies;
+- **Previous** and **Next** navigation through the trace;
+- **Copy body** for the displayed payload;
+- policy/source evidence when available;
+- dismissal with the close button or Escape.
+
+Review content before copying it into a ticket or exporting it.
+
+## Understand payload states
+
+| Display | Meaning | Next action |
+|---|---|---|
+| `(empty body)` | The body was captured as empty, common on GET requests | Inspect the response and status. |
+| No captured body | That event did not record a body | Select API response, Flow or target evidence; make a fresh traced request if necessary. |
+| Redacted payload | Route/integration privacy suppresses bodies; unresolved privacy also suppresses them | Use status and non-sensitive metadata while retaining the privacy rule. |
+| Truncation notice | The final API body exceeded 5,000 characters | Treat the displayed body as a prefix, not the full exchange. |
+
+Detailed tracing does not override privacy policy. Each final API body is limited to 5,000
+characters. Old traces cannot recover payloads that were never captured. Authentication failures
+before route resolution retain their existing payload-free behavior.
+
+## Diagnose missing evidence
+
+| Symptom | Check |
+|---|---|
+| Trace missing | Correct ID, selected tenant, capture settings, sampling and retention. |
+| Tracing enabled but no body | Fresh request, correct event, route privacy, truncation and early rejection. |
+| Mock response lacks Flow events | Expected when no Flow ran; inspect **API response**. |
+| Child event missing | External propagation boundary or timeout before recording. |
+| Duplicate events | Retries/replay and attempt number; this alone does not prove duplicate business delivery. |
+| Studio test trace disappeared | Design-time traces are transient; rerun the saved test. |
 
 ## Next steps
 
-Pair this page with [logs and alerts](/operations/logs-alerts), then use the [Event-to-Worker tutorial](/tutorials/event-worker)
-to exercise a trace that crosses runtimes.
+Pair traces with [logs and Loki viewing](/operations/logs-alerts), then use
+[testing and debugging](/build/testing-debugging) to reproduce the failing boundary.

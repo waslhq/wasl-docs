@@ -1,0 +1,80 @@
+---
+title: "cors policy"
+description: "Configure cross-origin resource sharing policies"
+icon: "globe"
+---
+
+Use this page to configure and verify `cors`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Add CORS response headers and validate browser preflight requests.
+- **Phase/surface:** `proxy.request` and `proxy.response`; HTTP API or Event browser clients.
+- **Essential fields:** `allowedOrigins` (empty means no origin is allowed; `*` is supported), `allowedMethods` (defaults to `GET,POST,PUT,DELETE,HEAD,OPTIONS,PATCH`), `allowedHeaders` (defaults to `content-type,authorization,x-requested-with,accept,origin`), optional `exposedHeaders`, `allowCredentials` (`false`), and `maxAge` (`86400`). Credentials cannot be combined with wildcard origins.
+- **Minimal example:** `{"type":"cors","allowedOrigins":["https://app.example.invalid"],"allowedMethods":["GET","POST"],"allowCredentials":false}`
+- **Common errors:** preflight origin/header denial is `403` (`CORS_ORIGIN_NOT_ALLOWED`/`CORS_HEADERS_NOT_ALLOWED`); method denial is `405` (`CORS_METHOD_NOT_ALLOWED`). CORS is not authentication.
+- **Related guide:** [Validation and threat protection](/policies/validation-threat#cross-origin-and-network-boundaries).
+
+## Configuration
+
+Configure cross-origin resource sharing policies
+
+**Category:** Security. **Stages:** `proxy.request`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Handles preflight requests at proxy.request and adds CORS response headers at proxy.response; disallowed preflights are early rejections.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `allowedOrigins` | `string-or-array` | `*` | Form required. Origins accepted for CORS requests. Preflight handling executes at proxy.request; response headers are applied at proxy.response. |
+| `allowedMethods` | `string-or-array` | `GET,POST,PUT,DELETE,HEAD,OPTIONS,PATCH` | Optional or defaulted. |
+| `allowCredentials` | `boolean` | `false` | Optional or defaulted. Allow cookies and authentication headers |
+| `allowedHeaders` | `string-or-array` | `Content-Type,Authorization` | Optional or defaulted. Comma-separated list of allowed headers |
+| `maxAge` | `integer` | `86400` | Optional or defaulted. How long browsers can cache preflight responses |
+| `exposedHeaders` | `string-or-array` | `` | Optional or defaulted. Optional response headers exposed to browser clients. |
+
+**Starting definition**
+
+```json
+{
+  "type": "cors",
+  "allowedOrigins": "*",
+  "allowedMethods": "GET,POST,PUT,DELETE,HEAD,OPTIONS,PATCH",
+  "allowCredentials": false,
+  "allowedHeaders": "Content-Type,Authorization",
+  "maxAge": 3600
+}
+```
+
+## Compatibility and limits
+
+Older type aliases: `security.cors`. Use the canonical type for new definitions.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | A request/preflight from an allowed browser origin. |
+| Negative or degraded | Use an unlisted origin and unsupported method/header combination. |
+| Evidence | Inspect returned CORS headers with a browser; CORS is not server-side consumer authentication. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).
