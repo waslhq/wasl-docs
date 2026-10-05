@@ -60,7 +60,11 @@ curl --fail-with-body "${AI_BASE_URL}/responses/<response-id>" \
 The retrieval envelope progresses through `queued`, `in_progress`, `completed`, or `failed`.
 A failed job can return HTTP `200` with `status: "failed"`; inspect the envelope, not only the HTTP
 status. A normal buffered response is not added to a general response-history store for later GET.
-Unknown IDs and unavailable async jobs return `404`.
+Unknown IDs, disabled async jobs, other Apps' results, and results without recorded App ownership
+return `404`. Poll with an active credential belonging to the submitting Portal App; current
+route/fleet subscription access and OAuth scopes are rechecked. Missing/invalid credentials return
+`401`, lost entitlement `403`, and authorization outages `503`. See [job access](/api-reference/ai/jobs)
+for supported credentials and historical/unmanaged resource limits.
 
 Background state and results are database-backed. Recovery does not guarantee exactly-once provider
 execution: work interrupted while running can be failed to avoid repeating an uncertain external

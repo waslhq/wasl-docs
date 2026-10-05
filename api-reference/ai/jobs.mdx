@@ -9,17 +9,39 @@ icon: "clock"
 Batch API. The implementation persists job state and results in PostgreSQL; it is not an
 in-memory-only job service.
 
-<Warning>
-The current status lookup is tenant-scoped but does not independently verify that the caller owns
-the job. This also applies to background Responses retrieval. Protect these Preview read paths
-with an authenticated boundary that validates tenant and job ownership before exposing results
-to consumers. Do not rely on a bearer header alone to establish that authorization happened.
-</Warning>
+## Application ownership and access
+
+Polling requires an active Portal App API key or Portal-issued OAuth access token. Send it as
+`Authorization: Bearer <credential>`, `Authorization: ApiKey <credential>`, or `x-api-key`.
+The credential establishes the tenant; a tenant header cannot change ownership. The submitting
+App owns the job, so another active credential for the same App can poll after key rotation.
+An App in the same tenant cannot read another App's result.
+
+Every poll checks the current active App, credential expiry/revocation, OAuth client status,
+and Product/subscription publication for the job's original route and fleet. OAuth tokens must
+also satisfy the Plan's scope check. Polling does not consume a generation quota. An unrelated
+fleet URL does not grant access to the original fleet's resource.
+
+Jobs without persisted App ownership, including older or unmanaged submissions, cannot be read
+through these public endpoints. External JWTs and Basic credentials alone are not supported by
+this retrieval contract; use a Portal App credential. This restriction also applies to
+[background Responses retrieval](/api-reference/ai/responses#background-execution-and-retrieval).
+
+| Status | Meaning |
+| --- | --- |
+| `401` | Missing, invalid, expired, revoked, conflicting, or ambiguous credential; inactive App or OAuth client. |
+| `403` | Owning App has lost current route/fleet entitlement or required OAuth scope. |
+| `404` | Preview disabled, unknown job, other App's job, or job without provable App ownership. |
+| `503` | Authorization database or required authorization schema is unavailable. |
+
+The job ID and correlation ID are identifiers, not credentials. Async execution remains Preview
+and disabled by default; these access checks do not change its provider retry/recovery guarantees.
+
 
 ## Request
 
 Use the job identifier returned by submission, with the tenant/fleet URL and the credential expected
-by your additional access boundary:
+by the submitting Portal App:
 
 ```bash
 curl --fail-with-body "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/jobs/<job-id>" \

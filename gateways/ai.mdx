@@ -16,7 +16,7 @@ Plan, and the consumer's App credential.
 - `POST /v1/responses` — [stateless Responses compatibility](/api-reference/ai/responses), Preview.
 - `GET /v1/responses/{id}` — background Responses retrieval, Preview.
 - `GET /v1/jobs/{jobId}` — [database-backed async job state](/api-reference/ai/jobs), Preview and disabled by default.
-- `POST /v1/feedback` — [online feedback](/api-reference/ai/feedback), Preview with a separate access boundary.
+- `POST /v1/feedback` — [online feedback](/api-reference/ai/feedback), Preview with App ownership and current route entitlement checks.
 
 Responses is a constrained translation, not the full hosted-tool or conversation API. Images,
 audio, realtime, batch/files, and fine-tuning are outside the current surface. Provider and model support is qualification-specific: OpenAI, Anthropic, and Gemini have
@@ -62,7 +62,8 @@ near your client configuration.
 
 ## Preview access boundaries
 
-The current background-result lookup does not enforce per-job caller ownership, and feedback does
-not independently apply route entitlement or correlation ownership checks. Protect those Preview
-paths with an authenticated application/operator boundary before exposing stored results or writes.
-The linked API pages describe these limits explicitly.
+Background job/Response reads and feedback authenticate a Portal App credential, establish its
+tenant, verify recorded App ownership, and recheck current route/fleet subscription access.
+External JWT and Basic credentials alone do not satisfy these Preview resource endpoints.
+Public feedback cannot label itself baseline/canary promotion evidence. See [jobs](/api-reference/ai/jobs)
+and [feedback](/api-reference/ai/feedback) for status codes, historical-resource limits, and recovery.
