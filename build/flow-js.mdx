@@ -77,20 +77,25 @@ Use `response.content`, rather than an assumed `response.body` property.
 
 ## Validate input and return a useful response
 
+Use the immediately invoked function shown below when a script needs an early `return`. It works
+with context pooling enabled or disabled; a bare top-level `return` is not valid JavaScript.
+
 Attach this script to a demonstration `POST /flow-demo/greeting` API:
 
 ```javascript
-const body = request.body;
-if (!body || typeof body !== 'object' || Array.isArray(body) ||
-    typeof body.name !== 'string' || body.name.trim().length === 0 || body.name.length > 80) {
-  response.status = 400;
-  response.json({error: 'name must be a non-empty string of at most 80 characters'});
-  return;
-}
-const name = body.name.trim();
-response.status = 200;
-response.setHeader('x-correlation-id', flow.correlationId);
-response.json({message: `Hello, ${name}`, correlationId: flow.correlationId});
+(() => {
+  const body = request.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      typeof body.name !== 'string' || body.name.trim().length === 0 || body.name.length > 80) {
+    response.status = 400;
+    response.json({error: 'name must be a non-empty string of at most 80 characters'});
+    return;
+  }
+  const name = body.name.trim();
+  response.status = 200;
+  response.setHeader('x-correlation-id', flow.correlationId);
+  response.json({message: `Hello, ${name}`, correlationId: flow.correlationId});
+})();
 ```
 
 Input `{"name":"Ada"}` returns a greeting and the current correlation ID. Empty input or
@@ -100,15 +105,17 @@ can enforce the boundary before the Flow, while script checks enforce business r
 ## Read query, path, and header values
 
 ```javascript
-const limit = Number(request.getQueryParam('limit') || 20);
-if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
-  response.status = 400;
-  response.json({error: 'limit must be an integer from 1 to 100'});
-  return;
-}
-const id = request.getPathParam('id');
-const language = request.getHeader('accept-language') || 'en';
-response.json({id: id || null, limit, language});
+(() => {
+  const limit = Number(request.getQueryParam('limit') || 20);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    response.status = 400;
+    response.json({error: 'limit must be an integer from 1 to 100'});
+    return;
+  }
+  const id = request.getPathParam('id');
+  const language = request.getHeader('accept-language') || 'en';
+  response.json({id: id || null, limit, language});
+})();
 ```
 
 Path parameters depend on the API's configured path pattern. Query values start as request strings;
@@ -121,28 +128,30 @@ Configure `crm-target` using [target servers](/build/target-servers). This examp
 that supplies a customer ID in the query string:
 
 ```javascript
-const customerId = String(request.queryParams.customerId || '');
-if (!/^[A-Za-z0-9_-]{1,64}$/.test(customerId)) {
-  response.status = 400;
-  response.json({error: 'Provide a valid customerId'});
-  return;
-}
-const upstream = http.get('crm-target', {
-  path: `/customers/${encodeURIComponent(customerId)}`,
-  query: {include: 'orders'},
-  headers: {'x-correlation-id': flow.correlationId}
-});
-if (upstream.status === 404) {
-  response.status = 404;
-  response.json({error: 'Customer not found'});
-  return;
-}
-if (upstream.status >= 400) {
-  response.status = 502;
-  response.json({error: 'Customer service could not complete the request'});
-  return;
-}
-response.json({customer: upstream.body});
+(() => {
+  const customerId = String(request.queryParams.customerId || '');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(customerId)) {
+    response.status = 400;
+    response.json({error: 'Provide a valid customerId'});
+    return;
+  }
+  const upstream = http.get('crm-target', {
+    path: `/customers/${encodeURIComponent(customerId)}`,
+    query: {include: 'orders'},
+    headers: {'x-correlation-id': flow.correlationId}
+  });
+  if (upstream.status === 404) {
+    response.status = 404;
+    response.json({error: 'Customer not found'});
+    return;
+  }
+  if (upstream.status >= 400) {
+    response.status = 502;
+    response.json({error: 'Customer service could not complete the request'});
+    return;
+  }
+  response.json({customer: upstream.body});
+})();
 ```
 
 `http.get/post/request` returns an envelope containing status, headers, and parsed-or-text body.

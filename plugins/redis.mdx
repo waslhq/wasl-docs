@@ -59,24 +59,26 @@ GET would work. Grant only the commands and key namespace your integration needs
 Create a Flow(JS) and attach it to `POST /adapter-demo/cache`:
 
 ```javascript
-const body = request.body || {};
-const orderId = Number(body.orderId);
-if (!Number.isSafeInteger(orderId) || orderId < 1 ||
-    !['OPEN', 'SHIPPED', 'CANCELLED'].includes(body.status)) {
-  response.status = 400;
-  response.json({error: 'Provide a positive orderId and a supported status'});
-  return;
-}
+(() => {
+  const body = request.body || {};
+  const orderId = Number(body.orderId);
+  if (!Number.isSafeInteger(orderId) || orderId < 1 ||
+      !['OPEN', 'SHIPPED', 'CANCELLED'].includes(body.status)) {
+    response.status = 400;
+    response.json({error: 'Provide a positive orderId and a supported status'});
+    return;
+  }
 
-const result = adapters.invoke('wasl-redis', {
-  connection: 'ordersCache',
-  operation: 'set',
-  key: `order:${orderId}`,
-  value: JSON.stringify({orderId, status: body.status}),
-  ttlSeconds: 60
-});
-response.status = 200;
-response.json({stored: result.attributes.stored, orderId});
+  const result = adapters.invoke('wasl-redis', {
+    connection: 'ordersCache',
+    operation: 'set',
+    key: `order:${orderId}`,
+    value: JSON.stringify({orderId, status: body.status}),
+    ttlSeconds: 60
+  });
+  response.status = 200;
+  response.json({stored: result.attributes.stored, orderId});
+})();
 ```
 
 The adapter's `set` operation uses `value`, while Kafka `produce` uses `payload`. The Redis
@@ -92,25 +94,27 @@ lock, an exactly-once guard, or a guaranteed-expiry security control.
 Create a Flow(JS) for `GET /adapter-demo/cache?orderId=101`:
 
 ```javascript
-const orderId = Number(request.queryParams.orderId);
-if (!Number.isSafeInteger(orderId) || orderId < 1) {
-  response.status = 400;
-  response.json({error: 'orderId must be a positive integer'});
-  return;
-}
+(() => {
+  const orderId = Number(request.queryParams.orderId);
+  if (!Number.isSafeInteger(orderId) || orderId < 1) {
+    response.status = 400;
+    response.json({error: 'orderId must be a positive integer'});
+    return;
+  }
 
-const result = adapters.invoke('wasl-redis', {
-  connection: 'ordersCache',
-  operation: 'get',
-  key: `order:${orderId}`
-});
-const value = result.attributes.value;
-if (value == null) {
-  response.status = 404;
-  response.json({error: 'Cached order not found'});
-  return;
-}
-response.json({order: JSON.parse(value)});
+  const result = adapters.invoke('wasl-redis', {
+    connection: 'ordersCache',
+    operation: 'get',
+    key: `order:${orderId}`
+  });
+  const value = result.attributes.value;
+  if (value == null) {
+    response.status = 404;
+    response.json({error: 'Cached order not found'});
+    return;
+  }
+  response.json({order: JSON.parse(value)});
+})();
 ```
 
 A missing/expired key returns `null`; it is not a Redis outage. The JSON decoder above is appropriate
@@ -122,18 +126,20 @@ other producers share the namespace. Do not expose arbitrary keys or commands to
 Use this as a test Flow with `orderId` in the input body:
 
 ```javascript
-const orderId = Number((request.body || {}).orderId);
-if (!Number.isSafeInteger(orderId) || orderId < 1) {
-  response.status = 400;
-  response.json({error: 'orderId must be a positive integer'});
-  return;
-}
-const result = adapters.invoke('wasl-redis', {
-  connection: 'ordersCache',
-  operation: 'delete',
-  key: `order:${orderId}`
-});
-response.json({deleted: result.attributes.deleted, orderId});
+(() => {
+  const orderId = Number((request.body || {}).orderId);
+  if (!Number.isSafeInteger(orderId) || orderId < 1) {
+    response.status = 400;
+    response.json({error: 'orderId must be a positive integer'});
+    return;
+  }
+  const result = adapters.invoke('wasl-redis', {
+    connection: 'ordersCache',
+    operation: 'delete',
+    key: `order:${orderId}`
+  });
+  response.json({deleted: result.attributes.deleted, orderId});
+})();
 ```
 
 `deleted` is the number of keys removed, including zero when the key was already absent. The

@@ -93,22 +93,24 @@ not yet been updated. Amounts use integer cents so the API does not introduce fl
 Create a Flow(JS), paste the following script, and attach it to `GET /adapter-demo/orders`:
 
 ```javascript
-const status = String(request.queryParams.status || 'OPEN');
-const limit = Number(request.queryParams.limit || 50);
-if (!['OPEN', 'SHIPPED', 'CANCELLED'].includes(status) ||
-    !Number.isInteger(limit) || limit < 1 || limit > 100) {
-  response.status = 400;
-  response.json({error: 'Use a valid status and an integer limit between 1 and 100'});
-  return;
-}
+(() => {
+  const status = String(request.queryParams.status || 'OPEN');
+  const limit = Number(request.queryParams.limit || 50);
+  if (!['OPEN', 'SHIPPED', 'CANCELLED'].includes(status) ||
+      !Number.isInteger(limit) || limit < 1 || limit > 100) {
+    response.status = 400;
+    response.json({error: 'Use a valid status and an integer limit between 1 and 100'});
+    return;
+  }
 
-const rows = adapters.queryJson('wasl-jdbc', {
-  connection: 'ordersDb',
-  sql: 'SELECT id, customer_id, status, amount_cents FROM wasl_doc_orders WHERE status = ? ORDER BY id LIMIT ?',
-  params: [status, limit]
-});
-response.status = 200;
-response.json({count: rows.length, data: rows});
+  const rows = adapters.queryJson('wasl-jdbc', {
+    connection: 'ordersDb',
+    sql: 'SELECT id, customer_id, status, amount_cents FROM wasl_doc_orders WHERE status = ? ORDER BY id LIMIT ?',
+    params: [status, limit]
+  });
+  response.status = 200;
+  response.json({count: rows.length, data: rows});
+})();
 ```
 
 `params` binds values in the order of the `?` placeholders. Do not concatenate caller input into
@@ -135,23 +137,25 @@ collection or a `404` for its particular contract.
 Create another Flow(JS) for `POST /adapter-demo/order-status`:
 
 ```javascript
-const body = request.body || {};
-const orderId = Number(body.orderId);
-const status = String(body.status || '');
-if (!Number.isSafeInteger(orderId) || orderId < 1 ||
-    !['OPEN', 'SHIPPED', 'CANCELLED'].includes(status)) {
-  response.status = 400;
-  response.json({error: 'orderId must be a positive integer and status must be supported'});
-  return;
-}
+(() => {
+  const body = request.body || {};
+  const orderId = Number(body.orderId);
+  const status = String(body.status || '');
+  if (!Number.isSafeInteger(orderId) || orderId < 1 ||
+      !['OPEN', 'SHIPPED', 'CANCELLED'].includes(status)) {
+    response.status = 400;
+    response.json({error: 'orderId must be a positive integer and status must be supported'});
+    return;
+  }
 
-const result = adapters.update('wasl-jdbc', {
-  connection: 'ordersDb',
-  sql: 'UPDATE wasl_doc_orders SET status = ? WHERE id = ?',
-  params: [status, orderId]
-});
-response.status = result.updated > 0 ? 200 : 404;
-response.json({updated: result.updated, orderId, status});
+  const result = adapters.update('wasl-jdbc', {
+    connection: 'ordersDb',
+    sql: 'UPDATE wasl_doc_orders SET status = ? WHERE id = ?',
+    params: [status, orderId]
+  });
+  response.status = result.updated > 0 ? 200 : 404;
+  response.json({updated: result.updated, orderId, status});
+})();
 ```
 
 `update` returns an object with `updated` and `success`; `updateCount` returns the affected-row

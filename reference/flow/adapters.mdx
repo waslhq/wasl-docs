@@ -20,17 +20,19 @@ Use `{connection, sql, params}` for parameterized SQL helpers. `invoke` uses ope
 ## Example
 
 ```javascript
-const rows = adapters.queryJson('wasl-jdbc', {
-  connection: 'ordersDb',
-  sql: 'SELECT id, status FROM wasl_doc_orders WHERE id = ?',
-  params: [101]
-});
-if (rows.length === 0) {
-  response.status = 404;
-  response.json({error: 'Order not found'});
-  return;
-}
-response.json({order: rows[0]});
+(() => {
+  const rows = adapters.queryJson('wasl-jdbc', {
+    connection: 'ordersDb',
+    sql: 'SELECT id, status FROM wasl_doc_orders WHERE id = ?',
+    params: [101]
+  });
+  if (rows.length === 0) {
+    response.status = 404;
+    response.json({error: 'Order not found'});
+    return;
+  }
+  response.json({order: rows[0]});
+})();
 ```
 
 The plugin must be installed, configured for the executing fleet, and reachable from that runtime. Aliases and connection references are resolved by the installed binding/configuration; use the verified [adapter recipes](/build/flow-js-adapters#helper-and-result-reference).

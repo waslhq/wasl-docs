@@ -147,3 +147,17 @@ explicit review/acknowledgement workflow. Maintainer evidence stays outside `dis
 Navigation follows development, testing, deployment, publishing, and operations tasks. Existing page URLs remain valid. Policy pages are generated with `npm run generate:policies`; sample bundle/project ZIPs are generated with `npm run generate:examples`. The site publishes the approved downloads under `examples/downloads/`.
 
 Search runs locally in the reader's browser and provides Section/Surface filters plus selected legacy-term aliases. Every page links its current development baseline to version guidance; release-specific archives must correspond to real supported releases.
+
+## Live example qualification
+
+The Wasl source repository includes `scripts/qualification/docs-examples.sh`. Point `WASL_DOCS_ROOT`
+at this checkout and run it from Wasl with Java 25, Maven, Python 3, ripgrep, and Docker Compose.
+It executes the exact downloadable examples through Wasl's FlowEngine and the real JDBC, Kafka,
+and Redis plugins, using disposable backends. It covers pooled and unpooled GraalJS execution,
+invalid inputs, persisted results/events, and backend outages. The Wasl-side README documents the
+isolated ports, cleanup, evidence, and optional GitHub Actions workflow.
+
+This qualifies the flow scripts and connector operations. Studio import, deployed API auth/routing,
+publication, and production TLS remain separate checks. Fixture tests alone do not prove live
+backend behavior. Scripts with early returns use an immediately invoked function so they remain
+valid when context pooling is disabled.
