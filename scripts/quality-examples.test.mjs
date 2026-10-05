@@ -47,7 +47,7 @@ test('downloaded scripts execute normal, invalid, empty, and dependency-outage f
             if(step.type==='transform') state[step.output]=new vm.Script(step.expression).runInNewContext({input:body,state},{timeout:1000});
             if(step.type==='response') {response.status=step.status;response.json(new vm.Script(step.expression).runInNewContext({input:body,state},{timeout:1000}));}
           }
-        } else new vm.Script(`(function(){\n${files.get(`resources/${flow.scriptRef}`)}\n})()`).runInNewContext({
+        } else new vm.Script(files.get(`resources/${flow.scriptRef}`)).runInNewContext({
           request:{body,queryParams},input:body,response,adapters,flow:{correlationId:'docs-example'}
         },{timeout:1000});
       };

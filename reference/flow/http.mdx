@@ -23,14 +23,16 @@ Options include `method` for `request`, relative `path`, a `query` object, heade
 ## Example: distinguish business and transport failures
 
 ```javascript
-const upstream = http.get('orders-target', {path: '/orders/101'});
-if (upstream.status === 404) {
-  response.status = 404;
-  response.json({error: 'Order not found'});
-  return;
-}
-http.expectSuccess(upstream);
-response.json({order: upstream.body});
+(() => {
+  const upstream = http.get('orders-target', {path: '/orders/101'});
+  if (upstream.status === 404) {
+    response.status = 404;
+    response.json({error: 'Order not found'});
+    return;
+  }
+  http.expectSuccess(upstream);
+  response.json({order: upstream.body});
+})();
 ```
 
 A successful status does not validate the business schema. Test 200, 404, 5xx, malformed JSON when using JSON helpers, and unreachable dependencies. Catch only errors for which your contract has an intentional recovery. Encode path segments derived from callers.

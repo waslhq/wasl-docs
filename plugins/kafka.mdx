@@ -92,34 +92,36 @@ address. A container's `localhost` refers to that container.
 Create a Flow(JS), paste this script, and attach it to `POST /adapter-demo/events`:
 
 ```javascript
-const body = request.body || {};
-const orderId = Number(body.orderId);
-const eventId = String(body.eventId || '');
-if (!Number.isSafeInteger(orderId) || orderId < 1 ||
-    !/^[A-Za-z0-9_-]{1,64}$/.test(eventId)) {
-  response.status = 400;
-  response.json({error: 'Provide a positive orderId and a stable eventId'});
-  return;
-}
+(() => {
+  const body = request.body || {};
+  const orderId = Number(body.orderId);
+  const eventId = String(body.eventId || '');
+  if (!Number.isSafeInteger(orderId) || orderId < 1 ||
+      !/^[A-Za-z0-9_-]{1,64}$/.test(eventId)) {
+    response.status = 400;
+    response.json({error: 'Provide a positive orderId and a stable eventId'});
+    return;
+  }
 
-const event = {eventId, orderId, type: 'order.changed', correlationId: flow.correlationId};
-const result = adapters.invoke('wasl-kafka', {
-  connection: 'ordersProducer',
-  operation: 'produce',
-  topic: 'wasl.docs.orders',
-  key: String(orderId),
-  payload: JSON.stringify(event)
-});
-if (result.attributes.status !== 'ACK') {
-  throw new Error('Kafka did not acknowledge the event');
-}
-response.status = 200;
-response.json({
-  eventId,
-  topic: result.attributes.topic,
-  partition: result.attributes.partition,
-  offset: result.attributes.offset
-});
+  const event = {eventId, orderId, type: 'order.changed', correlationId: flow.correlationId};
+  const result = adapters.invoke('wasl-kafka', {
+    connection: 'ordersProducer',
+    operation: 'produce',
+    topic: 'wasl.docs.orders',
+    key: String(orderId),
+    payload: JSON.stringify(event)
+  });
+  if (result.attributes.status !== 'ACK') {
+    throw new Error('Kafka did not acknowledge the event');
+  }
+  response.status = 200;
+  response.json({
+    eventId,
+    topic: result.attributes.topic,
+    partition: result.attributes.partition,
+    offset: result.attributes.offset
+  });
+})();
 ```
 
 `payload` supplies record bytes; `key` supplies the Kafka key. `attributes.status` is the adapter

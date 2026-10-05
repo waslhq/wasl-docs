@@ -79,49 +79,51 @@ Use the [JDBC](/plugins/jdbc) `ordersDb` connection and [Redis](/plugins/redis) 
 connection. Attach this Flow to `GET /adapter-demo/order?orderId=101`:
 
 ```javascript
-const orderId = Number(request.queryParams.orderId);
-if (!Number.isSafeInteger(orderId) || orderId < 1) {
-  response.status = 400;
-  response.json({error: 'orderId must be a positive integer'});
-  return;
-}
-const key = `order:${orderId}`;
-let cached = null;
-try {
-  const read = adapters.invoke('wasl-redis', {
-    connection: 'ordersCache', operation: 'get', key
-  });
-  if (read.attributes.value != null) cached = JSON.parse(read.attributes.value);
-} catch (error) {
-  console.warn('Optional cache read skipped', {correlationId: flow.correlationId});
-}
-if (cached !== null) {
-  response.json({source: 'cache', order: cached});
-  return;
-}
+(() => {
+  const orderId = Number(request.queryParams.orderId);
+  if (!Number.isSafeInteger(orderId) || orderId < 1) {
+    response.status = 400;
+    response.json({error: 'orderId must be a positive integer'});
+    return;
+  }
+  const key = `order:${orderId}`;
+  let cached = null;
+  try {
+    const read = adapters.invoke('wasl-redis', {
+      connection: 'ordersCache', operation: 'get', key
+    });
+    if (read.attributes.value != null) cached = JSON.parse(read.attributes.value);
+  } catch (error) {
+    console.warn('Optional cache read skipped', {correlationId: flow.correlationId});
+  }
+  if (cached !== null) {
+    response.json({source: 'cache', order: cached});
+    return;
+  }
 
-const rows = adapters.queryJson('wasl-jdbc', {
-  connection: 'ordersDb',
-  sql: 'SELECT id, customer_id, status, amount_cents FROM wasl_doc_orders WHERE id = ?',
-  params: [orderId]
-});
-if (rows.length === 0) {
-  response.status = 404;
-  response.json({error: 'Order not found'});
-  return;
-}
-const order = rows[0];
-let cacheStored = false;
-try {
-  const write = adapters.invoke('wasl-redis', {
-    connection: 'ordersCache', operation: 'set', key,
-    value: JSON.stringify(order), ttlSeconds: 60
+  const rows = adapters.queryJson('wasl-jdbc', {
+    connection: 'ordersDb',
+    sql: 'SELECT id, customer_id, status, amount_cents FROM wasl_doc_orders WHERE id = ?',
+    params: [orderId]
   });
-  cacheStored = write.attributes.stored === true;
-} catch (error) {
-  console.warn('Optional cache write skipped', {correlationId: flow.correlationId});
-}
-response.json({source: 'database', cacheStored, order});
+  if (rows.length === 0) {
+    response.status = 404;
+    response.json({error: 'Order not found'});
+    return;
+  }
+  const order = rows[0];
+  let cacheStored = false;
+  try {
+    const write = adapters.invoke('wasl-redis', {
+      connection: 'ordersCache', operation: 'set', key,
+      value: JSON.stringify(order), ttlSeconds: 60
+    });
+    cacheStored = write.attributes.stored === true;
+  } catch (error) {
+    console.warn('Optional cache write skipped', {correlationId: flow.correlationId});
+  }
+  response.json({source: 'database', cacheStored, order});
+})();
 ```
 
 First call: expect `source:"database"`. A second call within the TTL normally returns `source:"cache"`.
@@ -139,32 +141,34 @@ Use JDBC `ordersDb` and Kafka `ordersProducer`. Accept input `{"orderId":101,"ev
 on a protected `POST /adapter-demo/order-event` API:
 
 ```javascript
-const body = request.body || {};
-const orderId = Number(body.orderId);
-const eventId = String(body.eventId || '');
-if (!Number.isSafeInteger(orderId) || orderId < 1 ||
-    !/^[A-Za-z0-9_-]{1,64}$/.test(eventId)) {
-  response.status = 400;
-  response.json({error: 'Provide a positive orderId and a stable eventId'});
-  return;
-}
-const rows = adapters.queryJson('wasl-jdbc', {
-  connection: 'ordersDb',
-  sql: 'SELECT id, customer_id, status FROM wasl_doc_orders WHERE id = ?',
-  params: [orderId]
-});
-if (rows.length === 0) {
-  response.status = 404;
-  response.json({error: 'Order not found'});
-  return;
-}
-const result = adapters.invoke('wasl-kafka', {
-  connection: 'ordersProducer', operation: 'produce',
-  topic: 'wasl.docs.orders', key: String(orderId),
-  payload: JSON.stringify({eventId, order: rows[0], correlationId: flow.correlationId})
-});
-if (result.attributes.status !== 'ACK') throw new Error('Event not acknowledged');
-response.json({eventId, topic: result.attributes.topic, offset: result.attributes.offset});
+(() => {
+  const body = request.body || {};
+  const orderId = Number(body.orderId);
+  const eventId = String(body.eventId || '');
+  if (!Number.isSafeInteger(orderId) || orderId < 1 ||
+      !/^[A-Za-z0-9_-]{1,64}$/.test(eventId)) {
+    response.status = 400;
+    response.json({error: 'Provide a positive orderId and a stable eventId'});
+    return;
+  }
+  const rows = adapters.queryJson('wasl-jdbc', {
+    connection: 'ordersDb',
+    sql: 'SELECT id, customer_id, status FROM wasl_doc_orders WHERE id = ?',
+    params: [orderId]
+  });
+  if (rows.length === 0) {
+    response.status = 404;
+    response.json({error: 'Order not found'});
+    return;
+  }
+  const result = adapters.invoke('wasl-kafka', {
+    connection: 'ordersProducer', operation: 'produce',
+    topic: 'wasl.docs.orders', key: String(orderId),
+    payload: JSON.stringify({eventId, order: rows[0], correlationId: flow.correlationId})
+  });
+  if (result.attributes.status !== 'ACK') throw new Error('Event not acknowledged');
+  response.json({eventId, topic: result.attributes.topic, offset: result.attributes.offset});
+})();
 ```
 
 Verify the published event contains the selected row and the same correlation ID. Calling twice can
