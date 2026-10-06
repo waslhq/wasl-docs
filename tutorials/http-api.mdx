@@ -34,21 +34,32 @@ policies.
 
 - Complete [prerequisites](/getting-started/prerequisites) and start Studio plus the API Gateway.
 - Create or select a tenant and a fleet with an `api-gateway` runtime.
+- Use a non-production fleet and synthetic data. Choose a unique bundle name if `orders-api`
+  already exists; keep that name consistent through publication and deployment.
 - Decide where the upstream URL and its secret reference belong. The bundle names a target; the
   fleet supplies the target server binding and environment-specific secret.
-- Have a placeholder App key available after the Product and Plan steps. Do not put it in a bundle.
+- Configure the Portal-backed App credential service. You will issue the App key in the publication
+  step; it is not required to create the bundle or run a direct Flow test.
 
 ```bash
 DOCS_TENANT="<tenant-slug>"
 DOCS_FLEET="<fleet-slug>"
 API_BASE_URL="http://${DOCS_TENANT}.${DOCS_FLEET}.localhost:8090"
-APP_API_KEY="<portal-issued-app-api-key>"
-test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key>" \
-  || { echo "Set APP_API_KEY in the local shell before invoking" >&2; exit 1; }
 ```
 
+For hosted Wasl, set `API_BASE_URL` to the public HTTPS URL supplied by your platform team.
+Keep the tenant/fleet scope supplied for that ingress. If local hostnames do not resolve, use
+[hostname troubleshooting](/operations/troubleshooting#local-hostnames-do-not-resolve).
+
 <Steps>
-  <Step title="Create the target server and bundle target">
+  <Step title="Create the bundle and optional backend target">
+    Open **Design → Bundles** and create `orders-api` (or your unique exercise name). Leave its
+    base path empty for the URLs below. If you choose a base path, include it before `/orders/123`
+    in both Studio API-aware tests and gateway requests.
+
+    A deterministic Flow needs no backend. You can skip the target configuration below and complete
+    this tutorial and its recovery exercise, then return here when you connect an upstream.
+
     In Studio:
 
     1. Open the target fleet in **Operate → Runtimes**, use its **Target Servers** tab, and create a
@@ -58,8 +69,7 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
        token into the target URL or Flow source.
     3. Run the target connection/health check. A successful check proves reachability and configured
        credentials only; it does not prove that a deployed API will authorize a consumer.
-    4. Open **Bundles**, create `orders-api`, and add a bundle target named `orders-target` that points
-       to the target server.
+    4. Open your bundle and add a target named `orders-target` that points to the target server.
 
     The three-level resolution is **Flow target name → bundle target → fleet target server**. Promotion
     changes the fleet binding, not the Flow source. See [target servers](/build/target-servers) for
@@ -71,7 +81,7 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
     return deterministic test data while you prove the control path:
 
     ```javascript
-    const id = request.pathParams?.id || 'example';
+    const id = request.pathParams.id;
 
     response.status = 200;
     response.setHeader('content-type', 'application/json; charset=utf-8');
@@ -82,7 +92,7 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
 
     ```javascript
     const result = http.get('orders-target', {
-      path: `/orders/${request.pathParams?.id || 'example'}`,
+      path: `/orders/${encodeURIComponent(request.pathParams.id)}`,
       query: request.queryParams
     });
 
@@ -116,9 +126,14 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
     2. Select the numbered Draft and save in place. If you need a separate candidate, choose
        **Save as new revision** after saving or discarding pending edits. A new Draft is editable
        until sealed for deployment; undeployment does not unlock it later.
-    3. In **Revisions**, inspect the generated API, Flow, target, policy, and resource files.
-    4. Use the Studio Flow/API test only for design-time checks; it does not replace a deployed data-plane
-       request.
+    3. Use the revision selector and bundle explorer to inspect the saved API, Flow, target, policy,
+       and resource definitions. Use **Code view** when you need to inspect source fields.
+    4. Open the Flow's **Test** panel. Choose **Direct · flow only**, select the fleet and set a
+       concrete path `/orders/123`. Run and assert status `200`, body `status` equal to `accepted`
+       and `source` equal to `flow`. Direct mode does not match the API route to extract `{id}`;
+       this script returns `id: null` in direct mode. Verify `id: "123"` in **API policies + flow** and the deployed
+       request after issuing the App credential below. Direct mode also skips API policies.
+       Use [testing and debugging](/build/testing-debugging) for assertions and saved cases.
     5. Run deployment preflight for the target fleet. Resolve missing targets, invalid policy fields,
        and unsupported runtime types before deployment.
 
@@ -130,10 +145,11 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
   </Step>
 
   <Step title="Deploy to the fleet">
-    In Studio **Deployments**:
+    In the bundle header, open **Deploy to Fleets**:
 
-    1. Choose `orders-api`, the revision number, and `DOCS_FLEET`.
-    2. Run **Preflight** and save the result with the change record.
+    1. Confirm the dialog shows your intended bundle and revision, then select `DOCS_FLEET`.
+    2. Review **Deployment readiness**. Studio runs preflight automatically for the selected revision
+       and fleet; use **Recheck** after repairing a dependency. Save the result with the change record.
     3. Deploy the reviewed source. The first validated deployment attempt seals it. A successful
        management response accepts placement; verify runtime application separately.
     4. Check the fleet deployment row and the runtime heartbeat before invoking the API.
@@ -146,11 +162,14 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
     In **Publish → Products**:
 
     1. Create or select a Product containing the API bundle and operation.
-    2. Create a Plan with the request rate, quota, and any product model/surface selectors that apply.
+    2. Enter a test quota under **Default Plan Limits**, for example `100` requests every `1` day.
+       Placeholders are not saved values. Use an attached rate policy if the API also needs a
+       request-per-second limit.
     3. Set the Product Status to **Active** after reviewing the publication and active Plan. A plan
        snapshot is captured when the App subscribes with an explicitly selected Plan; later edits do not silently rewrite that
        subscription.
-    4. Create a consumer App and explicitly select the Plan in its subscription. Selecting a Product
+    4. Create a consumer App and verify the Product's **plan** selector shows **Default** or the
+       intended active Plan in its subscription. Selecting a Product
        alone does not guarantee a captured Plan snapshot. Choose the credential mode required by the
        API policy.
     5. Copy the credential once into a secure local shell. The API key value is not documentation.
@@ -160,23 +179,48 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
   </Step>
 
   <Step title="Invoke the governed request">
+    Set the newly issued key value in your local shell. A key ID is a management identifier,
+    not an authentication credential. Keep the value outside source control and screenshots:
+
+    ```bash
+    APP_API_KEY="<portal-issued-app-api-key>"
+    test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key>" \
+      || { echo "Set APP_API_KEY before invoking" >&2; exit 1; }
+    ```
+
     Use the tenant/fleet hostname, not an internal control port:
 
     ```bash
-    curl -sS "${API_BASE_URL}/orders/example" \
+    curl --silent --show-error --include "${API_BASE_URL}/orders/123" \
       -H "x-api-key: ${APP_API_KEY}" \
       -H 'accept: application/json'
     ```
 
-    Expected outcomes are intentionally modest: a successful status and the Flow/backend body prove
-    the route and credential path. They do not prove an SLA, production readiness, or a safe upstream.
+    For the deterministic script, expect HTTP `200` and:
+
+    ```json
+    {"id":"123","status":"accepted","source":"flow"}
+    ```
+
+    Repeat without the key; expect an authentication rejection, normally `401`, instead of the Flow
+    body. Restore the key and verify `200` again:
+
+    ```bash
+    curl --silent --show-error --include "${API_BASE_URL}/orders/123"
+    ```
+
+    Also run **API policies + flow** in Studio with the same fleet, linked API and concrete path,
+    supplying `x-api-key` in **Headers**. Save separate positive and missing-key cases. Exported
+    cases omit credential-like headers; supply the key again on replay. This design-time check
+    complements the deployed request, rather than replacing it.
   </Step>
 
   <Step title="Inspect trace and analytics evidence">
     Capture the response `x-correlation-id` (or the correlation value shown by the gateway). In an
     authenticated Studio session, open **Observability → Trace** and search for that ID. The trace should
-    show request start, policy decisions, Flow execution, target call, and request completion according
-    to the enabled tracing mode. Minimal tracing may omit payload details by design. Studio management
+    show the available request, policy, Flow, and completion evidence. A target call appears only
+    when you used the backend script. Enable the API's tracing toggle and send a fresh synthetic
+    request before expecting detailed bodies; minimal tracing may omit them. Studio management
     routes use the session cookie established by the Studio login/tenant-selection flow; a generic bearer
     or gateway App key is not a substitute.
 
@@ -188,8 +232,12 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
     If the new revision fails a verification or introduces a regression:
 
     1. Stop consumer testing or narrow the Product/Plan access while triaging.
-    2. In **Deployments → History**, identify the last known-good revision for the same fleet.
-    3. Run rollback preflight, then roll back that revision to the fleet.
+    2. In **Operate → Deployments**, select **All history** and identify the previous distinct revision
+       for the same bundle and fleet.
+    3. Open the bundle and use the rollback action next to that fleet's deployment badge. Studio
+       preflights the previous revision. Review the from/to numbers and confirm **Roll back** only
+       when that target is the known-good revision. To restore another revision, explicitly preflight
+       and deploy that number instead.
     4. Re-run the authenticated request and inspect a fresh correlation trace.
     5. Keep the failed revision for evidence; do not delete it to hide the incident.
 
@@ -198,6 +246,67 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
   </Step>
 </Steps>
 
+## Rehearse a change and recovery
+
+Use the deterministic Flow above in a non-production fleet. If you began with the
+[quickstart](/quickstart), use its `orders-demo` bundle and the same `GET /orders/{id}` operation;
+you do not need a second Product or App. Keep its first working deployed revision as **A** and
+record that number, fleet, request status, body and correlation ID.
+
+1. Select A and choose **Save as new revision**. Record the new Draft number as **B**; revision
+   numbers need not be consecutive. Copying source does not move the fleet away from A.
+2. In B, replace the Flow script with this controlled failure. It makes no downstream calls and
+   returns an HTTP error deliberately, without introducing invalid JavaScript:
+
+   ```javascript
+   response.status = 503;
+   response.setHeader('x-correlation-id', flow.correlationId);
+   response.json({
+     error: 'Simulated dependency outage',
+     source: 'recovery-exercise',
+     correlationId: flow.correlationId
+   });
+   ```
+
+3. Save B. In **Test**, run **API policies + flow** with the existing App key and the full API path
+   (for example `/orders/123`, including any bundle base path).
+   Expect `503` and `error` equal to `Simulated dependency outage`. A missing-key test must still
+   reject the request before this response. Save the synthetic failure case. Studio currently labels
+   an HTTP error response **Execution failed** even when the script deliberately returns it; inspect
+   the status and body to distinguish this exercise from an unexpected exception.
+4. Before deploying B, send the authenticated gateway request again. It must still return A's
+   `200` response. If it does not, check the serving fleet/revision before continuing.
+5. Enable the API's tracing toggle for this synthetic investigation. Preflight and deploy B to
+   the same test fleet. Send a fresh authenticated request and record its `503`, body and
+   correlation ID. Deployment acceptance alone does not establish that B is serving.
+6. Open **Observability → Trace** for that ID. Inspect **API response** and the available Flow
+   evidence. The final body explains the controlled failure. A returned `503` does not necessarily
+   imply a JavaScript exception or a failed target call; this script explicitly sets the status.
+7. Use the bundle header's rollback action for this fleet. Review the from/to numbers **B → A**,
+   the preflight result, and confirm **Roll back**. If another revision has intervened, cancel and
+   explicitly deploy A instead.
+8. Send a fresh authenticated request. Expect `200` with `{"id":"123","status":"accepted","source":"flow"}`.
+   Repeat without credentials and verify authentication still rejects it. Record a new correlation
+   ID; earlier trace data cannot establish the restored request's result.
+
+**Check:** you have demonstrated Draft isolation, policy enforcement, a deployed failure,
+correlation-based diagnosis, and restored serving behavior. A and B remain Sealed after deployment;
+rollback does not edit either source or change your selected editing revision. Real rollback does
+not undo downstream writes or published events. Turn off temporary diagnostic capture when done.
+
+## Clean up
+
+For a disposable exercise, revoke its App credential, then undeploy the bundle from the test fleet
+and verify a fresh request no longer reaches the Flow. Preserve revision/history evidence. Retire
+the tutorial App and Product according to your organization's retention process; credential
+revocation and undeployment do not delete their records. Remove only tutorial resources you own
+and that no other consumer uses.
+Unset the credential from your local shell when finished:
+
+```bash
+unset APP_API_KEY
+```
+
 ## Failure modes
 
 | Symptom | Likely boundary | Check |
@@ -205,6 +314,8 @@ test -n "${APP_API_KEY}" && test "${APP_API_KEY}" != "<portal-issued-app-api-key
 | `404` from the data plane | Hostname, fleet deployment, or API path | Confirm tenant/fleet hostname, published operation, and active deployment. |
 | `401` | Missing/invalid credential or auth policy | Check `x-api-key` spelling, key status, and credential mode. |
 | `403` | Product/Plan/subscription or policy denial | Inspect [entitlement resolution](/publish/entitlements), then the trace decision. |
+| `503` with `API key validation is temporarily unavailable` | Credential validation service unavailable | Check Portal-backed validation/database readiness; this is not proof that the key is invalid. Keep authentication enabled. |
+| `503` with `Simulated dependency outage` | Recovery-exercise Flow is serving | Confirm B is on the intended fleet, inspect its fresh trace, then restore A. |
 | `502`/`504` | Target server, TLS, or upstream timeout | Test target health from the selected fleet and inspect Flow target errors. |
 | Preflight rejection | Revision references an unavailable resource | Fix target, policy, Flow, or runtime type before deploying. |
 | Request reaches old behavior | Revision not deployed to this fleet | Compare deployment history and runtime projection; do not copy files manually. |
