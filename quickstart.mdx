@@ -55,9 +55,10 @@ authentication enabled; before an App is authorized, denial is expected.
 ## 3. Deploy the selected revision
 
 Open **Deploy to Fleets**, select the API Gateway fleet and the revision containing your saved
-changes, and run **Preflight**. Resolve errors, then deploy.
+changes, and review **Deployment readiness**. Studio runs preflight automatically; use **Recheck**
+after correcting a dependency. Resolve blocking checks, then deploy.
 
-If you are viewing a released revision, choose **Create editable revision** before changing it.
+If you are viewing a Sealed revision, choose **Save as new revision** before changing it.
 See [revision behavior](/build/deployments) for draft, release, and placement semantics.
 
 **Check:** the deployment shows the intended revision and fleet, with a healthy runtime member.
@@ -66,11 +67,13 @@ Deployment acceptance records intent; the consumer request below verifies servin
 ## 4. Give an App access
 
 In **Publish → Products**, create an API Product containing the deployed bundle and intended
-operation. Add or select an active Plan with limits appropriate for a small test. Activate the
-Product after reviewing its API and fleet selection.
+operation. Under **Default Plan Limits**, enter a small test quota, for example `100` requests every
+`1` day. Placeholder text is not a configured value. Review the API/fleet selection and set
+**Product Status → Active**, then save.
 
 In **Publish → Developers**, create a test consumer if needed. In **Publish → Apps**, create an
-App for that developer, subscribe it to the Product's Plan, and issue an API key.
+App for that developer, select the Product and verify its **plan** selector shows **Default**
+(or your intended active Plan). Choose **API Key** under **Initial Credential** and create the App.
 
 Copy the newly issued **key value** into your secure local environment. **Key ID** is a management
 identifier and cannot authenticate. Use [consumer onboarding](/publish/consumer-onboarding) if
@@ -114,6 +117,14 @@ Keep the response correlation ID and open **Observability → Trace** in the sam
 on tracing configuration, the evidence includes API, revision, policy decisions, Flow execution,
 and outcome. If nothing appears, check [tracing configuration](/operations/traces).
 
+## 7. Test a change and rehearse recovery
+
+Keep this first serving revision as your known-good baseline. Follow the
+[HTTP API recovery exercise](/tutorials/http-api#rehearse-a-change-and-recovery) to copy its source,
+test and deploy a controlled failure in your non-production fleet, diagnose it, and roll back.
+Verify the original `200` response again after rollback; a successful rollback management response
+alone does not prove the gateway has applied it.
+
 ## If it did not work
 
 | Result | Check next |
@@ -128,8 +139,10 @@ The [troubleshooting guide](/operations/troubleshooting) walks through these che
 
 ## Clean up or continue
 
-For a disposable exercise, revoke the test credential, remove its App access, undeploy from the test
-fleet, then delete the bundle if it is no longer needed. Preserve resources used by other consumers.
+For a disposable exercise, revoke the test credential and undeploy from the test fleet. Verify the
+route no longer reaches the Flow. Retain revision/history evidence and retire the tutorial App,
+Product and bundle according to your organization's retention process. Preserve resources used by
+other consumers.
 
 Connect a backend with [the HTTP API tutorial](/tutorials/http-api), or transform payloads with
 [Flow Canvas](/build/flow-canvas) and [Canvas field mapping](/build/mappings).
