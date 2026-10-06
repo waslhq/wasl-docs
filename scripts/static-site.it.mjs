@@ -43,8 +43,14 @@ test('built site serves every page, anchor and local asset, with no maintainer f
     if (parsed.pathname.endsWith('.js') || parsed.pathname.endsWith('.mjs')) {
       assert.match(response.headers.get('content-type'), /javascript/);
     }
+    if (parsed.pathname.endsWith('.jpg')) {
+      assert.match(response.headers.get('content-type'), /image\/jpeg/);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      assert.equal(bytes[0], 0xff, `Invalid JPEG at ${url}`);
+      assert.equal(bytes[1], 0xd8, `Invalid JPEG at ${url}`);
+    }
   }
-  for (const path of ['/does-not-exist', '/meta/source-review.md', '/README.md', '/package.json', '/scripts/static/build.mjs']) {
+  for (const path of ['/does-not-exist', '/meta/source-review.md', '/meta/screenshots.json', '/README.md', '/package.json', '/scripts/static/build.mjs']) {
     const response = await fetch(`${origin}${basePath}${path}`);
     assert.equal(response.status, 404, `Source file published: ${path}`);
     assert.match(await response.text(), /Page not found/);
