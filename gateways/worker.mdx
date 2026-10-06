@@ -14,7 +14,8 @@ and stores job state in PostgreSQL.
 2. Create a bundle and Flow that use job input rather than assuming an HTTP request.
 3. Configure the fleet's targets, adapters, and secret references.
 4. Deploy the bundle revision to the Worker fleet.
-5. Publish the intended bundle access through a Product/Plan and subscribe the consumer App.
+5. For consumer submission, obtain an approved Portal App API key and verify bundle/fleet access.
+   Operator testing uses the authenticated Studio session; see the [JDBC tutorial](/tutorials/worker-jdbc).
 
 A minimal synthetic Flow:
 
@@ -29,11 +30,11 @@ response.json({
 
 ## Submit a job
 
-Use the public Worker URL and an authorized App credential:
+Use the public Worker URL and a Portal App API key carried in the Bearer header:
 
 ```bash
 WASL_WORKER_URL="http://<tenant-slug>.<fleet-slug>.localhost:8093"
-WASL_WORKER_KEY="<app-credential>"
+WASL_WORKER_KEY="<portal-issued-app-key>"
 
 curl --silent --show-error --include "${WASL_WORKER_URL}/jobs" \
   -H "Authorization: Bearer ${WASL_WORKER_KEY}" \
@@ -46,7 +47,10 @@ curl --silent --show-error --include "${WASL_WORKER_URL}/jobs" \
 
 The target is a nested object. An unpinned target needs an active bundle deployment on the Worker
 fleet; otherwise submission returns `422 target_not_deployable` without enqueueing. A valid
-credential also needs access to the target bundle. Prefer deployed targets for normal use;
+credential is checked for access to the target bundle. Managed access uses REST Product **bundle**
+publication and App subscriptions; operation-only publication does not grant pathless Worker access.
+There is no dedicated Worker Product type. Unmanaged bundles retain legacy access for valid tenant
+keys. Check allowed and denied bundle/fleet cases before exposing this path. Prefer deployed targets for normal use;
 explicit revision pinning has different submit-time checks and is an advanced testing choice.
 
 ## Follow the lifecycle
@@ -93,7 +97,7 @@ backend. Replay only a reviewed bounded set; bulk replay can overload a recoveri
 | Symptom | Check |
 |---|---|
 | `400 target is required` | Use `target.bundleName` and `target.flowName`, not flat fields. |
-| `401` / `403` | App credential state and target-bundle subscription. |
+| `401` / `403` | Portal App API key state and managed bundle/fleet entitlement. |
 | `422 target_not_deployable` | Bundle deployment on the intended Worker fleet. |
 | Stays queued | Runtime heartbeat, fleet, capability, schedule time, and queue capacity. |
 | Repeated attempts | Retry classification, target health, and idempotency. |
@@ -103,6 +107,8 @@ backend. Replay only a reviewed bounded set; bulk replay can overload a recoveri
 Send `X-Correlation-ID` to join job attempts to upstream requests. Worker records payload-free
 attempt events; use **Open trace** to investigate. Continue with [job reference](/api-reference/worker/jobs)
 and [operational monitoring](/operations/analytics).
+
+For a first runnable adapter example, follow [JDBC on Worker](/tutorials/worker-jdbc).
 
 Read [Worker schedules, retries, and recovery](/operations/worker-schedules) for cron, timezone,
 overlap, cancellation, and safe DLQ replay.

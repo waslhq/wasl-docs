@@ -1,0 +1,160 @@
+---
+title: "Run a JDBC integration on Worker"
+description: "Create a scripted Worker Flow, query PostgreSQL with bound parameters, test success and failures, deploy, and inspect durable jobs."
+icon: "database"
+---
+
+This tutorial runs a read-only JDBC operation as a durable Worker job. You will author a Flow,
+verify a normal result, exercise one retry and one terminal failure, deploy a sealed revision,
+and inspect job and trace evidence. No business tables or Kafka broker are required.
+
+## Before you begin
+
+- Sign in to Studio, select your tenant, and use a Developer or Admin account for authoring,
+  deployment, and job submission. A Viewer can inspect permitted records but cannot submit jobs.
+- Have a healthy Worker registered to the intended fleet, with PostgreSQL available for job storage.
+- Install the JDBC plugin and configure a PostgreSQL connection alias `ordersDb` in that **Worker
+  fleet**, following [JDBC setup](/plugins/jdbc). Keep credentials in fleet configuration or secret
+  references. The SQL below needs connection/query permission and creates no tables.
+- In **Design → Plugins**, select the fleet and test its JDBC connections from the Worker.
+  A successful Studio test in another fleet does not verify this Worker's driver or connectivity.
+
+Use a dedicated non-production bundle and synthetic payloads. Fleet names are operator-defined;
+`worker-demo` below is a bundle name, not a required fleet slug.
+
+## Create the scripted Flow
+
+1. Open **Design → Bundles**, create a bundle named `worker-demo`, and choose **Worker**.
+2. In its editable Draft revision, create a Flow named `read-customer` and explicitly choose
+   **JavaScript**. Canvas is a separate authoring choice.
+3. Open **Implementation** and replace the entire generated entry script with the following code.
+   Do not append it beneath the starter script. Save before testing.
+
+```javascript
+const payload = job.payload || {};
+if (typeof payload.customerId !== 'string' || !payload.customerId.trim()) {
+  throw job.terminal('CUSTOMER_ID_REQUIRED');
+}
+
+// Tutorial-only failure injection: remove this branch before production use.
+if (payload.simulateTransient === true && job.attempt === 0) {
+  throw job.retryable('DOCS_TRANSIENT');
+}
+
+const rows = adapters.queryJson('wasl-jdbc', {
+  connection: 'ordersDb',
+  sql: 'SELECT CAST(? AS VARCHAR(40)) AS customer_id, CAST(? AS VARCHAR(80)) AS display_name, UPPER(CAST(? AS VARCHAR(2))) AS country_code',
+  params: [payload.customerId.trim(), String(payload.name ?? '').trim(), String(payload.country ?? '')]
+});
+
+response.json({
+  customer: {
+    externalId: rows[0].customer_id,
+    displayName: rows[0].display_name,
+    countryCode: rows[0].country_code
+  },
+  failedAttempts: job.attempt
+});
+```
+
+`job.payload` contains the submitted JSON object; `input` also exposes job input. `queryJson`
+returns rows, so this example maps the first row explicitly. Prepared `params` keep values out of
+SQL text. This PostgreSQL-specific statement echoes synthetic values through the real driver;
+replace it with a parameterized business lookup only after this connection test succeeds.
+
+`job.attempt` starts at **0** and counts failed executions. `job.retryable` classifies a known
+transient failure; `job.terminal` stops retries for invalid input. Safe error codes appear in job
+inspection, so avoid placing credentials or customer data in error messages.
+
+## Submit and verify three cases
+
+Open the scripted Flow's **Test** tab, select the healthy Worker fleet, enter a JSON object in
+**Job payload**, and choose **Submit job**. This creates a real durable job and performs real JDBC
+calls. Retain the job ID and correlation ID, and wait for a terminal status.
+
+| Case | Payload | Expected result |
+| --- | --- | --- |
+| Normal | `{"customerId":"C-42","name":" Sara ","country":"sa"}` | `SUCCEEDED`, zero failed attempts, the customer below. |
+| One transient failure | Normal payload plus `"simulateTransient":true` | A queued retry with `DOCS_TRANSIENT`, then `SUCCEEDED`, one failed attempt and `failedAttempts: 1`. |
+| Invalid input | `{"name":" Sara ","country":"sa"}` | `DEAD_LETTER`, one failed attempt, `CUSTOMER_ID_REQUIRED`; JDBC is not called. |
+
+Normal result:
+
+```json
+{
+  "customer": {"externalId": "C-42", "displayName": "Sara", "countryCode": "SA"},
+  "failedAttempts": 0
+}
+```
+
+<Note>
+The scripted Worker Test pins the selected **saved revision** and can test an undeployed Draft.
+It verifies execution on the Worker, but does not prove an active fleet deployment. Canvas's own
+Test is **Direct Flow · Studio** and does not enqueue a durable job. See [Flow Canvas](/build/flow-canvas).
+</Note>
+
+## Deploy and verify the deployed target
+
+1. Save all edits. Choose **Deploy to Fleets** in the bundle header and select the Worker fleet.
+2. Review **Deployment readiness**; use **Recheck** after correcting any failed configuration checks.
+   These checks do not replace the live JDBC test.
+3. Deploy the selected revision. Deployment seals the Draft; future edits require **Save as new
+   revision**, including after undeploy.
+4. Follow rollout/runtime health in **Operate → Deployments**. An accepted request alone does not
+   prove every runtime has applied it.
+5. Verify unpinned admission through a [Worker schedule](/operations/worker-schedules): create a
+   disabled schedule for this bundle/Flow with the normal payload, leave **Target Revision** blank,
+   deploy the schedule to the same Worker fleet, and choose its **Run now** action once.
+6. Inspect the resulting job. Confirm target revision, fleet, `SUCCEEDED`, and the expected customer.
+   Leave the schedule disabled after the test. Manual Run now is deliberate work even while paused.
+
+The blank revision resolves the fleet's deployed bundle revision when the job is admitted; retries
+keep that admitted revision. A schedule's placement and the bundle's deployment are separate.
+
+## Inspect attempts and trace
+
+Choose **Open in Worker** from the Test result, or open **Operate → Worker → Jobs** and use the
+exact job ID. Review target revision, fleet, failed executions, result, error kind, and timestamps.
+Use **Open trace** to follow the same correlation ID. Worker attempt events are payload-free;
+ordinary trace events are not a complete copy of job input or JDBC rows.
+
+Retry repeats the whole Flow. This tutorial only reads, but a real update or publish can already
+have changed a backend before a later failure. Use a stable business idempotency key before adding
+writes. [Worker recovery](/operations/worker-schedules) explains cancellation and replay.
+
+For the invalid-input case, replaying unchanged payload repeats the same rejection. Submit a new
+corrected payload rather than expecting replay to edit it. Preserve the original job for diagnosis.
+
+## Optional public submission
+
+The operator workflow above uses the Studio session. Public `POST /jobs` uses a **Portal App API
+key value carried as `Authorization: Bearer <key>`**, rather than the Studio cookie or an arbitrary
+OAuth JWT. Ask your administrator for an approved key and bundle/fleet access, then follow
+[Worker jobs](/api-reference/worker/jobs). There is no dedicated Worker Product type in Studio.
+
+Managed bundle access uses REST Product bundle publication and App subscription checks; an
+operation-only publication does not grant a pathless Worker submission. Unmanaged bundles retain
+legacy access for valid tenant keys. Verify both allowed and denied bundle/fleet cases before
+exposing a consumer path; possession of a valid key alone is not a least-privilege design.
+
+## Troubleshoot
+
+| Symptom | Check |
+| --- | --- |
+| Duplicate variable or syntax error | Replace the entire starter script; save the entry file before submitting. |
+| No online Worker in Test | Enrollment, heartbeat, runtime type, and fleet assignment. |
+| JDBC connection missing | Installed plugin and `ordersDb` in the selected Worker fleet. |
+| Driver or SQL failure | PostgreSQL driver/backend compatibility, permissions, connection test, and job error. |
+| Job stays queued | Worker fleet identity, capacity, retry time, and runtime health. |
+| Unexpected repeated validation attempts | Use explicit terminal classification before any adapter call. |
+| `422 target_not_deployable` on unpinned submission | Deploy the bundle to the same fleet; a pinned Draft test does not establish deployment. |
+
+## Clean up and continue
+
+Disable any test schedule, account for queued/running jobs, and undeploy the tutorial bundle from
+the test fleet. Keep job evidence according to your retention policy. Remove failure injection in
+a new editable revision before adapting the Flow for production. Retire only credentials and
+connections created specifically for the tutorial; preserve shared fleet configuration.
+
+Next, use [Canvas mapping](/build/flow-canvas), add a real [JDBC lookup](/plugins/jdbc), or connect
+an [Event endpoint and Worker](/tutorials/event-worker) after provisioning a broker.
