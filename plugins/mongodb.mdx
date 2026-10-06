@@ -1,0 +1,97 @@
+---
+title: "MongoDB document operations"
+description: "Configure connections, run Flow JavaScript operations, and verify backend effects."
+icon: "leaf"
+---
+
+The `wasl-mongodb` connector is **Beta**. Qualify the installed plugin version against your backend,
+TLS, failure recovery, and workload before production. A simulation or connection test alone does
+not establish production readiness.
+
+## Prerequisites and setup
+
+Use a disposable backend resource and synthetic data for these examples. Install the signed
+plugin through [Marketplace](/plugins/marketplace), then open its fleet configuration in Studio.
+Select the same tenant and fleet you will use for Flow testing and deployment. Replace endpoint
+and credential placeholders in protected configuration; do not commit credentials into bundles.
+
+```json
+{
+  "connections": {
+    "demo": {
+      "uri": "mongodb://<mongo-host>:27017",
+      "database": "wasl_demo",
+      "username": "<mongo-user>",
+      "password": "<mongo-password>",
+      "maxPoolSize": 5,
+      "maxWaitMs": 3000
+    }
+  }
+}
+```
+
+Run the connection test from the intended fleet. Confirm the runtime can reach the backend and
+that its identity has the required permissions. For remote endpoints, enable the backend's
+supported TLS configuration and verify certificates.
+
+## Flow JavaScript example
+
+Create a Flow with the following script, then run it with the configured fleet selected.
+`adapters.invoke` returns an envelope with `headers`, `attributes`, and decoded `payload`.
+Read business results from `.payload`; they are not top-level properties.
+
+```javascript
+const inserted = adapters.invoke('wasl-mongodb', {
+  connection: 'demo', operation: 'insert', collection: 'orders',
+  document: {_id: 'docs-order-1', status: 'NEW', total: 12.5}
+});
+const found = adapters.invoke('wasl-mongodb', {
+  connection: 'demo', operation: 'find', collection: 'orders',
+  filter: {_id: 'docs-order-1'}, limit: 1
+});
+response.json({inserted: inserted.payload, orders: found.payload.documents});
+```
+
+## Operations and results
+
+| Operation | Inputs | Decoded payload |
+| --- | --- | --- |
+| `insert` | `collection`, nonempty `document` | `insertedId`, `acknowledged` |
+| `find` | `collection`, `filter`, explicit `limit` | `documents`, `count` |
+| `update` | `collection`, `filter`, flat `update` fields | `modifiedCount` |
+| `delete` / `remove` | `collection`, narrow `filter` | `deletedCount` |
+| `aggregate` | `collection`, `pipeline` array | `result` array |
+
+## Behavior and limits
+
+- `update` updates **all** matching documents using `$set`. Supply `{status: 'DONE'}` as
+  `update`, rather than nesting a `$set` operator yourself.
+- `delete` deletes all matches. An omitted or empty filter can select the entire collection.
+  Use an explicit identifier and validate user input before constructing filters.
+- An insert without `_id` receives an identifier. Repeating the shown insert raises a duplicate-key
+  error; use a fresh ID or clean up before repeating.
+- Bound `limit`, pool size, and wait time. Do not accept arbitrary query operators from callers.
+
+## Verify and clean up
+
+Expect one returned document with `status: NEW`. Inspect the same collection using an authorized
+backend client. Update only `_id: docs-order-1` and check the changed field, then delete that exact
+identifier using `operation: 'delete'`. A subsequent find should return `count: 0`.
+
+After the isolated test, create a revision and [deploy it](/build/deployments) to the intended fleet.
+Repeat the operation through the actual gateway or Worker path with a consumer credential and
+check the backend side effect. Record the serving revision and correlation ID. Studio success
+alone does not prove runtime placement or consumer access.
+
+## Troubleshoot
+
+| Symptom | Check |
+| --- | --- |
+| Connection name not found | Named profile, installed plugin scope, active tenant, and fleet. |
+| Access denied | Resolved credential and backend resource permissions; do not widen tenant access. |
+| Timeout or capacity exhausted | Backend latency, request bounds, connection limits, and replica count. |
+| Empty results | Actual resource, filters, acknowledgement state, and backend data. |
+| Works in Studio only | Runtime plugin availability, fleet binding, deployed revision, and egress. |
+
+Use [traces](/operations/traces) and [structured log export](/operations/log-export) for diagnosis.
+Log resource names and safe error codes rather than credentials or message bodies.

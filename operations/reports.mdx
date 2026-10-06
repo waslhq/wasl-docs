@@ -1,0 +1,82 @@
+---
+title: "Dashboards, consumer analysis, and custom reports"
+description: "Select the right analytics view, run bounded reports, and interpret usage and cost honestly."
+icon: "chart-pie"
+---
+
+Use the current tenant's data and a bounded time range. **Analyze** holds consumer/business reporting;
+**Observability** holds runtime metrics, cost views, identity health, and request evidence. A saved
+report definition is not a frozen export of its results.
+
+## Choose a view
+
+| Studio view | Useful task | Interpretation boundary |
+| --- | --- | --- |
+| Observability → API Metrics | Select a bundle and period; compare volume, status, response latency, target calls, and cache behavior. | Aggregated metrics do not prove a specific backend write completed. |
+| Analyze → Developer Analysis | Filter by fleet, bundle, developer, App, or Product; inspect usage, quota, and engagement. | Consumer identity and usage depend on the configured credential path. |
+| Observability → AI Cost & Usage | Compare providers/models, tokens, and recorded cost. | Wasl accounting is not the provider invoice. |
+| Observability → Usage & Cost (All Planes) | Choose 7/30/90 days and group by principal, plane, or resource. | Missing accounting appears as untracked/volume; do not interpret it as zero billed cost. |
+| Observability → MCP Tool Calls | Compare tool call outcomes and access decisions. | Discovery success does not prove subsequent invocation succeeds. |
+| Observability → Governance | Inspect interventions/denials and pivot to a correlation ID. | This is request governance evidence, separate from privileged-change Audit Log. |
+| Observability → OAuth Health | Inspect issuer validation success/failure and latency. | This view is tenant-wide across fleets and depends on actual validation traffic. |
+
+API Metrics offers a bundle selector and time-period chips; do not assume every dashboard has a
+fleet selector. Developer Analysis supports fleet filtering and periods `1h`, `6h`, `24h`, `7d`,
+and `30d`. Align scope/time before comparing two views.
+
+## Run an ad-hoc report
+
+1. Open **Analyze → Custom Reports → Ad-hoc Query**.
+2. Select a template, period, optional fleet/bundle filter, and bounded row limit.
+3. Run the query and inspect returned rows and scope before sharing a conclusion.
+4. Generate a known synthetic request if necessary, refresh, and confirm a corresponding result.
+
+| Template | Use |
+| --- | --- |
+| Traffic Summary | Requests, successes/errors, and aggregate latency. |
+| Top APIs by Volume | Identify the busiest APIs for capacity review. |
+| Error Breakdown | Compare recorded error statuses. |
+| Latency Percentiles | Inspect recorded p50/p95/p99 summaries. |
+| Cache Efficiency | Compare recorded hits/misses and hit ratio. |
+| Developer Usage | Summarize consumer activity. |
+
+Reports use supported templates rather than unrestricted SQL. The period choices are `1h`, `6h`,
+`24h`, `7d`, and `30d`. Percentiles/ratios in summaries need their underlying sample counts and
+aggregation scope; averaging per-bundle p95 values does not produce a global request p95.
+
+## Save and rerun a report
+
+1. Choose **Saved Reports** and create a definition with a unique ID and descriptive name.
+2. Select its template and parameters, then save.
+3. Run the saved report and inspect its result metadata. Rerunning uses the definition against the
+   applicable data window; it is not a historical snapshot from creation time.
+4. Edit parameters deliberately and rerun. Delete only the disposable definition when the exercise ends.
+
+Example definition for authenticated management automation:
+
+```json
+{
+  "id": "docs-traffic-summary",
+  "name": "Test fleet traffic summary",
+  "template": "traffic_summary",
+  "parameters": {"period": "24h", "fleetSlug": "<test-fleet>", "limit": 20}
+}
+```
+
+The management routes include `GET/POST /api/analytics/reports`,
+`POST /api/analytics/reports/{id}/run`, and `GET /api/analytics/reports/run` for an ad-hoc template.
+Use the authenticated Studio tenant session on its protected network. Do not substitute an App API
+key. Preserve the definition, run time, scope, and redacted result when you need repeatable evidence;
+this workflow does not promise scheduled email or a built-in downloadable export.
+
+## Validate a conclusion
+
+Send a small number of known synthetic requests through a deployed consumer endpoint, record their
+statuses and correlation IDs, then inspect the same time window. Allow for collection/persistence
+latency; aggregate totals need not update immediately or include every external system's activity.
+Verify accounting dependencies before using cost as a budget signal. MCP rate-card accounting is not
+available in the current cross-plane cost view; request volume is still useful.
+
+An empty result can mean no traffic, the wrong scope/time, retention, or missing telemetry. It does
+not prove zero usage or healthy service. Investigate one [trace](/operations/traces) and the runtime
+logs before escalating or closing an incident. Pair ongoing monitoring with [alerts](/operations/alerts).

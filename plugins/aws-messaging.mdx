@@ -1,0 +1,106 @@
+---
+title: "AWS SQS and SNS messaging"
+description: "Configure connections, run Flow JavaScript operations, and verify backend effects."
+icon: "cloud-arrow-up"
+---
+
+The `wasl-aws-messaging` connector is **Beta**. Qualify the installed plugin version against your backend,
+TLS, failure recovery, and workload before production. A simulation or connection test alone does
+not establish production readiness.
+
+## Prerequisites and setup
+
+Use a disposable backend resource and synthetic data for these examples. Install the signed
+plugin through [Marketplace](/plugins/marketplace), then open its fleet configuration in Studio.
+Select the same tenant and fleet you will use for Flow testing and deployment. Replace endpoint
+and credential placeholders in protected configuration; do not commit credentials into bundles.
+
+```json
+{
+  "connections": {
+    "demo": {
+      "region": "<aws-region>",
+      "defaultQueueUrl": "https://sqs.<aws-region>.amazonaws.com/<account-id>/<demo-queue>",
+      "defaultTopicArn": "arn:aws:sns:<aws-region>:<account-id>:<demo-topic>",
+      "maxConcurrentRequests": 4,
+      "requestTimeoutMs": 5000,
+      "waitTimeSeconds": 2
+    }
+  }
+}
+```
+
+Run the connection test from the intended fleet. Confirm the runtime can reach the backend and
+that its identity has the required permissions. For remote endpoints, enable the backend's
+supported TLS configuration and verify certificates.
+
+## Flow JavaScript example
+
+Create a Flow with the following script, then run it with the configured fleet selected.
+`adapters.invoke` returns an envelope with `headers`, `attributes`, and decoded `payload`.
+Read business results from `.payload`; they are not top-level properties.
+
+```javascript
+const sent = adapters.invoke('wasl-aws-messaging', {
+  connection: 'demo', operation: 'send', body: JSON.stringify({demoId: 'docs-order-1'})
+});
+const received = adapters.invoke('wasl-aws-messaging', {
+  connection: 'demo', operation: 'receive', maxMessages: 1, waitTimeSeconds: 2
+});
+for (const message of received.payload.messages) {
+  // Complete and verify idempotent processing before deletion.
+  adapters.invoke('wasl-aws-messaging', {
+    connection: 'demo', operation: 'deleteMessage', receiptHandle: message.receiptHandle
+  });
+}
+response.json({messageId: sent.payload.messageId, count: received.payload.messages.length});
+```
+
+## Operations and results
+
+| Operation | Inputs | Decoded payload |
+| --- | --- | --- |
+| `send` / `sendMessage` | `queueUrl` or default, `body` / `message` | `messageId`, `queueUrl` |
+| `receive` / `receiveMessage` | `queueUrl`, `maxMessages` (1–10), `waitTimeSeconds` (0–20) | `messages` with `messageId`, `body`, `receiptHandle` |
+| `deleteMessage` / `delete` | `queueUrl`, latest `receiptHandle` | Delete result |
+| `publish` | `topicArn` or default, `message`, optional `subject` | `messageId`, `topicArn` |
+
+## Behavior and limits
+
+- Omit static keys to use the AWS SDK default credential chain. When explicit credentials are
+  needed, supply `accessKeyId` and `secretAccessKey` together, optionally `sessionToken`, in protected
+  fleet configuration. Grant only required queue/topic permissions.
+- Emulators can use `endpoint`, `sqsEndpoint`, or `snsEndpoint`. Emulator success does not qualify
+  AWS IAM, network paths, or regional behavior.
+- SQS can return an empty batch even after a send. Use bounded polling during verification; do
+  not automatically resend the business message because the first receive is empty.
+- Delete using the current receipt handle only after successful processing. Visibility timeout
+  and redrive policy belong to the queue configuration; processing retries can redeliver messages.
+- SNS publish acceptance does not prove subscriber delivery. Confirm delivery at a test subscription.
+- Do not assume FIFO-specific deduplication/group fields are supported by this operation surface.
+- Use a disposable queue for deep health probes: queue probes can consume messages.
+
+## Verify and clean up
+
+Send to a dedicated standard queue. Expect a message ID, then receive and match the synthetic
+`demoId` before deleting. Confirm it does not reappear after the visibility interval. For SNS,
+publish `message: 'wasl-docs-demo'` and verify an authorized disposable subscription received it.
+Remove the test queue/topic/subscription only after all test consumers stop.
+
+After the isolated test, create a revision and [deploy it](/build/deployments) to the intended fleet.
+Repeat the operation through the actual gateway or Worker path with a consumer credential and
+check the backend side effect. Record the serving revision and correlation ID. Studio success
+alone does not prove runtime placement or consumer access.
+
+## Troubleshoot
+
+| Symptom | Check |
+| --- | --- |
+| Connection name not found | Named profile, installed plugin scope, active tenant, and fleet. |
+| Access denied | Resolved credential and backend resource permissions; do not widen tenant access. |
+| Timeout or capacity exhausted | Backend latency, request bounds, connection limits, and replica count. |
+| Empty results | Actual resource, filters, acknowledgement state, and backend data. |
+| Works in Studio only | Runtime plugin availability, fleet binding, deployed revision, and egress. |
+
+Use [traces](/operations/traces) and [structured log export](/operations/log-export) for diagnosis.
+Log resource names and safe error codes rather than credentials or message bodies.

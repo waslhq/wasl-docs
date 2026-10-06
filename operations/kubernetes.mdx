@@ -1,0 +1,215 @@
+---
+title: "Install on Kubernetes"
+description: "Prepare infrastructure and secrets, configure the Helm chart, validate it, and verify a running consumer service"
+icon: "dharmachakra"
+---
+
+Use the Helm chart shipped with your Wasl version to install runtime processes, Studio, and Portal.
+Deploying these processes does not deploy your integration: after installation, use Studio to assign
+bundle/route revisions to fleets and publish consumer access.
+
+Run chart commands from the **Wasl application repository**, where `helm/wasl` exists. Use a tested
+image version accessible to your cluster; the examples do not assume a public image registry.
+
+## Prepare infrastructure
+
+Before installing, provision:
+
+- A Kubernetes namespace and an account permitted to manage the release.
+- PostgreSQL with the [schema bootstrap or migrations](/operations/database) already applied.
+- A production PgBouncer endpoint configured to preserve tenant isolation and prepared-statement
+  compatibility. The example uses an externally managed endpoint and leaves chart PgBouncer disabled.
+- An ingress controller, DNS, and TLS certificates for gateway, Studio, and Portal hostnames.
+- A NetworkPolicy-capable cluster network; match ingress-controller namespace labels in chart values.
+- A ReadWriteMany storage class for the co-located `shared-fs` topology in this example.
+- The gateway, Studio, and Portal images for the same reviewed release.
+- External secret delivery and artifact signing/trust material where signature enforcement is enabled.
+
+Keep Studio ingress on the operator network. Preserve the hostname/tenant-routing configuration
+required by your APIs. An ingress route to a gateway alone does not select the correct tenant/fleet.
+
+## Supply Secrets outside values files
+
+Create the referenced Secrets in the release namespace using your secret-management workflow.
+Each enabled component's `envFromSecret` must provide its actual `POSTGRES_PASSWORD` when using an
+external database. A database Secret name is not a database password; do not rely on
+`externalDatabase.existingSecret` alone to populate component credentials in this chart version.
+
+| Secret in this example | Required contents |
+| --- | --- |
+| `wasl-runtime-secrets` | `POSTGRES_PASSWORD`, `CONTROL_AUTH_TOKEN`, external `WASL_SECRET_ENCRYPTION_KEY`, and `WASL_ARTIFACT_TRUST_PUBLIC_KEY` or a mounted trust certificate |
+| `wasl-studio-secrets` | `POSTGRES_PASSWORD`, `WASL_SECRET_ENCRYPTION_KEY`, `WASL_ARTIFACT_SIGNING_KEY` or a mounted signing-key file; temporary bootstrap admin password for a new installation |
+| `wasl-portal-secrets` | `POSTGRES_PASSWORD`, `PORTAL_KEY_ENCRYPTION_KEY`, and `PORTAL_ADMIN_TOKEN` |
+| TLS Secrets referenced by ingress | Certificate and private key matching the configured hostname |
+
+Use matching encryption/signing settings across processes that share protected state. The secret
+and Portal key-encryption keys require 64 hexadecimal characters. Give only Studio the artifact
+signing private key; runtimes need its public trust material. If you use a file-path setting, add
+an appropriate volume mount through your deployment workflow; a path does not mount a file.
+Remove the temporary bootstrap password after activating and changing the administrator password.
+See [secrets](/security/secrets) and [production safety](/operations/production).
+
+## Write a deployment overlay
+
+Save an overlay such as `wasl-values.yaml` outside source control when it contains private
+infrastructure names. Replace image tags, hosts, database/user names, storage class, and Secrets
+with your installation's values. The sample installs one API Gateway plus Studio and Portal.
+
+```yaml
+global:
+  profile: production
+cluster:
+  clusterMode: false
+  distributionMode: shared-fs
+artifactSigning:
+  signatureRequired: true
+  signingKeyId: release-key-1
+  signingAlgorithm: SHA256withRSA
+postgresql:
+  enabled: false
+pgbouncer:
+  enabled: false
+externalDatabase:
+  host: pgbouncer.example.com
+  port: 6432
+  database: wasl
+  username: wasl
+gateway:
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+  image:
+    repository: registry.example.com/wasl/gateway
+    tag: '<release-tag>'
+  envFromSecret: wasl-runtime-secrets
+  env:
+    LOG_EXPORT_SINKS: stdout
+studio:
+  image:
+    repository: registry.example.com/wasl/studio
+    tag: '<release-tag>'
+  envFromSecret: wasl-studio-secrets
+portal:
+  image:
+    repository: registry.example.com/wasl/portal
+    tag: '<release-tag>'
+  envFromSecret: wasl-portal-secrets
+  env:
+    PORTAL_BASE_URL: https://developers.example.com
+persistence:
+  enabled: true
+  accessMode: ReadWriteMany
+  storageClass: '<rwx-storage-class>'
+  size: 20Gi
+networkPolicy:
+  enabled: true
+  ingressController:
+    namespaceSelector:
+      kubernetes.io/metadata.name: ingress-nginx
+ingress:
+  enabled: true
+  className: nginx
+  gateway:
+    host: api.example.com
+    tls:
+      - hosts: [api.example.com]
+        secretName: wasl-api-tls
+  studio:
+    host: studio.example.com
+    tls:
+      - hosts: [studio.example.com]
+        secretName: wasl-studio-tls
+  portal:
+    host: developers.example.com
+    tls:
+      - hosts: [developers.example.com]
+        secretName: wasl-portal-tls
+```
+
+For externally managed transaction-mode PgBouncer, supply a compatible `POSTGRES_URL` such as
+`jdbc:postgresql://pgbouncer.example.com:6432/wasl?prepareThreshold=0` through each component's
+protected environment configuration. This explicit URL retains the prepared-statement safeguard.
+Validate the pooler's reset behavior with your database operator.
+
+Image pulls from a private registry may require `global.imagePullSecrets`. For another topology,
+start from the matching overlay under `helm/wasl/examples` and review its values. Hybrid/data-plane-only
+installations use `cluster.distributionMode:pull`, a reachable control-plane URL, runtime enrollment,
+and trust configuration rather than the shared volume assumed here.
+
+## Validate before installing
+
+```bash
+helm lint ./helm/wasl -f wasl-values.yaml
+helm template wasl ./helm/wasl --namespace wasl \
+  -f wasl-values.yaml > wasl-rendered.yaml
+```
+
+Inspect the rendered resources for the expected images, enabled components, Secret references,
+PVC, probes, ingress HTTP service ports, and NetworkPolicy. Do not publish rendered files if your
+custom overlay contains sensitive configuration. Helm rendering checks chart syntax and some
+configuration constraints; it cannot verify Secret contents, network access, image availability,
+storage provisioning, database readiness, or a consumer request.
+
+## Install and verify
+
+```bash
+helm upgrade --install wasl ./helm/wasl \
+  --namespace wasl --create-namespace \
+  -f wasl-values.yaml --wait --timeout 10m
+
+kubectl -n wasl get pods,deployments,services,pvc,ingress
+kubectl -n wasl rollout status deployment/wasl-gateway --timeout=5m
+kubectl -n wasl logs deployment/wasl-gateway --tail=100
+```
+
+Names above assume release name `wasl` without a name override. Inspect resource names when using
+another release name. Review logs privately; avoid exporting credentials or unredacted payloads.
+
+1. Confirm pods are ready and the shared PVC is bound.
+2. Confirm gateway readiness and that no required production input is missing at startup.
+3. Verify TLS and DNS from the intended client network. Control ports `8190`–`8194` remain private.
+4. Sign in to Studio, select the tenant, and check runtime/fleet registration.
+5. Complete the [quickstart](/quickstart), including Product, Plan, App, and consumer credential.
+6. Make a request through ingress and verify its response, serving revision, trace, and log delivery.
+
+The NetworkPolicy in this chart limits ingress; configure outbound restrictions separately if your
+cluster security policy requires them. Ensure any restriction still permits DNS, database, broker,
+and approved provider/target access.
+
+## Add runtimes and replicas deliberately
+
+| Component values key | Use | Additional preparation |
+| --- | --- | --- |
+| `aiGateway.enabled` | Governed model requests | Provider/secret configuration and `WASL_AI_EGRESS_ALLOWLIST` |
+| `eventGateway.enabled` | Event produce/consume | Broker access, endpoints, contracts, and fleet placement |
+| `worker.enabled` | Durable jobs/listeners | Job database, dependencies, and listener ownership |
+| `mcpGateway.enabled` | Governed MCP tools | Bearer/credential posture and `WASL_MCP_EGRESS_ALLOWLIST` |
+
+Set each enabled runtime's `envFromSecret` and tested image tag. The A2A Preview is outside this
+chart's listed components. For multiple data-plane replicas, provision Redis and set
+`cluster.clusterMode:true` and `cluster.redisHost`; do not only raise replica counts.
+See [clustering](/operations/clustering) and check the installed chart's supported HPA settings.
+
+## Diagnose and upgrade
+
+| Signal | First check |
+| --- | --- |
+| Chart validation fails | Required component Secret name, allowlist, database host, and cluster settings |
+| ImagePullBackOff | Image repository/tag, registry access, image pull Secret |
+| PVC Pending | Storage class and ReadWriteMany support |
+| CrashLoopBackOff | Previous container logs, production inputs, database credentials/access |
+| Ingress `502`/`503` | Pod readiness, service ports, ingress-controller NetworkPolicy labels |
+| Gateway ready but API `404` | Tenant/fleet hostname, API path, and bundle revision deployment |
+| Gateway `401`/`403` | Consumer credential, policy, subscription, and selectors |
+
+Before an upgrade, record `helm history wasl -n wasl`, back up and review schema changes, then test
+the new images/chart/overlay in a canary installation. Apply reviewed migrations explicitly and
+repeat the installation's consumer verification after rollout. Helm rollback only restores release
+resources; it does not undo schema changes, completed work, or Studio bundle deployments.
+Use [upgrade operations](/operations/deployment-upgrades) and the
+[operations runbook](/operations/runbook) for recovery decisions.
+
+## Next steps
+
+Complete [the integration lifecycle](/getting-started/integration-lifecycle), configure
+[log export](/operations/log-export), and rehearse [backup/recovery](/operations/database).

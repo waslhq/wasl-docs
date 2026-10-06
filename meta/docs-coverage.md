@@ -41,7 +41,7 @@ the corresponding source document, controller, or runtime contract changes.
 
 ## Added and refreshed task coverage
 
-The documentation now contains 110 navigable MDX pages. The 13 new pages below close gaps in the
+The earlier task expansion recorded 110 navigable MDX pages. The 13 new pages below closed gaps in the
 reader journeys; existing installation, policy model, database operations, AI tutorial, Worker,
 consumer contracts, navigation, and troubleshooting pages were also refreshed.
 
@@ -73,3 +73,64 @@ See `meta/source-review.md` for accuracy corrections and verification limits.
 When a source behavior is uncertain, leave it out of the public guide and record the omission here.
 Do not promote a Preview surface, connector maturity label, or production claim without updating
 the source reference and running the full validation suite.
+
+## End-to-end task coverage — 2026-10-03
+
+| User outcome | Public guide | Verification boundary |
+| --- | --- | --- |
+| Follow the complete lifecycle | `getting-started/integration-lifecycle` | Each stage states its observable completion check and failure path |
+| Install cluster infrastructure | `operations/kubernetes` | Documented overlay passes chart lint/render; live cluster installation not performed |
+| Connect Kafka, SQL, Redis | `plugins/kafka`, `plugins/jdbc`, `plugins/redis` | Options and result shapes reviewed against source; live backend workflows not performed |
+| Export logs | `operations/log-export` | All seven sinks and delivery boundaries reviewed against code |
+| Test before and after deployment | `build/testing-debugging` | Explicit Studio/CLI versus gateway ingress distinction |
+| Deploy, promote, rollback, retire | `build/deployments` | Serving revision and consumer verification steps |
+| Operate and recover | `operations/runbook` | Routine checks, incidents, rotation, replay boundaries, backup/restore, retirement |
+
+Public guide coverage is not a claim of live acceptance testing or support for all backend variants.
+Preview and connector support boundaries remain in the corresponding guides.
+
+
+## Additional user task coverage — 2026-10-03
+
+| Outcome | Added/expanded guidance |
+| --- | --- |
+| Exact Flow API behavior | `build/flow-reference`: methods, options, return shapes, sandbox/errors, Worker metadata, Canvas helpers |
+| Schedule and recover background work | `operations/worker-schedules`: cron/timezone, fleet deployment, overlap, retries, cancellation, DLQ replay, retirement |
+| All catalog connectors have task guides | MongoDB, RabbitMQ, object storage/S3, MQTT, OpenSearch, pgvector, AWS SQS/SNS, declarative connector; Beta scope retained |
+| Repeatable release testing | `operations/ci-cd`: offline validation, authenticated replay, secret injection, release gates, ingress assertions, promotion/rollback |
+| Concrete identity and vault setup | Registered JWKS provider reference, token verification/rotation, external vault profiles, aliases, direct env refs |
+| Match installed compatibility | Dated development snapshot, per-surface maturity, installed version inventory |
+| First-user sequence | `getting-started/learning-path` plus `examples/orders.flow-tests.json`; protected replay follows credential setup |
+
+All 129 pages compile and pass navigation/link/anchor/JSON checks. New examples pass syntax checks;
+the example fixture passes the real CLI's offline parser. These checks do not execute customer
+backend, identity-provider, cluster, deployment, or recovery workflows.
+
+
+## Workspace completeness review — 2026-10-03
+
+| Workspace | Gaps closed in this review |
+| --- | --- |
+| Design | Complete sidebar-to-task map, bundle resource/reference review, corrected Targets and plugin paths |
+| Operate | Enrollment wizard, TTL/identity persistence, heartbeat versus readiness, replacement and retirement, informational Drain limitation, corrected API public health paths |
+| Publish | Managed Portal branding/access/catalog/domain setup and retirement; App approval, credential reveal, Plan snapshot changes, revocation verification |
+| Analyze | Developer Analysis filters, six report templates, ad-hoc and saved report workflows, bounded parameters and result interpretation |
+| Observability | Exact dashboard scopes, missing cost accounting, OAuth Health scope, metric alert/SLA fields, history/acknowledgement, per-API versus global tracing controls |
+| Security | User-role boundaries and offboarding verification, certificate import/rotation/attachment, bounded audit queries and best-effort capture, hostname allowlist syntax and DNS checks |
+
+The workspace task guide covers every current sidebar entry with a corresponding user guide.
+All 135 pages compile and pass navigation/link/anchor/JSON checks. This is documentation/source
+validation and browser preview, not live enrollment, access-control, paging, or certificate qualification.
+
+## Pending checkout reconciliation — 2026-10-06
+
+The reconciled current site contains **188 public pages**: 22 additional task/reference guides and
+the author-only checklist moved from public navigation to `meta/`. Earlier counts above describe
+historical reviews. All 75 original pending file changes are retained in snapshot commit `8c1d828`.
+Shared pages keep the newer merged Flow/Canvas, revision, tracing, and JDBC/Kafka/Redis contracts.
+
+The added connector source profile watches the actual Beta adapter implementations/manifests;
+operator UI evidence watches workspace routing, alert/SLA editors, and the registration wizard.
+Review records cover all 188 pages. Example fixtures verify direct script syntax, operation sequences,
+envelope parsing, acknowledgement identity, and propagation of required connector failures. These
+checks do not qualify live backend connectivity or infrastructure.

@@ -1,0 +1,222 @@
+---
+title: "Flow JavaScript binding reference"
+description: "Method signatures, options, return shapes, errors, and execution boundaries."
+icon: "terminal"
+---
+
+Use this reference alongside [Flow authoring](/build/flow-js), [target configuration](/build/target-servers),
+and [connector guides](/plugins/adapters). Bindings are synchronous from the script's perspective.
+Flow runs in the GraalJS sandbox; Node.js packages, `process`, and filesystem APIs are not a portable
+Flow contract. Use named targets, adapters, and bundle resources.
+
+## Request and input
+
+| Member | Contract |
+| --- | --- |
+| `input` | Parsed request or job payload; validate its type and required fields. |
+| `request.content` | Raw text body. |
+| `request.body` | Parsed body. |
+| `request.method`, `request.path` | Request method and path. |
+| `request.query`, `request.queryParams` | Query values. |
+| `request.pathParams` | Values extracted from route placeholders. |
+| `request.headers` | Header map; use the normalized names supplied by ingress. |
+| `request.getHeader(name)` / `setHeader(name, value)` | Read or update a header; null removes it. |
+| `request.getQueryParam(name)` / `setQueryParam(name, value)` | Read or update a query value. |
+| `request.getPathParam(name)` / `setPathParam(name, value)` | Read or update a path value. |
+| `request.json()` / `request.json(value)` | Read parsed body or replace it with JSON. |
+
+Request mutations affect script state. They do not select a different ingress route or bypass
+policies that already ran. Worker input is a job payload; do not require HTTP-only fields in a
+Flow intended for both API and Worker execution.
+
+## Response
+
+| Member | Contract |
+| --- | --- |
+| `response.status` / `setStatus(code)` | Set response status explicitly. |
+| `response.content` / `setContent(value)` | Set text content. |
+| `response.headers` / `getHeaders()` | Response headers. |
+| `response.getHeader(name)` / `setHeader(name, value)` | Read or set a response header. |
+| `response.json(value)` | Serialize JSON and set its content type. |
+
+Use `response.content` for text and `response.json` for objects. `response.body` is not the
+response-writing contract.
+
+```javascript
+const body = request.body || input || {};
+if (typeof body.orderId !== 'string' || !body.orderId.trim()) {
+  response.status = 400;
+  response.json({error: 'orderId is required'});
+} else {
+  response.status = 200;
+  response.json({orderId: body.orderId, accepted: true});
+}
+```
+
+Returning a value from a helper function does not itself write an HTTP response. Write the result
+explicitly at the Flow entry point.
+
+## HTTP target calls
+
+| Method | Result |
+| --- | --- |
+| `http.request(targetName, options)` | `{status, headers, body}` response. |
+| `http.get(targetName, options?)` | Response envelope using GET. |
+| `http.post(targetName, options?)` | Response envelope using POST. |
+| `http.getJson(targetName, options?)` | Decoded JSON body after success checking. |
+| `http.postJson(targetName, options?)` | Decoded JSON body after success checking. |
+| `http.expectSuccess(result)` | Original response if status is 2xx; throws otherwise. |
+
+`options` supports `method`, `path`, `query`, `headers`, `body`, and `timeoutMs`. Use `request`
+for PUT/PATCH/DELETE. The logical target resolves through the bundle target and fleet target server;
+URLs and credentials belong in those bindings.
+
+```javascript
+const result = http.request('orders-target', {
+  method: 'PUT', path: '/orders/docs-order-1',
+  headers: {'content-type': 'application/json'},
+  body: {status: 'DONE'}, timeoutMs: 3000
+});
+http.expectSuccess(result);
+response.json({upstreamStatus: result.status, result: result.body});
+```
+
+A raw HTTP call can return a non-2xx response without throwing. Check status or use
+`expectSuccess`; transport/timeout failures throw. A timeout does not prove the upstream never
+performed the write. Apply a business idempotency key before retrying mutations.
+
+## Adapter calls
+
+| Method | Result |
+| --- | --- |
+| `adapters.invoke(alias, options)` | `{headers, attributes, payload}`, optionally `statusCode`. |
+| `adapters.query(alias, sqlOrOptions)` | Extracted SQL row array. |
+| `adapters.queryAsList(alias, sqlOrOptions)` | Copied row array. |
+| `adapters.queryJson(alias, sqlOrOptions)` | Copied JSON-compatible row array. |
+| `adapters.update(alias, sqlOrOptions)` | Normalized update result, including `updated` when available. |
+| `adapters.updateCount(alias, sqlOrOptions)` | Numeric affected-row count. |
+| `adapters.metrics(alias)` | Available binding metrics; not a connectivity check. |
+
+SQL options use `sql`, `params`, and `connection`. `invoke` options use `operation`, `connection`,
+and connector-specific fields. Use parameter binding rather than concatenating caller input into SQL.
+
+```javascript
+const rows = adapters.query('wasl-jdbc', {
+  connection: 'orders-db', sql: 'SELECT id FROM orders WHERE status = ? LIMIT 10',
+  params: ['OPEN']
+});
+const sent = adapters.invoke('wasl-kafka', {
+  connection: 'orders-producer', operation: 'produce', topic: 'orders.audit',
+  payload: JSON.stringify({count: rows.length})
+});
+response.json({rows, published: sent.payload});
+```
+
+JSON connector bodies are decoded under `payload`; text stays text. SQL query helpers unwrap rows,
+so their return shape differs from `invoke`. Configured aliases and installed plugin IDs must resolve
+in the selected tenant and fleet. See each [connector guide](/plugins/adapters) for exact operations.
+
+## Flow metadata, modules, mappings, and guard
+
+| Member | Use |
+| --- | --- |
+| `flow.env` | Environment values exposed to this Flow; avoid logging credential-like values. |
+| `flow.correlationId` | Correlate execution with safe trace metadata. |
+| `flow.require(name)` | Load a JavaScript helper resource from the bundle. |
+| `flow.map(name, value)` | Execute a named mapping resource. |
+| `flow.guard(fn, options?)` | Run a callback and translate caught failures into a response. |
+
+Guard options include `status` (default 502), `message`, `body`, `headers`, `log` (default true),
+`includeStack` (default false), `rethrow` (default false), and `return` (fallback callback result).
+The options-first form `flow.guard(options, fn)` is also supported.
+
+```javascript
+flow.guard(() => {
+  const data = http.getJson('orders-target', {path: '/orders/docs-order-1', timeoutMs: 3000});
+  response.json(data);
+}, {status: 502, body: {error: 'Order service unavailable'}, log: false});
+```
+
+A guard that swallows an exception can prevent a Worker failure from triggering a job retry.
+Use deliberate Worker retry/terminal signals for asynchronous work. Keep stack traces and sensitive
+backend error text out of public response bodies.
+
+## Utilities
+
+| Function | Result |
+| --- | --- |
+| `flow.utils.uuid()` | New UUID string. |
+| `flow.utils.now()` | Epoch milliseconds. |
+| `flow.utils.isoNow()` | UTC ISO timestamp. |
+| `flow.utils.pick(source, ...keys)` | Selected fields from a source object. |
+| `flow.utils.merge(...objects)` | Recursive merged objects; arrays concatenate. |
+| `flow.utils.safeGet(value, path, fallback)` | Nested value or fallback for null/missing values; preserves zero and false. |
+
+The `data`, `decimal`, `date`, `csv`, `xml`, and `encoding` namespaces have additional bounded
+conversion methods. Their signatures, examples, limits, and diagnostics are listed in
+[integration utilities](/build/integration-utilities). Use decimal helpers for financial values.
+
+## Blocks
+
+| Call | Options and behavior |
+| --- | --- |
+| `blocks.retry(options, fn)` | `attempts` default 3, `delayMs` default 0; retries thrown callback failures and rethrows on exhaustion. `blocks.retry(fn)` uses defaults. |
+| `blocks.circuitBreaker(name, options, fn)` | `failureThreshold` default 3 and `resetMs` default 60000; `blocks.circuitBreaker(name, fn)` uses defaults. |
+| `blocks.auth(options, fn)` | Checks a header's presence, or equality to `value`; `header` defaults to `authorization`. |
+
+Block circuit state is local to the process. Use fleet/runtime governance for distributed limits.
+`blocks.auth` does not verify JWT signatures or OAuth tokens. Attach a registered
+[authentication policy](/security/identity-providers) at the API boundary for those checks.
+Retries are within one execution; Worker retries are separate attempts. Bound their combined
+backend-call budget and retry only idempotent work.
+
+## Context and console
+
+`context.getVariable(name)` and `context.setVariable(name, value)` exchange named variables with
+policy/Flow state. Use documented variables for the attached policy, and avoid overwriting identity
+or entitlement state with caller input. `console.log`, `console.info`, `console.warn`, and
+`console.error` write runtime diagnostics. Log safe identifiers and status, not full bodies or tokens.
+
+## Worker job binding
+
+`job` is present for Worker execution. Metadata includes `id`, `tenantId`, `fleetId`, `source`,
+`sourceRef`, `attempt`, `maxAttempts`, `scheduledAt`, `createdAt`, `startedAt`, `capability`, `bundle`, `flow`, and `payload`.
+`revision` is present when the job pins a target revision.
+
+- `job.isCancelRequested()` checks cooperative cancellation; check between bounded units of work.
+- `job.retryable(reason)` throws a retryable failure.
+- `job.terminal(reason)` throws a terminal failure that goes to the DLQ without the remaining retry budget.
+
+A cancellation request does not undo an already completed backend write. See
+[Worker schedules and recovery](/operations/worker-schedules) for cancellation and replay checks.
+
+## Canvas-generated helpers
+
+Canvas-generated source also uses `flow.step(id, kind, fn, rejectionCode?)`,
+`flow.iteration(id, index, fn)`, `flow.resilientStep(id, kind, options, fn, recoverFn)`,
+`flow.parallel(id, branchesJson, snapshotJson, concurrency)`, `flow.inspectInput(id, value)`, `flow.inspectContext(id, value)`,
+`flow.rejectResult(id, code, status)`, and `flow.rejectCollection(id, exceeded, actualItems, maxItems)`.
+These carry step diagnostics and bounded execution metadata. Configure them through
+[Flow Canvas](/build/flow-canvas) and retain the generated signatures and limits when editing source;
+they are not unrestricted thread or background-task APIs.
+
+| Helper | Options, bounds, and result |
+| --- | --- |
+| `step` | Stable ID (1–64 characters, starting with a letter), kind up to 32 characters, callback; returns its result and records step outcome. |
+| `iteration` | Index 0–99 and nesting up to four levels; returns callback result with iteration metadata. |
+| `resilientStep` | `maxAttempts` 1–3, `backoffMs` 0–1000; generated recovery options select the recovery callback. Preserve generated classification and outcome handling. |
+| `parallel` | JSON branch descriptors with unique `id` and generated `source`, JSON input snapshot, 2–8 branches, concurrency 1–4. Returns JSON text keyed by branch ID. Isolated branches use a bounded execution scope; this is not shared-state concurrency. |
+| `inspectInput` | Returns the input value while recording bounded inspection evidence. |
+| `inspectContext` | Records bounded context inspection evidence. |
+| `rejectResult` | Rejection code and 4xx status; sets the rejection response. |
+| `rejectCollection` | Collection-limit diagnostic with `maxItems` 1–100; validate collections before iteration. |
+
+Treat the saved Canvas plan as the source for these generated calls. Review its bounds and response
+outcomes in preview, then verify the same plan in deployed API and Worker execution as applicable.
+
+## Verify an execution
+
+Test valid input, empty arrays, zero/false/null, missing fields, backend rejection, timeout, and
+cancellation where applicable. Inspect response assertions and backend effects independently.
+A syntax check cannot establish runtime binding behavior. Follow
+[testing and debugging](/build/testing-debugging), then verify deployed ingress before promotion.

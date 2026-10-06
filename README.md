@@ -137,7 +137,7 @@ changes. Live connector qualification remains a separate check in the Wasl sourc
 - `gateways/` and `api-reference/`: runtime operation and consumer wire contracts, including A2A Preview.
 - `governance/`: AI providers, AI Systems, AI/MCP governance.
 - `plugins/` and `security/`: integration development, tenant identity, credentials, secrets, and egress.
-- `operations/`: production, recovery, fleets, traces, usage, AI investigation, and troubleshooting.
+- `operations/`: production, recovery, fleets, traces, usage, AI investigation, log sink configuration, and troubleshooting.
 - `reference/`: ports, configuration, support boundaries, terminology, and documentation map.
 - `meta/`: maintainer provenance and design notes; never copied into the static site.
 - `scripts/static/`: the MDX renderer, site assets, builder and local preview server.
