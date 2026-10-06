@@ -259,3 +259,29 @@ Validation: 135 MDX pages compile and pass navigation, assets, anchors, links, i
 map and navigation into the reports page with rendered tables. Live runtime enrollment, consumer
 approvals/credential issuance, alert firing/notification delivery, and TLS/security scenarios were not
 executed; no tenant, credential, deployment, runtime membership, or user access was changed.
+
+## Studio screenshot review — 2026-10-06
+
+Added 25 actual Studio JPEG captures beside task instructions in 30 navigation-approved guides.
+Captured current packaged UI from Wasl commit e151315690cd5d02fb16cb7c98bf7abd343a3248
+(the merged trace workspace implementation), using existing synthetic examples and empty forms.
+Canvas screenshots come from the saved normalize-customer demo Flow in the bundle workspace,
+not the development lab. The original connected tracing diagram is retained.
+
+Reviewed saved images for framing, readable content, settled rendering, credentials, private keys,
+personal contacts, internal schema/SQL details and returned customer data. Failed crops were discarded.
+The capture manifest records image digests, public uses, source fingerprints and the review state.
+Updated only the content digests of the 30 illustrated guides; existing implementation source
+fingerprints and semantic qualification remain unchanged. No generated policy references were edited.
+
+Screenshots cover Studio orientation, revisions, Flow JS bindings, Canvas mapping/testing, plugins,
+JDBC setup, policies, fleets, targets, products/operation grants, managed Portals, AI/Event/Worker/MCP
+workspaces, API metrics, alerts, tracing, identity providers, secrets and certificates. Captions
+explain state and completion boundaries rather than treating setup forms as proof of runtime success.
+
+Verification: all 189 pages validate and compile; 49 tests pass; complete static HTTP checks pass at
+both root and /wasl-docs hosting prefixes, including JPEG MIME/signature checks and exclusion of
+maintainer metadata. Both implementation and screenshot source-drift checks pass against this Wasl
+checkout. Browser review verifies the Canvas/JDBC figures load with captions, and the full-size
+Canvas link opens the original image. No bundle assets, deployments, credentials, role grants or
+runtime settings were changed to collect these captures.
