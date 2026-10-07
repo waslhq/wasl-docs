@@ -77,14 +77,14 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 
 - **Purpose:** Validate a client X.509 certificate from the TLS handshake or a certificate header explicitly trusted from a terminating proxy.
 - **Phase/surface:** `proxy.request`; direct mTLS ingress or a proxy-terminated HTTP surface.
-- **Essential fields:** `requireClientCert` (`true`), `validateExpiration` (`true`), `enableRevocationCheck` (`false`, reserved/not enforced), `certificateHeader` (`x-client-cert`), `trustProxyHeader` (`false`), `trustedCertificates`, `trustedCertificateRefs`, `allowedSubjects`, `allowedIssuers`, `appBindingMode` (`none`, `subject_dn`, `san_dns`, `san_uri`, `thumbprint_sha256`), and `enforceProductPlan` (`true`). At least one trust/subject/issuer criterion is required when a certificate is required.
+- **Essential fields:** `requireClientCert` (`true`), `validateExpiration` (`true`), `enableRevocationCheck` (`false`; `true` is rejected because CRL/OCSP is unsupported), `certificateHeader` (`x-client-cert`), `trustProxyHeader` (`false`), `trustedCertificates`, `trustedCertificateRefs`, `allowedSubjects`, `allowedIssuers`, `appBindingMode` (`none`, `subject_dn`, `san_dns`, `san_uri`, `thumbprint_sha256`), and `enforceProductPlan` (`true`). At least one trust/subject/issuer criterion is required when a certificate is required.
 - **Minimal example:**
 
   ```json
   {"type":"auth.mtls","requireClientCert":true,"validateExpiration":true,"trustedCertificateRefs":["<certificate-registry-ref>"],"appBindingMode":"subject_dn"}
   ```
 
-- **Common errors:** missing required certificate is `401`; an untrusted certificate, failed app binding, or a missing binding identity is `403`; certificate-registry/app-binding lookup failure is `503`. Do not enable `trustProxyHeader` unless the edge strips caller-supplied copies and sets the header after TLS verification.
+- **Common errors:** missing required certificate is `401`; an untrusted certificate, failed app binding, or a missing binding identity is `403`; certificate-registry/app-binding lookup failure is `503`. Malformed trusted certificate headers return `400`. `trustProxyHeader` also requires a socket peer in `GATEWAY_TRUSTED_CERT_PROXY_CIDRS`; the edge must verify client TLS and replace inbound headers. Source-IP proxy trust is separate, and mutable certificate attributes are not authentication evidence.
 - **Related guide:** [mTLS and certificates](/security/mtls-certificates).
 
 ## Rate limiting and quota

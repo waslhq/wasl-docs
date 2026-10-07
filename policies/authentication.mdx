@@ -85,8 +85,12 @@ credential that is missing, expired, or revoked should fail closed.
 ## mTLS
 
 Use a certificate registry reference or trusted CA, validate expiry, and bind the certificate to an
-App when Product/Plan enforcement is required. The edge may terminate TLS and forward a verified
-certificate attribute; do not trust an arbitrary client-supplied certificate header.
+App when Product/Plan enforcement is required. Native TLS supplies the verified peer certificate
+through immutable runtime context. Edge termination additionally requires policy `trustProxyHeader:
+true` and the listener `GATEWAY_TRUSTED_CERT_PROXY_CIDRS` socket-peer allowlist. The edge must verify
+client TLS and replace certificate headers; source-IP proxy trust grants no certificate authority.
+`enableRevocationCheck: true` is rejected because this policy does not implement CRL/OCSP. Configure
+and separately test revocation at the TLS terminator.
 
 ```json
 {

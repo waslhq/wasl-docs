@@ -72,6 +72,15 @@ execution. Headers from untrusted peers are ignored. `Forwarded` and `X-Real-IP`
 client identity or rewrite request authority. Preserve the intended Host header at the edge.
 An IP policy's `trustProxyHeaders: false` uses the socket peer; true uses the verified client.
 
+## Certificate transport trust
+
+Native mTLS takes the verified client certificate from the peer TLS session and retains it in
+immutable runtime context for HTTP and WebSocket Flow events. For edge termination, certificate
+headers require both policy `trustProxyHeader: true` and a socket peer in
+`GATEWAY_TRUSTED_CERT_PROXY_CIDRS` (empty by default). Source-IP forwarding trust and XFF never
+authorize certificate headers. The edge must validate client TLS and replace inbound copies.
+Read [mTLS and certificates](/security/mtls-certificates), including the explicit revocation boundary.
+
 ## WebSocket and unary framing boundaries
 
 Registered GET APIs can serve governed WebSocket Flow events when `WEBSOCKET_ENABLED=true`.
