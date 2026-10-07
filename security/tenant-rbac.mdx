@@ -19,7 +19,7 @@ or consumer application.
 
 1. Sign in through `POST /api/auth/login`; inspect the returned accessible tenant list.
 2. Select exactly one tenant with `POST /api/auth/select-tenant`. The session is bound to that
-   tenant for its 24-hour lifetime.
+   tenant until expiry (at most 24 hours), logout or invalidation.
 3. In **Users**, grant tenant-admin, developer, or viewer access. Reserve
    super-admin for platform-wide maintenance.
 4. Create or select a fleet and attach runtimes, target servers, secrets, identity providers, and
@@ -40,6 +40,31 @@ credentials remain separate; a Studio session is not an API App key.
 
 Tenant-detail reads use the selected session tenant. Ordinary sessions receive `403` for another
 tenant before its existence is checked; platform super administrators may read across tenants.
+
+## Access lifecycle
+
+Studio validates the active user, active selected tenant, platform-admin flag and current tenant
+role directly from PostgreSQL. Role reductions apply on the next validation. Super administrators
+can administer across tenants, but cannot select or retain a session bound to an inactive tenant.
+
+Switching tenant rotates the session cookie and preserves its original absolute expiry. Only one
+concurrent use of the old cookie succeeds. An unavailable destination leaves the original session
+unchanged; a database failure cannot leave an additional usable session.
+
+Use the supported user and tenant management operations for lifecycle changes:
+
+- Password reset, bootstrap-password rotation and account disabling remove stored sessions and
+  pending login tokens together with the account change.
+- Revoking a tenant grant removes that tenant's sessions and the user's pending login tokens.
+  Re-granting access does not restore the old session.
+- Tenant-service suspension or soft deletion removes sessions bound to that tenant. Reactivation
+  requires a fresh session. An active session in another tenant is unaffected.
+
+A credential-purge failure rolls back its associated database operation. Profile-only edits retain
+sessions. Direct database edits bypass these purge operations, so they are not a supported recovery
+workflow. Already admitted requests are not cancelled. Complete serialization of a login already
+in progress with credential revocation is not yet qualified; do not treat this as IdP deprovisioning,
+SCIM or a fleet-wide emergency-stop guarantee.
 
 ## Verify and troubleshoot
 

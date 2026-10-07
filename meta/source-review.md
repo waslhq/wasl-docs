@@ -106,3 +106,18 @@ and all policy tables, direct policy navigation, and fleet guide rendering witho
 
 These checks verify documentation rendering and example logic. They do not claim live backend
 connectivity, plugin qualification, runtime enrollment, or production deployment verification.
+
+
+## AE-3 Studio identity lifecycle increment (2026-10-07)
+
+Reviewed the 16 tenancy-profile pages against TenantService, AuthService, SessionService,
+UserService, PreAuthTokenService and the existing Studio auth/session/user controllers. Updated
+four guides to describe current DB-derived authority, inactive-tenant denial, atomic cookie
+rotation, lifecycle purges/rollback and session expiry. Traffic OAuth/OIDC is explicitly distinct
+from unshipped human SSO. The remaining 12 guides retain valid runtime/policy/audit boundaries.
+Added engine authentication service watches with actual computed source fingerprints.
+
+The source regression lane includes real PostgreSQL stale-grant, tenant/account lifecycle,
+concurrent replay, SQL-failure rollback and DB-timezone tests. These guides do not claim complete
+serialization of in-flight login/revocation, IdP qualification or GA closure. AE-2 deferral changes
+sequencing only. Validation is recorded in the source AE-3 lifecycle report.
