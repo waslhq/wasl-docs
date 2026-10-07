@@ -62,6 +62,15 @@ closes an ambient-proxy detour but does not pin an address or fully close DNS re
 reviewed network egress controls too. Other connector/SDK/callback and AI/MCP data-plane transports
 need their own qualification; this transport scope does not cover every outbound connection.
 
+## Built-in secret-provider transport
+
+Vault, AWS SSM/Secrets Manager and Azure Key Vault credential-bearing HTTP calls connect directly
+and do not auto-follow redirects. Success JSON is limited to 1 MiB; malformed, duplicate or trailing
+JSON is rejected without echoing values. Azure public-cloud secret URLs are checked before token
+acquisition. Vault accepts an operator-configured HTTP(S) origin, so production operators must
+provide HTTPS trust and appropriate private-network policy. These providers have their own endpoint
+contracts and do not inherit a universal tenant-scoped SSRF allowlist. See [provider profiles](/security/secrets).
+
 ## Verify and troubleshoot
 
 - Approved public host succeeds; an unapproved host fails closed with a typed policy/egress error.

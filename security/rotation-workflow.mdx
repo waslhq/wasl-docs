@@ -25,6 +25,15 @@ Replace an expiring or compromised credential and verify both the new access and
 4. Update clients or references and apply the documented reload/cache behavior for the feature. Secret references are not guaranteed to resolve afresh on every request.
 5. For compromise, follow incident containment requirements; overlap may be inappropriate.
 
+## External provider cache and lease behavior
+
+Vault secret values remain cached until explicit invalidation or provider/configuration reload.
+Uncached reads can renew an AppRole token at roughly two-thirds of its reported token lease;
+there is no background renewal task. A renewal does not refresh a cached value or an already-open
+pool. Azure token refresh uses the reported expiry. Refresh the affected consumer and verify its
+actual upstream identity before retiring old access. Test provider outage and recovery against
+the production namespace, IAM and consumer profile; see [secrets](/security/secrets).
+
 ## Outbound target certificate rotation
 
 Replace the material under the same tenant reference ID/category, then verify it from every

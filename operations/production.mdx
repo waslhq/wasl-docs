@@ -34,6 +34,16 @@ Every production data plane needs:
   explicit operator decision.
 </Note>
 
+## Studio HTTPS ingress
+
+Studio has its own session boundary. Behind a TLS terminator, configure
+`WASL_STUDIO_PUBLIC_ORIGIN=https://studio.example.invalid` with your reviewed external origin.
+Restrict direct backend access and preserve the browser's Origin/Referer metadata. The middleware
+compares scheme, host and effective port; HTTP and HTTPS on the same host are different origins.
+Only add reviewed complete origins to `WASL_STUDIO_ALLOWED_ORIGINS`. Forwarded host/protocol
+headers cannot expand the allowed set. Rehearse real browser sign-in, logout, tenant boundaries,
+and denied cross-site writes at the deployed edge before rollout.
+
 ## Database and migrations
 
 Fresh installs use a consolidated bootstrap. Upgrades use ordered SQL fragments through the explicit

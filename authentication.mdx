@@ -27,6 +27,20 @@ The credential form depends on the surface:
   file that is excluded from version control.
 </Warning>
 
+## Studio operator sessions
+
+Studio login lists accessible tenants; tenant selection establishes an `HttpOnly`, `Secure`,
+`SameSite=Strict` session cookie. Management requests use that cookie; the session identifier is
+not returned in login JSON. A session selects one tenant. Tenant-detail reads are restricted to
+that active tenant unless the session is a platform super administrator.
+
+For TLS termination, set `WASL_STUDIO_PUBLIC_ORIGIN` to the externally visible HTTPS origin.
+Cookie-authenticated writes validate the full scheme, host and effective port from `Origin`,
+with `Referer` as a fallback. Forwarded host/protocol headers do not redefine this trust boundary.
+Add only necessary complete origins to `WASL_STUDIO_ALLOWED_ORIGINS`. Missing browser origin
+metadata is not a general CLI prohibition, but `Sec-Fetch-Site: cross-site` writes are denied.
+SameSite cookies remain an additional browser boundary. See [production safety](/operations/production).
+
 ## App API keys
 
 Portal issues App API keys for the catalog, subscriptions, and credentials workflow. The API

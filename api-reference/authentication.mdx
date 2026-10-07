@@ -58,6 +58,19 @@ the same nested object. An AI compatibility authentication error can use this Op
 }
 ```
 
+## Studio management authentication
+
+`POST /api/auth/login` returns accessible tenants and a pre-authentication token;
+`POST /api/auth/select-tenant` establishes the tenant session cookie. Neither returns the session
+identifier in JSON. An unavailable tenant selection returns `401`. An authenticated ordinary
+session requesting another tenant's detail returns `403` before its existence is looked up;
+a platform super administrator can read another tenant.
+
+Cookie-authenticated writes with a disallowed or malformed origin return `403`. Origins include
+scheme and effective port. Configure the canonical HTTPS origin behind a TLS terminator with
+`WASL_STUDIO_PUBLIC_ORIGIN`; see [operator sessions](/authentication#studio-operator-sessions).
+These are Studio contracts, separate from the data-plane status table above.
+
 ## MCP-specific errors
 
 - Missing `params._meta` protocol version or capabilities → invalid parameters.
