@@ -35,8 +35,8 @@ that every API path, method, policy, or downstream permission works.
 
 TLS normally terminates at the edge for public ingress. Native target TLS and mTLS require the
 configured keystore/truststore or certificate references. Private/loopback targets are rejected by
-the egress guard unless an explicit operator allowlist permits them. Keep production exceptions
-reviewed and tenant-scoped.
+the egress guard unless the applicable process allow flag and any configured host allowlist permit
+them. Keep production exceptions narrow and reviewed; process flags are shared across tenants.
 
 Configured trust/client material requires HTTPS. A missing, deleted or invalid reference blocks
 Flow HTTP with a safe TLS configuration error and direct proxy with 502. The Studio connection
@@ -48,6 +48,11 @@ Material is reread at each resolution. Rotation replaces the target's pool witho
 redeploy; submitted calls drain normally. Verify each runtime's actual file/DB source and follow
 [certificate rotation and its limits](/security/mtls-certificates). Keep certificate and hostname
 validation enabled; development opt-outs require `WASL_GATEWAY_ALLOW_INSECURE_TLS`.
+
+When the gateway egress guard is enabled, shipped target clients and Studio probes connect
+directly and ignore ambient JVM proxies. Redirects remain terminal; credentials and bodies are
+not replayed to the location. Provide direct reachability before upgrading a proxy-dependent
+installation and review the [egress scope and DNS limits](/security/egress).
 
 ## Fleet promotion
 
