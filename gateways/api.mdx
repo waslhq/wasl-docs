@@ -59,6 +59,44 @@ Create a revision, deploy it to an `api-gateway` fleet, publish it through a Pro
 call it with the App credential. Deployment is a database operation; it does not copy files into a
 running gateway.
 
+## Client-address trust
+
+IP policies, IP rate/quota keys and request telemetry use the runtime-verified client address.
+`GATEWAY_TRUSTED_PROXY_CIDRS` defaults to empty: the socket peer is the client and forwarding
+headers cannot grant access or renew a rate bucket. Configure only your ingress/LB literal IPs or
+IPv4/IPv6 CIDRs. The edge must safely append or replace `X-Forwarded-For`.
+
+For a trusted peer, WASL walks XFF right-to-left through trusted proxies to the first untrusted hop.
+Malformed/empty chains or more than 64 addresses from a trusted peer return HTTP 400 before
+execution. Headers from untrusted peers are ignored. `Forwarded` and `X-Real-IP` do not select
+client identity or rewrite request authority. Preserve the intended Host header at the edge.
+An IP policy's `trustProxyHeaders: false` uses the socket peer; true uses the verified client.
+
+## WebSocket and unary framing boundaries
+
+Registered GET APIs can serve governed WebSocket Flow events when `WEBSOCKET_ENABLED=true`.
+The gateway resolves tenant/fleet and credentials, checks the route and request policies before
+HTTP 101, and binds that connection context for every connected, message and close event.
+Denied upgrades never execute a Flow or proxy. Portal App keys are revalidated before every event;
+route policies and entitlements can deny subsequent execution too. Basic credentials are rechecked
+by their policy.
+Use [Flow JS WebSocket events](/build/flow-js#websocket-flow-events) to author the handler.
+This is a Flow event adapter; transparent upstream WebSocket proxying is outside this surface.
+
+`WS_MAX_FRAME_SIZE` caps frames and aggregate inbound/outbound messages (65536 bytes by default).
+Oversized input closes with 1009 before message execution; policy denial closes with 1008 and
+server failures with 1011. Sends are serialized with at most 64 queued responses; a slow consumer
+that exhausts the bound closes with 1013. `WS_IDLE_TIMEOUT_SEC` defaults to 60. Disabled support
+returns HTTP 501 before authorization or business work. Other gateway runtimes refuse upgrades
+because they do not install the API Flow authorizer. Sessions are local to one process.
+
+The gRPC adapter validates one uncompressed length-prefixed message over HTTP/2. Unsigned lengths
+must equal the received payload exactly; incomplete, trailing and multiple frames are rejected
+before dispatch. Unsupported compression and oversized bodies are rejected too. This qualifies
+input framing safety, not generated-client/protobuf codecs, complete trailer/error handling,
+transcoding or client/server/bidirectional streaming. Ordinary Flow JS text conversion is not a
+protobuf codec. Review the supported release surface before selecting it for gRPC service traffic.
+
 ## Verify
 
 ```bash

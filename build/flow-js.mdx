@@ -12,6 +12,30 @@ Start with the [first HTTP API tutorial](/tutorials/http-api), or use the comple
 [adapter recipes](/build/flow-js-adapters) for JDBC, Kafka, and Redis. The scripts on this page are
 Flow script bodies to paste into Studio; they are not standalone Node.js programs.
 
+## WebSocket Flow events
+
+For API Gateway WebSocket events, `flow.ws` exposes read-only `event` (`connected`, `message`,
+`close`), `sessionId`, `protocol`, `closeCode` and `closeReason`. It is null for ordinary HTTP and
+Worker invocations. The request path, path parameters, query and headers come from the authorized
+upgrade; text message payload is `request.content`.
+
+```javascript
+if (flow.ws.event === 'close') {
+  response.content = '';
+} else if (request.content === 'bye') {
+  response.content = '';
+  flow.ws.close(1000);
+} else {
+  response.json({event: flow.ws.event, sessionId: flow.ws.sessionId,
+    id: request.pathParams.id, received: request.content});
+}
+```
+
+`flow.ws.frameType` accepts `text` or `binary`; `flow.ws.close(code)` accepts 1000, 1001, 1008,
+1011 or application codes 3000–4999 and works without a response payload. Guest JS cannot access
+Java Session or trusted identity objects through this binding. See [API Gateway](/gateways/api)
+for authorization, limits and the current transport support boundary.
+
 ## Development workflow
 
 1. Open **Design → Bundles**, select a Draft revision, and create or open a Flow(JS).

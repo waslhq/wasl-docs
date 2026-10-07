@@ -55,6 +55,7 @@ Use canonical keys for new definitions. Compatibility wrappers and stages are do
 
 ## Important configuration boundaries
 
+- IP filtering/reputation, IP rate/quota keys and telemetry use the runtime-verified client address. `GATEWAY_TRUSTED_PROXY_CIDRS` is empty by default; raw forwarding headers cannot establish identity. The IP policy `trustProxyHeaders` flag selects verified client versus socket peer and never expands proxy trust. Read [API Gateway](/gateways/api#client-address-trust).
 - `auth.apikey` uses Portal App keys. Its legacy `enforceProductPlan` value is accepted in existing documents but does not control authorization; App subscription checks belong to the gateway.
 - `security.jsonschema` supports a structural subset: types, required properties, enum, item schemas/counts, string lengths, and numeric bounds. Do not assume `additionalProperties`, formats, or every JSON Schema keyword is enforced.
 - `security.data-masking` changes data only where its hook executes. It cannot retract earlier trace events or logs.
@@ -483,7 +484,7 @@ Whitelist or blacklist access based on client IP addresses
 | `allowedIps` | `string-or-array` | Not set | Optional or defaulted. Comma-separated list of IPs/CIDR blocks (e.g., 192.168.1.1,10.0.0.0/8) |
 | `deniedIps` | `string-or-array` | Not set | Optional or defaulted. Comma-separated list of IPs/CIDR blocks to block |
 | `defaultAction` | `string` | `deny` | Optional or defaulted. Choices: allow, deny. |
-| `trustProxyHeaders` | `boolean` | `true` | Optional or defaulted. Trust X-Forwarded-For and X-Real-IP headers |
+| `trustProxyHeaders` | `boolean` | `true` | Optional or defaulted. Use the runtime-verified client address from configured trusted proxies; false uses the socket peer. |
 
 **Starting definition**
 
@@ -781,7 +782,7 @@ Block IPs listed in operator-provided reputation feed URLs. Feed data is cached 
 | `refreshIntervalSeconds` | `integer` | `3600` | Optional or defaulted. How often a background refresh is triggered per gateway node. Defaults to cacheTtlSeconds. |
 | `onMatch` | `string` | `block` | Form required. Choices: block, log. |
 | `fallback` | `string` | `allow` | Form required. What to do when all feeds have failed and no cached data is available. Choices: allow, block. |
-| `trustProxyHeaders` | `boolean` | `true` | Optional or defaulted. Read client IP from x-forwarded-for / x-real-ip before falling back to remote.address. |
+| `trustProxyHeaders` | `boolean` | `true` | Optional or defaulted. Use the runtime-verified client address from configured trusted proxies; false uses the socket peer. |
 
 **Starting definition**
 
