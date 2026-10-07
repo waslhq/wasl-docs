@@ -44,6 +44,18 @@ applied; use it only after proving the database already contains those changes. 
 Rollback is available only for fragments with the corresponding reviewed `.down.sql`; restoring
 application binaries does not automatically undo schema or data changes.
 
+## Control-plane audit receipt upgrade
+
+Before rolling out Studio with the audit journal, apply fragment `107_control_audit_replay.sql`.
+It adds nullable legacy-compatible `audit_log.event_id` and a unique receipt index; chain-v1 is also
+required. Fresh consolidated installs include it. Missing prerequisites leave new Studio audit
+events pending locally rather than delivering a non-idempotent replay.
+
+The fragment has no automatic down script. An older binary can retain the additive column, but
+removing receipts while unresolved or copied journal records remain loses duplicate protection.
+Preserve the private journal volume alongside database backups and resolve backlog before receipt
+retention. Follow [audit recovery](/security/audit-incident) to verify reconciliation.
+
 ## Make a backup
 
 The backup script uses `PG*` variables and requires PostgreSQL client tools plus Python 3:
