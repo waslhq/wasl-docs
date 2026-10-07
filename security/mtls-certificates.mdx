@@ -20,6 +20,31 @@ A trust anchor may be a TLS authority or an explicitly trusted plugin publisher.
 signing is separate from website TLS and client identity; follow
 [managed publisher signing](/plugins/managed-signing) for OCI-signed plugins.
 
+## Outbound target TLS and rotation
+
+Fleet targets use `protocol: https` with a `tls` object containing `trustStoreRefs` and optional
+`clientCertificateRef`. A configured reference must exist in the executing runtime's tenant store.
+Missing, deleted, empty, malformed, expired or unsuitable client material blocks the call; Wasl
+never falls back to default trust or an anonymous client. A client import verifies that its key
+matches the first (leaf) certificate. `includePrivateKey=true` on certificate reads returns 403,
+including for administrators; public PEM and validity remain available.
+
+Each target resolution rereads the selected certificate source. Replacing material under the same
+reference replaces that target's connection pool without redeploying the bundle or restarting the
+process. Already submitted requests drain; a request racing rotation may fail before submission.
+Rotation does not revoke completed or in-flight work, and writes are not automatically retried.
+
+POSIX saves use owner-only directories (0700) and atomically replace individual files with mode
+0600. Review older entries' permissions, use the owning service identity or controlled ACLs for
+shared reads, and encrypt/protect the plaintext key volume and backups. Other filesystems need
+equivalent operator ACLs. Publication is not a transaction across every file and the DB mirror.
+
+The runtime reads local files first and uses the encrypted DB mirror when an entry is absent.
+Successful source updates are observed on the next resolution; reconcile any mirror warning and
+stale local copy before declaring every replica rotated. An unavailable DB-only source fails closed,
+then recovers once valid material is available. This does not qualify Vault/KMS leases, multi-host
+propagation deadlines, CRL/OCSP or native listener keystore refresh.
+
 ## Prerequisites
 
 - A certificate authority and rotation process owned by your platform team.

@@ -25,6 +25,19 @@ Replace an expiring or compromised credential and verify both the new access and
 4. Update clients or references and apply the documented reload/cache behavior for the feature. Secret references are not guaranteed to resolve afresh on every request.
 5. For compromise, follow incident containment requirements; overlap may be inappropriate.
 
+## Outbound target certificate rotation
+
+Replace the material under the same tenant reference ID/category, then verify it from every
+executing runtime. Target certificate material is reread on each resolution, and changed content
+replaces the local target pool. Submitted calls may finish under the previous identity; a call
+racing pool replacement can fail before submission. Do not blindly retry a write. Confirm both the
+new upstream identity and denial with missing/invalid material before retiring trust.
+
+A runtime prefers its local entry over the DB mirror. Reconcile mirror warnings and stale local
+copies before calling a fleet-wide change complete. Multi-file and mirror publication is not
+atomic. This target behavior does not promise dynamic inbound keystore refresh or external vault
+lease renewal. See [certificates](/security/mtls-certificates) for the exact scope.
+
 ## Verify and retire
 
 Invoke using the new credential, confirm the expected App/entitlement or upstream operation, and inspect sanitized audit evidence. Revoke/retire the old credential through its owning system; after the documented cache/token lifetime verify that it no longer grants the access being retired. Signing-key removal and token revocation are distinct operations.

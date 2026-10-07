@@ -38,6 +38,17 @@ configured keystore/truststore or certificate references. Private/loopback targe
 the egress guard unless an explicit operator allowlist permits them. Keep production exceptions
 reviewed and tenant-scoped.
 
+Configured trust/client material requires HTTPS. A missing, deleted or invalid reference blocks
+Flow HTTP with a safe TLS configuration error and direct proxy with 502. The Studio connection
+check reports `TLS_CONFIGURATION_FAILED` for material errors; it reports `TLS_FAILED` for a peer
+handshake failure. The configuration field is `tls`, with `trustStoreRefs`, `clientCertificateRef`,
+`hostnameVerificationEnabled` and `allowInsecure`.
+
+Material is reread at each resolution. Rotation replaces the target's pool without a bundle
+redeploy; submitted calls drain normally. Verify each runtime's actual file/DB source and follow
+[certificate rotation and its limits](/security/mtls-certificates). Keep certificate and hostname
+validation enabled; development opt-outs require `WASL_GATEWAY_ALLOW_INSECURE_TLS`.
+
 ## Fleet promotion
 
 <Warning>
@@ -53,6 +64,7 @@ production at a development database by accident.
 | `target not found in bundle` | Flow logical name differs | Compare Flow name and bundle target. |
 | `target server not found in fleet` | No binding for selected fleet | Add the fleet binding, then create a revision/deploy. |
 | Health `401` | Upstream credential wrong/expired | Rotate the secret reference and retest; do not expose value. |
+| `TLS_CONFIGURATION_FAILED` | Configured material missing, invalid, expired, or attached to HTTP | Restore valid tenant certificates and use HTTPS; retest. |
 | TLS handshake failure | Trust/hostname/certificate mismatch | Verify truststore/cert refs and upstream hostname. |
 | Private address rejected | SSRF/egress guard | Use an approved edge address or reviewed allowlist exception. |
 | Works in one fleet only | Layering drift | Compare fleet bindings, not Flow source. |

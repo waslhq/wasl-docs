@@ -16,9 +16,13 @@ Record target alias, fleet binding, method/path, correlation ID, and sanitized t
 
 1. Resolve Flow alias → bundle target → fleet target server. Confirm the selected revision references the intended alias.
 2. Inspect the earliest target/egress event. An egress rejection happens before the upstream call; adding credentials will not fix it.
-3. Check DNS/network, certificate chain, timeout, and upstream availability from the executing runtime's network.
-4. Review hostname-based [egress allowlists](/security/egress). Do not turn off certificate checks or broadly enable private-network egress to test a single binding.
-5. Inspect status separately from body. `http.get` returns non-2xx envelopes; JSON helpers check status and then parse JSON. Transport success can still contain a business rejection.
+3. For `TLS_CONFIGURATION_FAILED`, check the tenant certificate references, HTTPS protocol, key/leaf match,
+   validity and the runtime's actual file/DB source. Missing material blocks the call before connecting;
+   restoring valid material permits the next resolution without a process restart.
+4. For `TLS_FAILED`, check the upstream CA chain, hostname and peer expiry. Then check DNS/network,
+   timeout and availability from the executing runtime's network.
+5. Review hostname-based [egress allowlists](/security/egress). Do not turn off certificate checks or broadly enable private-network egress to test a single binding.
+6. Inspect status separately from body. `http.get` returns non-2xx envelopes; JSON helpers check status and then parse JSON. Transport success can still contain a business rejection.
 
 ## Fix and verify
 
