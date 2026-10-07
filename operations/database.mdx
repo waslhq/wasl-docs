@@ -74,6 +74,20 @@ columns. Coordinate application rollback and require a fresh sign-in for every o
 an older binary alone does not undo the schema; reapplying creates new account generations.
 See [access lifecycle](/security/tenant-rbac#access-lifecycle) for the validation and in-flight limits.
 
+## Studio OIDC schema upgrade
+
+Apply `109_studio_oidc.sql` explicitly before upgrading Studio, **even with SSO disabled**. Local
+proof/session queries use its nullable identity columns. Existing local proofs and sessions retain
+their duration and null link. The new schema supports explicit issuer/subject links and shared
+five-minute browser state. Fresh consolidated installs include it; boot does not auto-apply it.
+Run the migration runner and `VERIFY_SCHEMA.sql`, then coordinate all Studio instances. Older
+binaries ignore link validation, so mixed versions must not serve SSO admission or sessions.
+
+The paired down fragment removes federated proofs/sessions and identity/browser state before
+restoring the local-only schema. Local proofs/sessions remain. Coordinate application and schema
+rollback. Disabling SSO alone does not revoke existing sessions; revoke links before removing
+configuration when access must end. See [Studio sign-in](/security/studio-sso) for the profile.
+
 ## Make a backup
 
 The backup script uses `PG*` variables and requires PostgreSQL client tools plus Python 3:

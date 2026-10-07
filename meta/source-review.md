@@ -121,3 +121,34 @@ The source regression lane includes real PostgreSQL stale-grant, tenant/account 
 concurrent replay, SQL-failure rollback and DB-timezone tests. These guides do not claim complete
 serialization of in-flight login/revocation, IdP qualification or GA closure. AE-2 deferral changes
 sequencing only. Validation is recorded in the source AE-3 lifecycle report.
+
+
+## AE-3 Studio OIDC Preview (2026-10-07)
+
+Reviewed source commit `48f408a8892f4e94359180d73af732f8437749a7`, based on the credential-generation increment `c9e92f06`.
+Reviewed the OIDC config/client/store/controller, auth facade and proof/session admission/validation,
+current grants and generation checks, login/user-management UI, tab proof handling and migration
+109. Reviewed all tenancy/database-linked pages and navigation, environment and production
+references, then searched published guides for outdated human-federation and session-lifetime claims.
+
+Added Studio organization sign-in as a bounded Preview. Updated authentication, tenant lifecycle,
+traffic-provider separation, production, egress and migration guidance. The guides require explicit
+issuer/subject links to ordinary existing users, retain local platform-admin recovery and default
+ordinary-password denial, and document local-only logout, bounded expiry and absence of automatic
+IdP deprovisioning, SCIM, Portal federation or enterprise MFA qualification. Migration 109 is required
+even with SSO disabled; rollback preserves local credentials while removing federated credentials.
+
+Recorded actual source/content digests together for seven affected profiles: platform, setup,
+studio, tenancy, logs, audit and database. Broader platform/setup/log watches changed only through
+optional OIDC environment comments; navigation adds the callback page and startup registers the
+bounded controller. Existing traffic/runtime/log-export and audit-delivery contracts are retained.
+Unchanged implementation profiles were not reset. Final logout proof-storage cleanup is reflected
+in the tenancy fingerprint and verified by the final source UI tests/build.
+
+Validation: 30 documentation tests, one built-site integration test, content/MDX/navigation/link/icon
+checks and source alignment for 168 pages passed. Product evidence is in the source report
+`docs/testing/API_INTEGRATION_AE3_STUDIO_OIDC_2026-10-07.md`: local Docker Keycloak, PostgreSQL,
+backend/UI/HTTP tests and browser control on 5137. The HTTP role lane uses a SQL-stamped fixture;
+browser code exchange is real. Forced stored expiry is not a timed one-hour test. These guides do
+not claim exact release-image, deployed perimeter, enterprise IdP/MFA or independent assessment.
+AE-2 remains deferred and AE-3 remains open.

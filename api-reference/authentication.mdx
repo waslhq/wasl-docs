@@ -91,3 +91,15 @@ These are Studio contracts, separate from the data-plane status table above.
 - [Authentication guide](/authentication) — the full credential story across surfaces.
 - [Credential lifecycle](/security/credentials) — issue, rotate, revoke, and trace.
 - [Endpoints](/api-reference/endpoints) — where each header applies.
+
+## Studio OIDC Preview
+
+The optional [Studio organization sign-in](/security/studio-sso) uses public GET
+`/api/auth/oidc/config`, same-origin POST `/api/auth/oidc/start`, GET
+`/api/auth/oidc/callback`, and same-origin POST `/api/auth/oidc/complete`. Completion follows the
+existing tenant-selection proof contract; provider tokens and session IDs are omitted from JSON.
+Start/complete require an explicit allowed Studio Origin. Callback redirects are fixed local paths.
+Identity-link management at `/api/security/studio-oidc/identities` and safe configuration reads at
+`/api/security/studio-oidc/config` require platform-super-admin sessions. Missing/foreign origin
+is `403`; missing/invalid completion proof is `401`; unconfigured SSO operations are `404`;
+provider/DB outage is a generic `503` or fixed unavailable callback redirect.

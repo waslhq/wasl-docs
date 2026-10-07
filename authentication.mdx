@@ -40,7 +40,9 @@ validated management request. A disabled account or suspended/deleted selected t
 rotate the account credential generation as well as removing stored sessions and pending login
 tokens. Old proofs and cookies remain invalid even if a concurrent insert commits after the purge.
 Re-enabling an account requires signing in again. Apply [migration 108](/operations/database#studio-credential-generation-upgrade)
-before upgrading Studio. See [tenant access lifecycle](/security/tenant-rbac#access-lifecycle).
+before upgrading Studio, followed by [migration 109](/operations/database#studio-oidc-schema-upgrade).
+Optional [Studio OIDC](/security/studio-sso) uses default one-hour sessions and platform-admin local
+recovery; its link revocation invalidates pending and active SSO access. See [tenant access lifecycle](/security/tenant-rbac#access-lifecycle).
 
 For TLS termination, set `WASL_STUDIO_PUBLIC_ORIGIN` to the externally visible HTTPS origin.
 Cookie-authenticated writes validate the full scheme, host and effective port from `Origin`,
@@ -62,8 +64,9 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
 
 ## OAuth, JWT, and OIDC
 
-The provider/discovery capabilities below validate traffic credentials. Human OIDC SSO for Studio
-and Portal is not yet shipped; Studio currently uses local-account login and tenant selection.
+The provider/discovery capabilities below validate traffic credentials. Studio has a separate
+[organization sign-in Preview](/security/studio-sso) with explicit issuer/subject links and existing
+tenant selection. Portal human federation remains a separate unimplemented stage.
 
 Wasl includes the `wasl_internal` OAuth authorization server on the Portal backend (JWT issuance,
 JWKS, and OIDC discovery) and supports tenant-scoped identity providers for JWT and OAuth2 policy
