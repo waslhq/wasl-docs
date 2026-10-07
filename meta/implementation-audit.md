@@ -68,3 +68,18 @@ writing-only audit; their guides preserve the required deployed checks.
 The published set now includes 167 pages: 26 focused policy references, eight Flow binding pages, six recovery playbooks, example downloads, and fleet/promotion/rotation/version guidance. Existing page URLs and the consolidated policy reference remain available. New example archives are canonical YAML bundle definitions; plugin templates/fixtures remain separate JSON data.
 
 Verification includes archive integrity, current Wasl bundle-format/Flow-parser validation for all five bundles, script/Canvas fixture outcomes, root/prefixed hosting, and focused browser navigation/search. These checks do not qualify live adapter backends or create supported release archives.
+
+## AE-3 credential-generation review (2026-10-07)
+
+Five guides now describe generation-bound Studio password proofs and sessions, reset/disable
+invalidation, the bounded in-flight guarantee and explicit migration 108 rollout/rollback. The
+16 tenancy-profile pages and database guide were reviewed against the current implementation;
+unchanged traffic-auth, secrets, certificate and audit scopes remain separate. Actual User,
+AuthSessionService and 108 up/down source fingerprints were added. Four PostgreSQL races fail on
+the previous source commit and pass with the change; migration-runner upgrade/rollback and fresh
+bootstrap/reapply pass. Browser verification on 5137 covers reset denial and current-password
+recovery. Human OIDC SSO and concurrent federated/group/grant/tenant qualification remain open.
+
+The content-drift guard initially detected the five edited guides before acknowledgement. After
+semantic review and actual digest recording, all 30 documentation tests and the built-site test
+passed. Source commit provenance is recorded in the JSON manifest after the implementation commit.

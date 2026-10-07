@@ -37,8 +37,10 @@ that active tenant unless the session is a platform super administrator.
 Studio checks the current account, selected tenant and permissions against PostgreSQL on each
 validated management request. A disabled account or suspended/deleted selected tenant receives
 `401`; role changes apply on the next validation. Supported password resets and account disabling
-invalidate stored sessions and pending login tokens. Re-enabling an account requires signing in
-again. See [tenant access lifecycle](/security/tenant-rbac#access-lifecycle).
+rotate the account credential generation as well as removing stored sessions and pending login
+tokens. Old proofs and cookies remain invalid even if a concurrent insert commits after the purge.
+Re-enabling an account requires signing in again. Apply [migration 108](/operations/database#studio-credential-generation-upgrade)
+before upgrading Studio. See [tenant access lifecycle](/security/tenant-rbac#access-lifecycle).
 
 For TLS termination, set `WASL_STUDIO_PUBLIC_ORIGIN` to the externally visible HTTPS origin.
 Cookie-authenticated writes validate the full scheme, host and effective port from `Origin`,

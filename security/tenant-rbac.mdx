@@ -53,8 +53,11 @@ unchanged; a database failure cannot leave an additional usable session.
 
 Use the supported user and tenant management operations for lifecycle changes:
 
-- Password reset, bootstrap-password rotation and account disabling remove stored sessions and
-  pending login tokens together with the account change.
+- Password reset, bootstrap-password rotation and account disabling rotate the account's credential
+  generation and remove stored sessions and pending login tokens together with the account change.
+  Login proofs and sessions carry the generation whose password was verified; older generations
+  cannot complete tenant selection or validate a session after rotation, even if their inserts
+  committed too late for the purge.
 - Revoking a tenant grant removes that tenant's sessions and the user's pending login tokens.
   Re-granting access does not restore the old session.
 - Tenant-service suspension or soft deletion removes sessions bound to that tenant. Reactivation
@@ -62,9 +65,12 @@ Use the supported user and tenant management operations for lifecycle changes:
 
 A credential-purge failure rolls back its associated database operation. Profile-only edits retain
 sessions. Direct database edits bypass these purge operations, so they are not a supported recovery
-workflow. Already admitted requests are not cancelled. Complete serialization of a login already
-in progress with credential revocation is not yet qualified; do not treat this as IdP deprovisioning,
-SCIM or a fleet-wide emergency-stop guarantee.
+workflow. Apply [migration 108](/operations/database#studio-credential-generation-upgrade) before
+upgrading Studio. Already admitted requests are not cancelled; one can finish and return an
+already-invalid cookie that cannot authenticate a subsequent request. This is invalidation on the
+next validation, not full serialization of all in-flight work. Concurrent group/grant/tenant
+lifecycle changes and federated deprovisioning require separate qualification. Human SSO and SCIM
+are not yet shipped; this is not a fleet-wide emergency-stop guarantee.
 
 ## Verify and troubleshoot
 

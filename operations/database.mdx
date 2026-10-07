@@ -56,6 +56,24 @@ removing receipts while unresolved or copied journal records remain loses duplic
 Preserve the private journal volume alongside database backups and resolve backlog before receipt
 retention. Follow [audit recovery](/security/audit-incident) to verify reconciliation.
 
+## Studio credential-generation upgrade
+
+Apply `108_studio_credential_generation.sql` before rolling out the new Studio binaries, using the
+explicit migration procedure above. It adds a required UUID generation to accounts, pending login
+proofs and sessions. Existing sessions are backfilled and retained; pending tenant-selection logins
+without a generation are removed, so those users must sign in again. Fresh consolidated installs
+include this idempotent change. Application constructors do not create the pre-auth schema at boot.
+
+Coordinate all Studio instances during the upgrade. Older binaries do not supply the new required
+columns, so mixed versions cannot reliably issue login proofs or sessions. Apply, verify and roll
+out compatible Studio instances together, then test login, password reset, old-cookie denial and
+fresh login. Gateway traffic credentials are unaffected.
+
+The paired `.down.sql` purges **all** pending login proofs and sessions before dropping generation
+columns. Coordinate application rollback and require a fresh sign-in for every operator. Restoring
+an older binary alone does not undo the schema; reapplying creates new account generations.
+See [access lifecycle](/security/tenant-rbac#access-lifecycle) for the validation and in-flight limits.
+
 ## Make a backup
 
 The backup script uses `PG*` variables and requires PostgreSQL client tools plus Python 3:
