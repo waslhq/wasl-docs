@@ -44,6 +44,33 @@ App is the consumer identity that subscribes and receives a credential.
   while reviewing a change.
 </Note>
 
+## API plan terms at runtime
+
+API Gateway admission uses the subscription's captured `scopeJson`, `rateLimitJson`, and
+`quotaJson` terms. A later edit to the live plan cannot widen scopes or raise/lower those captured
+caps. Unset captured dimensions stay unset. API keys and bound client certificates have no OAuth
+scope claim; bearer tokens must intersect the captured allowed scopes. In **Publish → Apps**, the subscription table shows
+**Captured** or **Live (legacy)** and displays captured API scopes. To intentionally replace the
+terms, open **Edit App**, select an active plan, check **Use current plan terms on save**, and save; verify the consumer again afterward.
+
+Product status, publications (operation/method/fleet), subscription status, App status and credential
+status remain live gates. Disabling a plan prevents new selection; it does not revoke an existing
+captured contract. Revoke the subscription or credential to withdraw access. A selected plan must
+still belong to the subscription's tenant and Product.
+
+Older subscriptions with no snapshot use one live selected plan, or the first active default when
+no plan was selected. An explicitly selected missing/foreign/disabled live plan is denied. A legacy
+planless Product without an active default retains uncapped plan access; configure and save an
+active plan to establish captured caps.
+
+Malformed captured terms return a sanitized `503` before dispatch; they never fall back to a less
+restrictive live plan. Request caps/windows must be valid integers with recognized units; windows
+are limited to 366 days. API-key and plan rate admission use shared atomic reservations. Business
+quotas use recorded App usage and are not an atomic reservation under concurrent traffic. New usage
+writes store UTC even when a runtime JVM uses another time zone. Existing ambiguous historical
+timestamps are not rewritten automatically; operators must review historical usage before
+relying on a quota window during upgrade.
+
 ## Approval and lifecycle
 
 Subscription approval controls whether an App may subscribe. It is not synchronous human approval of
