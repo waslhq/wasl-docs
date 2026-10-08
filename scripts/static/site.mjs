@@ -53,6 +53,28 @@ export function frontmatter(source) {
 
 export async function renderContent(source, base = '') {
   const headings = [];
+  // Literal JSX tags bypass the MDX component map. Apply the same hosting rules
+  // to portable <figure><a><img> markup before React renders it.
+  function nativeAssetUrls() {
+    return tree => {
+      function visit(node) {
+        if (['mdxJsxFlowElement', 'mdxJsxTextElement'].includes(node.type)
+            && ['a', 'img'].includes(node.name)) {
+          for (const attribute of node.attributes ?? []) {
+            if (attribute.type === 'mdxJsxAttribute' && typeof attribute.value === 'string'
+                && attribute.name === (node.name === 'a' ? 'href' : 'src')) {
+              attribute.value = withBase(attribute.value, base);
+            }
+          }
+          if (node.name === 'img' && !node.attributes.some(attribute => attribute.name === 'loading')) {
+            node.attributes.push({type: 'mdxJsxAttribute', name: 'loading', value: 'lazy'});
+          }
+        }
+        for (const child of node.children ?? []) visit(child);
+      }
+      visit(tree);
+    };
+  }
   const text = node => node.type === 'text' ? node.value : (node.children ?? []).map(text).join('');
   function captureHeadings() {
     return tree => {
@@ -96,7 +118,7 @@ export async function renderContent(source, base = '') {
       h('div', { className: 'example-label' }, 'Response example'), children)
   };
   const { default: Content } = await evaluate(stripFrontmatter(source), {
-    ...runtime, remarkPlugins: [remarkGfm],
+    ...runtime, remarkPlugins: [remarkGfm, nativeAssetUrls],
     rehypePlugins: [rehypeSlug, captureHeadings, [rehypeHighlight, { ignoreMissing: true }]]
   });
   return { html: renderToStaticMarkup(h(Content, { components })), headings };

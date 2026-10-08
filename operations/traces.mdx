@@ -29,6 +29,57 @@ cannot prove the final deployed API exchange or a consumer's access.
 Studio uses the session established by login and tenant selection. A data-plane App key or bearer
 credential does not replace that management session. Protect access to trace evidence.
 
+## Read the trace workspace
+
+<figure>
+  <a href="/images/studio/trace-visual-timeline.jpg" aria-label="Open screenshot at full size: Trace summary and connected execution timeline showing a grouped JDBC call">
+    <img src="/images/studio/trace-visual-timeline.jpg" alt="Trace summary and connected execution timeline showing a grouped JDBC call" width="1504" height="864" />
+  </a>
+  <figcaption>Read request outcome and elapsed duration above the node-and-arrow diagram. One grouped JDBC call represents this adapter invocation; event durations can overlap. Select the image to view it at full size.</figcaption>
+</figure>
+
+The summary shows the correlation and OTel trace IDs, observed runtimes, final outcome,
+request elapsed time and recorded step count. Use the OTel copy action or configured Jaeger/Tempo
+link to continue an investigation in your telemetry backend.
+
+The investigation brief highlights the earliest recorded failure. A successful terminal response
+or Worker completion can instead report recovery after earlier failed attempts. Worker cancellation
+and lease loss retain their own outcomes. No runtime events means **No data**; governed evidence
+without a runtime timeline is labeled **Evidence only**.
+
+The **Execution timeline** retains the visual request/response diagram. Select a node to open
+the same Event Details inspector used by the log. For keyboard inspection, focus an Execution Log
+row and press Enter/Space, or use its **Details** button. The **API response** exchange
+contains captured final response evidence; **Request completed** is the terminal metrics boundary.
+
+- Use the phase selector and **Errors only** to filter both the timeline and Execution Log. **Reset filters** restores all steps. The trace URL keeps these filters through reloads and shared links.
+- In the Execution Log, original step numbers remain stable when filtering and duration bars retain the full trace's scale.
+- Log bars compare recorded per-event durations; they do not indicate start times or inferred parent/child relationships. Nested spans can overlap. Use the summary duration for request elapsed time.
+- Missing durations show a dash. Missing event results say **recorded**. Empty filters show a reset hint; missing runtime evidence does not produce invented steps.
+
+## Read the Execution Log
+
+<figure>
+  <a href="/images/studio/trace-execution-log.jpg" aria-label="Open screenshot at full size: Execution Log rows with UTC time, runtime, result, duration and Details links">
+    <img src="/images/studio/trace-execution-log.jpg" alt="Execution Log rows with UTC time, runtime, result, duration and Details links" width="1504" height="864" />
+  </a>
+  <figcaption>The log preserves recorded event order. Use search to narrow events, expand a row for fields, or open Details for the full event inspector. Select the image to view it at full size.</figcaption>
+</figure>
+
+The **Execution Log** below the timeline lists recorded events in execution order. Each row shows
+its original step number, UTC timestamp, event name, runtime/phase, result, applicable HTTP status
+and duration. A dash means the timestamp or duration was not recorded; **recorded** means no
+outcome was stored for that event.
+
+1. Use **Search execution log** to find a step by name, identifier, runtime, phase, result, status or error text. This search works within the page's current phase/error filters. Step numbers stay unchanged, so a JDBC call at step **03** remains **03** when it is the only match.
+2. Expand a row to inspect its captured evidence inline. Use **Fields** or **JSON**, search a payload field such as `rowCount`, and copy the captured body or selected event. Privacy, missing-body and truncation notices also apply in this view.
+3. Select **Details** to open the full Event Details drawer. Canvas revision links, policy evidence, AI usage, SQL and diagnostics appear when recorded.
+4. Use **Clear search** to restore log rows and **Collapse all** to close inline inspectors. Expanding or navigating events does not execute them again.
+
+Log search covers event metadata. Search inside an expanded row to inspect captured request,
+response and diagnostic values. Duration bars compare per-event durations in this trace;
+nested spans may overlap, so do not add row durations to calculate request elapsed time.
+
 ## Inspect the final API response
 
 Select **API response** (`HTTP_RESPONSE`, phase `proxy.response`) for the final route response body
@@ -36,21 +87,50 @@ and the request body available to the handler. Mock APIs and early route-policy 
 this event without a Flow or target event. `REQUEST_SUCCESS` and `REQUEST_ERROR` are payload-free
 metrics events; inspect exchange events for bodies instead.
 
-Open **Event Details** from an event or the causal-event action. The responsive drawer provides:
+Open **Event Details** from an event or the causal-event action. The drawer presents a structured
+log inspector with the recorded outcome, runtime, duration, full timestamp and trace ID.
 
-- request and response details, including headers and available bodies;
-- **Previous** and **Next** navigation through the trace;
-- **Copy body** for the displayed payload;
-- policy/source evidence when available;
-- dismissal with the close button or Escape.
+- **Fields** organizes request/response bodies, headers, policy evidence, SQL, AI usage and Canvas source links into expandable sections. Expand **Event metadata** for identifiers and **Context** for diagnostic fields.
+- **Find a field or value** filters the Fields view and opens matching nested objects and arrays. For example, search `rowCount` to find the recorded JDBC result count, or a header name to inspect its captured value. Clear the search to restore the sections.
+- **JSON** shows the full selected event, including both original boundaries of a grouped adapter call.
+- **Copy body** copies a captured request or response; **Copy event JSON** copies the selected event. Copy controls report success or failure.
+- **Previous** and **Next** move through recorded events and reset the field search. They do not rerun execution.
+- Failure and privacy notices remain visible above the evidence. The drawer fits narrow screens and closes with the close button or Escape.
+
+Search uses the evidence already captured for this event. It cannot recover an omitted body or
+reveal a payload suppressed by privacy rules.
 
 Review content before copying it into a ticket or exporting it.
+
+## Inspect an adapter call
+
+<figure>
+  <a href="/images/studio/trace-event-fields.jpg" aria-label="Open screenshot at full size: Event Details Fields view filtering a JDBC response to rowCount">
+    <img src="/images/studio/trace-event-fields.jpg" alt="Event Details Fields view filtering a JDBC response to rowCount" width="1504" height="864" />
+  </a>
+  <figcaption>Find event field or value searches captured evidence. This example isolates rowCount without opening the SQL or returned records; capture availability depends on tracing settings. Select the image to view it at full size.</figcaption>
+</figure>
+
+Each linked adapter request/response pair appears as one expandable step, such as
+**wasl-jdbc · query**, in the full trace and the inline test trace. Open it to inspect the
+request, response, captured SQL, elapsed duration, and outcome. Payload privacy and truncation
+rules still apply.
+
+Pool active/idle counts, pool limits, circuit gauges, and plugin timing metrics are telemetry;
+they do not represent additional SQL executions. Use plugin analytics for call counts and
+latency. They are excluded from the execution timeline, including in historical traces from
+older builds that labeled them as adapter events.
+
+Repeated calls to the same adapter remain separate steps. Request/response boundaries are
+paired by their event identifiers, so parallel calls or retries are not collapsed merely
+because the adapter name matches. A missing or ambiguous response remains visible as a
+separate boundary; Studio does not infer successful completion.
 
 ## Understand payload states
 
 | Display | Meaning | Next action |
 |---|---|---|
-| `(empty body)` | The body was captured as empty, common on GET requests | Inspect the response and status. |
+| Empty body | The body was captured as empty, common on GET requests | Inspect the response and status. |
 | No captured body | That event did not record a body | Select API response, Flow or target evidence; make a fresh traced request if necessary. |
 | Redacted payload | Route/integration privacy suppresses bodies; unresolved privacy also suppresses them | Use status and non-sensitive metadata while retaining the privacy rule. |
 | Truncation notice | The final API body exceeded 5,000 characters | Treat the displayed body as a prefix, not the full exchange. |
