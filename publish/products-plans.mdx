@@ -122,3 +122,19 @@ For compromised credentials, revoke first and investigate with the correlation/a
 
 Use [entitlement resolution](/publish/entitlements) to debug the authorization chain, then [Portal](/publish/portal)
 for consumer-facing onboarding.
+
+
+## OAuth scope issuance for REST subscriptions
+
+Portal `client_credentials` and the selected-client self-service mint derive REST scopes from the
+captured subscription, then apply configured client downscoping. Absent captured scopes stay
+empty; they do not inherit live plan scopes. Legacy subscriptions without a snapshot use one
+current active tenant/product-owned plan. Non-REST products retain their existing live-scope
+issuance behavior.
+
+The product and subscription must still be active, and an explicit plan must belong to the same
+tenant/product. A disabled plan preserves an existing captured REST contract, but cannot grant
+legacy live scopes. Malformed captured scope data blocks issuance with a sanitized unavailable
+response. After an explicit term refresh, verify both new token scopes and an actual API request;
+older tokens can fail the updated plan intersection. This is a consumer admission contract,
+separate from billing and external identity-provider qualification.

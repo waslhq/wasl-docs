@@ -80,6 +80,15 @@ JWKS, and OIDC discovery) and supports tenant-scoped identity providers for JWT 
 checks. See [Identity providers](/security/identity-providers) to configure them, and
 [Authentication policies](/policies/authentication) for how the policy engine validates credentials.
 
+Portal's confidential-client `client_credentials` endpoint and selected-client self-service mint
+use captured REST subscription scopes, narrowed by client configuration. A live plan edit cannot
+change those captured grants; explicit Studio term refresh can change subsequent issuance and
+make older bearers fail the gateway's plan intersection. Malformed captured scope data fails
+closed with `503 temporarily_unavailable`. Token responses prohibit caching and omit internal
+failure details. Follow [consumer onboarding](/publish/consumer-onboarding#obtain-a-portal-oauth-bearer-for-a-managed-http-api)
+for the bounded built-in internal profile; external IdPs and other grant journeys remain separately
+qualified.
+
 - **AI Gateway** accepts an App key or bearer credential against the Plan's model catalog.
 - **Worker** authenticates a Portal-issued App key in the `Authorization: Bearer` form.
 - **MCP Gateway** production posture uses a verified OAuth bearer; `X-Agent-Id` is a

@@ -29,6 +29,32 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
   source control; replace placeholders only in a disposable shell.
 </Warning>
 
+## Portal client-credentials tokens
+
+For a managed HTTP API configured with `providerRef: wasl-internal` and `usePortalKeys: true`,
+obtain a bearer from `POST /oauth/token` on Portal. Send form-encoded `grant_type=client_credentials`
+and optional `scope`, authenticating with HTTP Basic client ID/secret or the corresponding
+`client_id`/`client_secret` form fields. Use HTTPS in production. Send the returned bearer in
+`Authorization: Bearer <access_token>` to the published API.
+
+REST grants use captured subscription scopes, narrowed by configured client scopes. A blank
+client scope inherits the active App subscriptions' grantable union; it does not grant arbitrary
+requested scopes. Pending/revoked subscriptions, inactive products and foreign/missing explicit
+plans cannot grant scopes. Absent captured scope dimensions remain empty. Explicit term refresh
+can invalidate an older token's plan intersection.
+
+| Token endpoint result | Meaning |
+| --- | --- |
+| `200` | Issued bearer with `scope`, `token_type` and `expires_in`; API access still requires publication and entitlement. |
+| `400 invalid_scope` | Requested scope is outside the subscription/client grant; no token issued. |
+| `401 invalid_client` | Invalid, expired or revoked confidential client. |
+| `503 temporarily_unavailable` | Subscription storage or captured scope terms unavailable/invalid; no token issued. |
+| `500 server_error` | Unexpected issuance failure, with internal details omitted. |
+
+All token responses set `Cache-Control: no-store` and `Pragma: no-cache`. The internal gateway
+profile rereads token/client revocation on every call. See [consumer onboarding](/publish/consumer-onboarding#obtain-a-portal-oauth-bearer-for-a-managed-http-api).
+External IdPs and authorization-code, refresh and exchange journeys require separate qualification.
+
 ## Status codes
 
 | Code | Meaning |

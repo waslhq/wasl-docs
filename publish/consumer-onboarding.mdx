@@ -40,6 +40,37 @@ Store secrets in your application's secret store. A credential ID, masked suffix
 cookie is not a replacement for a consumer secret. Rotate by validating a replacement in the client
 before revoking the old value, except when compromise requires immediate revocation.
 
+### Obtain a Portal OAuth bearer for a managed HTTP API
+
+Use this path when the published API has an OAuth policy using `providerRef: wasl-internal` and
+`usePortalKeys: true`. Load the issued client ID/secret privately and use the operator's HTTPS
+Portal base URL:
+
+```bash
+curl --fail-with-body "${WASL_PORTAL_URL:?Set the Portal base URL}/oauth/token" \
+  -u "${WASL_CLIENT_ID:?Load the client ID}:${WASL_CLIENT_SECRET:?Load the client secret}" \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=client_credentials' \
+  --data-urlencode 'scope=orders.read'
+```
+
+Choose scopes actually allowed by your App subscription. A successful response contains
+`access_token`, `token_type`, `expires_in`, and `scope`; send that access token to the API in
+`Authorization: Bearer`. Treat the entire response as secret data. Token responses prohibit caching.
+
+For REST products, issuance uses captured subscription scopes, including an unset scope dimension.
+Editing the live plan does not change an existing captured grant. Configured client scopes only
+narrow the union of active App subscription scopes. An unsupported requested scope returns
+`400 invalid_scope` without creating a token; invalid credentials return `401 invalid_client`.
+Malformed captured scopes or unavailable subscription storage return sanitized
+`503 temporarily_unavailable`; the operator must repair the contract/storage. Explicit Studio
+term refresh changes subsequent issuance and may make an older bearer fail gateway plan checks.
+
+Pending/revoked subscriptions and disabled products do not grant scopes. Token issuance alone is
+not API access: operation/fleet publication, live entitlement and API policy checks still apply.
+The built-in internal policy rereads token/client revocation on each call. This local profile does
+not qualify external IdPs, authorization-code consent, refresh or token-exchange journeys.
+
 ## 4. Make a small request
 
 For a published API that accepts `x-api-key`, set `API_URL` to the full operation URL and load
