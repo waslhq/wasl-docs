@@ -268,6 +268,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Essential fields:** `ttlSeconds` (`300`), `scope` (`tenant`, `environment`, or `global`; default `tenant`), `backend` (`auto`, `redis`, or `memory`; default `auto`), `cacheAuthenticated` (`false`), `maxBodyBytes` (`1048576`), `cacheMethods` (`GET`, `HEAD`), and `varyBy` entries using `header.<name>`, `query.<name>`, `body`, `path`, or `method` (default empty).
 - **Minimal example:** `{"type":"traffic.response-cache","ttlSeconds":60,"scope":"tenant","backend":"auto","cacheAuthenticated":false,"cacheMethods":["GET"],"varyBy":["header.accept-language"]}`
 - **Common errors:** invalid scope/backend or unsupported `varyBy` fails setup; authenticated requests are skipped unless explicitly enabled. Only successful non-204 responses within `maxBodyBytes` are stored, and memory state is per node.
+- **Cache safety:** Authorization/Cookie requests bypass the default cache. Request Cache-Control no-cache/no-store bypasses lookup/storage. Set-Cookie, private/no-store/no-cache Cache-Control and any nonempty Vary prevent response storage, even with configured `varyBy`. Existing entries retain their TTL; refresh previously unsafe entries under operator control during rollout. Origin revalidation/freshness negotiation, cached HEAD metadata and broader replica qualification remain separate.
 - **Related guide:** [Limits and resilience](/policies/limits-resilience#retry-and-circuit-example).
 
 ## AI governance

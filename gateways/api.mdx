@@ -60,6 +60,21 @@ response does not override explicit Flow mode. For older definitions without a m
 mock response selects mock; otherwise the runtime selects Flow. Clearing an old mock body is not
 required to switch to explicit Flow mode.
 
+## HTTP proxy behavior
+
+Direct proxy retains repeated upstream response field lines, including separate Set-Cookie
+headers. Unchanged fields keep their original values through response policies; removed/replaced
+fields deliver only the policy result. Header-only policies preserve untouched binary bytes.
+Repeated ordinary request fields use comma separators; repeated Cookie fields use semicolons.
+Transport fields and all fields nominated by Connection are removed on both proxy legs.
+
+Explicit HEAD APIs and 204/205/304 responses return no body. HEAD/304 retain the upstream declared
+representation length without consuming the response byte budget; missing Content-Type stays
+missing for these no-body responses. Range metadata, gzip bytes and terminal redirect Location
+pass through. The gateway does not generate ranges or transparently recompress content.
+These are local HTTP checks; production ingress, duplicate singleton authentication and the full
+HTTP/2/trailer matrix remain qualification work.
+
 ## Direct-proxy response streaming (bounded Preview)
 
 In **Create/Update API → Direct proxy**, choose **Response delivery → Stream · Preview** for SSE
