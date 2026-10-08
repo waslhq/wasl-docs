@@ -103,3 +103,12 @@ Identity-link management at `/api/security/studio-oidc/identities` and safe conf
 `/api/security/studio-oidc/config` require platform-super-admin sessions. Missing/foreign origin
 is `403`; missing/invalid completion proof is `401`; unconfigured SSO operations are `404`;
 provider/DB outage is a generic `503` or fixed unavailable callback redirect.
+
+POST `/api/auth/oidc/backchannel-logout` accepts a bounded `application/x-www-form-urlencoded`
+`logout_token` without browser cookie or Origin. The signed session-required token is its authority:
+RS256, trusted issuer/audience, fresh `iat`, `exp`, `jti`, the logout event, mandatory `sid`, no nonce,
+and an optional matching `sub`. ID tokens and subject-only logout are rejected. A valid or repeated
+notification returns `200`; invalid input/token returns `400`; provider/DB failure returns `503`.
+Forms are limited to 96 KiB, tokens to 64 KiB, and duplicate fields are rejected. Only matching
+provider-session credentials are revoked. See [provider-driven logout](/security/studio-sso#provider-driven-session-logout)
+for retention, delivery and lifecycle limits.

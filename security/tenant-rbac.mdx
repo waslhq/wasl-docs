@@ -66,14 +66,16 @@ Use the supported user and tenant management operations for lifecycle changes:
 A credential-purge failure rolls back its associated database operation. Profile-only edits retain
 sessions. Direct database edits bypass these purge operations, so they are not a supported recovery
 workflow. Apply [migration 108](/operations/database#studio-credential-generation-upgrade) before
-upgrading Studio, then apply [109](/operations/database#studio-oidc-schema-upgrade). Already admitted
+upgrading Studio, then apply [109 and 110](/operations/database#studio-oidc-schema-upgrade). Already admitted
 requests are not cancelled; one can finish and return an already-invalid cookie that cannot authenticate a subsequent request. This is invalidation on the
 next validation, not full serialization of all in-flight work. Concurrent group/grant/tenant
 lifecycle changes and automatic federated deprovisioning require separate qualification.
 [Studio organization sign-in](/security/studio-sso) is a bounded Preview: explicit stable links
 inherit current tenant roles and credential generations. Link revocation invalidates pending and
 active SSO access; recreated links cannot revive old credentials. Platform admins use local
-recovery. SCIM, Portal federation and IdP single logout remain separate stages. This is not a
+recovery. Signed session-scoped provider logout revokes the matching binding and denies late inserts;
+provider account disable alone still needs explicit logout delivery or Wasl revocation. SCIM, Portal
+federation and RP-initiated logout remain separate stages. This is not a
 fleet-wide emergency-stop guarantee.
 
 ## Verify and troubleshoot

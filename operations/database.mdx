@@ -88,6 +88,16 @@ restoring the local-only schema. Local proofs/sessions remain. Coordinate applic
 rollback. Disabling SSO alone does not revoke existing sessions; revoke links before removing
 configuration when access must end. See [Studio sign-in](/security/studio-sso) for the profile.
 
+Apply `110_studio_oidc_sessions.sql` before the current Studio upgrade, **even with SSO disabled**.
+It adds hashed provider-session bindings/revocation markers and UUID bindings on pending proofs
+and tenant sessions, with indexes for session-scoped purges. The first upgrade invalidates legacy
+SSO credentials lacking provider-session tracking; local credentials and explicit links remain.
+SSO users must sign in again. Repeating the fragment preserves current tracked credentials; fresh
+consolidated installs include it. Run the explicit runner and verifier and coordinate all replicas.
+The provider must support signed session-required back-channel logout. Mixed old/new binaries must
+not serve federated credentials. The 110 down fragment removes SSO credentials and provider bindings
+while retaining local credentials and identity links; coordinate binary/schema rollback.
+
 ## Make a backup
 
 The backup script uses `PG*` variables and requires PostgreSQL client tools plus Python 3:

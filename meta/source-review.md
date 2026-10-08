@@ -152,3 +152,33 @@ backend/UI/HTTP tests and browser control on 5137. The HTTP role lane uses a SQL
 browser code exchange is real. Forced stored expiry is not a timed one-hour test. These guides do
 not claim exact release-image, deployed perimeter, enterprise IdP/MFA or independent assessment.
 AE-2 remains deferred and AE-3 remains open.
+
+
+## AE-3 provider-session logout and local MFA (2026-10-08)
+
+Reviewed final OIDC client/controller/provider-session store, auth proof/session binding and current
+identity/generation checks, migration 110 up/down, fresh consolidated schema and verifier. Reviewed
+tenancy/database-related guides and environment, setup, navigation, production, security and audit
+references. Customer guidance now requires signed ID-token SID and advertised session-scoped
+back-channel support, describes exact public token authority, bounded parsing, fresh trusted JWKS,
+selective revocation and late-insert denial. First upgrade invalidates legacy untracked SSO credentials
+and preserves local credentials/links; coordinated rollback remains explicit.
+
+Local Keycloak 26.8.0 password/TOTP and exact essential ACR `mfa`, invalid OTP denial, real admin logout,
+next-validation browser denial and fresh-session recovery are qualified. IdP disable alone remains
+insufficient. Wasl sign-out is still local-only. Delivery outage, DB capacity/tombstone retention,
+production TLS/load and broader IdP/MFA, Portal/SCIM/RP logout remain explicit limits. Logout audit
+reuses the existing best-effort/durable writer; no new transactional audit guarantee is implied.
+Traffic policies, adapters, Portal credentials, runtime ports and logging/export contracts are
+unchanged. Manifest reviews record actual content/source fingerprints after this semantic review,
+including the new110 fragments. Internal evidence:
+`docs/testing/API_INTEGRATION_AE3_BACKCHANNEL_2026-10-07.md`.
+
+Reviewed committed Wasl source `02e0f76fb56036226a3c0c131fdc1e36bfa0da6d`; actual fingerprints recorded for platform, setup,
+Studio, tenancy, logs, audit and database profiles. All other profiles are preserved.
+
+Final checks passed: 30 documentation unit tests, validation/build of168 public pages, the static-site
+integration check for every page/anchor/local asset, and `check-user-docs.sh` against the committed
+Wasl source. The initial content-review test correctly reported pending guide fingerprints; the
+final run passed after recording the actual semantically reviewed digests. Source/evidence scans
+found no fixture secrets. No customer-site publishing was requested or performed.
