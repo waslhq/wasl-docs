@@ -75,6 +75,19 @@ pass through. The gateway does not generate ranges or transparently recompress c
 These are local HTTP checks; production ingress, duplicate singleton authentication and the full
 HTTP/2/trailer matrix remain qualification work.
 
+Direct-proxy upstream deadlines before stream handoff, or while buffering a response body, return
+**504 Gateway Timeout**. Other incomplete transport responses, oversized buffered content and
+caller interruption retain **502**. Complete upstream error responses keep their status/body and
+Retry-After unless a response policy changes them. Once stream delivery begins, a failure aborts
+delivery rather than replacing an emitted status.
+
+Direct proxy makes one application send and adds no retry/failover loop. A timeout or lost response
+cannot prove that an upstream write stopped or was undone. A stable Idempotency-Key passes through,
+but only the upstream's actual deduplication contract can make a retry safe. Reconcile uncertain
+writes before replaying them. Local HTTP/1.1 POST tests cover timeout/disconnect with one upstream
+execution; they do not qualify every JDK/HTTP2 recovery or custom client. Update clients and alerts
+that previously expected all direct-proxy transport failures to be 502.
+
 ## Direct-proxy response streaming (bounded Preview)
 
 In **Create/Update API → Direct proxy**, choose **Response delivery → Stream · Preview** for SSE
