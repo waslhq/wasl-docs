@@ -86,3 +86,10 @@ curl -s -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8093/jobs" \
 Cancellation is cooperative for work already running. A cancellation request does not roll back
 HTTP calls, database writes, or published events that completed before cancellation. Reconcile
 those effects before replaying a job.
+
+
+A graceful Worker drain returns unstarted leases without charging an attempt and preserves running
+job lease renewal. A crash or exhausted drain window can leave an uncertain external effect;
+expired running leases consume an attempt before requeue/DLQ. Delivery remains at least once.
+`job.id` is stable across attempts but changes on DLQ replay; use a stable business idempotency key
+honored by the upstream when a new replay must not repeat an effect. Read [drain and restart](/gateways/worker#drain-and-restart).

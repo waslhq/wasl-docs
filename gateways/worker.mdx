@@ -29,10 +29,11 @@ response.json({
 
 Shared Flow HTTP supports [weighted target pools](/build/target-servers#weighted-upstream-pools)
 and opt-in [active health checks](/build/target-servers#active-health-checks). Worker starts probes
-on first target use and cancels them during shutdown. Health is local to the Worker process and
+on first target use, keeps them active while accepted jobs drain, and cancels them afterward. Health is local to the Worker process and
 independent of API Gateway observations. A target pool does not retry a failed HTTP call; job
-retries retain their own write-safety contract. The current local evidence qualifies the shared
-binding and probe logic; a complete Worker process lifecycle remains a separate qualification.
+retries retain their own write-safety contract. Local qualification uses two real Worker processes for guarded target health, Portal-key admission,
+lease renewal, graceful drain, forced stop and crash recovery. Separate-host production rollout,
+sustained capacity and listener ownership remain deployment-specific qualification.
 
 ## Submit a job
 
@@ -74,6 +75,25 @@ Inspect attempts, last error, target revision, and timestamps in Studio's Worker
 coordinates pickup; it does not make external writes exactly once. An interrupted attempt can
 leave an external side effect even if no successful result was recorded. Design downstream writes
 with a stable business idempotency key or reconciliation strategy.
+
+## Drain and restart
+
+Use SIGTERM for a planned restart. Pickup admission closes before HTTP/listener/scheduler/polling
+sources stop. With a healthy database, the internal `/health/ready` and `/control/health` return
+503 with `status: DRAINING`, `running: false`, and `db: UP`. `/health/live` remains 200 until
+accepted work finishes or is forced to stop and the control listener closes. Keep control ports private.
+
+Accepted jobs retain their per-job lease renewers and target health checks. Pending pickup and
+executions share the `WORKER_GRACEFUL_SHUTDOWN_MS` wait budget (default 30000). Source shutdown and
+cleanup IO are separate from this wait budget. An unstarted lease is requeued without an attempt
+charge, or finalized as cancelled if cancellation was requested; a newer lease is untouched.
+If the database is unavailable or a query cannot return within the window, ordinary lease expiry
+remains the recovery path.
+
+Forced stop/crash can leave an external write committed without a recorded result. The expired-lease
+reaper consumes an attempt before requeue/DLQ; it runs on a restarted process's first pickup tick and
+normally every 30s. Use upstream idempotency or reconciliation. `job.id` stays stable across attempts
+of that job; DLQ replay creates a new ID, so a business idempotency key is needed across replays.
 
 ## Schedules and listeners
 

@@ -52,6 +52,16 @@ It does not establish sustained memory/capacity bounds, dynamic Docker membershi
 availability, or HTTP/2, WebSocket and gRPC behavior through ingress. Qualify the actual deployment
 profile and workload before production rollout.
 
+## Worker drain
+
+A Worker closes pickup admission on SIGTERM, reports internal readiness as 503 while accepted jobs
+drain, and keeps their leases and target health checks alive. Control liveness remains available
+until drain ends. The default execution/pickup wait is 30s; source shutdown and cleanup IO are
+separate. Two local Worker JVMs qualify graceful lease protection and expired-lease crash recovery;
+this does not qualify a production rolling restart or listener failover. An uncertain write may be
+repeated after crash recovery, so use upstream idempotency or reconcile before replay. See
+[Worker drain and restart](/gateways/worker#drain-and-restart).
+
 ## What clustering does not provide
 
 Redis does not make the database, provider, broker, or downstream service highly available. It does

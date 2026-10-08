@@ -33,6 +33,14 @@ distribution's `.env.example` and runtime entry points remain the authority for 
 
 Cluster mode is an honesty switch: every replica must set it and reach Redis or startup fails.
 
+## Worker shutdown
+
+`WORKER_GRACEFUL_SHUTDOWN_MS` defaults to 30000 and bounds the shared wait for pending pickup
+and accepted executions after SIGTERM. Pickup closes first; per-job lease renewal and target health
+remain active during drain. Source shutdown and cleanup IO are separate from the wait budget.
+An unreturned lease recovers through expiry. Forced stop can leave uncertain external effects;
+use upstream idempotency or reconcile before replay. See [Worker drain and restart](/gateways/worker#drain-and-restart).
+
 ## Studio browser origins
 
 | Variable | Purpose |
