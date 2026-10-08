@@ -25,6 +25,28 @@ or consumer application.
 4. Create or select a fleet and attach runtimes, target servers, secrets, identity providers, and
    deployments. A fleet is a configuration boundary, not a second tenant.
 
+## Bundle release access (bounded Preview)
+
+As an administrator in the selected tenant, open **Users → Release access** for an ordinary user.
+Choose **Only allow listed rules** and specify action (`deploy`, `rollback`, `undeploy`), bundle name
+and fleet slug. Each selector is an exact safe name or `*` for all names in this tenant. An empty
+scoped list denies every bundle release. **Use tenant role** restores existing role access.
+
+Rules restrict existing roles; they cannot authorize a viewer, expired/revoked grant or inactive
+account/tenant. Without a policy, existing role access remains. Platform administrators retain
+recovery authority and cannot be scope targets, but bundle releases still use their selected tenant.
+Policies survive revoking and re-granting the same user's tenant access.
+
+This stage covers API Gateway/Worker bundle release preflight, deploy/promotion, rollback and
+undeploy. Source editing, AI/Event/MCP releases, secrets and runtime registration retain their
+existing privileges. Independent author/reviewer approval and machine principals remain later
+stages; these rules are not two-person release approval.
+
+Apply [migration 111](/operations/database#studio-release-scope-upgrade) before upgrading Studio.
+Every admission reads current database permissions; an unavailable store denies access. Scope
+changes affect the next admission, while already admitted work can finish and running traffic
+continues. Successful changes use the existing RBAC audit category and best-effort audit contract.
+
 ## Runtime behavior
 
 Wasl can resolve tenant context from a verified header, API key, subdomain, path, or configured
@@ -80,7 +102,7 @@ fleet-wide emergency-stop guarantee.
 
 ## Verify and troubleshoot
 
-- Valid tenant + developer: author and deploy only within the selected tenant.
+- Valid tenant + developer: author within the selected tenant; release actions also require any configured bundle/fleet scope.
 - Valid identity, wrong tenant: expect `403` and no resource or usage disclosure.
 - Viewer attempting a mutation: expect `403`; the action should not create a partial deployment.
 - Missing tenant context: expect a typed `401`/`400` response from the selected surface rather than

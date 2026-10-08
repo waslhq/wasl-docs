@@ -8,6 +8,10 @@ icon: "arrows-rotate"
 
 Promote a known revision to another fleet without changing its source. You need deployment permission, a Sealed revision tested in the source fleet, destination runtime placement, and a previous known-good revision/change record.
 
+Optional [release scopes](/security/tenant-rbac#bundle-release-access-bounded-preview) must permit
+`deploy` for promotion to the destination, `rollback` for recovery, and `undeploy` for removing
+placement. These actions are distinct; a deploy rule does not grant rollback.
+
 ## Prepare the destination
 
 1. Record bundle, revision number, source fleet, destination fleet, and affected APIs.
@@ -27,7 +31,7 @@ There is no separate promotion endpoint: promotion is deployment of the same rev
 
 ## Roll back
 
-Select the last known-good revision for the same destination fleet, run preflight, and use rollback. Repeat the consumer request and inspect a new correlation ID. Rollback does not revert database migrations, downstream writes, sent events, or edited fleet configuration. Keep those recovery steps in the change plan.
+Select the last known-good revision for the same destination fleet, run preflight, and use rollback. API preflight for recovery should include `"action":"rollback"` to check the intended action. Repeat the consumer request and inspect a new correlation ID. Rollback does not revert database migrations, downstream writes, sent events, or edited fleet configuration. Keep those recovery steps in the change plan.
 
 ## Cleanup and next steps
 

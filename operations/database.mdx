@@ -98,6 +98,19 @@ The provider must support signed session-required back-channel logout. Mixed old
 not serve federated credentials. The 110 down fragment removes SSO credentials and provider bindings
 while retaining local credentials and identity links; coordinate binary/schema rollback.
 
+## Studio release scope upgrade
+
+Apply `111_studio_release_scopes.sql` before upgrading Studio. Fresh consolidated installations
+include the table; startup rejects a missing migration even if no user scopes are configured.
+The fragment creates optional versioned tenant/user bundle release policies without rewriting
+existing grants. Missing policies preserve role access. Run the explicit runner and schema verifier,
+then coordinate Studio replicas so an older role-only binary cannot bypass newly configured scopes.
+
+Policies survive grant revoke/regrant; deletion of their user or tenant cascades their own rows.
+The down fragment removes all restrictive policies. Export them and coordinate an explicit binary
+and schema rollback; an older binary restores broader role access. Restoring binaries alone does
+not undo schema. See [release access](/security/tenant-rbac#bundle-release-access-bounded-preview).
+
 ## Make a backup
 
 The backup script uses `PG*` variables and requires PostgreSQL client tools plus Python 3:

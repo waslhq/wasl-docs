@@ -79,6 +79,21 @@ scheme and effective port. Configure the canonical HTTPS origin behind a TLS ter
 `WASL_STUDIO_PUBLIC_ORIGIN`; see [operator sessions](/authentication#studio-operator-sessions).
 These are Studio contracts, separate from the data-plane status table above.
 
+## Studio bundle release permissions
+
+Administrator-only `GET` and `PUT /api/security/release-scopes?userId=<id>` read/replace the selected
+tenant's ordinary-user policy. PUT requires exactly `mode` (`role` or `scoped`), `version`, and
+`rules`; a rule has `action`, `bundleName`, `fleetSlug`. Read the current version first (zero when
+absent). Up to 100 unique rules use actions `deploy`, `rollback`, `undeploy`; selectors are exact
+safe names or `*` within this tenant, at most 255 characters. `role` requires no rules; an empty
+`scoped` list denies all bundle releases. There is no tenant override or DELETE shortcut.
+
+Stale/concurrent writes return `409 RELEASE_SCOPE_STALE`. Release admission without a matching
+scope returns `403 RELEASE_SCOPE_DENIED`; unavailable permission storage returns
+`503 RELEASE_SCOPES_UNAVAILABLE`. Rules cannot elevate tenant roles or bypass policy baselines.
+See [bundle release access](/security/tenant-rbac#bundle-release-access-bounded-preview) for current
+scope, recovery authority and in-flight limits.
+
 ## MCP-specific errors
 
 - Missing `params._meta` protocol version or capabilities → invalid parameters.

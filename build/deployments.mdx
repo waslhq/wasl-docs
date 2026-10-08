@@ -62,6 +62,17 @@ Creating a newer revision alone does not invalidate an unchanged older Draft.
 The resource editor retains local unsaved content when a stale save is rejected. Preserve the work
 you need before choosing reload or discard. An unsuccessful save is not evidence of stored changes.
 
+## Check release permission
+
+Bundle releases require developer/admin access plus any configured [release scopes](/security/tenant-rbac#bundle-release-access-bounded-preview).
+Deploy/promotion, rollback and undeploy are separate actions. A deploy rule for a test fleet does
+not authorize production or rollback. Preflight also checks permission; its default action is
+`deploy`. A scope change does not stop already deployed traffic or undo source changes.
+
+Ask the selected tenant's administrator to review **Users → Release access** if admission returns
+`403 RELEASE_SCOPE_DENIED`. Database failure returns `503 RELEASE_SCOPES_UNAVAILABLE`; restore
+storage rather than bypassing authorization. Existing policy governance checks still apply.
+
 ## Preflight and deploy
 
 In **Operate → Deployments**:
@@ -134,6 +145,8 @@ Run `POST /api/deployments/preflight` for one fleet at a time:
 { "bundleName": "orders-api", "revisionNumber": 3, "fleetSlug": "test" }
 ```
 
+When reviewing a rollback, preflight can include `"action":"rollback"`; actual release endpoints enforce their own fixed action.
+
 Review `ready` and `checks`, then pass its returned `_edit` unchanged to `POST /api/deployments`.
 Set `expectedCurrentRevision` to preflight's observed `currentRevision`, or `0` when none is active:
 
@@ -161,7 +174,7 @@ check fleet history rather than selecting an arbitrary destination:
 }
 ```
 
-Undeploy uses `POST /api/deployments/undeploy` with a revision and a fleet list:
+Undeploy uses `POST /api/deployments/undeploy` with a revision and 1–100 fleet entries. Every fleet is authorized before placement changes; duplicate slugs are processed once:
 
 ```json
 {
