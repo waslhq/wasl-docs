@@ -1,35 +1,79 @@
 ---
 title: "Target servers and fleet bindings"
-description: "Target servers keep backend endpoints and credentials out of Flow source; a bundle target is a logical name and a fleet target server is the environment-specific URL and secret binding that resolves it at runtime"
+description: "Target servers keep backend endpoints and TLS material out of Flow source; a bundle target is a logical name and a fleet target server is the environment-specific endpoint and TLS binding that resolves it at runtime"
 icon: "server"
 ---
 
-Target servers keep backend endpoints and credentials out of Flow source. A bundle target is a
-logical name; a fleet target server is the environment-specific URL and secret binding that resolves
+Target servers keep backend endpoints and TLS material out of Flow source. A bundle target is a
+logical name; a fleet target server is the environment-specific endpoint and TLS binding that resolves
 it at runtime.
 
 ## Two layers
 
 | Layer | Owned by | Contains | Changes when |
 | --- | --- | --- | --- |
-| Bundle target | Tenant author | Logical name such as `crm-target`, optional target policy defaults | The integration contract changes |
-| Fleet target server | Fleet operator | URL, TLS trust, credential reference, health/timeout settings | The environment or backend changes |
+| Bundle target | Tenant author | Logical name such as `crm-target`, base path, method, headers and timeout | The integration contract changes |
+| Fleet target server | Fleet operator | host/port, optional pool, TLS references and enablement | The environment or backend changes |
 
 This is why a single immutable API revision can move from a test fleet to a production fleet without
 editing JavaScript. The target name must exist in the bundle and its fleet binding must be present.
 
 ## Studio workflow
 
-1. Open **Integrations → Target Servers** and choose the tenant/fleet scope.
-2. Create a target server with an HTTPS URL and an owner-readable name.
-3. Select the authentication mode and a secret/provider reference.
-4. Configure connection/read timeout and TLS trust/certificate references.
-5. Run the health/connection check from the intended fleet.
-6. Open the bundle and add a bundle target that points to the target server.
-7. Use the target name in Flow source and create a new revision.
+1. Open **Design → Targets** and create a tenant catalog alias.
+2. Select **Manage → Edit binding** for a fleet, then bind the alias to a host, port and protocol.
+3. For HTTPS, configure trust anchors and a client certificate under **SSL/TLS Configuration**.
+4. Leave **Upstream pool** off for a single endpoint, or enable it and add the other backend endpoints.
+5. Run **Test** to check saved endpoints from Studio. This is a control-plane reachability check.
+6. Add a bundle target referencing the catalog alias; set its base path, method, headers and timeout there.
+7. Call the bundle target from Flow source, or select it for a direct-proxy API, then verify a deployed runtime request.
 
-Target health validates the configured endpoint from the control/runtime context. It does not prove
-that every API path, method, policy, or downstream permission works.
+The Studio probe sends HEAD with saved TLS settings and applies egress checks to every enabled
+member. Pool checks share an eight-second network budget and report each endpoint. A reachable
+HTTP response, including a rejection, does not establish API health or downstream permissions.
+Deployment preflight checks binding availability; runtime requests establish actual connectivity.
+
+## Weighted upstream pools
+
+A fleet binding can opt into **passive health** and smooth weighted round-robin. The existing
+host/port is the primary member; `pool.additionalEndpoints` adds 1–15 members. Every member shares
+that binding's protocol, TLS references, bundle base path and request headers. Use equivalent
+backend instances and verify their authorization and write semantics.
+
+```json
+{
+  "alias": "crm-api", "protocol": "https", "host": "crm-a.example.com", "port": 443,
+  "enabled": true,
+  "pool": {
+    "primaryWeight": 3, "primaryEnabled": true, "failureThreshold": 3, "cooldownMs": 30000,
+    "additionalEndpoints": [
+      {"host": "crm-b.example.com", "port": 443, "weight": 1, "enabled": true}
+    ]
+  }
+}
+```
+
+Weights are integers 1–100. With healthy members and sufficient requests, weights 3:1 distribute
+about three primary requests for each additional request. Failures before pause are 1–10 (default
+3); pause is 1000–300000 milliseconds (default 30000). Connection/I/O failures and raw upstream
+502/503/504 responses consume the passive failure threshold. Other statuses, including 429/500,
+do not. Buffered calls observe the complete transport; streamed calls observe response headers.
+
+The request that encounters failure returns that failure. The pool does not retry it on another
+member. Later requests skip the paused member. After the pause, one real request tests recovery;
+a successful transport response outside 502/503/504 restores it. If every member is paused or
+unavailable, direct proxy returns 503 and Flow HTTP throws through its existing error contract.
+
+Health and scheduling are local to each Gateway or Worker process and isolated by tenant, fleet
+and alias. Redis does not share these observations. Restart, pool membership/settings changes or eviction
+from the bounded 4096-pool registry reset observations. Upgrade all participating runtimes before
+enabling pools; older runtimes only understand the primary endpoint. Active background checks and
+shared health are not included in this bounded capability.
+
+Saved endpoint changes, whole-binding disablement, and member removal/disablement affect new
+calls without a bundle reload, including calls from an existing Flow binding. Already selected or
+submitted calls finish normally. To drain the primary member individually, turn off **Primary enabled** (`pool.primaryEnabled: false`); whole-binding `enabled: false`
+stops new calls to all members. No operation cancels or replays an in-flight write.
 
 ## TLS and egress
 
@@ -44,7 +88,7 @@ check reports `TLS_CONFIGURATION_FAILED` for material errors; it reports `TLS_FA
 handshake failure. The configuration field is `tls`, with `trustStoreRefs`, `clientCertificateRef`,
 `hostnameVerificationEnabled` and `allowInsecure`.
 
-Material is reread at each resolution. Rotation replaces the target's pool without a bundle
+Material is reread at each resolution. Rotation replaces the target's HTTP client pool without a bundle
 redeploy; submitted calls drain normally. Verify each runtime's actual file/DB source and follow
 [certificate rotation and its limits](/security/mtls-certificates). Keep certificate and hostname
 validation enabled; development opt-outs require `WASL_GATEWAY_ALLOW_INSECURE_TLS`.

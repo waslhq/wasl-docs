@@ -45,10 +45,10 @@ This does not pin DNS between validation and connection; see [egress limits](/se
 
 ## Context and limits
 
-Calls are synchronous and consume the Flow deadline. Target-stage policies apply where supported. Ordinary calls do not retry automatically because a script uses this helper. Canvas parallel branches allow permitted read-only HTTP operations; writes and unsupported bindings are rejected there.
+Calls are synchronous and consume the Flow deadline. Fleet endpoint bindings are reread on each call, including within an existing Flow binding. Optional [weighted pools and passive health](/build/target-servers#weighted-upstream-pools) select one eligible member; a failed call is returned without automatic replay. If no member is eligible, the call throws through the normal Flow error contract. Target-stage policies apply where supported. Ordinary calls do not retry automatically because a script uses this helper. Canvas parallel branches allow permitted read-only HTTP operations; writes and unsupported bindings are rejected there.
 
 Configured target certificates are reread for every resolution. Missing/invalid material throws a
-safe TLS configuration error before connecting; rotation replaces the target pool and lets already
+safe TLS configuration error before connecting; rotation replaces the target HTTP client pool and lets already
 submitted calls drain. Preserve write uncertainty during a rotation race and follow the
 [certificate source and rotation limits](/security/mtls-certificates).
 
