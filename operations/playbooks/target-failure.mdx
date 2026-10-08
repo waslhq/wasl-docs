@@ -34,9 +34,17 @@ following a redirect or replaying a write. See [egress boundaries](/security/egr
 For a pooled binding, inspect the actual target URL in Trace and repeat a read-only check against
 each member from the executing runtime network. Studio Test reports control-plane reachability
 separately. Raw 502/503/504 and connection/I/O failures can pause a member; the first failure is
-returned, subsequent requests skip it, and one request tests recovery after the configured pause.
+returned and subsequent requests skip it. With active checks off, one request tests recovery after the configured pause.
 All paused members produce direct-proxy 503 or a Flow HTTP error. Health is process-local, so
 replicas can differ until each observes the problem. See [pool settings and limits](/build/target-servers#weighted-upstream-pools).
+
+For active checks, verify the configured HEAD/GET health path and exact expected success status
+from each runtime network with its saved TLS identity. Redirects, authentication rejection, timeout,
+egress denial or invalid TLS count as failed probes. Probes carry no application/caller token headers.
+Recovery requires the configured consecutive successful probes; production requests do not trial
+paused members. Checks begin at first target use and stop after five minutes without use. Studio
+Test is reachability evidence and does not report data-plane health. A saturated runtime can probe
+later than the configured delay; [active-check limits](/build/target-servers#active-health-checks) apply.
 
 ## Fix and verify
 

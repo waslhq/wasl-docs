@@ -60,20 +60,66 @@ about three primary requests for each additional request. Failures before pause 
 do not. Buffered calls observe the complete transport; streamed calls observe response headers.
 
 The request that encounters failure returns that failure. The pool does not retry it on another
-member. Later requests skip the paused member. After the pause, one real request tests recovery;
+member. Later requests skip the paused member. With active checks off, after the pause one real request tests recovery;
 a successful transport response outside 502/503/504 restores it. If every member is paused or
 unavailable, direct proxy returns 503 and Flow HTTP throws through its existing error contract.
 
 Health and scheduling are local to each Gateway or Worker process and isolated by tenant, fleet
 and alias. Redis does not share these observations. Restart, pool membership/settings changes or eviction
 from the bounded 4096-pool registry reset observations. Upgrade all participating runtimes before
-enabling pools; older runtimes only understand the primary endpoint. Active background checks and
-shared health are not included in this bounded capability.
+enabling pools; older runtimes only understand the primary endpoint. Shared health is not included.
 
 Saved endpoint changes, whole-binding disablement, and member removal/disablement affect new
 calls without a bundle reload, including calls from an existing Flow binding. Already selected or
 submitted calls finish normally. To drain the primary member individually, turn off **Primary enabled** (`pool.primaryEnabled: false`); whole-binding `enabled: false`
 stops new calls to all members. No operation cancels or replays an in-flight write.
+
+## Active health checks
+
+In the fleet binding editor, enable **Active health checks** under **Upstream pool** and configure
+an upstream-owned health endpoint. The saved `pool.healthCheck` object is optional:
+
+```json
+{
+  "path": "/ready", "method": "HEAD", "expectedStatus": 200,
+  "intervalMs": 10000, "timeoutMs": 2000,
+  "healthyThreshold": 2, "unhealthyThreshold": 3
+}
+```
+
+Only `HEAD` and `GET` are accepted. Use a read-only endpoint on each member's own origin. Paths
+must start with `/` and cannot contain an authority, query, fragment, control characters or dot
+segments. Expected status is an exact 200–299 value (default 200); redirects and other statuses
+are unhealthy. No redirects are followed, even with insecure development egress enabled. Probes
+send no caller/API-key/application headers or body, use saved TLS/mTLS references, validate egress
+and reread the binding and certificate source before each request. Use mTLS if the health endpoint
+requires client authentication; token/header authentication and response-body assertions are unsupported.
+GET bodies are closed after headers; health proves the exact response status, not its content.
+Probes do not run bundle/API/Flow target-stage policies or caller authorization. Their boundary
+is the saved binding, process egress rules, configured TLS and validated health settings.
+
+Intervals are 1000–300000 ms, timeouts 100–10000 ms, and timeout must not exceed interval.
+Healthy/unhealthy thresholds are consecutive observations from 1–10 (defaults 2 and 3).
+New/reset pools start eligible. Failed probes exclude a member after its unhealthy threshold;
+successful probes restore active or passively paused members after the healthy threshold. With
+active checks enabled, production requests do not test paused members after cooldown. Business
+failures still return once without pool-level replay. An already submitted business call is allowed
+to finish; its late success cannot override a newer unhealthy observation.
+
+API Gateway and Worker start checks on the first target use, not at deployment/startup. Each
+process admits at most four simultaneous health requests with no queued probe work and no
+member/cycle overlap. Members are checked sequentially per pool. The interval is a delay after a
+completed cycle; slow members or saturation can delay checks. An inactive pool is retired after
+five minutes without target use; later use starts fresh observations. Restart, eviction and active
+pool TLS-reference changes also reset observations. Binding deletion/disablement, member edits
+and shutdown stop obsolete work; an already dispatched request can still reach its endpoint.
+A missing/invalid certificate fails closed on business calls even before a probe marks it unhealthy.
+
+Studio **Test** remains a separate reachability check. Studio Flow tests use local passive selection
+and do not start background probes. Studio does not show aggregate data-plane health. Health is
+process-local; two replicas can have different observations. Validate every deployed runtime's
+network/egress permissions, health endpoint and recovery behavior before enabling this option.
+This local qualification does not establish production capacity or DNS/connect pinning.
 
 ## TLS and egress
 

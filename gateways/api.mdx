@@ -88,6 +88,16 @@ writes before replaying them. Local HTTP/1.1 POST tests cover timeout/disconnect
 execution; they do not qualify every JDK/HTTP2 recovery or custom client. Update clients and alerts
 that previously expected all direct-proxy transport failures to be 502.
 
+## Upstream pool health
+
+Fleet [target pools](/build/target-servers#weighted-upstream-pools) provide weighted routing and
+passive health for direct proxy and Flow HTTP. Optional [active health checks](/build/target-servers#active-health-checks)
+probe enabled members on safe HEAD/GET endpoints using saved TLS and egress rules, and restore
+paused members without a customer request. Checks start on first target use, stop after five
+minutes of inactivity and are cancelled during gateway shutdown. Observations are bounded and
+process-local; background work has four concurrent requests and no queue. A failed business
+request is returned once without automatic peer replay. Qualify the selected production topology.
+
 ## Direct-proxy response streaming (bounded Preview)
 
 In **Create/Update API → Direct proxy**, choose **Response delivery → Stream · Preview** for SSE
