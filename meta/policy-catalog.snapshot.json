@@ -2506,7 +2506,7 @@
     },
     "traffic.response-cache": {
       "name": "Response Cache",
-      "description": "Cache successful GET/HEAD responses with Redis-backed cluster mode and memory fallback",
+      "description": "Cache complete 200 application responses with deployment isolation, Redis-backed sharing and memory fallback",
       "icon": "database",
       "category": "Traffic Management",
       "fields": [
@@ -2559,7 +2559,8 @@
               "label": "Global"
             }
           ],
-          "configType": "string"
+          "configType": "string",
+          "help": "Namespace label retained for compatibility. All choices isolate tenant, fleet, bundle and revision; global never shares across deployments."
         },
         {
           "name": "cacheMethods",
@@ -2583,7 +2584,7 @@
               "label": "POST"
             }
           ],
-          "help": "Keep this to GET/HEAD unless the endpoint is explicitly safe to cache.",
+          "help": "Use GET. HEAD always passes through to preserve origin metadata. Other methods require an explicitly safe endpoint and body variation.",
           "configType": "string-or-array",
           "itemType": "string"
         },
@@ -2592,7 +2593,7 @@
           "label": "Vary By",
           "type": "textarea",
           "placeholder": "header.accept-language\nquery.userId",
-          "help": "Optional request header names. The runtime accepts a JSON array or comma/newline separated text.",
+          "help": "Use header.<name>, query.<name>, body, path or method. Complete wire query identity is always included; configure additional response-changing headers explicitly.",
           "configType": "string-or-array",
           "itemType": "string"
         },
@@ -2601,7 +2602,7 @@
           "label": "Cache Authenticated Requests",
           "type": "boolean",
           "default": false,
-          "help": "Disabled by default to avoid caching personalized responses unless varyBy is configured safely.",
+          "help": "Disabled by default for credentials or verified identities. Opt-in isolates credentials and principal identity; configure additional application header variation explicitly.",
           "configType": "boolean"
         },
         {
@@ -2619,8 +2620,8 @@
       "dependencies": [
         "redis-optional"
       ],
-      "counterScope": "cache key includes method + path + sorted query + configured varyBy; tenant scope adds tenant, environment adds tenant and fleet, global omits both",
-      "faultSemantics": "Returns a cached response on a hit or stores a normally returned execution response after execution; early rejection and unhandled faults bypass cache storage.",
+      "counterScope": "Every scope includes trusted tenant, fleet, bundle, revision, method, path, complete wire query, cache configuration and configured varyBy; authenticated opt-in also includes credentials and verified principal identity",
+      "faultSemantics": "Lookup runs after other request policies; hits still require product/plan authorization. HEAD, conditional/range and protected requests bypass; only complete 200 responses without protected cache directives, Set-Cookie or Vary are admitted.",
       "example": {
         "type": "traffic.response-cache",
         "ttlSeconds": 300,

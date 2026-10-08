@@ -38,7 +38,7 @@ Each example is a starting configuration, not proof of connectivity or a complet
 | [`traffic.header-transform`](#trafficheader-transform) | Remove, rename, then set headers at a request or response stage. Transport headers are protected. |
 | [`traffic.circuitbreaker`](#trafficcircuitbreaker) | Prevent cascading failures — fails fast when backend failure rate exceeds threshold. Redis-backed in cluster mode with per-tenant isolation. |
 | [`traffic.spike-arrest`](#trafficspike-arrest) | Smooth burst traffic over time without using a fixed-window rate limit |
-| [`traffic.response-cache`](#trafficresponse-cache) | Cache successful GET/HEAD responses with Redis-backed cluster mode and memory fallback |
+| [`traffic.response-cache`](#trafficresponse-cache) | Cache complete 200 application responses with deployment isolation, Redis-backed sharing and memory fallback |
 | [`ai.guardrail`](#aiguardrail) | Request-side AI safety checks for prompt injection, secrets, PII, and policy-defined categories. |
 
 ## Compatibility aliases
@@ -955,13 +955,13 @@ Smooth burst traffic over time without using a fixed-window rate limit
 
 ## `traffic.response-cache`
 
-Cache successful GET/HEAD responses with Redis-backed cluster mode and memory fallback
+Cache complete 200 application responses with deployment isolation, Redis-backed sharing and memory fallback
 
 **Category:** Traffic Management. **Stages:** `proxy.request`.
 
-**Dependencies:** `redis-optional`. **Counter/state scope:** cache key includes method + path + sorted query + configured varyBy; tenant scope adds tenant, environment adds tenant and fleet, global omits both.
+**Dependencies:** `redis-optional`. **Counter/state scope:** Every scope includes trusted tenant, fleet, bundle, revision, method, path, complete wire query, cache configuration and configured varyBy; authenticated opt-in also includes credentials and verified principal identity.
 
-**Failure/lifecycle behavior:** Returns a cached response on a hit or stores a normally returned execution response after execution; early rejection and unhandled faults bypass cache storage.
+**Failure/lifecycle behavior:** Lookup runs after other request policies; hits still require product/plan authorization. HEAD, conditional/range and protected requests bypass; only complete 200 responses without protected cache directives, Set-Cookie or Vary are admitted.
 
 **Template inputs to supply:** None.
 
@@ -983,10 +983,10 @@ Cache successful GET/HEAD responses with Redis-backed cluster mode and memory fa
 |---|---|---|---|
 | `ttlSeconds` | `integer` | `300` | Form required. How long a cached response remains valid. |
 | `backend` | `string` | `auto` | Optional or defaulted. Choices: auto, redis, memory. |
-| `scope` | `string` | `tenant` | Optional or defaulted. Choices: tenant, environment, global. |
-| `cacheMethods` | `string-or-array` | `["GET","HEAD"]` | Optional or defaulted. Keep this to GET/HEAD unless the endpoint is explicitly safe to cache. Choices: GET, HEAD, POST. |
-| `varyBy` | `string-or-array` | Not set | Optional or defaulted. Optional request header names. The runtime accepts a JSON array or comma/newline separated text. |
-| `cacheAuthenticated` | `boolean` | `false` | Optional or defaulted. Disabled by default to avoid caching personalized responses unless varyBy is configured safely. |
+| `scope` | `string` | `tenant` | Optional or defaulted. Namespace label retained for compatibility. All choices isolate tenant, fleet, bundle and revision; global never shares across deployments. Choices: tenant, environment, global. |
+| `cacheMethods` | `string-or-array` | `["GET","HEAD"]` | Optional or defaulted. Use GET. HEAD always passes through to preserve origin metadata. Other methods require an explicitly safe endpoint and body variation. Choices: GET, HEAD, POST. |
+| `varyBy` | `string-or-array` | Not set | Optional or defaulted. Use header.&lt;name&gt;, query.&lt;name&gt;, body, path or method. Complete wire query identity is always included; configure additional response-changing headers explicitly. |
+| `cacheAuthenticated` | `boolean` | `false` | Optional or defaulted. Disabled by default for credentials or verified identities. Opt-in isolates credentials and principal identity; configure additional application header variation explicitly. |
 | `maxBodyBytes` | `integer` | `1048576` | Optional or defaulted. Responses larger than this are not cached. |
 
 **Starting definition**
