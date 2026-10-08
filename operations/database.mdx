@@ -152,6 +152,26 @@ Database recovery is one part of platform recovery. Preserve the bundle/artifact
 keys, external secret access, configuration, and connector dependencies required to use the restored
 rows. A green database drill alone does not prove a complete service recovery.
 
+## API consumer admission upgrade
+
+Apply fragment **113_consumer_api_plan_admission.sql** before upgrading API Gateway replicas.
+Fresh consolidated bootstrap includes it. It adds `consumer_api_plan_admit` over migration 104's
+reservation tables; it does not delete analytics, subscriptions or existing reservations.
+Use the explicit migration runner and `VERIFY_SCHEMA.sql`; startup does not auto-apply migrations.
+
+The function atomically admits managed API business quota and plan-rate reservations. API quota
+history is tenant/App-wide across managed API subscriptions and credentials, including uncapped
+plans. UTC analytics before the first admission contribute once; future managed API attempts use
+reservations. Post-cutover AI/Event/MCP and unmanaged activity are outside this API quota.
+Admitted attempts count even if execution fails; no uncertain dispatch is refunded. Windows and
+history retention are bounded to 366 days; this is admission accounting, not financial billing.
+Review ambiguous older timestamp data before relying on historical windows.
+
+Drain old API replicas and upgrade them together. A mixed fleet cannot enforce atomic API quotas:
+older binaries still use delayed analytics and do not record quota reservations. Missing function
+or storage returns `503` before dispatch. Roll back binaries before removing the function. Its down
+fragment retains reservation tables/history, so reapplying does not reset active windows.
+
 ## Diagnose failures
 
 | Signal | Action |

@@ -65,8 +65,20 @@ active plan to establish captured caps.
 
 Malformed captured terms return a sanitized `503` before dispatch; they never fall back to a less
 restrictive live plan. Request caps/windows must be valid integers with recognized units; windows
-are limited to 366 days. API-key and plan rate admission use shared atomic reservations. Business
-quotas use recorded App usage and are not an atomic reservation under concurrent traffic. New usage
+are limited to 366 days. API-key and plan rate admission use shared atomic reservations. Managed API business
+quotas also reserve admission atomically across replicas. Quota history is shared by the tenant and
+App across its managed API subscriptions and credentials; it is not per-plan billing. Every managed
+API admission is recorded, including uncapped plans, so enabling a quota or refreshing terms cannot
+reset usage. A quota denial does not spend plan-rate capacity, and a plan-rate denial does not spend
+quota. The earlier credential-rate gate still counts authentication attempts independently.
+
+Apply [migration 113](/operations/database#api-consumer-admission-upgrade) before upgrading API
+runtimes. Admission counts once when entitlement/plan checks pass, regardless of the later response
+status, timeout or uncertain upstream effect; it is not refunded. Retention is 366 days. Historical
+UTC App analytics before first admission contribute to the active window once; later analytics
+do not count again. After cutover the quota counts managed API admissions, rather than AI/Event/MCP
+activity or unmanaged calls. Upgrade all API replicas together; old binaries do not record these
+reservations, so mixed versions do not provide an atomic quota guarantee. New usage
 writes store UTC even when a runtime JVM uses another time zone. Existing ambiguous historical
 timestamps are not rewritten automatically; operators must review historical usage before
 relying on a quota window during upgrade.
