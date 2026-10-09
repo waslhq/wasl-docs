@@ -43,6 +43,26 @@ never auto-follow redirects. Ambient JVM proxies do not receive these requests o
 credentials. A 3xx endpoint needs a reviewed endpoint update; it is not automatically retried at
 its location. Confirm direct provider reachability and the applicable [egress policy](/security/egress).
 
+For `auth.oauth2` introspection, `active` must be a JSON boolean. If returned, `exp` and `nbf`
+are integer seconds and `iss` is a nonblank string. Expired tokens and conflicting issuer evidence
+return `401`; not-before uses the configured clock skew. Expiry has no leeway in this path. Missing
+optional claims retain the trusted endpoint's active decision; configured audience and scope rules
+still apply. Malformed or unavailable provider evidence maps to sanitized `503` on API Gateway.
+
+External JWT/introspection identity caches expire at the earlier of the configured TTL (including
+`WASL_OAUTH2_MAX_CACHE_TTL_SECONDS`) and returned/verified token expiry. Without expiry, TTL still
+applies. External provider revocation may remain cached until that deadline: set `cacheTokens:
+false` for a fresh decision on every admission. Internal Portal ledger mode remains uncached.
+Current managed App/subscription/publication/fleet and captured plan checks remain authoritative
+after cached authentication. API Gateway uses the immutable route owner for entitlement, counters and
+attribution. A conflicting authenticated tenant is denied with `403`; disabling product-plan checks
+does not permit crossing tenants. Revocation governs later admissions and does not cancel admitted work.
+
+The local external qualification uses a controlled introspection endpoint. Validate your enterprise
+IdP's TLS, claim shape, client authentication, issuance/grants and credential/key rotation separately.
+Current introspection context uses standard response fields; custom claim mappings and additional
+client auth-method interoperability are separate from this validity/cache correction.
+
 Example policy using a provider already configured in **Security → Identity Providers**:
 
 ```json

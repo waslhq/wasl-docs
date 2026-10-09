@@ -147,3 +147,22 @@ Use a real TLS client certificate at the configured edge or native HTTPS listene
 certificate header cannot replace verified transport evidence. `403` can mean missing/revoked binding
 or entitlement; `503` can mean binding storage is unavailable. Binding revocation affects later
 admissions, not in-flight requests. See [certificate access and current boundaries](/security/mtls-certificates#certificate-access-to-a-managed-api).
+
+## External OAuth consumers
+
+Use the tenant Identity Provider and bearer profile selected by the operator for the published API.
+External authentication does not create an App or subscription. Owned active App bindings,
+publication method/fleet, current subscription/product state and captured plan scope/rate/quota
+still govern each admission, including cached identity. API Gateway uses the route owner tenant
+for entitlement and usage; conflicting authenticated tenant claims return `403`. A token cannot
+select another tenant's subscription, even when product-plan enforcement is disabled.
+
+For introspection, malformed provider evidence returns sanitized `503` on API Gateway; an inactive,
+expired, future-not-before or conflicting returned issuer is denied with `401`. Optional issuer and
+validity claims can be absent; the trusted endpoint's active decision and configured audience/scope
+checks then apply. Successful external identity caches expire no later than returned/verified token
+expiry, or the configured TTL if no expiry is supplied. Provider revocation can remain cached for
+that window; operators can choose `cacheTokens: false` for a fresh decision each time. Internal
+Portal ledger tokens continue to be reread without caching. Confirm the actual enterprise IdP,
+claim shape, TLS, client authentication and rotation before production use. See
+[Identity Providers](/security/identity-providers).
