@@ -248,6 +248,45 @@ drift. Exit 1 means blocked plan/check, detected drift or already-selected sourc
 means setup/request/refused-apply/file/logout failure or unknown submission. This is a repository
 session client; machine credentials, approval automation and rollout qualification remain separate.
 
+### Promotion and reviewed rollback from the repository
+
+Promotion uses normal `plan/check/apply` for the same Sealed revision in the destination fleet.
+Review destination bindings and preflight; no separate promotion command or bundle endpoint is needed.
+
+For rollback, explicitly select the previous distinct revision from the same fleet's deployment
+history. For example, when revision 2 is active and revision 1 is its previous distinct deployment:
+
+```bash
+node scripts/deployment.mjs rollback-plan --studio-url http://localhost:9090 --tenant tenant_default \
+  --bundle orders --fleet default --revision 1 --plan rollback.plan.json --login --username alice
+
+node scripts/deployment.mjs rollback-check --studio-url http://localhost:9090 --tenant tenant_default \
+  --bundle orders --fleet default --revision 1 --plan rollback.plan.json --login --username alice
+
+node scripts/deployment.mjs rollback-apply --studio-url http://localhost:9090 --tenant tenant_default \
+  --bundle orders --fleet default --revision 1 --plan rollback.plan.json --login --username alice \
+  --report rollback.intent.json
+```
+
+Each stage uses rollback-action preflight. Deploy-only release access cannot authorize recovery.
+A rollback plan must match the previous distinct revision reported by the selected active placement;
+this bounded history selection does not establish that it is healthy. To restore another reviewed
+number, use normal deployment under deploy permission. Planning/checking changes neither source
+nor intent. Check reports source, placement and previous-history drift.
+
+Rollback and deployment plans have separate format identifiers and cannot cross actions. Apply
+rechecks readiness/source/history and sends one rollback with reviewed source proof and expected
+from/to numbers. Studio honors supplied `_edit` under the bundle lock, rechecks governance and
+rollback permission, and uses atomic placement conditions. Existing Studio/API rollback clients
+without proof remain supported; supplying stale/mismatched proof returns 409. The repository client
+always supplies it. HTTP normal deployment still requires proof (428 when missing).
+
+If the requested revision is already selected, apply observes it without another rollback or toggling
+history. It does not prove who selected it. Source drift remains explicit. Accepted intent does not
+mean Applied: verify fleet activation and a fresh authorized consumer request. Rollback does not
+reverse database migrations, downstream writes/events or edited fleet bindings. Private outputs,
+unknown outcomes and no automatic retries follow the repository client rules above.
+
 ## Deployment failures
 
 | Symptom | Action |
