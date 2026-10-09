@@ -220,3 +220,22 @@ Expiry covers the preceding and following 30 days; access changes cover the prec
 **Updates → API changes** compares two currently published REST catalog contracts and suggests migration checks. It highlights selected operation, parameter, schema, response and security changes. Review the warnings for unsupported references or composed schemas. Comparison is bounded to 200 changes and limited schema traversal; it is not a compatibility guarantee or historical revision archive. Open the target Reference or tester to validate your integration manually. **Published releases** retains the general release view.
 
 Operators must apply migration **117** before upgrading Portal. OpenAPI and SDK exports enforce selected/authenticated tenant context alongside existing publication checks.
+
+### Review an API migration
+
+Filter API changes by potential breaking changes, review items or additions. Mark individual items reviewed as you work; marks stay on the page and reset when changing contracts or comparing again. **Download review report** saves a Markdown checklist with contract labels, comparison time, all changes in the bounded result, warnings, and your review marks. The active display filter does not remove changes from the report. Checked items record manual review only, not compatibility or passing tests.
+
+
+Choose **Exported OpenAPI JSON file** under **Baseline source** to compare an export you retained with a currently published target. Select an OpenAPI 3.0 or 3.1 JSON file of at most 1 MiB, then choose the target and compare. The file stays in browser memory; Portal does not upload or save it. Clear the baseline to discard it; changing context or leaving the page also discards it. YAML is unsupported, structural size/depth are bounded, and external references are never fetched. Results and review reports identify the local file and warn that Portal has not verified its publication or authenticity. Portal does not maintain a historical contract archive.
+
+## MCP tool explorer
+
+Open a published MCP server and choose **Test a tool**. The embedded client uses the existing Portal backend proxy and MCP Gateway; it does not connect to arbitrary external server URLs. Choose an active, unexpired App OAuth credential, or select an API key and enter its saved one-time secret. Entered key secrets stay in page memory and clear when changing credential or context. No credentials are issued or rotated by the explorer.
+
+**Refresh from gateway** retrieves the tools available to that credential. The view distinguishes a catalog snapshot from live discovery; calling is enabled only after live discovery succeeds. Discovery follows pagination up to 500 tools or 10 pages and reports truncation. **Tool contract** search filters the loaded tool names and descriptions.
+
+Plain object schemas provide typed argument fields. Include optional fields explicitly; nested objects and arrays use JSON inputs. Advanced schemas fall back to the full JSON editor. Basic required/type/enum/range/length checks help catch mistakes; the gateway validates the complete schema. Arguments are limited to 32 KiB in the explorer, with bounded local validation. A catalog entry without a schema asks you to refresh its live contract.
+
+**Call tool** sends one explicit invocation. The client mirrors protocol and supported argument-routing metadata. It never automatically retries: a lost response may mean work completed without a confirmed result. Text and structured results render separately from the raw protocol response. Tool errors are labeled. Resource URIs are displayed rather than fetched; media does not load automatically. The preview shows up to 100 content blocks. Tool hints do not override gateway grants or approval rules.
+
+**Saved invocations** stores parameterized argument structure per server/tool in the personal workspace from migration 117. Environment values and secret credentials are not persisted. Templates share the 50-request limit with REST collections. Loading rechecks the App/credential reference, refreshes available tools and fills the editor without invoking. Review a changed tool schema before calling again. Changing context discards pending UI results; this is not a server-side cancellation guarantee.
