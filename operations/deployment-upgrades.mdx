@@ -57,6 +57,15 @@ consent/redirect weaknesses. Production transport/capacity and external IdPs rem
 For consumer Product/Plan reporting, apply [migration 115](/operations/database#consumer-usage-attribution-upgrade) before upgrading Studio, Portal and API Gateway. Verify attributed API-key/OAuth successes, errors and plan denials on each replica; change/revoke a disposable subscription and confirm historical counts do not move. Older replicas leave attribution empty, so upgrade all replicas before expecting full coverage. Downgrade retains captured history; no startup rewrite backfills old selections.
 
 
+## Portal request diagnostics (migration 116)
+
+Before installing the Portal/API Gateway build with App readiness and request diagnostics, apply
+fragment **116** after the earlier required migrations. Plan its usage-table index creation for a
+maintenance window. Restart Portal and API Gateway after the upgrade. Old requests keep an empty
+correlation ID, and mixed runtime versions provide partial ID coverage. Downgrade retains the
+additive evidence fields and indexes. See [database upgrade details](/operations/database#portal-request-diagnostics-upgrade).
+
+
 ## Portal developer workspace (migration 117)
 
 Apply **117_portal_developer_workspace.sql** explicitly before upgrading Portal. It adds personal request templates, notification preferences and read receipts in a tenant/developer/managed-portal scoped table. The consolidated fresh-install schema includes it. Restart Portal after the upgrade. Variable values and secret credential values are not stored in these documents. The down fragment retains the table and its personal data for re-upgrade; older binaries simply do not use it. See [Portal workspace features](/publish/portal#saved-request-collections).

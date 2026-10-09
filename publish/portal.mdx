@@ -205,6 +205,37 @@ Apply [migration 115](/operations/database#consumer-usage-attribution-upgrade) b
 OpenAPI import retains info.version as the API version displayed by the existing catalog/version view. Imported operation deprecated: true appears as a notice and in generated OpenAPI export. API IDs use fleet slugs; export resolves them to the tenant-owned fleet ID. Wasl bundle revision numbers are separate from API version labels. Import does not automatically retire traffic or notify consumers, and generated Portal specs remain a simplified view rather than a lossless copy of the source OpenAPI document. Review and communicate changes before publishing a replacement version.
 
 
+## App readiness and request diagnostics
+
+**My apps → App → Overview** checks saved active product access, an active unexpired credential,
+and whether an HTTP 2xx response was recorded in the last 30 days. Each check has its own action.
+Use **Refresh checks** after an access decision or a test call. Pending access is not active access;
+loading or unavailable evidence is not treated as an incomplete configuration. A ready credential
+must still match the API's authentication scheme. One active subscription does not grant every API.
+
+**Diagnostics** shows the latest 50 recorded App outcomes in the last 30 days. Enter an exact
+request/correlation ID to find matching records. The ID can be copied from your client's gateway
+response headers; it may match multiple calls when a client reused it. Older rows and other runtime
+writers may show **Not recorded**. Suggested checks explain what to inspect for an HTTP status;
+they do not establish the actual failure cause. A 403 alone does not prove credentials were accepted.
+
+You must be signed in as the App owner. Results are scoped to your tenant and App and, in a managed
+portal, to that portal. The shared tenant portal includes the owner's App outcomes across its portals.
+The view excludes paths, bodies, headers, credential IDs/values, internal traces and stack traces.
+Only method, timestamp, status, latency and correlation ID are presented.
+
+These are best-effort outcome records. Requests rejected before App identification, recording
+failures, retention and uninstrumented runtime paths can leave gaps. **No matching recorded
+requests** does not prove no calls occurred, and an HTTP success does not verify business completion.
+The readiness success check covers the full scoped 30-day window independently of the search.
+
+Operators must explicitly apply migration **116** before upgrading Portal and API Gateway, after
+earlier required fragments. It adds a nullable correlation-ID field and App lookup indexes. API
+Gateway records validated correlation IDs for new identified consumer outcomes; historical rows
+are not backfilled. Plan index creation for a maintenance window on large usage stores. Rollback
+retains recorded evidence and additive indexes. Other runtimes retain their current recording behavior.
+
+
 ## Saved request collections
 
 Signed-in developers can save requests from the REST tester into named collections and load them into the composer for review. Loading does not send a request. Saved templates contain field names, JSON structure, variables and optional credential references. All entered values become variables; authentication headers and query fields are omitted. Credential references are checked against current App ownership, status and expiry when loaded.

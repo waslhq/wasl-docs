@@ -214,6 +214,16 @@ Explicitly apply **115_consumer_usage_attribution.sql** before upgrading Studio,
 The down fragment retains fields, rows and the index so older writers can continue omitting these values and re-upgrade preserves attribution. Downgrade binaries first. Review lock/build time for the usage table and partitions during a production upgrade; local qualification does not establish a production migration duration. Mixed old/new API replicas produce partial attribution. This migration does not replace the atomic admission function from fragment 113, add durable outcome receipts or establish billing reconciliation.
 
 
+## Portal request diagnostics upgrade
+
+Apply **116_portal_request_diagnostics.sql** explicitly before upgrading Portal and API Gateway,
+after earlier required fragments. It adds nullable `consumer_api_usage.correlation_id` and App/time
+and App/correlation/time indexes. Schedule index creation for a maintenance window on large stores.
+Historical IDs are not backfilled; older binaries and other runtime writers may omit them. The down
+fragment retains the evidence and indexes. See [Portal diagnostics](/publish/portal#app-readiness-and-request-diagnostics)
+for ownership boundaries, retained-window limits and best-effort recording semantics.
+
+
 ## Portal developer workspace (migration 117)
 
 Apply **117_portal_developer_workspace.sql** explicitly before upgrading Portal. It adds personal request templates, notification preferences and read receipts in a tenant/developer/managed-portal scoped table. The consolidated fresh-install schema includes it. Restart Portal after the upgrade. Variable values and secret credential values are not stored in these documents. The down fragment retains the table and its personal data for re-upgrade; older binaries simply do not use it. See [Portal workspace features](/publish/portal#saved-request-collections).
