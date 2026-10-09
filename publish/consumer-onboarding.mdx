@@ -68,8 +68,17 @@ term refresh changes subsequent issuance and may make an older bearer fail gatew
 
 Pending/revoked subscriptions and disabled products do not grant scopes. Token issuance alone is
 not API access: operation/fleet publication, live entitlement and API policy checks still apply.
-The built-in internal policy rereads token/client revocation on each call. This local profile does
-not qualify external IdPs, authorization-code consent, refresh or token-exchange journeys.
+The built-in internal policy rereads exact token bytes and current token/client/App status,
+expiry and ownership on each call. App freezing or deletion denies previously issued bearers.
+An active subscription does not override a frozen App.
+
+When refreshing, send the owning client's credentials along with `grant_type=refresh_token` and
+`refresh_token`. Replace both secrets after the successful rotation; replay fails and the previous
+access bearer becomes inactive. Refresh may reduce scopes after entitlement or client changes,
+including reducing them to empty. A failure after consumption can require fresh client-credentials
+issuance. See [credential lifecycle](/security/credentials#portal-oauth-bearer-lifecycle).
+Local internal-ledger checks cover confidential refresh and signed single-hop exchange. External
+IdPs, authorization-code consent, nested actor chains and production deployment remain separate.
 
 ## 4. Make a small request
 

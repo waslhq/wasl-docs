@@ -47,13 +47,31 @@ can invalidate an older token's plan intersection.
 | --- | --- |
 | `200` | Issued bearer with `scope`, `token_type` and `expires_in`; API access still requires publication and entitlement. |
 | `400 invalid_scope` | Requested scope is outside the subscription/client grant; no token issued. |
-| `401 invalid_client` | Invalid, expired or revoked confidential client. |
+| `401 invalid_client` | Invalid, expired or revoked client, or its owned App is missing/inactive. |
 | `503 temporarily_unavailable` | Subscription storage or captured scope terms unavailable/invalid; no token issued. |
 | `500 server_error` | Unexpected issuance failure, with internal details omitted. |
 
 All token responses set `Cache-Control: no-store` and `Pragma: no-cache`. The internal gateway
-profile rereads token/client revocation on every call. See [consumer onboarding](/publish/consumer-onboarding#obtain-a-portal-oauth-bearer-for-a-managed-http-api).
-External IdPs and authorization-code, refresh and exchange journeys require separate qualification.
+profile rereads token/client/App status, expiry and ownership on every call. See
+[consumer onboarding](/publish/consumer-onboarding#obtain-a-portal-oauth-bearer-for-a-managed-http-api).
+
+`POST /oauth/token` with `grant_type=refresh_token` also requires the owning confidential client's
+HTTP Basic credentials or `client_id`/`client_secret` form fields. Missing/bad client authentication
+returns `401 invalid_client`; another active client, an expired/revoked refresh or a replay returns
+`400 invalid_grant`. Rotation revokes the old access/refresh pair and only retains the intersection
+of its previous scope with current grants. Concurrent refreshes have one winner. If replacement
+issuance fails after consumption, obtain a fresh client-credentials token.
+
+`POST /oauth/introspect` requires an active confidential client in the token's tenant. An altered,
+inactive or foreign-tenant token returns `200 {"active": false}`. Matching a JWT `jti` alone is
+insufficient. `POST /oauth/revoke` accepts possession of the exact access or refresh secret and
+returns `revoked: false` for an unknown/altered value; it does not authenticate a caller using client
+credentials. Introspection and revocation responses prohibit caching and omit internal failures.
+
+Signed single-hop exchange keeps the subject App and actor client distinct. Both Apps and clients
+must remain active with coherent ownership, and the new token cannot exceed current subject grants.
+This is local internal-ledger qualification; external IdPs, authorization-code consent, nested
+actor-chain compatibility and production deployment remain separate.
 
 ## Status codes
 

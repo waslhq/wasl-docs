@@ -82,6 +82,13 @@ status/revocation matters, or hybrid when local validation can be followed by in
 Outbound JWKS/introspection calls are SSRF-guarded and keys/tokens are bounded in cache. A provider
 credential that is missing, expired, or revoked should fail closed.
 
+For `providerRef: wasl-internal` with `usePortalKeys: true`, validation uses the exact issued
+bearer hash and rereads active owned Apps, current client bindings and token/client expiry/status.
+Internal validation does not cache those lifecycle decisions. Freeze/delete or expiry denies an
+earlier bearer. Basic App credentials and external-token client-ID mapping also require the
+current active owned App; external signature/JWKS validation remains provider-specific. These
+App checks do not qualify all external IdP flows. See [credential lifecycle](/security/credentials#portal-oauth-bearer-lifecycle).
+
 ## mTLS
 
 Use a certificate registry reference or trusted CA, validate expiry, and bind the certificate to an
