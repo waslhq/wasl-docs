@@ -68,6 +68,30 @@ propagation deadlines, CRL/OCSP or native listener keystore refresh.
    `GATEWAY_TRUSTED_PROXY_CIDRS` does not grant certificate-header trust.
 4. Attach an mTLS authentication policy or App mapping and deploy a new revision.
 
+## Certificate access to a managed API
+
+Certificate inventory and consumer App bindings are separate. Importing a certificate does not
+create an `mtls_app_bindings` record. Bindings are currently an operator-controlled database
+workflow; Studio has no certificate-to-App binding CRUD page. Have the operator map the exact
+subject DN/SAN/fingerprint selected by `appBindingMode` to the owned App using the actual
+`fleets.fleet_id`. Keep product enforcement enabled for managed consumer access.
+
+Runtime binding lookup uses immutable tenant/fleet context. Tenant fleets use qualified IDs;
+platform-shared fleets use raw IDs. A tenant fleet takes precedence over a shared fleet of the
+same slug. A missing/revoked binding or suspended tenant fleet cannot fall back to shared access.
+Only explicit `active` fleet/binding status qualifies; null/blank status denies. Missing runtime
+scope is a configuration failure, not an implicit `dev` binding.
+
+After certificate authentication, the existing active owned App/subscription, published operation,
+method/fleet and captured plan rate/quota checks still apply. Certificate consumers have no OAuth
+scope claim; a captured plan scope does not require inventing a bearer token. Binding revocation
+blocks subsequent admissions without a Gateway restart. It does not cancel in-flight work or
+provide CRL/OCSP. Binding storage failure returns sanitized 503; restore storage before retrying.
+
+The locally rehearsed consumer profile is native HTTP/1.1, static stores, subject-DN binding and
+two Gateways with shared quota storage. Other binding modes, production edge/truststore rotation
+and complete onboarding require their own evidence.
+
 ## Verify
 
 Test three cases with a disposable certificate:
