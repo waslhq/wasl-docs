@@ -47,6 +47,15 @@ reservation history.
 Read [bundles and APIs](/build/bundles-apis), [database operations](/operations/database), and the [rollback
 section in the HTTP tutorial](/tutorials/http-api).
 
+For the App-owner OAuth code profile, explicitly apply [migration 114](/operations/database#consumer-authorization-upgrade)
+before Portal/Studio upgrade and verify the unique receipt and approved binding columns. Replace
+clients with empty registrations after setting an App callback; App callback edits never rewrite existing
+client registrations. Legacy unbound codes are invalidated. Down/reapply preserves used codes and
+receipts. Upgrade the Portal/Studio binaries together; older authorize handlers retain the prior
+consent/redirect weaknesses. Production transport/capacity and external IdPs remain separate gates.
+
+For consumer Product/Plan reporting, apply [migration 115](/operations/database#consumer-usage-attribution-upgrade) before upgrading Studio, Portal and API Gateway. Verify attributed API-key/OAuth successes, errors and plan denials on each replica; change/revoke a disposable subscription and confirm historical counts do not move. Older replicas leave attribution empty, so upgrade all replicas before expecting full coverage. Downgrade retains captured history; no startup rewrite backfills old selections.
+
 
 ## Portal developer workspace (migration 117)
 

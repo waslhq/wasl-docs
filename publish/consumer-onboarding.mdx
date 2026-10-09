@@ -25,7 +25,7 @@ subscription. If approval is required, wait for the operator to approve it befor
 
 An active credential proves identity; an active subscription with the right selectors grants access.
 Plan snapshots capture entitlement settings, so a later Plan edit may require deliberate subscription
-reauthorization. See [Products and Plans](/publish/products-plans).
+reauthorization. Saving an App with the same Product/Plan selections preserves its subscription IDs, captured terms and review status. Removing a Product revokes its retained subscription; adding it again does not restore access. Contact the operator for rejected, revoked or expired access. See [Products and Plans](/publish/products-plans).
 
 ## 3. Obtain the credential the policy accepts
 
@@ -78,7 +78,7 @@ access bearer becomes inactive. Refresh may reduce scopes after entitlement or c
 including reducing them to empty. A failure after consumption can require fresh client-credentials
 issuance. See [credential lifecycle](/security/credentials#portal-oauth-bearer-lifecycle).
 Local internal-ledger checks cover confidential refresh and signed single-hop exchange. External
-IdPs, authorization-code consent, nested actor chains and production deployment remain separate.
+IdPs, public clients, nested actor chains and production deployment remain separate.
 
 ## 4. Make a small request
 
@@ -124,3 +124,13 @@ A managed API `503` after upgrade can also mean its required admission function/
 or unavailable. Apply [migration 113](/operations/database#api-consumer-admission-upgrade) before
 upgrading all API replicas. A `429` quota denial can include earlier admitted attempts that later
 failed; credential replacement and plan refresh do not erase that history.
+
+## Approve your App's confidential OAuth client
+
+For an interactive code journey, set the App callback before issuing a new OAuth client, then use
+[App-owner authorization with S256](/authentication#app-owner-authorization-code-with-s256).
+Sign in as the App owner and review the client, scopes and exact callback before approving. Another
+developer or tenant cannot approve that client. Approval does not add subscriptions or widen captured
+REST/client terms. Denial is final for that approval request. Changing the App callback requires a
+replacement client; existing registrations remain fixed. Migration 114 is required before rollout.
+Public clients, external identity providers and complete saved Portal subscription journeys remain separate.

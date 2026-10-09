@@ -90,7 +90,7 @@ for the bounded built-in internal profile. Its Portal and gateway checks require
 bearer, an active unexpired client and current tenant/owner/App bindings. App freezing or deletion
 invalidates earlier bearers; thawing restores still-valid unrevoked credentials. See
 [confidential refresh and lifecycle limits](/security/credentials#portal-oauth-bearer-lifecycle).
-External IdPs, authorization-code consent and production deployment remain separately qualified.
+External IdPs and production deployment remain separately qualified. The App-owner authorization-code profile below is locally qualified.
 
 - **AI Gateway** accepts an App key or bearer credential against the Plan's model catalog.
 - **Worker** authenticates a Portal-issued App key in the `Authorization: Bearer` form.
@@ -137,3 +137,37 @@ External JWTs and Basic credentials alone cannot access these Preview resources.
 [A2A Preview](/gateways/a2a) uses a configured tenant and does not itself authenticate a supplied
 agent ID. Keep that limit with your deployment configuration. Health probes are operator endpoints,
 not authenticated consumer executions.
+
+## App-owner authorization code with S256
+
+After explicit [migration 114](/operations/database#consumer-authorization-upgrade), an existing
+Portal developer can approve their own App's confidential OAuth client. This is a bounded local
+profile; it does not provide arbitrary third-party user delegation, public clients or OIDC login.
+
+Set a valid HTTPS callback on the App before issuing a new client. Exact HTTP loopback callbacks
+(`localhost`, `127.0.0.1`, `[::1]`) are supported for local testing, including an exact port. New
+Studio and Portal clients capture the persisted callback as their redirect registration. App edits
+cannot change existing registrations; issue a replacement client after changing the callback.
+Older clients with empty registrations refuse the code grant, while client credentials remain available.
+
+Open `/oauth/authorize` (or `/portal/oauth/authorize`) with `response_type=code`, the client ID,
+exact `redirect_uri`, requested `scope`, nonempty `state`, `code_challenge`, and
+`code_challenge_method=S256`. Use a fresh 43–128 character unreserved ASCII verifier and its
+base64url SHA-256 challenge. Missing/plain PKCE, duplicate parameters and unregistered callbacks
+are rejected locally. Redirects must have no userinfo, fragment or reserved OAuth response query fields.
+
+Unsigned developers go to local Portal sign-in, then return to the same authorization request.
+The App owner reviews the client, App, scopes and callback before choosing **Approve access** or
+**Deny**. GET never creates a code. The session-bound approval request expires after five minutes;
+approval or denial consumes its receipt once. Denial returns `error=access_denied` and the original
+state only to the registered callback. Approval returns a ten-minute, single-use code and state.
+
+At `/oauth/token`, authenticate the same confidential client and send `grant_type=authorization_code`,
+`code`, the exact `redirect_uri` and original `code_verifier`. Verify the returned state in your client.
+Wrong client/redirect/verifier attempts cannot burn another valid code. Concurrent redemption has
+one winner. Current App status/ownership, client identity and grants still govern issuance and gateway
+admission. Consent and bearer JWTs use separate purposes; an approval proof is not an access token.
+
+Code consumption precedes token issuance. If issuance fails after consumption, start a new approval
+request. Key rotation can require restarting consent. Production HTTPS/ingress, external IdPs and
+capacity qualification remain separate; this is not complete OAuth-AS or replacement certification.

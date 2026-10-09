@@ -70,7 +70,7 @@ credentials. Introspection and revocation responses prohibit caching and omit in
 
 Signed single-hop exchange keeps the subject App and actor client distinct. Both Apps and clients
 must remain active with coherent ownership, and the new token cannot exceed current subject grants.
-This is local internal-ledger qualification; external IdPs, authorization-code consent, nested
+This is local internal-ledger qualification; external IdPs, public clients, nested
 actor-chain compatibility and production deployment remain separate.
 
 ## Status codes
@@ -171,3 +171,30 @@ notification returns `200`; invalid input/token returns `400`; provider/DB failu
 Forms are limited to 96 KiB, tokens to 64 KiB, and duplicate fields are rejected. Only matching
 provider-session credentials are revoked. See [provider-driven logout](/security/studio-sso#provider-driven-session-logout)
 for retention, delivery and lifecycle limits.
+
+
+## App-owner authorization-code endpoints
+
+`GET /oauth/authorize` and `/portal/oauth/authorize` validate exact registered redirects, mandatory
+S256, nonempty state and the current App/client scope ceiling. Valid unsigned requests redirect to
+local Portal login; a signed-in App owner receives an HTML review page, with no code issued yet.
+`POST` to that same URL submits the page's session-bound proof and approve/deny decision. A successful
+decision returns `303` to the exact callback with code/state or access_denied/state. The proof expires
+in five minutes and can be used once, including denial. Invalid callbacks never receive error redirects.
+
+For `POST /oauth/token` with `grant_type=authorization_code`, supply client authentication, `code`,
+`redirect_uri` and `code_verifier`. A code expires after ten minutes and is bound to its tenant, owner,
+App and client. Invalid bindings, PKCE, expiry or replay return `400 invalid_grant`; missing/bad client
+credentials return `401 invalid_client`. Approval replay returns `409 invalid_request`. Missing code
+binding storage returns sanitized `503 temporarily_unavailable`. Token responses prohibit caching.
+
+Apply migration 114 explicitly. Register the App callback when issuing a new Studio/Portal client;
+existing blank registrations fail closed. See the [complete bounded flow](/authentication#app-owner-authorization-code-with-s256).
+This profile requires a confidential client and its existing App owner; public-client or third-party
+user grants, OIDC login and production deployment are separate qualifications.
+
+OAuth metadata remains at `/tenants/{tenantId}/.well-known/openid-configuration` for compatibility.
+It declares the authorization endpoint, `response_types_supported: ["code"]` and
+`code_challenge_methods_supported: ["S256"]`, with confidential Basic/post token authentication.
+It does not advertise implicit tokens, an `openid` scope or ID-token issuance. The retained discovery
+URL does not establish OIDC login support.

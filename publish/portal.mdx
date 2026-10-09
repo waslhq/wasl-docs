@@ -90,6 +90,11 @@ Missing scope details do not mean unrestricted access. Dashboard limits without 
 credential-specific value refer you to the product plan rather than showing a zero allowance.
 
 
+Use **Edit Settings** for profile details and **Products → Edit access** for selections. Load product access before saving; a failed or loading subscription view does not count as an empty selection. An unchanged selection keeps the subscription ID, captured terms, creation time and approval/denial state. Live Plan edits are not captured by a routine App save.
+
+Selecting a different available Plan keeps the existing subscription ID and captures that Plan's terms; an approval-required Plan becomes pending. Removed Products retain revoked subscriptions and their history. Saving, reselecting or switching Plans cannot restore rejected, revoked or expired access. Contact the administrator for an explicit decision.
+
+Concurrent saves are serialized per App; the later accepted selection wins. Profile and access use separate requests: a profile save can succeed even if the subsequent access save fails. Correct the access error and retry without recreating the App.
 
 ## API keys
 
@@ -185,6 +190,19 @@ management access separately protected; consumer requests still use the runtime 
 
 Read [entitlement resolution](/publish/entitlements), then the [API Gateway guide](/gateways/api) or
 [MCP guide](/gateways/mcp) for wire examples.
+
+## Product and plan usage
+
+Open **Apps → your App → Usage**. **Product and plan usage** shows the top 100 recorded Product/Plan combinations with request and error counts over the selected App's last 30 days. New managed API requests capture the subscription, Product and Plan selected at authorization. Later Plan changes or subscription removal do not move those earlier counts. Plan-rate/quota denials can retain their matched selection; requests denied before a selection and older traffic remain unattributed.
+
+Counts describe best-effort recorded gateway outcomes, including failed requests. They are separate from atomic quota reservations, downstream completion and billing totals. Separate inbound retries count separately; an internal retry does not create another completed-request row. A crash, storage outage or delivery failure can prevent an outcome from being recorded. Other gateway writers retain their existing telemetry; this increment does not add their Plan attribution.
+
+Apply [migration 115](/operations/database#consumer-usage-attribution-upgrade) before upgrading Portal, Studio and API Gateway. Older binaries leave new attribution fields empty; mixed replicas provide partial attribution. Display names come from the current tenant catalog, while captured IDs retain the historical grouping.
+
+
+## Imported API contract versions
+
+OpenAPI import retains info.version as the API version displayed by the existing catalog/version view. Imported operation deprecated: true appears as a notice and in generated OpenAPI export. API IDs use fleet slugs; export resolves them to the tenant-owned fleet ID. Wasl bundle revision numbers are separate from API version labels. Import does not automatically retire traffic or notify consumers, and generated Portal specs remain a simplified view rather than a lossless copy of the source OpenAPI document. Review and communicate changes before publishing a replacement version.
 
 
 ## Saved request collections

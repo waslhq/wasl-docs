@@ -111,6 +111,7 @@ The down fragment removes all restrictive policies. Export them and coordinate a
 and schema rollback; an older binary restores broader role access. Restoring binaries alone does
 not undo schema. See [release access](/security/tenant-rbac#bundle-release-access-bounded-preview).
 
+
 ## Make a backup
 
 The backup script uses `PG*` variables and requires PostgreSQL client tools plus Python 3:
@@ -187,6 +188,30 @@ must preserve tenant isolation and prepared-statement safeguards; use the deploy
 settings rather than placing an arbitrary pooling proxy in front of the database.
 
 Continue with [deployment upgrades](/operations/deployment-upgrades) and [clustering](/operations/clustering).
+
+## Consumer authorization upgrade
+
+Apply fragment **114_consumer_oauth_authorization.sql** explicitly before upgrading Portal/Studio.
+It adds owner/App/client bindings and a unique consent receipt to `oauth2_auth_codes`, plus the
+client redirect registration column. Fresh consolidated installs include these fields. Run the custom
+migration runner and `VERIFY_SCHEMA.sql`; boot does not apply pending fragments.
+
+The upgrade marks legacy unconsumed codes without approved bindings/receipts as used. It never
+creates an owner, grant or consent record on their behalf. Clients with empty redirect registrations
+need replacement issuance from an App with a valid callback before using the code grant. Existing
+client-credentials clients and developer subscriptions are not rewritten.
+
+The down fragment preserves code rows, bindings, denial receipts and used state. Downgrade code
+first; down/reapply must not resurrect legacy or consumed grants. Roll out current Portal/Studio
+code together; older Portal authorize handlers retain the earlier consent/redirect gaps. API Gateway
+bearer admission still uses the current ledger lifecycle rules. Approval/consumption are atomic
+individually; code consumption and token mint are not one transaction.
+
+## Consumer usage attribution upgrade
+
+Explicitly apply **115_consumer_usage_attribution.sql** before upgrading Studio, Portal and API Gateway, then run `VERIFY_SCHEMA.sql`. It adds nullable subscription, Product and Plan IDs to `consumer_api_usage`, plus a tenant/Product/Plan/time index. Existing rows, quotas, credentials and subscriptions remain unchanged. No historical selection is guessed or backfilled. The full consolidated fresh-install path includes the columns.
+
+The down fragment retains fields, rows and the index so older writers can continue omitting these values and re-upgrade preserves attribution. Downgrade binaries first. Review lock/build time for the usage table and partitions during a production upgrade; local qualification does not establish a production migration duration. Mixed old/new API replicas produce partial attribution. This migration does not replace the atomic admission function from fragment 113, add durable outcome receipts or establish billing reconciliation.
 
 
 ## Portal developer workspace (migration 117)

@@ -78,3 +78,11 @@ kind. Call/error counts and mean timing are tenant-scoped; timing-only records d
 
 Read [traces](/operations/traces) for a concrete investigation, then configure [logs and alerts](/operations/logs-alerts)
 before adding an SLO or cost report.
+
+## Consumer Product and Plan reports
+
+The authenticated tenant-scoped `/api/analytics/consumer` and `/api/analytics/consumer/export` endpoints accept App, Product, Plan and day-window filters. Product/Plan filtering and top lists use IDs recorded for that request, rather than the App's newest subscription. Plan changes, revocation and subscription removal preserve earlier grouping. Top lists contain at most ten entries; they are not a complete export of raw usage. Portal **Apps → Usage** shows up to 100 Product/Plan combinations for the owned App.
+
+Apply [migration 115](/operations/database#consumer-usage-attribution-upgrade) before the new binaries. The columns are nullable; older traffic, older writers and requests without a matched selection remain unattributed. No backfill guesses historical entitlements. Labels come from the current tenant-owned catalog, with captured IDs as fallback.
+
+These are best-effort gateway outcome records. Errors and matched plan-rate/quota denials appear in request counts even when Flow does not run. Independent client retries are separate inbound requests; internal retries contribute one final record. Crashes or DB write failures can leave a gap. Do not equate counts with quota reservations, downstream completion, delivery acknowledgments, price snapshots or billable usage. AI/Event/MCP attribution and billing reconciliation require their own evidence. If migration storage is unavailable, the new reporting request fails; it does not assign traffic using current subscriptions.
