@@ -20,6 +20,20 @@ Record the bundle, selected revision, current Draft/Sealed state, target fleet, 
 4. If deployment preflight conflicts, inspect changed references or fleet placement and run a fresh preflight against the chosen revision.
 5. If edit context is missing, select the revision through Studio again. API clients must supply the documented current edit context rather than blindly replaying an old body.
 
+### Reviewed CLI plan conflicts
+
+`scripts/deployment.mjs check` rereads current source/placement and preflight without deploying.
+A changed source or fleet placement requires a fresh plan with the explicit tenant/bundle/fleet/
+revision selection. `apply` refuses a changed candidate before sending; server admission remains
+responsible for later races. If the requested revision is already selected, the client sends no
+new deploy, reports remaining digest drift and exits 1 for source drift. Sealing can update manifest
+metadata and the digest; do not infer the cause or force an old token.
+
+A timeout, HTTP 5xx or invalid acknowledgement after submission is an unknown outcome. Inspect
+intent/history and fleet activation before replanning. Neither a client error nor a local report
+failure proves rollback. The CLI never retries a deployment automatically and never equates accepted
+intent with Applied. See the [repository deployment client](/build/deployments#repository-deployment-client).
+
 ## Verify and cleanup
 
 Confirm the old Sealed revision remains intact, the change exists only in the intended Draft, and deployment still points to the previous source until you explicitly deploy. Remove unused disposable Drafts only after confirming they contain no needed work.
