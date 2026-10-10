@@ -359,3 +359,14 @@ a confirmed commit followed by a JVM crash. Catching the failure or failing late
 requires deliberate recovery design. A local outbox lease fences acknowledgment, not an HTTP request
 already sent. HTTP, JDBC and Kafka do not share a distributed ACID transaction; receivers without
 verified deduplication retain at-least-once side-effect risk.
+
+## Rotation and outage checks
+
+For PostgreSQL TLS, use `sslmode=verify-full&sslrootcert=<private-ca-file>` in the JDBC URL and a
+certificate-matching hostname. Set the driver's `connectTimeout` and `socketTimeout` as well as
+the plugin connection/borrow bounds; a pool borrow limit does not bound a database read.
+
+Follow [the shared rotation procedure](/plugins/adapters#tls-and-credential-rotation). After secret
+refresh, validate a real call on the executing runtime/fleet and reject the retired credential on
+a fresh connection. Interrupted or timed-out writes can have taken effect; dependency recovery
+does not make an automatic replay safe.

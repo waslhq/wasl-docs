@@ -237,3 +237,15 @@ Review retired sources before deleting state; deletion removes its admission pro
 The legacy `async: false` path remains in-process submission without this durable contract.
 These admission guarantees do not provide downstream exactly-once effects. See
 [Worker source acknowledgment](/gateways/worker#source-acknowledgment-and-checkpoints).
+
+## Rotation and outage checks
+
+Set trust-store/CA properties and `ssl.endpoint.identification.algorithm:"https"` on both producer
+and consumer connections. JAAS and trust-store passwords can use secret references. The locally
+qualified mechanism is SASL/PLAIN over TLS on a single broker; advertised broker hostnames must
+match their certificates. Other SASL mechanisms, mTLS and multi-broker failover need their own evidence.
+
+Follow [the shared rotation procedure](/plugins/adapters#tls-and-credential-rotation). After secret
+refresh, validate a real call on the executing runtime/fleet and reject the retired credential on
+a fresh connection. Interrupted or timed-out writes can have taken effect; dependency recovery
+does not make an automatic replay safe.

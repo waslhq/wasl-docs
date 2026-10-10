@@ -223,3 +223,14 @@ a whole-request retry needs an idempotency design.
 
 Use the [cache-aside recipe](/build/flow-js-adapters#cache-aside-database-read) to combine Redis and
 JDBC, and review [fleet management](/operations/fleets) before reusing this revision in another fleet.
+
+## Rotation and outage checks
+
+Both `tls:true` and `rediss://` require a certificate matching the Redis hostname and a trusted
+issuing CA in the executing JVM. The qualified profile uses the default user's password;
+named ACL users, Cluster and Sentinel need separate evidence.
+
+Follow [the shared rotation procedure](/plugins/adapters#tls-and-credential-rotation). After secret
+refresh, validate a real call on the executing runtime/fleet and reject the retired credential on
+a fresh connection. Interrupted or timed-out writes can have taken effect; dependency recovery
+does not make an automatic replay safe.

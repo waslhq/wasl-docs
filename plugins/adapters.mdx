@@ -58,6 +58,37 @@ Use an installed alias plus an explicit named connection. The [Flow JS adapter g
 
 The same revision can use `ordersDb`, `ordersProducer`, or `ordersCache` with different backend credentials in each fleet. Configure and verify every profile before promotion. A Studio connection check and a successful deployed operation are separate evidence.
 
+## TLS and credential rotation
+
+The local qualified profiles use PostgreSQL `sslmode=verify-full`, Redis TLS with hostname
+verification, and Kafka SASL/PLAIN over TLS with endpoint verification. Provision the issuing CA
+privately to each executing process. Wrong passwords, missing passwords, unrelated CAs and
+certificate hostname mismatches must fail on fresh connections. Keep JDBC driver read/connect
+limits, pool borrow limits and Kafka delivery limits finite.
+
+After updating a referenced provider value, invalidate its cached reference in each affected
+process, or use that consumer's supported reload or graceful restart. API Gateway provides the
+private authenticated `/control/secrets/invalidate` action; it affects that process only. Worker,
+Studio, other replicas and bootstrapped listeners require their own refresh/restart. Environment
+variable changes normally require a process restart. See [secret loading and rotation](/security/secrets#loading-and-rotation).
+
+On the next adapter configuration load, a changed resolved credential selects a new reusable pool
+generation in the executing tenant/fleet. In-flight calls retain their old pool until they finish;
+eviction and idle cleanup also wait for those call leases. Failed initialization does not return a
+pool authenticated with the old configuration. Rotation is graceful replacement, not revocation
+of an already authenticated backend session or cancellation of a running operation.
+
+Verify a real permitted operation on every affected runtime/fleet before retiring the old
+credential. Check that the old credential fails on a new connection. A successful Studio health
+check does not prove that a deployed runtime or an existing listener refreshed its configuration.
+CA file/trust-store rotation needs the appropriate client/process reload and separate verification.
+
+The five-minute local TLS/authentication/rotation/outage profiles passed for unchanged signed 0.1.0
+plugins and current connector code. JDBC 0.1.2-rc.1 transactions/inbox/outbox over TLS passed as an
+unsigned Preview candidate. These checks do not establish external vault HA/TTL, Redis named ACL
+users/Cluster/Sentinel, alternative Kafka SASL mechanisms/mTLS or multi-broker failover. A timeout or interrupted write can have taken effect: bound retries and use
+operation-specific deduplication rather than treating cancellation as rollback.
+
 ## Declarative connectors
 
 `connector.yaml` describes REST, GraphQL, or SOAP operations without Java. The engine still applies
