@@ -33,27 +33,30 @@ implementation class or declarative kind, capabilities, configuration schema, an
 {
   "id": "example-adapter",
   "name": "Example Adapter",
-  "version": "<semver>",
-  "kind": "coded",
-  "compatibility": {"engineRange": ">=<owner-approved-version>,<next-major-version>"},
-  "capabilities": {"flow": true, "listener": false, "connectionTest": true}
+  "version": "1.0.0",
+  "compatibility": {"engineRange": ">=0.1.0,<1.0.0"},
+  "metadata": {"implementationClass": "example.Adapter", "alias": "example"},
+  "capabilities": [{"type": "adapter", "name": "invoke"}]
 }
 ```
 
 <Note>
-  The version values above are placeholders; the owner must choose a real compatibility range before
-  publishing.
+  This is an example range and implementation class; publish only values qualified for your plugin.
 </Note>
 
 ## Runtime lifecycle
 
-Install is complete only when the artifact passes verification and loads into the runtime registry.
+Studio installs into the shared store and accepts the artifact in its local registry after verification.
+Check runtime pickup separately; this does not prove every remote replica has applied the plugin.
 Configuration is then resolved per scope/fleet/environment. Connection test validates the configured
 backend. A deployed revision that references the configured alias is the point at which listener/Flow
 use becomes active; Studio does not expose a separate plugin enable/disable toggle.
 
-Hot reload drains in-flight calls before replacing an implementation. Authors should keep per-call
-state bounded and make `close()` idempotent.
+Java loaders keep private verified snapshots while retired calls/listeners drain, so lazy classes and
+resources remain available after installed files are replaced. Authors must keep calls bounded and
+make `close()` idempotent. Stopping a listener releases its resources; restarting recreates it from the
+current installation. Uninstall prevents new use unless a supported global fallback remains.
+A graceful process shutdown retires adapter factories and their idle reapers.
 
 ## Trust, maturity, and compatibility
 
@@ -61,13 +64,17 @@ state bounded and make `close()` idempotent.
   and signing, not operational maturity.
 - **Maturity:** `production`, `beta`, `preview`, `roadmap`, or `unspecified`. It describes evidence
   completeness, not who signed the artifact.
-- **Compatibility:** `engineRange` warns by default and can refuse incompatible plugins when
-  `WASL_ADAPTER_COMPATIBILITY_REQUIRED=true`.
+- **Compatibility:** declared mismatches or malformed ranges block by default. An explicit
+  `WASL_ADAPTER_COMPATIBILITY_REQUIRED=false` enables warning-only behavior; old manifests without
+  constraints remain accepted by the compatibility gate.
 
 ## Failure recovery
 
-If install or load fails, keep the previous working version installed where supported, inspect the
-signature/compatibility/config error, and use the tenant/fleet scope to avoid cross-tenant changes.
+The installer verifies a bounded staged copy before replacing the previous installation. Caught
+replacement failures restore the previous files and registry. A hidden local `.lifecycle/` journal
+repairs interrupted swaps on the next scan/install. Preserve a failed recovery journal for operator
+repair. History and distribution mirrors remain best effort; this is not a power-loss or distributed
+transaction guarantee.
 Do not rescan or delete artifacts blindly. Record the plugin ID, version, scope, fleet, and runtime
 in the audit event.
 
@@ -76,6 +83,13 @@ in the audit event.
 Plugins run code in the runtime's process and can reach configured adapters/targets. Signature and
 trust controls reduce provenance risk; they do not sandbox a trusted plugin's business behavior.
 Use least-privilege fleet secrets, operator review, and an isolated test fleet for third-party code.
+Trust verification uses the requested installation tenant; global installs use the default certificate
+store. Removing trust blocks subsequent scans/new loader verification, but does not stop already
+executing host code. Rescan affected runtimes and coordinate drain/redeployment.
+
+Packages require exactly one root manifest, JSON ≤1 MiB, at most 10,000 entries, depth ≤32 and
+compressed/expanded contents ≤512 MiB. Duplicate/trailing manifest JSON, unsafe paths and filesystem
+symlinks are rejected. A hard JVM kill can leave private temporary loader snapshots for crash cleanup.
 
 ## Next steps
 

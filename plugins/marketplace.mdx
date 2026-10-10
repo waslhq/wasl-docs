@@ -35,7 +35,8 @@ In Studio **Design → Marketplace** (the sidebar label is **Marketplace**):
 6. Add the plugin alias/connection to a new bundle revision or listener.
 
 Global installation does not mean global credentials. Fleet/environment configuration remains an
-explicit layer.
+explicit layer. Studio performs installation directly into the shared store; the API Gateway can be
+stopped. Verify actual runtime activation independently after installation.
 
 ## Configure and remove runtime use
 
@@ -54,6 +55,15 @@ coordinate listener ownership with the Worker); keep the installed artifact whil
 5. Uninstall only after no active revision/listener requires the old version. The **Uninstall**
    action removes the installed plugin; keep a tested prior artifact if a rollback may be needed.
 
+A rejected replacement retains the previous files/registry. Interrupted local swaps recover from
+`.lifecycle/` on the next scan/install; preserve a failed journal for repair. This does not make the
+filesystem, history, distribution database and remote rollout one transaction. See
+[installation lifecycle limits](/plugins/architecture#failure-recovery).
+
+Active Java calls/listeners retain verified private snapshots while draining. A stopped listener
+recreates resources from the current installation when restarted. Uninstall blocks future resolution;
+remove deployed references and coordinate listener drain first.
+
 Do not delete a plugin to hide a failed deployment. Keep audit and artifact metadata for recovery.
 
 ## Trust and development mode
@@ -62,6 +72,11 @@ Production signature verification is required. A local development-only signatur
 be set with `WASL_ADAPTER_SIGNATURE_DISABLED`, but it must not be enabled with production
 database/runtime signals. Apply the setting consistently to Studio and Gateway when testing unsigned
 artifacts.
+
+Declared incompatible/malformed engine ranges are rejected by default. A warning-only exception
+requires `WASL_ADAPTER_COMPATIBILITY_REQUIRED=false`; do not use it to conceal unqualified behavior.
+Tenant installs require publisher trust in that tenant. Global installs use the default store;
+upload prechecks use the selected Studio tenant and installation verifies the final scope again.
 
 ## Failure modes
 
