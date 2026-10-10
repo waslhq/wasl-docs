@@ -231,3 +231,13 @@ timeout follows the existing uncertain-write reconciliation path; it must not be
 verified rollback. A database inbox protects retained matching commands when Worker reclaims a
 job after commit but before its terminal job receipt. It is not a cached response or a general
 JavaScript step checkpoint, and it does not make HTTP plus DB plus Kafka a single transaction.
+
+## Signed webhook intake (Preview)
+
+Opt-in `POST /webhooks/{bundle}/{flow}` accepts signed JSON on the existing Worker port, using a
+Portal API key, current bundle/fleet entitlement, external HMAC secret reference and a five-minute
+timestamp window. The server selects the active revision and stores a scoped durable admission
+receipt. Concurrent duplicates reuse one job; changed bytes conflict. Deployed integration policies
+still govern execution before external effects. This Wasl profile requires both bearer and signature
+headers; vendor-native signatures and a separate webhook editor are outside the Preview.
+See [configuration, exact signing bytes, rotation and retention limits](/api-reference/worker/jobs#signed-webhook-intake-preview).

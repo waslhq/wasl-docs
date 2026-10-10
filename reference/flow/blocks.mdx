@@ -19,7 +19,7 @@ response.json(result);
 an explicit terminal Worker signal, and execution interruption/cancellation. It cannot prove that
 a write was rolled back. An `Idempotency-Key` header alone does not authorize replay. Successful
 writes followed by a later callback error and adapter writes still need their own deduplication or
-reconciliation contract. Other thrown failures retain the existing retry behavior.
+reconciliation contract. Permanent declarative REST/GraphQL/SOAP validation/configuration errors also stop retry. Other thrown failures retain the existing retry behavior.
 
 A non-2xx envelope returned by `http.get` is a normal callback return and will not trigger retry. Use a status check deliberately. Retry a read only when failure is recoverable; a write can have completed before an error is seen. Keep attempts/delays within the Flow deadline. Callbacks remain synchronous and do not create durable step checkpoints or apply Canvas's narrower retry eligibility contract.
 
@@ -50,3 +50,7 @@ the entire job, including additional whole-Flow attempts, and callers may lower 
 `retryBudget.maxRetries` on job submission. Existing deadlines, cancellation and `maxAttempts`
 still apply. This limits retry executions, not ordinary calls, loops or plugin-internal retries.
 See [Worker jobs](/api-reference/worker/jobs).
+
+Permanent validation/configuration failures from the shared declarative REST/GraphQL/SOAP
+interpreter stop blocks.retry. Eligible declarative read transport retries share the same private
+allowance; arbitrary external plugin transport retries remain outside it.

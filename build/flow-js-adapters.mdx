@@ -186,7 +186,7 @@ configuration/input corrections. A network outage or pool capacity limit may be 
 write timeout can mean the operation succeeded before the caller stopped waiting.
 
 `blocks.retry` stops on typed unknown HTTP writes and explicit terminal/control signals; it does
-not supply a connector-aware retry classifier for adapter operations.
+not supply a general retry classifier for third-party adapter operations. Permanent failures from the shared declarative REST/GraphQL/SOAP interpreter do stop automatic retries.
 Do not wrap writes, Kafka publishes, increments, or synchronous consume in an unconditional retry.
 Choose recovery at the operation boundary and use a bounded execution budget. Worker job retry is
 another layer: multiplying caller, Flow, adapter, and Worker retries can repeat side effects.
@@ -212,3 +212,9 @@ have different privacy requirements.
 
 Read the [Flow JS binding guide](/build/flow-js), configure [policy definitions](/policies/configuration),
 and complete [fleet readiness](/operations/fleets) before promotion.
+
+The shared declarative REST/GraphQL/SOAP interpreter supplies bounded read transport retries and
+uses the private Flow allowance. Permanent declarative/protocol errors stop Blocks and automatic
+Worker retries; writes with lost responses raise typed uncertainty. This bounded classification does
+not change arbitrary third-party adapter semantics. Inspect GraphQL partial errors and SOAP Fault
+attributes even at HTTP 200. See [protocol outcomes and SOAP template](/plugins/adapters#declarative-connectors).

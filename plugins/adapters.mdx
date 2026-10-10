@@ -91,9 +91,54 @@ operation-specific deduplication rather than treating cancellation as rollback.
 
 ## Declarative connectors
 
-`connector.yaml` describes REST, GraphQL, or SOAP operations without Java. The engine still applies
-tenant/fleet configuration, auth, schema, and egress controls. OpenAPI can seed a connector, but
-review every generated operation and secret reference.
+`connector.yaml` describes REST, GraphQL, or SOAP operations without Java. Each connector is an
+installable manifest plus YAML package, interpreted by the shared engine. Fleet configuration,
+authentication, egress, bounded response bodies, connection capacity and circuit controls apply.
+Provider business schema validation needs an explicit Flow contract/policy; generated OpenAPI
+schemas do not automatically validate requests or responses.
+
+The repository's `plugins/soap-template-connector` is an unsigned **Preview** package with SOAP 1.1
+and 1.2 operations. Adapt its provider envelope, namespace and action, then package it with
+`scripts/package-declarative-connector.sh plugins/soap-template-connector`. Existing publisher
+signing/trust gates still apply to production installation. This sample is separate from the
+signed Marketplace catalog; no new Production connector tier is implied.
+
+SOAP template values are XML-escaped text/attributes. Requests and responses require a matching
+SOAP namespace and one direct Body; DTDs, external entities and envelopes over 16 MiB are rejected.
+SOAP 1.1 uses text/xml and SOAPAction; SOAP 1.2 uses application/soap+xml and its action parameter.
+SOAP Faults, even HTTP 200, preserve XML payload and set attributes.soapFault/protocolError, while
+counting as failed operations. Automatic WSDL/XSD import, provider business schema validation,
+WS-Security, MTOM and attachments are outside this Preview profile. Configure a safe GET health
+endpoint separately. Invoke the sample with `adapters.invoke('soap', {operation:'invoke11', value:'hello'})`
+or invoke12; the returned XML is in payload.
+
+GraphQL partial data plus errors are preserved. Nonempty errors set attributes.protocolError and
+graphqlErrorCount and count as failed operations. Malformed successful responses fail validation;
+full GraphQL schema validation/introspection is not supplied.
+
+Only REST GET/HEAD/OPTIONS retry transport failures or 429/5xx automatically. Attempts are 1–21,
+backoff is 0–5000 ms, and integer Retry-After waits are capped at five seconds; HTTP-date values
+are not interpreted. Declarative extra attempts share the private Flow/Worker retry allowance.
+POST/PUT/PATCH/DELETE, including GraphQL and SOAP POST, are sent once by the interpreter. Lost
+write replies raise EXTERNAL_WRITE_OUTCOME_UNKNOWN. Permanent declarative/protocol validation
+failures stop inline Blocks and automatic whole-Worker retries. An invalid write reply can follow
+an applied write; investigate before manual replay. Earlier successful steps are not rolled back.
+
+REST pagination is GET-only with cursor, offset, page or same-origin Link. Default 50 pages,
+configurable maximum 100, aggregate maximum 16 MiB/100000 items. Every page must be successful
+JSON with an array at itemsField. Failed/malformed later pages, repeated links/cursors and limit
+exhaustion fail explicitly instead of returning partial success. Relative links resolve against
+the previous request. Page/offset mode needs an empty terminal page within the bound.
+
+OAuth client-credentials tokens are tied to the resolved endpoint/client/secret/scope and cleared
+on reinitialization/close. Refresh provider caches per process before expecting a new secret.
+Inline endpoints use process trust; fleet target-server connections use their configured TLS/trust.
+The live client applies the ordinary egress guard and response bounds. Local TLS qualification
+covers all three protocols, wrong CA/hostname/credentials, token refresh, partial pagination and
+lost write replies; production provider compatibility remains operation-specific.
+
+Connector YAML trigger metadata remains unsupported. Opt-in [signed Worker webhooks](/api-reference/worker/jobs#signed-webhook-intake-preview)
+use deployed Flow YAML and the existing Worker admission surface.
 
 ## Safety checklist
 
