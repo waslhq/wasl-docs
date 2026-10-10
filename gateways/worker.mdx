@@ -76,6 +76,20 @@ coordinates pickup; it does not make external writes exactly once. An interrupte
 leave an external side effect even if no successful result was recorded. Design downstream writes
 with a stable business idempotency key or reconciliation strategy.
 
+## Recover an unknown HTTP write
+
+For an observed HTTP send IO failure/interruption on a method other than GET/HEAD/OPTIONS,
+`EXTERNAL_WRITE_OUTCOME_UNKNOWN` is terminal: the job enters DLQ without another automatic attempt.
+`blocks.retry` also propagates it immediately. The backend may already have committed the operation.
+Inspect `lastError` and reconcile the business operation before a reviewed DLQ replay.
+
+Sending an `Idempotency-Key` header does not enable retry. Explicit `job.retryable(...)` is appropriate
+only when the upstream's stable business key, retained result and changed-payload conflict behavior
+have been verified. Keep that key stable across new jobs/replays, not just attempts of one job.
+This guard covers observed HTTP send failures; adapter writes and successful writes followed by
+later errors still need their own recovery contract. A process crash before failure persistence
+continues through expired-lease recovery, which can replay the write.
+
 ## Drain and restart
 
 Use SIGTERM for a planned restart. Pickup admission closes before HTTP/listener/scheduler/polling

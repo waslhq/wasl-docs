@@ -46,6 +46,14 @@ paused members. Checks begin at first target use and stop after five minutes wit
 Test is reachability evidence and does not report data-plane health. A saturated runtime can probe
 later than the configured delay; [active-check limits](/build/target-servers#active-health-checks) apply.
 
+## Unknown write outcome
+
+For `EXTERNAL_WRITE_OUTCOME_UNKNOWN`, the send failed after it began and a write may have
+completed upstream. `blocks.retry` stops and an uncaught Worker failure enters DLQ as terminal.
+Check the upstream business record before replay; a request header alone is not deduplication.
+See [HTTP write recovery](/reference/flow/http#unknown-write-outcome). A successful earlier write,
+adapter write or hard crash still requires a separate recovery decision.
+
 ## Fix and verify
 
 Correct the target binding, trust material, narrowly scoped allowlist, or upstream service as indicated. Test success, a known not-found response, and dependency failure. Confirm the client result follows your Flow's error contract and the new trace identifies the intended target.

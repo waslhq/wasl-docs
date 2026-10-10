@@ -43,6 +43,23 @@ With the egress guard enabled, the shipped Flow target client connects directly 
 ambient JVM proxy settings. It returns redirect envelopes without replaying credentials/bodies.
 This does not pin DNS between validation and connection; see [egress limits](/security/egress).
 
+## Unknown write outcome
+
+A transport IO failure or interruption after send begins for a method other than GET/HEAD/OPTIONS
+raises `EXTERNAL_WRITE_OUTCOME_UNKNOWN`. The upstream may already have applied the operation;
+this conservative classification does not prove that a write committed or rolled back.
+Request validation, target configuration and policy/egress denials before send do not receive this code.
+
+`blocks.retry` propagates this typed error immediately. An uncaught Worker failure becomes
+terminal and enters DLQ. Reconcile the business operation before replay. A sent `Idempotency-Key`
+header alone does not establish deduplication: verify the upstream retains the stable business key,
+result and changed-payload conflict before explicitly opting into another attempt with
+`job.retryable(...)` in a Worker Flow.
+
+This guard covers observed HTTP send failures. Successful writes followed by another error,
+adapter writes, and process loss before failure persistence still require idempotency or
+reconciliation. Wasl adds no durable result ledger or exactly-once guarantee here.
+
 ## Context and limits
 
 Calls are synchronous and consume the Flow deadline. Fleet endpoint bindings are reread on each call, including within an existing Flow binding. Optional [weighted pools and health checks](/build/target-servers#weighted-upstream-pools) select one eligible member; a failed call is returned without automatic replay. If no member is eligible, the call throws through the normal Flow error contract. Optional active probes run separately in API Gateway/Worker and can restore paused members without spending a Flow request. Studio Flow tests do not start periodic probes. Target-stage policies apply where supported. Ordinary calls do not retry automatically because a script uses this helper. Canvas parallel branches allow permitted read-only HTTP operations; writes and unsupported bindings are rejected there.

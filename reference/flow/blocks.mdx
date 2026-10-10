@@ -15,6 +15,12 @@ const result = blocks.retry({attempts: 2, delayMs: 0}, function () {
 response.json(result);
 ```
 
+`blocks.retry` immediately propagates a typed `EXTERNAL_WRITE_OUTCOME_UNKNOWN` HTTP error,
+an explicit terminal Worker signal, and execution interruption/cancellation. It cannot prove that
+a write was rolled back. An `Idempotency-Key` header alone does not authorize replay. Successful
+writes followed by a later callback error and adapter writes still need their own deduplication or
+reconciliation contract. Other thrown failures retain the existing retry behavior.
+
 A non-2xx envelope returned by `http.get` is a normal callback return and will not trigger retry. Use a status check deliberately. Retry a read only when failure is recoverable; a write can have completed before an error is seen. Keep attempts/delays within the Flow deadline. These wrappers do not persist retry state or apply Canvas's narrower retry contract.
 
 ## Circuit breaker

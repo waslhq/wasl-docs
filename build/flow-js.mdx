@@ -238,8 +238,9 @@ Flow Canvas mapping. For exact decimals, dates, collections, CSV/XML, and encodi
 ## Retry and circuit breakers
 
 `blocks.retry({attempts, delayMs}, fn)` makes a bounded number of attempts for thrown failures.
-It retries every thrown failure; it does not automatically distinguish a bad request, missing
-configuration, or transient network failure. A returned HTTP `500` is not an exception until your
+It immediately propagates typed unknown HTTP write outcomes, explicit terminal Worker signals,
+and execution interruption/cancellation. Other thrown failures retain the existing retry behavior;
+it does not supply a general business or connector-aware classifier. A returned HTTP `500` is not an exception until your
 code turns it into one. Restrict it to operations where all retried outcomes are safe and classified.
 
 A script-level circuit breaker can wrap a dependency:
