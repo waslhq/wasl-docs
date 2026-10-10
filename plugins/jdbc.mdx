@@ -223,7 +223,9 @@ operations using [Flow adapter recipes](/build/flow-js-adapters).
 The locally qualified **0.1.2-rc.1 JDBC candidate** adds PostgreSQL 17+ transactions. The signed
 Marketplace **0.1.0** release supports the query/update recipes above; upgrading Wasl alone does
 not add these candidate operations to that installed archive. Promote the separately versioned
-candidate through your approved signing/install workflow before using it outside a test fixture.
+candidate through your approved install workflow before using it outside a test fixture. The
+production-signed archive is available through the separate `connectors-jdbc-v0.1.2-rc.1` prerelease
+in your trusted distribution channel; verify its publisher signature and full content inventory.
 
 One `adapters.invoke` call uses one exact named connection and commits all steps together:
 
@@ -261,7 +263,13 @@ PostgreSQL transaction/statement/lock/idle timeouts and the qualified JDBC netwo
 work on the leased connection. Keep SQL functions free of external/nontransactional side effects
 when relying on atomic business writes, and restrict the database principal. This API is not a SQL
 security sandbox. PostgreSQL 17.10 with the candidate's qualified driver is the local tested profile;
-other JDBC drivers and production TLS/failover configurations require separate evidence.
+other JDBC drivers and production deployment configurations require separate evidence.
+The local candidate profile also exercised PostgreSQL 17.10 with PGJDBC 42.7.12 over verified TLS,
+two hosts selected with `targetServerType=primary`, synchronous `remote_apply` replication and manual
+standby promotion. Replicated inbox/outbox receipts and recovery through the same adapter passed.
+That controlled test passed first with an isolated test publisher and then with the exact
+production-signed candidate. It does not provide automatic HA, failback or a guarantee for every
+database topology. The separately published, production-signed candidate remains Preview.
 
 ### Provision application messaging tables
 
