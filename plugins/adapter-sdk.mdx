@@ -76,3 +76,17 @@ turn engine-range warnings into refusal.
 
 Read [Marketplace operations](/plugins/marketplace) and [adapter maturity](/plugins/adapters), then consult the parent
 repository's SDK/TCK source when implementing code.
+
+## Optional source admission contracts
+
+`OrderedListenerRecord` is an additive optional SDK value, attached under its `ATTRIBUTE` key
+to listener callback attributes. Use it only for a strictly ordered partition and offset.
+In durable async mode, callback success means admission; a thrown exception must prevent
+source acknowledgment. Confirm each provider's actual acknowledgment behavior before adoption.
+
+`WorkerPollable` remains a custom extension seam without built-in production discovery. Polling
+must be repeatable and non-destructive, return at most 1,000 records within the host's 60-second
+lease, and advance its opaque checkpoint for a nonempty batch. The host commits jobs and
+checkpoint atomically. These contracts do not resume Flow steps or guarantee downstream effects.
+The signed Kafka 0.1.0 release remains unchanged; new plugin builds require the existing release
+and signing checks. See [Worker sources](/gateways/worker#source-acknowledgment-and-checkpoints).

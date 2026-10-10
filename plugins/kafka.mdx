@@ -218,3 +218,22 @@ administration workflow when the demonstration is finished.
 
 Combine a database read and Kafka publish with [adapter recipes](/build/flow-js-adapters), or configure
 [Worker operations](/gateways/worker) for durable asynchronous work.
+
+## Worker listener acknowledgment
+
+Configure continuous processing with trigger `async: true`. Callback success commits admission
+to Worker storage; Kafka acknowledges a batch only after every callback succeeds. A failed
+admission leaves it unacknowledged. The upgraded host supports retained signed Kafka 0.1.0
+coordinates and records ordered partition watermarks to suppress previously admitted redelivery.
+Admission does not confirm Flow success: a job can still retry, fail or reach DLQ afterward.
+
+After applying migration119 before Worker rollout, use a new explicit trigger `sourceEpoch`
+(default `1`) when recreating a topic or beginning new offset history. The namespace includes
+configured broker addresses, group and topic, scoped by tenant/fleet/bundle/Flow. Changing
+those identities can create a new scope. Kafka offset reset alone does not reset Wasl state.
+
+Watermarks survive routine job cleanup, with at most 10,000 partition scopes per tenant.
+Review retired sources before deleting state; deletion removes its admission protection.
+The legacy `async: false` path remains in-process submission without this durable contract.
+These admission guarantees do not provide downstream exactly-once effects. See
+[Worker source acknowledgment](/gateways/worker#source-acknowledgment-and-checkpoints).

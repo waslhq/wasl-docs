@@ -89,3 +89,16 @@ contract and must not be advertised as doing so. See [Worker jobs](/api-referenc
 
 Unresolved typed unknown-write dead letters also survive routine cleanup so upstream review
 is not silently discarded. Storage retention remains an explicit operator responsibility.
+
+## Worker source admission migration119
+
+Apply `119_worker_source_admission.sql` explicitly before upgrading Worker; migration118
+remains required. The fresh consolidated schema includes both. Fragment119 preserves opaque
+polling checkpoints and adds target binding/lease fields and ordered listener watermarks.
+Check that each configured polling alias still points to the intended target before its first
+upgraded lease binds the checkpoint. Worker probes the required columns before accepting work.
+
+Downgrade retains checkpoints and watermarks. Stop upgraded source intake before a rollback;
+older runtimes do not enforce the new acknowledgment/fencing contract. Job cleanup preserves
+source watermarks. Deleting them removes deduplication protection, so review retired sources
+before any reset. Read [Worker source admission](/gateways/worker#source-acknowledgment-and-checkpoints).
