@@ -21,7 +21,7 @@ a write was rolled back. An `Idempotency-Key` header alone does not authorize re
 writes followed by a later callback error and adapter writes still need their own deduplication or
 reconciliation contract. Other thrown failures retain the existing retry behavior.
 
-A non-2xx envelope returned by `http.get` is a normal callback return and will not trigger retry. Use a status check deliberately. Retry a read only when failure is recoverable; a write can have completed before an error is seen. Keep attempts/delays within the Flow deadline. These wrappers do not persist retry state or apply Canvas's narrower retry contract.
+A non-2xx envelope returned by `http.get` is a normal callback return and will not trigger retry. Use a status check deliberately. Retry a read only when failure is recoverable; a write can have completed before an error is seen. Keep attempts/delays within the Flow deadline. Callbacks remain synchronous and do not create durable step checkpoints or apply Canvas's narrower retry eligibility contract.
 
 ## Circuit breaker
 
@@ -36,3 +36,17 @@ A non-2xx envelope returned by `http.get` is a normal callback return and will n
 Test callback success, a thrown error on the first attempt, final exhaustion, and an open circuit. Inspect `block.*` events where available. Test failures through a deployed API as well as direct Flow testing.
 
 Continue with [limits and resilience policies](/policies/limits-resilience) and [Canvas retries](/build/flow-canvas#retry-and-recover-technical-errors).
+
+## Shared automatic retry allowance
+
+Every additional callback reserves one retry from the invocation's shared allowance (default 20).
+Nested wrappers and parallel Canvas branches share that allowance; their attempts do not multiply
+independent budgets. Managed Canvas retries also reserve from it. The initial callback is free.
+An exhausted allowance throws `RETRY_BUDGET_EXHAUSTED` before the next callback. Failed Worker
+reservation verification throws `RETRY_BUDGET_UNAVAILABLE`; neither condition permits another retry.
+
+API Gateway and Studio Flow tests keep the allowance in memory. Worker persists one allowance for
+the entire job, including additional whole-Flow attempts, and callers may lower it with
+`retryBudget.maxRetries` on job submission. Existing deadlines, cancellation and `maxAttempts`
+still apply. This limits retry executions, not ordinary calls, loops or plugin-internal retries.
+See [Worker jobs](/api-reference/worker/jobs).

@@ -144,3 +144,38 @@ backend. Replay only a reviewed bounded set; bulk replay can overload a recoveri
 Send `X-Correlation-ID` to join job attempts to upstream requests. Worker records payload-free
 attempt events; use **Open trace** to investigate. Continue with [job reference](/api-reference/worker/jobs)
 and [operational monitoring](/operations/analytics).
+
+## Shared retries and keyed admission
+
+Whole-Flow attempts, inline `blocks.retry` and managed Canvas retries share a persisted allowance
+of 20 extra executions. A public submission can lower it with `retryBudget.maxRetries` (0–20).
+Initial runs/callbacks are free; existing attempt/deadline limits still apply. Studio job detail
+shows the shared allowance used. Caller data cannot reset it. Failed admission verification or
+exhaustion stops retries; ordinary calls, loops and plugin-internal retries are outside the count.
+
+Use optional `Idempotency-Key` on Worker `POST /jobs` to reuse a retained job for a canonical body
+within tenant/App-or-credential/fleet/bundle/Flow scope. Changed content conflicts; matching
+submissions reuse the original ID/status without enqueueing, even after redeployment. Keyed jobs
+and their replacements are restricted to the same App/credential on public reads/actions. Studio
+keeps existing operator RBAC. Receipts do not expire automatically; routine cleanup preserves
+these chains. The tenant cap is 50,000 receipts, then new keys receive 429. This deduplicates
+admission and does not guarantee exactly-once external effects.
+See [the full API contract](/api-reference/worker/jobs#scoped-submission-idempotency).
+
+## Review unknown writes in Studio
+
+Jobs and Dead Letter Queue offer **Review and replay** for persisted unknown write outcomes.
+Verify either that the operation was not applied or that upstream deduplication protects replay,
+then provide a non-secret evidence reference. Wasl records your assertion, not its truth.
+Completed upstream work should be retained as evidence without replay. Unknown jobs cannot be
+selected for bulk replay; ordinary dead letters keep the existing replay action.
+
+Replay records the acting principal/reference and inserts a fresh replacement in the same
+transaction as the original link. The original failure remains visible. Job detail shows the
+recorded decision. Persisted uncertainty also prevents a crash-reclaimed job from automatically
+redispatching its Flow. A crash before that evidence is persisted retains the at-least-once
+boundary. Apply [migration 118](/operations/deployment-upgrades#worker-retry-and-recovery-upgrade)
+before Worker/Studio rollout.
+
+Unresolved typed unknown-write dead letters also survive routine cleanup so upstream review
+is not silently discarded. Storage retention remains an explicit operator responsibility.

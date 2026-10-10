@@ -69,3 +69,23 @@ additive evidence fields and indexes. See [database upgrade details](/operations
 ## Portal developer workspace (migration 117)
 
 Apply **117_portal_developer_workspace.sql** explicitly before upgrading Portal. It adds personal request templates, notification preferences and read receipts in a tenant/developer/managed-portal scoped table. The consolidated fresh-install schema includes it. Restart Portal after the upgrade. Variable values and secret credential values are not stored in these documents. The down fragment retains the table and its personal data for re-upgrade; older binaries simply do not use it. See [Portal workspace features](/publish/portal#saved-request-collections).
+
+## Worker retry and recovery upgrade
+
+Apply fragment **118_worker_retry_recovery.sql** explicitly before upgrading Worker or Studio.
+It adds persisted shared retry allowance/unknown-outcome/owner columns and admission receipt and
+reconciliation tables. Use the existing migration status/dryrun/apply procedure and
+`VERIFY_SCHEMA.sql`; fresh consolidated installation contains the same schema. Worker verifies
+required columns/tables at startup. No production boot-time column upgrade is introduced.
+
+Normal cleanup retains jobs referenced by receipts or reconciliation chains. Receipts have no
+automatic expiry; 50,000 per tenant is the admission cap for new keys. Plan storage retention
+before enabling keyed submission. Removing retained evidence ends the associated deduplication
+guarantee; this release adds no automatic expiry or evidence-deletion UI.
+
+The paired downgrade retains columns and recovery evidence while removing the schema-version
+marker. Re-upgrade preserves them. An older runtime does not enforce the new retry/reconciliation
+contract and must not be advertised as doing so. See [Worker jobs](/api-reference/worker/jobs).
+
+Unresolved typed unknown-write dead letters also survive routine cleanup so upstream review
+is not silently discarded. Storage retention remains an explicit operator responsibility.

@@ -98,3 +98,64 @@ job lease renewal. A crash or exhausted drain window can leave an uncertain exte
 expired running leases consume an attempt before requeue/DLQ. Delivery remains at least once.
 `job.id` is stable across attempts but changes on DLQ replay; use a stable business idempotency key
 honored by the upstream when a new replay must not repeat an effect. Read [drain and restart](/gateways/worker#drain-and-restart).
+
+## Combined retry budget
+
+Optional body `retryBudget: {"maxRetries": 2}` sets a shared allowance of 0–20 extra executions
+(default 20). Initial callbacks/job runs are free; additional inline `blocks.retry`, managed
+Canvas and whole-Flow Worker attempts each consume one persisted reservation. Existing
+`maxAttempts`, task limits, deadlines and cancellation also apply. `GET /jobs/{jobId}` exposes
+`retryBudget: {"maxRetries": 2, "used": 2}`. Exhaustion/failed reservation verification is terminal.
+This is a retry-execution budget, not a count of ordinary I/O, loops or plugin transport retries.
+
+## Scoped submission idempotency
+
+Optional `Idempotency-Key` on `POST /jobs` accepts 1–128 ASCII letters, digits, dots, underscores,
+colons or hyphens. Scope is tenant + authenticated App (credential ID for App-less keys) + fleet +
+bundle + Flow + key. A matching retained canonical JSON body returns the original job and current
+status with `202` and `reused: true`, including `replayedAs` when present. New admission returns
+`reused: false`. Changed content returns `409 IDEMPOTENCY_CONFLICT` without enqueueing.
+
+Object-key order is ignored; array order, values and all request fields participate. Transport
+correlation headers do not participate; body headers/fields do. An omitted revision pins once at
+first admission: duplicates retain that revision even after deployment changes. Current
+credential and bundle authorization are checked before receipt access; new keys still require a
+valid target. Keyed jobs and replacements are restricted to the submitting App/credential on the
+public get/cancel/replay surface (another principal receives `404`). Unkeyed/legacy jobs retain
+existing target authorization. Studio retains tenant/RBAC operator access.
+
+Receipt and job are committed atomically. Receipts have no automatic expiry; routine job cleanup
+preserves receipt/reconciliation chains. At 50,000 receipts per tenant, new keys receive `429`;
+existing keys remain usable. Retention changes require an operator procedure and end the retained
+key guarantee. Wasl stores hashes, not the raw key or a second payload copy. This protects job
+admission only; passing a header to an upstream HTTP call has a separate upstream contract.
+
+## Reconcile an unknown write before replay
+
+`GET /jobs/{jobId}` exposes `outcomeUnknown` and `reconciliationRequired`. A typed unknown-write
+DLQ job returns `409 RECONCILIATION_REQUIRED` when replay is requested without an attestation.
+Verify the operation upstream, then submit a JSON object (maximum 4096 bytes):
+
+```json
+{
+  "reconciliation": {
+    "outcome": "upstream_deduplicated",
+    "reference": "incident-42-upstream-receipt"
+  }
+}
+```
+
+`outcome` must be `not_applied` or `upstream_deduplicated`; `reference` must be a non-secret,
+nonblank 1–256 character reference without control characters. Wasl records the caller's
+assertion; it does not validate upstream evidence. If the work completed, keep the original as
+evidence and do not replay. Reconciliation, replacement insertion and original replay linkage
+commit atomically. A concurrent/second replay returns `409`; the original uncertainty/failure is
+retained. The replacement gets a fresh allowance and preserves its public owner restriction.
+Original job detail exposes the recorded `reconciliation` reference, actor and replacement ID.
+
+Apply migration 118 before upgrading Worker or Studio. A crash before uncertainty is persisted,
+adapter writes and successful writes followed by later errors still require independent upstream
+idempotency/reconciliation. Persisted known uncertainty prevents expired-lease redispatch.
+
+Unresolved typed unknown-write dead letters also survive routine cleanup so upstream review
+is not silently discarded. Storage retention remains an explicit operator responsibility.

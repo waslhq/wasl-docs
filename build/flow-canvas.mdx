@@ -184,3 +184,13 @@ can exhaust the budget even when each task is valid separately.
 After deploying, test through the API Gateway or Worker with the intended credential and fleet.
 Confirm the revision, response, backend effect, and correlation ID. Follow [testing and debugging](/build/testing-debugging)
 for the distinction between Studio tests and deployed policy execution.
+
+## Shared retry allowance
+
+Managed task retries, nested `blocks.retry` callbacks and parallel branches share a default
+allowance of 20 additional executions. A task's 1–3 attempts remain a narrower bound. Exhaustion
+or inability to verify a Worker reservation stops before another task attempt and is not handled
+as a recoverable technical failure. API/Studio invocations use an in-memory allowance; Worker
+persists it across whole-Flow attempts. Job submissions may lower it using
+`retryBudget.maxRetries` (0–20). This is retry accounting, not a durable step checkpoint or a count
+of every external call. See [retry bindings](/reference/flow/blocks#shared-automatic-retry-allowance).
