@@ -212,3 +212,22 @@ fences database state; effects already dispatched to a downstream system still r
 idempotency contract or reconciliation. Source checkpoints mark admission, not Flow steps or
 exactly-once execution. Legacy `async: false` submits in-process execution and has no durable
 admission or completion acknowledgment guarantee.
+
+
+## JDBC business transactions and outbox dispatch
+
+The separately qualified JDBC 0.1.2-rc.1 candidate can commit a finite prepared-statement batch,
+inbox receipt and outbox entries on one application database connection. See [the PostgreSQL Preview
+contract](/plugins/jdbc#bounded-transactions-and-inboxoutbox-candidate-preview) for explicit schema
+provisioning, bounds, supported operations and signing/install limits. A Worker schedule can run
+an ordinary dispatcher Flow using `outboxClaim`, a verified receiver operation, then `outboxAck`.
+The claim lease fences local acknowledgment; an expired claim can redeliver after a dispatcher crash.
+Use stable event IDs and a receiving transactional inbox to deduplicate business effects. Monitor
+attempts and apply an explicit poison-event and retention policy.
+
+Verified serialization/deadlock rollback may permit a whole-call retry. Other bounded transaction
+validation/rollback failures are terminal to Worker. Unknown commit/rollback or outer adapter-policy
+timeout follows the existing uncertain-write reconciliation path; it must not be treated as a
+verified rollback. A database inbox protects retained matching commands when Worker reclaims a
+job after commit but before its terminal job receipt. It is not a cached response or a general
+JavaScript step checkpoint, and it does not make HTTP plus DB plus Kafka a single transaction.

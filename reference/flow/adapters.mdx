@@ -44,3 +44,14 @@ Loading, credentials, connection, driver, circuit, or operation errors may throw
 Keep SQL values in `params`; never concatenate untrusted filters. General adapter calls are not supported inside Canvas parallel branches. Worker job retries can repeat side effects; design deduplication before enabling them.
 
 Continue with [JDBC](/plugins/jdbc), [Kafka](/plugins/kafka), [Redis](/plugins/redis), or [adapter troubleshooting](/operations/playbooks/adapter-failure).
+
+
+## JDBC transaction candidate
+
+The JDBC 0.1.2-rc.1 candidate exposes `transaction`, `outboxClaim` and `outboxAck` through
+`adapters.invoke`; results are in `attributes`. See [bounds, schema provisioning and recovery](/plugins/jdbc#bounded-transactions-and-inboxoutbox-candidate-preview).
+One call has one named connection and one commit. Ordinary separate helpers retain separate
+boundaries. This Preview does not change installed signed 0.1.0 plugin capabilities. A transaction
+with uncertain commit/rollback acknowledgment raises `EXTERNAL_WRITE_OUTCOME_UNKNOWN`; inline retry
+stops and uncaught Worker errors require reconciliation. Receiving inbox receipts protect only
+retained scoped business commands, not arbitrary HTTP or Kafka side effects.
