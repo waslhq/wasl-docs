@@ -29,6 +29,11 @@ The credential form depends on the surface:
 
 ## Studio operator sessions
 
+The packaged Studio server serves the login form at `/login` and supports direct links
+into workspaces; a Vite development server is not required. An expired session returns
+through the UI sign-in flow. Management APIs still require their documented session
+and role, including when the caller reaches Studio through a workspace deep link.
+
 Studio login lists accessible tenants; tenant selection establishes an `HttpOnly`, `Secure`,
 `SameSite=Strict` session cookie. Management requests use that cookie; the session identifier is
 not returned in login JSON. A session selects one tenant. Tenant-detail reads are restricted to
@@ -41,7 +46,11 @@ selection failure offers **Try again** without discarding a still-pending sign-i
 Use `WASL_BOOTSTRAP_ADMIN_PASSWORD` only for initial administrator activation. After
 controlled password rotation, remove it from the launch environment and environment file.
 Leaving it configured reapplies the password on every Studio start and revokes that
-administrator’s sessions and pending logins.
+administrator’s sessions and pending logins. Removing the setting preserves the current
+password; it does not rotate it. Remove the assignment from the environment file and unset
+it in the process launch environment, then restart Studio. Verify that the current credential
+still signs in and an established session survives a further restart. Any desired password
+rotation remains a separate administrator action.
 
 Studio checks the current account, selected tenant and permissions against PostgreSQL on each
 validated management request. A disabled account or suspended/deleted selected tenant receives
