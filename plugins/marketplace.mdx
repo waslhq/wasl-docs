@@ -18,12 +18,23 @@ In Studio **Design → Marketplace** (the sidebar label is **Marketplace**):
    are supplied when the installed plugin is configured; do not treat catalog text as a credential.
 3. Confirm the intended install scope: `global` for all tenants or `tenant` for one tenant.
 4. Review certification/trust metadata and any preview boundary before installing. Only versions
-   listed as available are installable; an entry marked **Coming Soon** is informational.
+   listed as available are installable. The default **Available** filter also includes qualified source
+   templates; those are informational and have no install action. **Coming Soon** entries remain in Roadmap.
 
 <Warning>
   Never treat a catalog listing without an installable version as a promise. Planned entries are not
   installable.
 </Warning>
+
+## SOAP Preview template
+
+**SOAP Connector Template** appears in the default Available view and when searching for SOAP. Its
+**Preview** and **Source template** labels describe a qualified source sample, not a signed published
+release. Open its detail for packaging and publisher signing instructions. Adapt the trusted SOAP
+1.1/1.2 envelope, namespace and action to your provider contract, package
+`plugins/soap-template-connector`, sign and trust it, then upload through **Design → Plugins**.
+Keep signature enforcement enabled. The template supports Basic authentication and Fault detection;
+WSDL import, WS-Security, MTOM and attachments remain outside its support boundary.
 
 ## Install and configure
 
@@ -60,9 +71,26 @@ A rejected replacement retains the previous files/registry. Interrupted local sw
 filesystem, history, distribution database and remote rollout one transaction. See
 [installation lifecycle limits](/plugins/architecture#failure-recovery).
 
+Plugin versions belong to the tenant/global installation, not a bundle revision or one fleet.
+Replacement changes new calls for every Flow using that installation as replicas converge. Test in
+a separate installation scope first; rolling back a bundle alone does not restore plugin bytes.
+
 Active Java calls/listeners retain verified private snapshots while draining. A stopped listener
 recreates resources from the current installation when restarted. Uninstall blocks future resolution;
 remove deployed references and coordinate listener drain first.
+
+For API Gateway/Worker replicas managed by signed pull, successful replacement refreshes Flow and
+control-test registries and retires only the exact tenant/global installation's pools/loaders.
+Authoritative uninstall withdraws owned archives and expanded bundles; a durable receipt prevents
+restart from resurrecting retained files during interrupted removal. Native convergence is polled
+(every 60 seconds), so verify each replica and a Worker job before reporting completion. Offline or
+malformed inventory cannot authorize removal. Source listeners still need a coordinated graceful
+stop/restart. See [remote lifecycle boundaries](/plugins/architecture#runtime-lifecycle).
+
+Pre-existing local/shared-filesystem installs and older additive pull caches are preserved: they have
+no pull ownership receipts. Provision an empty dedicated runtime store or drain and explicitly reseed
+that installation, preserving credentials/configuration and unrelated data. A changed owned artifact,
+invalid receipt or symlink blocks destructive cleanup and requires operator reconciliation.
 
 Do not delete a plugin to hide a failed deployment. Keep audit and artifact metadata for recovery.
 

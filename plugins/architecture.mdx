@@ -61,9 +61,20 @@ Java loaders keep private verified snapshots while retired calls/listeners drain
 resources remain available after installed files are replaced. Authors must keep calls bounded and
 make `close()` idempotent. Stopping a listener releases its resources; restarting recreates it from the
 current installation. Local uninstall prevents new use in that installation unless a supported global fallback remains.
-For pulled replicas, removing Studio inventory withdraws download access; the pull reconciler does
-not delete cached plugin files. Coordinate runtime removal/redeployment and verify actual calls before
-claiming remote uninstall is complete.
+For API Gateway/Worker pulled replicas, `.pull-owned/` receipts identify exact scoped installations
+managed by the agent. Verified upgrade uses the existing installation transaction, refreshes Flow and
+control-test registries, and drains only the replaced installation's call leases. Authoritative
+removal verifies owned digests, marks the receipt withdrawn, removes owned archives/expanded files,
+and refreshes registries. A restart cannot admit a withdrawn generation; unfinished removal retries.
+A failed inventory database read rejects the whole snapshot. Omitted legacy inventory, malformed
+records and offline cached intent never authorize deletion. Download access is withdrawn separately;
+content-addressed ZIP blobs remain cached and cannot activate without fresh eligible signed intent.
+
+The native poll interval is 60 seconds. Verify a real call on every Gateway replica and a Worker job;
+Studio's Installed label is not remote activation proof. Existing source listeners require graceful
+stop/restart. Pre-existing local/shared installs and older additive pull caches without receipts are
+preserved; use an empty dedicated runtime store or an explicit drained reseed. Modified files,
+symlinks and invalid ownership evidence block destructive cleanup. Global fallback remains supported.
 A graceful process shutdown retires adapter factories and their idle reapers.
 
 ## Trust, maturity, and compatibility
@@ -105,5 +116,5 @@ Read [Marketplace operations](/plugins/marketplace) to install safely, or [Adapt
 build a plugin without depending on Wasl internals.
 
 Declarative packages contain manifest plus connector YAML rather than a Java implementation JAR.
-REST, GraphQL and SOAP share guarded HTTP transport. The unsigned SOAP template is Preview source,
-not a published signed release. See [protocol and retry limits](/plugins/adapters#declarative-connectors).
+REST, GraphQL and SOAP share guarded HTTP transport. The SOAP template is visible in Marketplace as a Preview Source template with packaging/signing
+instructions and no one-click install. Its unsigned source is not a published signed release. See [protocol and retry limits](/plugins/adapters#declarative-connectors).
