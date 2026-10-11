@@ -48,6 +48,11 @@ implementation class or declarative kind, capabilities, configuration schema, an
 
 Studio installs into the shared store and accepts the artifact in its local registry after verification.
 Check runtime pickup separately; this does not prove every remote replica has applied the plugin.
+With signed pull distribution, a runtime can discover verified expanded plugin bundles without a
+local archive. Every scan rechecks the nested publisher signature, content digests and compatibility.
+When a local archive exists, it remains authoritative; a valid extracted cache cannot hide a rejected
+archive. Verify an actual deployed connector call after pickup, including fleet configuration and
+publisher trust. See [pull-distribution boundaries](/operations/fleets#verify-pull-distribution).
 Configuration is then resolved per scope/fleet/environment. Connection test validates the configured
 backend. A deployed revision that references the configured alias is the point at which listener/Flow
 use becomes active; Studio does not expose a separate plugin enable/disable toggle.
@@ -55,7 +60,10 @@ use becomes active; Studio does not expose a separate plugin enable/disable togg
 Java loaders keep private verified snapshots while retired calls/listeners drain, so lazy classes and
 resources remain available after installed files are replaced. Authors must keep calls bounded and
 make `close()` idempotent. Stopping a listener releases its resources; restarting recreates it from the
-current installation. Uninstall prevents new use unless a supported global fallback remains.
+current installation. Local uninstall prevents new use in that installation unless a supported global fallback remains.
+For pulled replicas, removing Studio inventory withdraws download access; the pull reconciler does
+not delete cached plugin files. Coordinate runtime removal/redeployment and verify actual calls before
+claiming remote uninstall is complete.
 A graceful process shutdown retires adapter factories and their idle reapers.
 
 ## Trust, maturity, and compatibility

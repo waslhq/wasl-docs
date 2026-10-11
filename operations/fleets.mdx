@@ -96,6 +96,38 @@ public URL to an approved reachable address and follow the deployment's authenti
 Verify the new member appears with the expected runtime ID/type, version, and declared capabilities.
 Registration establishes identity and placement; readiness and workload application are separate checks.
 
+### Verify pull distribution
+
+For runtimes with separate disks, set `WASL_DEFAULT_DISTRIBUTION_MODE=pull` on Studio, configure
+artifact signing, and pin the runtime trust anchor with `WASL_ARTIFACT_SIGNATURE_REQUIRED=true`.
+Use a verified HTTPS Studio URL for enrollment, heartbeats and artifact downloads. Configure the
+Studio canonical public origin to the operator's HTTPS URL. Keep runtime control listeners private.
+The current DB-required profile still needs data-plane database access and shared Redis for clustered
+enforcement; separate disks do not establish a database-independent runtime.
+
+Artifact digests identify content. They do not grant download access. Each download checks current
+runtime placement/capability eligibility and desired deployments. Installed tenant/global plugins
+are available only for tenants with eligible bundle deployments. Foreign, unplaced, superseded or
+undeployed bundle content returns a generic unavailable response even when its digest is known.
+Revoked credentials cannot fetch desired state or artifacts. After a successful authoritative
+read, withdrawn Gateway placements remove only that tenant/fleet/bundle's serving routes.
+Revision files remain available for pinned work and rollback. Failed reads and malformed deployment
+records retain cached state; removal is reconciled, not an immediate ingress kill switch.
+
+Start a disposable runtime with an empty bundle/plugin tree, deploy through an authorized Studio
+session, and verify the fleet hostname, real API request and Worker job. Check required signatures,
+connector configuration and publisher trust on the destination. Gateway Applied requires verified
+activation. Worker can stage pulled bundles and execute jobs while its staging report remains
+pending; it has no Gateway activation callback. An outage may preserve cached serving state.
+Credential revocation is a control-plane access fence: remove the instance from ingress or stop it
+when serving must end immediately.
+
+The local qualification uses two Gateway JVMs, a Worker and TLS Nginx with isolated PostgreSQL/Redis
+and pinned JDBC candidate 0.1.2-rc.1. Fixture TLS/transport keys, shared local dependencies and
+single-host execution do not qualify a customer perimeter, Kubernetes or multi-host deployment.
+Repeat the failure/recovery matrix on the intended production topology.
+
+
 ### Place an already registered runtime
 
 When an existing authorized runtime must join a compatible fleet:
