@@ -70,15 +70,22 @@ curl -N "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>/s
 | `403` | App not subscribed, or subscription not entitled to this endpoint. |
 | `404` | Endpoint/fleet not found or endpoint not deployed to the requested fleet. |
 | `405` | Endpoint does not allow consumption. |
-| `409` | Endpoint is not published. |
+| `409` | Endpoint is not published, an overlapping long-poll, or an SSE admission replaced by a newer request (`consumer_reader_conflict`). |
+| `503` | Reconnect seek is not ready, consumer initialization, or session capacity; inspect `reasonCode`. |
 
 ## Delivery and reconnect limits
 
-Do not run overlapping SSE and poll requests for one subscription expecting an independent copy
-on each connection. Immediate SSE reconnect has been observed to stall until another reconnect.
-Retain processing checkpoints, close the old request and use monitored, bounded reconnect/backoff.
-This is an open delivery issue; a later connection can recover the record, and clients must handle
-duplicates. There is no exactly-once or global-order guarantee.
+A new SSE request replaces the previous reader for that subscription **on the same runtime node**
+before applying `Last-Event-ID`. The old stream stops draining and may emit `:replaced` before closing;
+its cleanup cannot release the new reader. A batch already sent on the old socket may still arrive.
+An overlapping long-poll receives `409` with `reasonCode: consumer_reader_conflict`; retry after the
+active reader closes. SSE takeover can also interrupt an in-flight long-poll with that response.
+
+Use one active consumer connection per subscription, retain processed partition checkpoints, and
+use monitored, bounded reconnect/backoff. This ownership is node-local: requests on other replicas
+still follow Kafka group assignment and rebalancing. A reconnect seek that cannot complete returns
+`503` (`reconnect_seek_timeout`). This does not provide seamless cross-replica failover, an independent
+copy on every connection, exactly-once processing, or global ordering. Clients must handle duplicates.
 
 Consume quotas record usage but do not currently deny reads at the configured limit. Revoked
 subscriptions reject new requests and an active SSE connection is closed after a subsequent

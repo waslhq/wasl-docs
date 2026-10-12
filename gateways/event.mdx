@@ -96,9 +96,10 @@ Long-poll uses `/events/<endpoint-id>/subscriptions/<subscription-id>/records`; 
 - Compatibility is metadata; schema changes are not compared automatically. Existing broker records
   are not revalidated. Avro/Protobuf, field filters and replay-window enforcement are not supported.
 - Consumers must handle at-least-once delivery and partition-local offsets. There is no global
-  ordering or exactly-once processing guarantee. Immediate SSE reconnect can stall until another
-  reconnect; keep checkpoints and use bounded reconnect/backoff. Do not assume overlapping streams
-  on the same subscription each receive all records.
+  ordering or exactly-once processing guarantee. On the same runtime node, a new SSE request replaces
+  the previous reader before seeking; overlapping long-polls return `409 consumer_reader_conflict`.
+  This is node-local ownership, not a cross-replica failover guarantee. Keep checkpoints, handle
+  duplicates and use bounded reconnect/backoff. See the [consume reference](/api-reference/event/consume).
 - A produce `504` can have an unknown outcome: the record may appear after broker recovery.
   Reconcile application event IDs before retrying. Worker fan-out adds a separate non-atomic
   enqueue boundary, reported through `kafkaAccepted` and `fanout`.

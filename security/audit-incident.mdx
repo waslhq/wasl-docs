@@ -28,6 +28,13 @@ Tenant admins can use the Studio Security audit view or the tenant-scoped `GET /
 surface. Secret audit rows record the action and identity, never the secret value. Restrict export
 permissions and set retention to the tenant's legal and operational need.
 
+New governed Event Gateway produce/consume rows carry the tenant from the resolved endpoint and
+are visible under category **Event Gateway**. Runtime writes are best-effort and do not use Studio's
+local recovery journal. Governance `off` bypasses those runtime audit events. Older Event rows
+with a missing tenant are not automatically backfilled; an operator must investigate using other
+retained evidence. Historical timestamps written using a non-UTC database session may be ambiguous;
+this change does not rewrite historical rows. Correlate them with the original deployment timezone.
+
 ## Audit delivery and recovery
 
 DB-backed Studio journals audit events on a private local persistent volume before database delivery.
@@ -75,8 +82,9 @@ loss and external signed anchoring need their own qualification.
 4. Preserve only redacted evidence in restricted storage; widen the range only when needed.
 
 The API accepts filters including `category`, `eventType`, `actorUserId`, `targetUserId`,
-`startTime`, `endTime`, and bounded `limit`. Its time filters use ISO local date-time strings such as
-`2026-10-03T09:00:00`; confirm the server/deployment timezone when correlating timestamps. Tenant
+`startTime`, `endTime`, and bounded `limit`. Its time filters use UTC wall-clock date-time strings
+without a suffix, such as `2026-10-03T09:00:00`. Response timestamps use ISO-8601 UTC with `Z`;
+Studio displays the instant in your browser's local timezone with a timezone label. Tenant
 admins are scoped to their tenant. Super admins can have cross-tenant access; explicitly constrain
 that scope when investigating one tenant. A consumer key does not authorize the audit API.
 

@@ -122,3 +122,16 @@ During mixed-version rollout, old replicas still use the previous subset, so do 
 schema enforcement until every replica has been replaced and rejection/correction checks pass.
 Rolling back binaries restores the previous validation gaps. Schema-version compatibility checks,
 Avro/Protobuf validation and previously stored Kafka records remain outside this change.
+
+## Event reconnect and audit visibility
+
+Upgrade all Event Gateway replicas for node-local SSE reader takeover and long-poll conflict
+responses. Old replicas can still let an abandoned handler drain resumed records. Retain partition
+checkpoints and verify an immediate reconnect followed by a new event on each upgraded node.
+This change requires no new database migration and does not coordinate readers across replicas.
+
+Upgrade Studio for tenant-visible Event audit evidence and timezone-labelled local display. The
+shared audit writer now explicitly stores UTC; upgrade other audit-writing runtimes too before
+relying on uniform timestamps across the installation. Mixed binaries can still write different
+time conventions. Historical rows are not rewritten or tenant-backfilled. Rollback restores the
+previous reader race and audit behavior. See [audit evidence boundaries](/security/audit-incident).
