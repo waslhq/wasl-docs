@@ -55,6 +55,30 @@ If an API save reports that another editor changed the revision, the dialog keep
 Copy them before closing, reload the selected revision, compare current content, and save with
 fresh context. Unsaved dialog edits do not survive a page reload automatically.
 
+Choose **Run a flow** when the operation must execute Flow JS or Canvas adapter steps. A mock
+operation returns its configured response without running a Flow. An explicit execution mode
+selects the behavior; legacy APIs without a mode can infer mock behavior from an enabled mock
+response. For older bundles with conflicting settings, save **Update API** in an editable revision
+and deploy it before retesting. Use a fresh trace to confirm the expected Flow and adapter events.
+
+## Complete a design review
+
+Before creating/releasing the revision you intend to deploy:
+
+- Confirm API method, full path/base path, operation name, execution mode, and attached Flow/target.
+- Verify each Flow helper, mapping, schema, and target reference exists in the selected revision.
+- Review effective policies and their lifecycle stages, including inherited/reusable Policy Sets.
+- Choose the test fleet explicitly and run valid, invalid, and denied requests using saved assertions.
+- Review generated/imported descriptions and examples for internal details or sensitive values before
+  exposing the API contract to consumers.
+- Record the exact revision and dependency bindings used for successful tests. Saving a draft,
+  releasing a revision, deploying it, and publishing a Product remain separate operations.
+
+A missing resource may not show up until its execution path runs. Include a case that invokes each
+required helper/mapping/backend boundary; syntax checks alone cannot resolve these references.
+Use [Flow testing](/build/testing-debugging) and [the release workflow](/operations/ci-cd), then verify
+the same contract through deployed ingress.
+
 ## Direct proxy APIs
 
 A direct proxy forwards an operation to a target without a custom Flow. Use it when the upstream
@@ -68,6 +92,13 @@ in the API description and do not describe it as production data. A mock revisio
 fleet deployment and consumer entitlement if it is called through the data plane.
 
 ## Revisions
+
+<figure>
+  <a href="/images/studio/bundle-revisions.jpg" aria-label="Open screenshot at full size: Viewer inspection of a Draft bundle revision">
+    <img src="/images/studio/bundle-revisions.jpg" alt="Viewer inspection of a Draft bundle revision" width="1280" height="720" />
+  </a>
+  <figcaption>A viewer can inspect the selected Draft and its source/governance. Authoring and deployment require the appropriate role; Draft lifecycle alone does not grant editing access. Select the image to view it at full size.</figcaption>
+</figure>
 
 Revisions group the bundle assets under a number. A **Draft** saves in place, including an older
 Draft when newer revisions exist. A **Sealed** revision stays read only after undeployment. Select

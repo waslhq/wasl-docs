@@ -1,56 +1,54 @@
 ---
 title: "Quickstart: Worker"
-description: "Submit one durable Flow job and retain its job identifier for polling"
+description: "Run one durable Flow job from Studio and distinguish saved-revision tests from fleet deployment"
 icon: "microchip"
 ---
 
-Use this page to deploy one Worker-targeted Flow, publish it, and submit a durable job from a Portal
-App.
+Use this task guide to run a first durable job as an authenticated Studio operator.
 
-## Set it up in Studio and Portal
+## Prepare and run
 
-<Steps>
-  <Step title="Create and deploy the Worker Flow">
-    In Studio, select the tenant and create a bundle containing a Flow such as `echo`. Create an
-    immutable revision, then use **Operate → Deployments** to preflight and deploy it to a Worker
-    fleet.
-  </Step>
-  <Step title="Publish the bundle target">
-    In **Publish → Products**, create a Worker Product that selects the bundle/Flow target. Add an
-    active Plan, then expose it through the intended portal if developers will self-serve access.
-  </Step>
-  <Step title="Issue an App bearer in Portal">
-    Subscribe an App to the Worker Product Plan and issue the bearer accepted by the Worker policy.
-    Copy the secret once into a private shell or Bruno environment.
-  </Step>
-</Steps>
+1. Select your tenant in Studio with Developer or Admin access. Have a healthy Worker enrolled in
+   the intended fleet and PostgreSQL available for job storage.
+2. Open **Design → Bundles**, create a **Worker** bundle named `worker-demo`, and add a Flow named
+   `echo` with **JavaScript** implementation.
+3. Replace the complete generated entry script and save:
 
-## Submit a job
-
-```bash
-WORKER_TOKEN="<portal-issued-app-bearer>"
-
-curl -sS -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8093/jobs" \
-  -H "Authorization: Bearer ${WORKER_TOKEN}" \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "target": {"bundleName": "worker-demo", "flowName": "echo"},
-    "payload": {"hello": "world"}
-  }'
+```javascript
+response.json({received: job.payload || {}, failedAttempts: job.attempt});
 ```
 
-Expected result: `202 Accepted` with a `jobId` and `QUEUED` status. Poll that identifier at
-`GET /jobs/{jobId}` until terminal status.
+4. Open **Test**, select the Worker fleet, enter `{"hello":"world"}`, and choose **Submit job**.
+5. Retain the job/correlation IDs and wait for `SUCCEEDED`. Expect
+   `{"received":{"hello":"world"},"failedAttempts":0}`. Use **Open in Worker** and **Open trace**
+   to inspect the execution.
+
+The scripted Worker Test creates a real durable job pinned to the selected saved revision; it can
+run an undeployed Draft. Canvas Test runs directly in Studio. Neither proves deployment.
+
+## Deploy for normal use
+
+Choose **Deploy to Fleets** in the bundle header, select the Worker fleet, review **Deployment
+readiness**, and deploy. Deployment seals the revision. Verify rollout in **Operate → Deployments**,
+then submit an unpinned target through a [schedule](/operations/worker-schedules) or the approved
+public [Worker API](/api-reference/worker/jobs). Confirm the job's admitted revision and result.
+
+Public submission uses a Portal App API key in `Authorization: Bearer <key>`. Studio has no Worker
+Product type. Managed access uses REST Product **bundle** publication and App subscriptions;
+unmanaged bundles retain valid-tenant-key legacy access. Review [Worker access](/gateways/worker)
+before enabling consumer submission.
 
 ## If it does not work
 
 | Result | Check |
 | --- | --- |
-| `401` or `403` | Confirm the App bearer and target-bundle subscription. |
-| `422 target_not_deployable` | Deploy the target revision to the Worker fleet before retrying. |
-| Job retries or enters DLQ | Inspect the Worker job, trace, listener ownership, and Flow error. |
+| No online Worker | Fleet assignment, enrollment, and heartbeat. |
+| `401` or `403` on public submission | App key state and approved bundle/fleet access. |
+| `422 target_not_deployable` | Active bundle deployment on the same Worker fleet. |
+| Job retries or enters DLQ | Job error, classification, trace, and connection health. |
 
-## Next steps
+## Clean up and next steps
 
-Read [Worker jobs](/api-reference/worker/jobs), use the [Bruno collection](/reference/bruno-collection),
-or complete the [Event-to-Worker tutorial](/tutorials/event-worker) for listener ownership, retries, and DLQ recovery.
+Disable test schedules, drain or cancel outstanding work, and undeploy the test bundle when finished.
+Complete the [JDBC Worker tutorial](/tutorials/worker-jdbc) for a live adapter call, retry, and terminal
+failure, or the [Event-to-Worker tutorial](/tutorials/event-worker) for broker-backed processing.

@@ -57,9 +57,9 @@ parent. A loop is not expanded into one authoring node per runtime item.
 
 ## A complete first plan
 
-This canonical JSON definition illustrates a Canvas Flow that normalizes a customer. Studio also
-supports YAML authoring; use its import/export controls for the Flow definition, rather than
-pasting this object into a JavaScript task.
+This canonical JSON definition illustrates a Canvas Flow that normalizes a customer. The Canvas
+**Definition** tab is read-only. Build the plan with the visual controls below, or import a bundle
+archive through the bundle workflow. Do not paste a Flow definition into a JavaScript task.
 
 ```json
 {
@@ -87,6 +87,45 @@ pasting this object into a JavaScript task.
 Test with `{"customerId":"C-42","name":" Sara ","country":"sa"}`. Expect
 `{"externalId":"C-42","displayName":"Sara","countryCode":"SA"}`. Add a Check before mapping
 if your contract requires a non-empty name or customer ID.
+
+## Build that customer mapping visually
+
+<figure>
+  <a href="/images/studio/flow-canvas.jpg" aria-label="Open screenshot at full size: Read-only Canvas inspection of a nested Flow">
+    <img src="/images/studio/flow-canvas.jpg" alt="Read-only Canvas inspection of a nested Flow" width="1280" height="720" />
+  </a>
+  <figcaption>Canvas displays the saved plan, variables and connected steps inside the bundle workspace. This viewer inspects a nested plan; authoring remains role-aware and Canvas retains its Preview limits. Select the image to view it at full size.</figcaption>
+</figure>
+
+1. Create the Canvas Flow in an editable Draft. Choose **Insert after Input**, add **Data mapping**,
+   and open its mapping editor.
+2. Add three fields. When the value picker has no input fields because no input contract is defined,
+   choose **Custom expression…** and enter the expressions below.
+
+| Destination field | Source expression | Transformation |
+| --- | --- | --- |
+| `externalId` | `input.customerId` | Copy value |
+| `displayName` | `input.name` | Trim whitespace |
+| `countryCode` | `input.country` | Uppercase |
+
+3. Return to Canvas. In the mapping task's properties, expand **Output** and set **Result variable**
+   to `customer`.
+4. Select **Result** and set **Response value** to **Result → customer · JSON**. It references
+   `state.customer`; otherwise Result can still return the original input.
+5. Save the Flow. Use **Test**, select a fleet, and run the normal synthetic payload shown above.
+   Expect status `200` and the three normalized fields.
+6. Choose **Return to flow** to leave the expanded Canvas before using bundle-level deployment or
+   revision controls. **Expand canvas** opens it again.
+
+For expression-based mapping preview, provide context such as
+`{"input":{"customerId":"C-42","name":" Sara ","country":"sa"},"state":{}}`, rather than a bare
+customer object. Preview evaluates mapping; it does not run a JDBC or HTTP connector.
+
+The canonical expression also defaults a null/absent name or country to an empty string. An absent
+customer ID is not automatically rejected: add an explicit **Check** such as
+`typeof input.customerId === 'string' && input.customerId.trim().length > 0` with a safe rejection
+code if the contract requires it. Test the actual visual transformations' missing/null behavior;
+do not infer validation from an authoring schema or from the normal preview alone.
 
 ## Values, variables, and schemas
 
@@ -170,8 +209,9 @@ rolled back. See [Worker operations](/gateways/worker).
 
 ## Test, inspect, and release
 
-Studio Test performs real connector and HTTP calls in the selected fleet. Use disposable data and
-connections. Inspect the execution steps, choose a task or loop iteration, and review its prepared
+Canvas Test is **Direct Flow · Studio**, including when a Worker fleet is selected. It performs
+real connector and HTTP calls using that fleet configuration, but does not enqueue a durable
+Worker job or prove a deployed gateway policy path. Use disposable data and connections. Inspect the execution steps, choose a task or loop iteration, and review its prepared
 input and output. These bounded, redacted inspection captures belong to the test session; ordinary
 runtime tracing does not persist an unrestricted per-task payload history.
 
@@ -201,7 +241,13 @@ The whole plan allows at most 100 unique step/body/branch IDs, nesting depth 4, 
 of 1000 step attempts per invocation. Runtime Flow timeouts still apply. A large loop with retries
 can exhaust the budget even when each task is valid separately.
 
-After deploying, test through the API Gateway or Worker with the intended credential and fleet.
+For a Worker bundle, deploy the plan, then create a disabled [Worker schedule](/operations/worker-schedules)
+targeting this Flow with the synthetic payload. Leave **Target Revision** blank to resolve the deployed
+revision, deploy the schedule to the same fleet, and choose **Run now** once. Inspect the job under
+**Operate → Worker → Jobs** and require `SUCCEEDED`, the expected result, and the admitted revision.
+Keep the test schedule disabled and account for jobs before undeploying the bundle.
+
+For an API bundle, attach the Flow to an API and test through the API Gateway with the intended credential and fleet.
 Confirm the revision, response, backend effect, and correlation ID. Follow [testing and debugging](/build/testing-debugging)
 for the distinction between Studio tests and deployed policy execution.
 

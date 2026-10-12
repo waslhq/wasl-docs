@@ -115,3 +115,9 @@ Run `npm run generate:examples` after changing published example scripts or pack
 Before publishing a product release, confirm its build/version, supported surfaces, Preview limits, migration instructions, and live tutorial results. Preserve a release-specific documentation archive only for an actual published release; do not relabel development-tree docs as stable. Update the public documentation release notes and baseline metadata when the set changes. The development baseline is shown on every page.
 
 Review navigation/search with a reader's actual terms, including legacy names. Keep search aliases narrow; never rewrite technical IDs or policy field names. Browser QA covers topic filters, keyboard dismissal/focus, breadcrumbs, section links, downloads, and mobile navigation. The feedback link opens a user-authored GitHub issue; the site does not collect payloads or automatically transmit diagnostic data.
+
+## Public authoring checklist
+
+Keep author review notes in `meta/public-content-safety.md`, outside navigation and search.
+The pending-checkout work is preserved in commit `8c1d828`; when reconciling it, retain current
+runtime contracts and verify added guides against the implementation.

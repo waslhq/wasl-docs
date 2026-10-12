@@ -11,8 +11,8 @@ observable or that Wasl retains data forever.
 
 ## Rotate, revoke, trace
 
-1. **Contain:** freeze or revoke the affected App, subscription, agent grant, provider, target, or
-   external MCP entry. Keep the action scoped to the tenant and fleet.
+1. **Contain:** revoke the affected credential/subscription or use the supported MCP grant/entry
+   freeze controls. For other resources, use their supported disable/deployment controls. Keep the action scoped to the tenant and fleet.
 2. **Rotate:** issue a replacement credential or secret, update the vault reference, and deploy the
    binding. Never paste the replacement into a ticket.
 3. **Trace:** collect the client correlation ID, tenant, App, plan snapshot, fleet, policy decision,
@@ -65,6 +65,26 @@ availability behavior and a drop is counted. A process can still die between an 
 publication, and a lost volume requires backup recovery. This is recoverable delivery, not an atomic
 business-action/outbox or zero-loss guarantee. Network-filesystem locking, Windows ACLs, host/disk
 loss and external signed anchoring need their own qualification.
+
+## Retrieve a bounded audit history
+
+1. Open **Security → Audit Log** with admin access and confirm the tenant scope.
+2. Choose a narrow time range and relevant event category/type or actor. Start from the deployment,
+   credential, secret-reference, plugin, or RBAC change suspected to explain the incident.
+3. Compare target identifiers, actor, outcome, and time against the change record and request trace.
+4. Preserve only redacted evidence in restricted storage; widen the range only when needed.
+
+The API accepts filters including `category`, `eventType`, `actorUserId`, `targetUserId`,
+`startTime`, `endTime`, and bounded `limit`. Its time filters use ISO local date-time strings such as
+`2026-10-03T09:00:00`; confirm the server/deployment timezone when correlating timestamps. Tenant
+admins are scoped to their tenant. Super admins can have cross-tenant access; explicitly constrain
+that scope when investigating one tenant. A consumer key does not authorize the audit API.
+
+Audit writes are best-effort so a user action can succeed even if its audit write fails. Missing
+rows do not prove an action did not happen, and this surface is not a guarantee of lossless compliance
+capture. Monitor the database/writer failure path and retain the change/request evidence required
+by your organization. Secret values are omitted from secret audit records; that protection does not
+sanitize every business payload in other telemetry.
 
 ## Data-plane evidence
 

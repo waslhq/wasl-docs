@@ -6,8 +6,25 @@ icon: "bell"
 
 Every data-plane runtime boots structured logging. Export sinks are configured through
 `LOG_EXPORT_SINKS` (`stdout`, `file`, `http`, `elasticsearch`, `datadog`, `loki`, or `otlp`) with
-runtime-prefixed overrides. Raw HTTP sinks retry with backoff and write to a disk dead-letter path
-after exhaustion; an export failure must be visible rather than silently dropping an event.
+runtime-prefixed overrides. Configure export in the runtime environment and restart to apply it.
+Raw HTTP sinks retry with backoff and write failed batches to disk when dead-letter storage is
+available. Queue overflow, abrupt shutdown, or storage failure can still lose events; monitor export
+health as well as gateway health.
+
+## Choose a destination
+
+| Destination | Sink key |
+| --- | --- |
+| Container console | `stdout` |
+| Rotating local files | `file` |
+| Custom HTTP collector | `http` |
+| Elasticsearch | `elasticsearch` |
+| Datadog Logs | `datadog` |
+| Grafana Loki | `loki` |
+| OpenTelemetry Collector (gRPC) | `otlp` |
+
+Follow [Configure log export sinks](/operations/log-export) for complete settings, authentication,
+examples, defaults, verification, and recovery for each destination.
 
 ## Choose a sink
 
@@ -146,3 +163,6 @@ are pending rather than dropped; replay metrics count new DB inserts, not acknow
 The audit-only endpoint performs no DB query, avoiding pool waits during an outage; the combined
 `/metrics` also exports the signals after its runtime-inventory query. Restrict both endpoints to operators.
 Read [audit delivery and recovery](/security/audit-incident) before repairing or removing evidence.
+
+For actual Studio rule fields, units, SLA targets, history, and acknowledgement, follow
+[Configure alerts and service objectives](/operations/alerts).

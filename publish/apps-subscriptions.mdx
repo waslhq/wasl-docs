@@ -1,0 +1,77 @@
+---
+title: "Manage App access and subscriptions"
+description: "Approve consumer access, issue credentials, change Plan snapshots, revoke, and verify."
+icon: "id-card"
+---
+
+Use **Publish → Developers** for consumer ownership and **Publish → Apps** for an App's profile,
+Product/Plan subscriptions, and credentials. An App key is different from a Studio user session and
+from the identifier of the credential record.
+
+## Establish a consumer contract
+
+1. Verify the intended Product is active, its Plan is usable, and its selected surface is deployed
+   to the permitted fleet. Review [Products and Plans](/publish/products-plans).
+2. Select/create the consumer developer in the correct tenant and managed Portal when applicable.
+3. Create the App with an accountable owner and only the required Product subscriptions.
+4. Select an explicit Plan when the Product requires one. Inspect pending/active/rejected state
+   rather than assuming App creation approved every subscription.
+5. Review requests using the corresponding Product/Portal/App workflow and verify the recorded decision.
+
+REST, AI, Event, and MCP selectors differ. Review API operations, fleet scope, public model aliases,
+Event endpoints, or tool grants as appropriate. A permitted Product name alone is not a complete
+runtime contract.
+
+## Issue and verify a credential
+
+In the App's **Credentials** workspace choose the supported credential type, then generate it.
+Capture the one-time key value or client secret in a protected secret store. A displayed Key ID can
+identify a record for revocation/audit but cannot authenticate. A hidden/unavailable historical key
+value is not a reason to send its ID as `x-api-key`; issue a replacement under the permitted workflow.
+
+Call the deployed consumer endpoint using its required header/bearer format. Verify:
+
+- The intended operation succeeds and its backend effect is correct.
+- A missing/revoked credential is rejected.
+- An operation/model/tool outside the subscription selector is denied or absent from the permitted catalog.
+- An unrelated tenant/Portal/App cannot access the resource.
+
+Use [surface authentication](/authentication); different gateways can require different request
+contracts. App credentials do not authorize Studio management APIs.
+
+## Change access deliberately
+
+An existing subscription uses its captured Plan snapshot. Editing the Plan for future subscriptions
+does not silently change all existing Apps. Review the effective subscription before changing its
+Product/Plan choice or approval state. Record the prior selectors/limits, the intended new snapshot,
+its owner, and a rollback/containment decision. Apply the supported subscription workflow in your
+installed build and verify a fresh allowed and excluded request.
+
+Revoked MCP subscriptions have a reauthorization workflow in App detail. Review the new Plan/tool
+grant, rotate compromised credentials, and verify the effective access after reauthorization.
+Do not assume the same restore action exists for every subscription type/state.
+
+## Rotate or revoke
+
+1. Generate a replacement credential with the same intended access boundary.
+2. Store it securely, update the client, and verify a governed request.
+3. Revoke the old credential and verify rejection on a fresh request.
+4. Inspect subscription/grant status separately when access must be fully removed.
+
+Revoking one credential does not revoke other credentials on the App. Revoking a subscription does
+not stop a request or backend effect that already completed. If containment must cover the whole
+App, account for each credential and subscription, then verify the denied path and audit evidence.
+Follow [credential incident response](/security/credentials).
+
+## Diagnose access
+
+| Result | Boundary to inspect |
+| --- | --- |
+| 401 | Actual secret value, credential type/header, status, and expiry. |
+| 403 | App/subscription state, captured Plan selectors, grants, tenant, and fleet. |
+| 404 | Deployed route/path/hostname or filtered catalog; compare the surface's contract. |
+| 429 | Effective Plan/policy rate, quota, or concurrency limit; a new key does not add entitlement. |
+| Allowed credential but old limits | Existing Plan snapshot; apply an intentional subscription change. |
+
+Record safe App/credential IDs, scope, statuses, and correlation IDs; do not export secret values.
+Continue with [Portal onboarding](/publish/portal) and [entitlement resolution](/publish/entitlements).

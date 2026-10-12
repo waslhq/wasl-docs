@@ -1,0 +1,122 @@
+---
+title: "Worker schedules, retries, and recovery"
+description: "Create fleet-deployed schedules and handle overlap, cancellation, and dead-letter replay."
+icon: "calendar-days"
+---
+
+Schedules create durable Worker jobs. Creating a schedule in Studio does not deploy it to a fleet.
+Use a Developer or Admin session and a registered Worker attached to the intended fleet.
+
+## Create and deploy a schedule
+
+<figure>
+  <a href="/images/studio/worker-schedule.jpg" aria-label="Open screenshot at full size: Worker schedule form with cron, timezone, overlap policy and target revision selection">
+    <img src="/images/studio/worker-schedule.jpg" alt="Worker schedule form with cron, timezone, overlap policy and target revision selection" width="1504" height="864" />
+  </a>
+  <figcaption>Configure cron and timezone, then select the bundle, revision and Flow. Leaving revision blank resolves the deployed revision when a job is admitted. Select the image to view it at full size.</figcaption>
+</figure>
+
+1. Create a bundle with a bounded, idempotent Flow. Test it with a synthetic payload.
+2. Deploy the required bundle revision to the Worker fleet.
+3. Open **Design → Worker Schedules** and create a schedule with a stable ID, display name,
+   bundle/Flow target, cron expression, timezone, overlap policy, and JSON payload.
+4. Use the next-fire preview to check the intended local date and time. Save the schedule.
+5. Choose **Deploy**, select the intended Worker fleet, and confirm the Worker is configured
+   with the fleet identity shown by Studio.
+6. Confirm the schedule is enabled and has a next-fire time. Inspect the resulting job after it fires.
+
+For a first demonstration, use `*/5 * * * *`, timezone `UTC`, overlap **Skip**, and
+`{"demoId":"docs-schedule-1"}`. Expect one job at the next five-minute boundary, not immediately
+on save. Use **Run now** when you deliberately want an immediate test and confirm its result separately.
+A deployed, disabled schedule can still be run manually; disabled state pauses automatic occurrences.
+Leave Target Revision blank to test admission against the fleet deployment. The
+[JDBC Worker tutorial](/tutorials/worker-jdbc) uses this bounded verification path.
+
+## Cron and timezone
+
+Cron has five fields: `minute hour day-of-month month day-of-week`. There is no seconds field.
+
+| Expression | Meaning in the selected timezone |
+| --- | --- |
+| `*/5 * * * *` | Every five minutes. |
+| `0 9 * * 1-5` | Weekdays at 09:00. |
+| `30 2 1 * *` | First day of each month at 02:30. |
+| `@hourly`, `@daily`, `@weekly` | Standard hourly/daily/weekly aliases. |
+
+Numeric values, `*`, ranges, comma-separated lists, and steps are supported. Sunday is 0 or 7.
+When both day-of-month and day-of-week are restricted, matching uses OR. Use an IANA timezone
+such as `Asia/Riyadh`; the default is UTC. Do not substitute a guessed fixed offset for a region
+that uses daylight saving. Preview dates around timezone transitions before enabling a schedule.
+The scheduler advances from the current time after a due occurrence; do not assume it will replay
+every missed tick after downtime. Reconcile missed business periods using explicit idempotent jobs.
+
+## Overlap policy
+
+| Choice | Behavior | Use |
+| --- | --- | --- |
+| Skip | Do not enqueue when a prior occurrence is still active. | Avoid overlapping reports or maintenance. |
+| Queue | Enqueue occurrences even while prior work remains active. | Each occurrence represents required work; monitor backlog. |
+| Cancel prior | Request cancellation of the prior job and enqueue the new occurrence. | Superseding work with cooperative cancellation. |
+
+Cancel prior does not prove the old job has stopped before the replacement starts. Check
+`job.isCancelRequested()` between bounded operations and use backend idempotency/ownership controls.
+Queue can create a growing backlog when execution takes longer than the interval.
+
+## Retry behavior
+
+A job attempt and a schedule occurrence are different. Retryable failures retry the same job with
+its retry budget/backoff; terminal failures go directly to the DLQ. In Worker Flow code:
+
+```javascript
+if (!input || typeof input.demoId !== 'string') {
+  job.terminal('demoId is required');
+}
+if (job.isCancelRequested()) {
+  // Return before starting additional business work.
+  response.json({stopped: true});
+} else {
+  response.json({demoId: input.demoId, jobId: job.id, attempt: job.attempt});
+}
+```
+
+Use `job.retryable('safe reason')` for a known transient failure. Do not retry permanent validation
+errors or indiscriminately wrap every write in both Flow retries and Worker retries. Record a
+business idempotency key that remains stable across attempts and replays.
+
+Inline and whole-Flow retries share the [bounded retry allowance](/gateways/worker#shared-retries-and-keyed-admission).
+An unknown write outcome is terminal to automatic Worker recovery. For persisted unknown writes,
+use **Review and replay**, record a non-secret upstream reconciliation reference, and verify that
+replay is safe; Wasl records the operator assertion without validating its truth. Ordinary replay
+does not bypass this requirement. Keyed public jobs remain scoped to the admitting App/credential.
+
+## Cancel and inspect
+
+Use Studio job inspection or authenticated `GET /jobs/{jobId}` on the Worker consumer endpoint.
+`POST /jobs/{jobId}/cancel` requests cancellation. Poll to a terminal state rather than treating
+HTTP acceptance as completion. Running work cooperates; cancellation cannot reverse a backend side
+effect. Check the downstream record before deciding to compensate or replay.
+
+## Recover a dead-lettered job
+
+1. Read the job's safe error metadata, attempt history, target revision, and downstream effects.
+2. Fix the credential, deployment, backend, or input problem. Verify the fix using an isolated case.
+3. Confirm replay is safe for its business idempotency key; arrange compensation if required.
+4. Call `POST /jobs/{jobId}/replay` using the authorized consumer path or the corresponding Studio action.
+5. Track the returned replay job to completion and verify exactly the intended backend effect.
+
+Replay is for a dead-lettered job. Invalid state or a repeated replay can return a conflict;
+do not loop replay requests. Worker DLQ, broker dead-letter queues, and log-export dead letters
+have different recovery paths. See the [Worker API](/api-reference/worker/jobs).
+
+## Pause and retire
+
+Disable the schedule before maintenance or deletion and confirm no further occurrences are enqueued.
+Existing jobs need their own cancellation/drain decision. Deleting a schedule does not cancel its
+active jobs. Retire the bundle deployment and test credentials only after jobs are accounted for.
+
+## Diagnose a schedule that does not run
+
+Check enabled state, cron/timezone and next-fire preview, fleet deployment, registered Worker fleet
+identity, active bundle target, overlap suppression, and Worker health in that order. For a backlog,
+compare arrival rate with completed jobs and inspect backend latency, leases, retries, and DLQ counts.
+Continue with the [operations runbook](/operations/runbook).

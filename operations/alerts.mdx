@@ -1,0 +1,100 @@
+---
+title: "Configure alerts and service objectives"
+description: "Create metric rules and SLA configurations, verify firing, acknowledge, and retire test rules."
+icon: "triangle-exclamation"
+---
+
+Open **Observability → Alerts** for active alerts, history, alert rules, and SLA configuration.
+Use an authorized operator in a non-production tenant for initial tests. Record an owner and
+[runbook](/operations/runbook) outside the rule when those fields are not part of its editor.
+A UI field called SLA Configuration defines monitoring targets; it does not create a Wasl SLA.
+
+## Configure a metric rule
+
+<figure>
+  <a href="/images/studio/alert-rule-create.jpg" aria-label="Open screenshot at full size: Alert rule form with metric, operator, severity, threshold and time window">
+    <img src="/images/studio/alert-rule-create.jpg" alt="Alert rule form with metric, operator, severity, threshold and time window" width="1504" height="864" />
+  </a>
+  <figcaption>A metric rule combines the measurement, comparison, threshold and window. Verify firing and recovery after saving; this example has not been submitted. Select the image to view it at full size.</figcaption>
+</figure>
+
+1. Open **Alert Rules**, choose **Create Rule**, and give it a unique ID and descriptive name.
+2. Choose the metric, comparison operator, threshold, evaluation window in seconds, and severity.
+3. Describe the intended response, enable it, and save.
+4. Confirm the saved values and scope, then generate controlled traffic to verify evaluation.
+
+| Metric in the editor | Unit |
+| --- | --- |
+| Error Rate | Percent; 5 means five percent. |
+| Response Time avg | Milliseconds; this is an average, not p95. |
+| Request Rate | Requests per second. |
+| Service Availability | Percent. |
+
+Operators include greater than, less than, equals, and not equals. Choose a comparison appropriate
+for the metric: high error rate/latency versus low availability. Example saved rule fields:
+
+```json
+{
+  "id": "docs-high-error-rate",
+  "name": "Test error rate above five percent",
+  "metricPath": "wasl.requests.error_rate",
+  "operator": "GREATER_THAN",
+  "threshold": 5,
+  "evaluationWindowSeconds": 300,
+  "severity": "HIGH",
+  "description": "Inspect API metrics and a fresh correlation trace.",
+  "enabled": true
+}
+```
+
+Use the metric choices supported by the installed editor. Log-export failures, queue lag, Worker
+DLQ size, cost budgets, and other signals may require their own runtime/provider monitoring;
+do not assume every signal mentioned in a runbook exists in this rule selector.
+
+## Configure a service objective
+
+In **SLA Configuration**, choose **Create SLA** and set ID/name, service, optional endpoint, and
+one or more targets. Use the actual service/endpoint metadata emitted by your requests, not an
+invented label, and confirm matching telemetry before interpreting the rule.
+
+| Target | Unit and window |
+| --- | --- |
+| Availability | Percent and evaluation seconds. |
+| Latency | p95 milliseconds and evaluation seconds. |
+| Error rate | Percent and evaluation seconds. |
+
+Each target has its own severity. The form starts with 99.9% availability/1800 seconds,
+500 ms latency/900 seconds, and 1% error rate/600 seconds. These are editor defaults, not recommended
+objectives for every service. Choose objectives from the consumer contract and observed workload.
+Minimum windows in this form are 60 seconds. Do not mix gateway processing latency with full
+client/network/backend latency or job queue-to-completion time.
+
+## Verify firing and recovery
+
+1. Record the baseline metric, scope, threshold, and window.
+2. Use synthetic traffic or a temporary low threshold in a disposable rule; avoid disrupting a
+   production backend just to test an alert.
+3. Wait for the configured evaluation cycle, refresh **Active Alerts**, and inspect its metric,
+   current value, threshold, severity, and timestamp.
+4. Check **Alert History** with severity filtering and optional deduplication. A deduplicated view
+   can hide repeated firing; inspect the setting before counting incidents.
+5. Restore the test condition and confirm fresh metrics recover. Acknowledge the alert separately.
+6. Refresh again to verify persisted state, then disable/delete the disposable rule or SLA definition.
+
+Acknowledging an alert does not repair its cause or disable the rule. A success message or an
+optimistic removal from the list is insufficient; refresh and inspect the server-backed history.
+Configuring a rule does not by itself prove delivery to an email, chat, or external paging system.
+If your deployment connects notification channels, test that delivery separately with its owner.
+
+## Diagnose missing or noisy alerts
+
+- No alert: check the enabled state, tenant, actual metric emission, units, threshold comparison,
+  service/endpoint matching, and evaluation window.
+- Repeated firing: check whether the condition still holds, the history dedup setting, and the
+  difference between acknowledgement and recovery.
+- Low-volume noise: inspect the denominator/sample count before treating a percentage as an outage.
+- Missing notification: verify the actual deployment's notification integration; a firing Studio
+  rule is not a paging-delivery receipt.
+
+Correlate with [dashboards/reports](/operations/reports), [traces](/operations/traces), and
+[log-export health](/operations/log-export). Keep incident evidence redacted and bounded.

@@ -17,6 +17,13 @@ production use. Examples below use a dedicated demonstration table; run its SQL 
 
 ## Configure the connection
 
+<figure>
+  <a href="/images/studio/jdbc-connection.jpg" aria-label="Open screenshot at full size: New JDBC connection form with fleet, alias, URL, username and password fields empty">
+    <img src="/images/studio/jdbc-connection.jpg" alt="New JDBC connection form with fleet, alias, URL, username and password fields empty" width="1504" height="864" />
+  </a>
+  <figcaption>Select the fleet that will execute the Flow, then name the connection. The example leaves credentials empty; use the secret-reference forms described below. Select the image to view it at full size.</figcaption>
+</figure>
+
 Open **Design → Plugins**, select the installed JDBC plugin, and configure the intended fleet.
 If your Studio build labels this workspace **Integrations**, use its Installed Plugins page.
 Save this configuration, replacing the host, database, username, and secret reference:
@@ -117,6 +124,18 @@ Create a Flow(JS), paste the following script, and attach it to `GET /adapter-de
 SQL. Parameters represent values; they cannot safely select a table name, column, or sort direction.
 Use an allowlist when those choices must vary.
 
+The number of values must match the number of placeholders. If you change the SQL to a query
+without `?`, remove the previous parameters or use `params: []`:
+
+```javascript
+const rows = adapters.queryJson('wasl-jdbc', {
+  connection: 'ordersDb',
+  sql: 'SELECT id FROM wasl_doc_orders ORDER BY id',
+  params: []
+});
+response.json({ids: Array.from(rows).map(row => row.id)});
+```
+
 `query` and `queryJson` return rows, rather than the complete adapter result envelope. For JavaScript
 array methods, first use `Array.from(rows)`. For example:
 
@@ -168,10 +187,11 @@ transactional boundary. Do not assume two sequential `adapters.update` calls sha
 
 ## Test, deploy, and call
 
-1. Run each Flow test with the intended fleet selected and the connection configured.
-2. Add API-key and input-validation policies to the API test path; direct Flow tests bypass API policies.
-3. Preflight and deploy the chosen revision to that fleet.
-4. Publish the API to the Product/Plan used by your test App, then call the deployed route.
+1. In the API editor, select **Run a flow**, attach the saved Flow, and save the Draft.
+2. Run each Flow test with the intended fleet selected and the connection configured.
+3. Add API-key and input-validation policies to the API test path; direct Flow tests bypass API policies.
+4. Preflight and deploy the chosen revision to that fleet.
+5. Publish the API to the Product/Plan used by your test App, then call the deployed route.
 
 In a private shell, substitute your routed gateway URL and Portal-issued App key:
 
@@ -200,12 +220,26 @@ in [traces](/operations/traces); do not return a raw database exception to the c
 
 | Symptom | Check |
 |---|---|
+| Static response; trace contains no Flow or adapter events | Confirm the API uses **Run a flow**, links the intended saved Flow, and deploys that revision to the addressed fleet. A mock API does not execute the script. |
 | Adapter not found | Active tenant, installed plugin alias, and configuration for the executing fleet. |
+| JDBC connection not found; Studio test succeeds | Match the test fleet to the deployed request's fleet hostname or `X-Fleet` header. The connection name must exist in that fleet's plugin configuration. |
+| Parameter index/count error | Match `params` to the SQL's `?` placeholders in order; omit parameters or use `[]` when no placeholders remain. |
 | No suitable driver | JDBC URL, driver class, packaged driver, and configured driver paths on the runtime. |
 | Authentication or secret failure | Runtime secret availability and database account permissions. |
 | Pool wait timeout | Concurrent calls, pool maximum, borrow timeout, and database connection limits across replicas. |
 | Circuit open | Database health and recent query/update failures; allow recovery before repeating calls. |
 | Empty or unexpected rows | Selected database/schema, filter values, row changes from previous tests, and deployment revision. |
+
+When a trace contains only the API request and response, inspect execution mode before changing
+JDBC credentials. For a bundle created by an older build, an API may retain an enabled mock response
+after switching to a Flow. In an editable revision, select **Run a flow** and save **Update API**;
+then deploy that revision. Inspect a fresh deployed trace for the Flow event and adapter request/response.
+Editing a Draft does not change the previously deployed revision.
+
+For local requests to a plain `localhost` address, send `X-Fleet: <fleet-slug>` explicitly when
+checking a particular fleet. This also avoids older runtime builds that used `dev` as the adapter
+fallback while API routing selected `default`. A fleet header selects placement; it does not grant
+access or replace your App credential.
 
 SQL tracing can contain table names and input values. Apply your [masking and retention controls](/operations/traces)
 before enabling detailed diagnostics. Monitor pool active/idle/max gauges and operation latency.

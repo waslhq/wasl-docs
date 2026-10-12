@@ -21,16 +21,27 @@ App is the consumer identity that subscribes and receives a credential.
 
 ## Studio publication workflow
 
+<figure>
+  <a href="/images/studio/product-create.jpg" aria-label="Open screenshot at full size: Create Product identity form with fleet, access, status and subscription approval settings">
+    <img src="/images/studio/product-create.jpg" alt="Create Product identity form with fleet, access, status and subscription approval settings" width="1504" height="864" />
+  </a>
+  <figcaption>Define product identity and access first. Subscription approval is an admission decision for the App; it does not approve each individual API call. Select the image to view it at full size.</figcaption>
+</figure>
+
 1. Open **Publish → Products** and choose **Create Product**. Select REST, AI Gateway, Event Gateway,
    or MCP Gateway, then set the name, visibility, fleet scope, and description.
 2. Add API operations, AI routes/model profiles, Event endpoints, or MCP server/tool selectors.
-3. Create or edit the product's **Default Plan** with request/token quota, rate limit, cost cap,
-   allowed models, tool selectors, and subscription approval requirements. Plans have `active`,
-   `draft`, or `disabled` status.
+3. Configure **Default Plan Limits** in the Product editor. For REST, enter **Quota Limit**,
+   **Request Every**, and **Unit**, rather than treating placeholders as defaults. Saving the Product
+   creates or updates its Default Plan. AI and MCP Products expose additional surface-specific
+   token, cost, model or tool controls. Configure **Subscription approval required** if appropriate.
+   For per-second API traffic limits, attach a rate policy to the API. Plans also have `active`,
+   `draft`, or `disabled` lifecycle states; use an active Plan for a new subscription.
 4. Set Product Status to **Active** only after reviewing the selected publications and plan. The
    portal catalog uses the product's visibility and status; there is no separate "publish snapshot"
    button in Studio.
-5. Create or select an App under **Publish → Apps**, then assign the product and an active plan.
+5. Create or select an App under **Publish → Apps**, then assign the Product and verify its **plan**
+   selector shows **Default** or the intended active Plan.
    Studio-created subscriptions are active; Portal requests can remain pending until an operator
    approves or rejects them in Product Requests.
 6. Issue the credential mode that the target policy accepts (`x-api-key` for the normal API-key
@@ -101,6 +112,13 @@ Revoke credentials separately when a secret is compromised, then investigate the
 
 ## Surface selectors
 
+<figure>
+  <a href="/images/studio/product-operation-scope.jpg" aria-label="Open screenshot at full size: Product operation scope with specific API operations and broad bundle grants">
+    <img src="/images/studio/product-operation-scope.jpg" alt="Product operation scope with specific API operations and broad bundle grants" width="1504" height="864" />
+  </a>
+  <figcaption>Add specific operations for a narrow REST grant. Adding a bundle grants its included APIs; review scope and Plan limits before admitting consumers. Select the image to view it at full size.</figcaption>
+</figure>
+
 - **API:** bundle, API operation, method/path, and optionally fleet/environment placement.
 - **AI:** published route and public model aliases, with the Plan’s allowed models and applicable limits. A subscription snapshot does not freeze the serving route revision or provider configuration.
 - **Event:** endpoint, produce/consume operation, subscription, and contract.
@@ -165,3 +183,6 @@ identity and captured terms are retained on unchanged saves. Removing access kee
 API Gateway records the request-time subscription/Product/Plan selection in its existing consumer usage row. Changing a Plan or revoking/removing a subscription does not reassign previous recorded requests. Studio's authenticated `/api/analytics/consumer` report and `/api/analytics/consumer/export` filters use those stored Product/Plan IDs; a combined Product/Plan filter refers to the same recorded request. Portal shows the corresponding App breakdown under **Usage**.
 
 Old rows are not inferred from current subscriptions. Unknown selections stay **Unattributed**, and planless selections have no captured Plan. Names use current tenant catalog labels or retained IDs. Reporting remains best effort, with bounded top lists and request/error outcomes; quota reservations and commercial billing remain separate. See [analytics](/operations/analytics#consumer-product-and-plan-reports).
+
+Continue with [App/subscription management](/publish/apps-subscriptions) for approval, snapshot
+changes, credential verification, and revocation.

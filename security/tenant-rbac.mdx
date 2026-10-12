@@ -54,6 +54,36 @@ Every admission reads current database permissions; an unavailable store denies 
 changes affect the next admission, while already admitted work can finish and running traffic
 continues. Successful changes use the existing RBAC audit category and best-effort audit contract.
 
+## Choose a Studio role
+
+| Role | Intended responsibility |
+| --- | --- |
+| Super admin | Platform-wide administration and access to permitted tenants; keep this privilege limited. |
+| Tenant admin | Tenant users/access and administrative resource changes. |
+| Developer | Create/edit integrations and perform permitted development/deployment actions. |
+| Viewer | Inspect authorized resources without authoring changes. |
+
+Standard create/edit checks allow Developer or Admin; standard delete checks require Admin.
+Specific security, global configuration, and management endpoints can have stricter permissions.
+A disabled button is not the security boundary: verify that server-side requests enforce the intended
+role in the installed release. A consumer Developer record under Publish is separate from a Studio
+user's tenant role.
+
+## Onboard, change, and remove user access
+
+1. An authorized administrator creates/selects the user and grants access only to the required tenant.
+2. Assign the least role needed for that person's tasks; avoid super-admin merely to expose a missing menu.
+3. Have the user sign in, select that tenant, and verify an allowed read and the intended authoring action.
+4. With a disposable viewer account, verify a protected write is rejected and no partial resource is created.
+5. When responsibilities change, review all tenant memberships, apply the new role/revocation, and
+   verify both a fresh login and any existing session against the relevant protected action.
+6. Check [audit evidence](/security/audit-incident) and remove separately owned consumer credentials
+   if those also need to be retired.
+
+Do not assume a role edit revokes every existing session or an App credential. Account for session
+expiry/revocation behavior in your installed deployment and test the denied action explicitly.
+Do not delete business integrations just to remove a person's authoring access.
+
 ## Runtime behavior
 
 Wasl can resolve tenant context from a verified header, API key, subdomain, path, or configured
@@ -112,8 +142,9 @@ fleet-wide emergency-stop guarantee.
 - Valid tenant + developer: author within the selected tenant; release actions also require any configured bundle/fleet scope.
 - Valid identity, wrong tenant: expect `403` and no resource or usage disclosure.
 - Viewer attempting a mutation: expect `403`; the action should not create a partial deployment.
-- Missing tenant context: expect a typed `401`/`400` response from the selected surface rather than
-  a fallback to another tenant.
+- Missing tenant context: inspect the selected surface's tenant-resolution configuration. An
+  intentionally configured default tenant can resolve it; verify that this default is appropriate
+  and cannot override the authenticated identity.
 
 Check the selected tenant in Studio before retrying. If routing uses a wildcard hostname, verify
 the ingress forwards the host unchanged and does not expose the private control port.

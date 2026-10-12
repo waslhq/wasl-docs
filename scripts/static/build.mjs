@@ -32,6 +32,7 @@ for (const page of pages) {
 }
 await cp(join(root, 'logo'), join(out, 'logo'), { recursive: true });
 await cp(join(root, 'examples'), join(out, 'examples'), { recursive: true });
+await cp(join(root, 'images'), join(out, 'images'), { recursive: true });
 for (const asset of ['site.css', 'site.js', 'theme.js', 'search-utils.js']) {
   await cp(join(root, 'scripts/static', asset), join(out, 'assets', asset));
 }

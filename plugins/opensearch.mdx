@@ -1,0 +1,101 @@
+---
+title: "OpenSearch index and search"
+description: "Configure connections, run Flow JavaScript operations, and verify backend effects."
+icon: "magnifying-glass"
+---
+
+The `wasl-opensearch` connector is **Beta**. Qualify the installed plugin version against your backend,
+TLS, failure recovery, and workload before production. A simulation or connection test alone does
+not establish production readiness.
+
+## Prerequisites and setup
+
+Use a disposable backend resource and synthetic data for these examples. Install the signed
+plugin through [Marketplace](/plugins/marketplace), then open its fleet configuration in Studio.
+Select the same tenant and fleet you will use for Flow testing and deployment. Replace endpoint
+and credential placeholders in protected configuration; do not commit credentials into bundles.
+
+```json
+{
+  "connections": {
+    "demo": {
+      "baseUrl": "https://<search-host>:9200",
+      "username": "<search-user>",
+      "password": "<search-password>",
+      "indexPrefix": "docs-",
+      "connectTimeoutMs": 3000,
+      "requestTimeoutMs": 5000,
+      "maxConcurrentRequests": 4
+    }
+  }
+}
+```
+
+Run the connection test from the intended fleet. Confirm the runtime can reach the backend and
+that its identity has the required permissions. For remote endpoints, enable the backend's
+supported TLS configuration and verify certificates.
+
+## Flow JavaScript example
+
+Create a Flow with the following script, then run it with the configured fleet selected.
+`adapters.invoke` returns an envelope with `headers`, `attributes`, and decoded `payload`.
+Read business results from `.payload`; they are not top-level properties.
+
+```javascript
+const indexed = adapters.invoke('wasl-opensearch', {
+  connection: 'demo', operation: 'index', index: 'orders', id: 'docs-order-1',
+  document: {status: 'NEW', total: 12.5}
+});
+const found = adapters.invoke('wasl-opensearch', {
+  connection: 'demo', operation: 'get', index: 'orders', id: 'docs-order-1'
+});
+response.json({indexResult: indexed.payload, document: found.payload});
+```
+
+## Operations and results
+
+| Operation | Inputs | Decoded payload |
+| --- | --- | --- |
+| `index` | `index`, `id`, `document` | Backend index response |
+| `get` | `index`, `id` | Backend document response, including `_source` when found |
+| `search` | `index`, `query` body | Backend search response, including `hits` |
+| `delete` | `index`, `id` | Backend delete response |
+| `bulk` | `operations` action/document array | Backend bulk response with item results |
+
+## Behavior and limits
+
+- `indexPrefix` keeps configured indexes scoped; verify the actual backend index name before
+  cleanup. A prefix alone is not backend authorization.
+- Search uses a request body such as `{size: 10, query: {term: {status: 'NEW'}}}` in the
+  operation's `query` field. Bound `size` and review the field mapping for exact-match queries.
+- Search visibility follows backend refresh behavior. A successful index response does not
+  guarantee an immediate search match; direct GET is useful for this smoke test.
+- Bulk action metadata must specify the actual `_index`; do not assume `indexPrefix` rewrites
+  raw bulk actions. Bulk responses can contain failed items even when the overall HTTP call succeeds. Inspect
+  the backend `errors` and item statuses before treating the batch as completed.
+- Configure deep write probes only against a disposable probe index; basic connectivity does
+  not establish write privilege or application mapping correctness.
+
+## Verify and clean up
+
+Expect the GET `_source` to match the inserted document. Inspect the actual prefixed index in an
+authorized backend client. Delete only `docs-order-1`, then confirm it is absent. Remove the
+entire demo index only if you created it exclusively for this example.
+
+After the isolated test, create a revision and [deploy it](/build/deployments) to the intended fleet.
+Repeat the operation through the actual gateway or Worker path with a consumer credential and
+check the backend side effect. Record the serving revision and correlation ID. Studio success
+alone does not prove runtime placement or consumer access.
+
+## Troubleshoot
+
+| Symptom | Check |
+| --- | --- |
+| Connection name not found | Named profile, installed plugin scope, active tenant, and fleet. |
+| Access denied | Resolved credential and backend resource permissions; do not widen tenant access. |
+| Timeout or capacity exhausted | Backend latency, request bounds, connection limits, and replica count. |
+| Empty results | Actual resource, filters, acknowledgement state, and backend data. |
+| Works in Studio only | Runtime plugin availability, fleet binding, deployed revision, and egress. |
+
+Use [traces](/operations/traces) and [structured log export](/operations/log-export) for diagnosis.
+Log resource names and safe error codes rather than credentials or message bodies.

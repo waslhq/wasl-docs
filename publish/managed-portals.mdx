@@ -1,0 +1,90 @@
+---
+title: "Manage a consumer Portal"
+description: "Configure catalog scope, access, branding, features, approval, and safe retirement."
+icon: "palette"
+---
+
+A managed Portal presents a tenant's selected Products and consumer experience. Create it under
+**Publish → Portals** using an authorized operator account. Keep runtime deployment and Product/Plan
+activation separate from Portal configuration.
+
+## Create a scoped Portal
+
+<figure>
+  <a href="/images/studio/portal-create.jpg" aria-label="Open screenshot at full size: Create Portal identity and branding form with private access and custom domain fields">
+    <img src="/images/studio/portal-create.jpg" alt="Create Portal identity and branding form with private access and custom domain fields" width="1504" height="864" />
+  </a>
+  <figcaption>Set the portal slug, access mode and branding, then configure exposure and verify the catalog as a consumer. A domain field alone does not configure DNS or TLS. Select the image to view it at full size.</figcaption>
+</figure>
+
+1. Choose **Create Portal** and set a display name and unique slug.
+2. Select visibility: **Private**, **Internal**, and **Partner** require sign-in; **Public** permits
+   the public experience. Choose **Draft** while reviewing configuration.
+3. Select only the Products intended for this audience. Prefer the consumer Product workflow over
+   advanced direct-publication fallback controls.
+4. Set title, brand name, logo/favicon URLs, colors, documentation/support links, and applicable
+   terms/privacy links. Use resources your audience can actually access.
+5. Review feature flags for registration, credential requests, interactive testing, and usage views.
+   Configure the credential-request approval mode deliberately.
+6. Save, review the product and access-request views, then activate when ready for the selected audience.
+
+A public catalog does not give an anonymous caller permission to invoke its gateway resources.
+An active Product, allowed Plan snapshot, App subscription, and credential still govern access.
+Disabling a visual feature is not a substitute for runtime authorization.
+
+## Configure the address
+
+For a test Portal, open the Portal frontend with `?portal=<slug>`. A valid managed Portal reference
+selects and locks its tenant context; do not add an unrelated tenant selector to bypass it.
+For a custom domain, save the hostname and configure DNS, TLS, and edge routing to the Portal service.
+Saving the domain does not provision DNS or a certificate automatically. Preserve the request host
+so the server can resolve the intended managed Portal. Use [Portal access patterns](/publish/portal).
+
+## Verify as a consumer
+
+1. In a signed-out browser, open the slug URL or mapped domain and check branding/catalog visibility.
+2. For restricted visibility, verify sign-in is required and an unrelated user cannot see protected data.
+3. Sign in as a disposable developer from the intended tenant/Portal. Confirm only the intended
+   Products appear and inspect the active Plan choices.
+4. Create/select an App, request its subscription/credential, and verify pending requests remain
+   pending until the required operator decision.
+5. After approval, store the one-time credential reveal securely and call the public runtime endpoint.
+6. Verify a wrong-tenant/unsubscribed App cannot invoke the same resource.
+
+Check the interactive tester separately: its spec, request base URL, consumer key, and CORS/proxy
+configuration must agree. An available tester or successful Portal login is not a gateway access test.
+If a notification webhook is configured, verify delivery separately using synthetic event data;
+saving its URL is not evidence that the receiver accepted a notification.
+
+## Manage requests and changes
+
+Review **product subscription requests** and **access/credential requests** in the Portal detail
+workspace. Check developer/App identity, selected Product/Plan, tenant, and intended audience before
+approving or rejecting. Do not widen the catalog to resolve a missing fleet deployment or a bad key.
+Plan changes do not silently rewrite existing subscription snapshots; use
+[the App lifecycle](/publish/apps-subscriptions) for deliberate access changes.
+
+Recheck signed-out and signed-in behavior after changing Products, visibility, feature flags,
+domain, or status. A disabled Portal and a revoked consumer credential are different controls;
+contain compromised runtime access through the credential/subscription workflow.
+
+## Retire a Portal
+
+Notify its owners through your normal change process, identify dependent developers/Apps and
+subscriptions, and provide an alternative access path where required. Disable the Portal first,
+verify its catalog/access behavior, and make a separate decision about credential/subscription
+revocation. Remove DNS/edge routing and disposable resources only when no consumers depend on them.
+Retain redacted change/audit evidence. Portal removal is not a bundle undeployment or backend cleanup.
+
+## Troubleshoot
+
+| Symptom | Check |
+| --- | --- |
+| Wrong tenant or brand | Portal slug/domain resolution, record status, and forwarded host. |
+| Product absent | Selected Portal Products, Product visibility/status, Plan availability, and user access. |
+| Key request pending | Approval mode, request status, and operator review. |
+| Key works nowhere | Credential value/status, subscription, deployed fleet, and runtime hostname. |
+| Tester fails in browser only | Published request URL, spec, CORS policy, and configured proxy; compare a local client. |
+
+Continue with [consumer onboarding](/publish/consumer-onboarding) and
+[entitlement diagnosis](/publish/entitlements).

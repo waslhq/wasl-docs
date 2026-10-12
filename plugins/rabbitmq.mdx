@@ -1,0 +1,119 @@
+---
+title: "RabbitMQ publish, consume, and acknowledge"
+description: "Configure connections, run Flow JavaScript operations, and verify backend effects."
+icon: "envelope"
+---
+
+The `wasl-rabbitmq` connector is **Beta**. Qualify the installed plugin version against your backend,
+TLS, failure recovery, and workload before production. A simulation or connection test alone does
+not establish production readiness.
+
+## Prerequisites and setup
+
+Use a disposable backend resource and synthetic data for these examples. Install the signed
+plugin through [Marketplace](/plugins/marketplace), then open its fleet configuration in Studio.
+Select the same tenant and fleet you will use for Flow testing and deployment. Replace endpoint
+and credential placeholders in protected configuration; do not commit credentials into bundles.
+
+```json
+{
+  "publishers": {
+    "demo-publisher": {
+      "host": "<rabbit-host>",
+      "port": 5672,
+      "username": "<rabbit-user>",
+      "password": "<rabbit-password>",
+      "virtualHost": "/",
+      "queue": "wasl.docs.demo",
+      "exchange": "",
+      "routingKey": "wasl.docs.demo",
+      "maxChannels": 4
+    }
+  },
+  "consumers": {
+    "demo-consumer": {
+      "host": "<rabbit-host>",
+      "port": 5672,
+      "username": "<rabbit-user>",
+      "password": "<rabbit-password>",
+      "virtualHost": "/",
+      "queue": "wasl.docs.demo",
+      "maxChannels": 4
+    }
+  }
+}
+```
+
+Run the connection test from the intended fleet. Confirm the runtime can reach the backend and
+that its identity has the required permissions. For remote endpoints, enable the backend's
+supported TLS configuration and verify certificates.
+
+## Flow JavaScript example
+
+Create a Flow with the following script, then run it with the configured fleet selected.
+`adapters.invoke` returns an envelope with `headers`, `attributes`, and decoded `payload`.
+Read business results from `.payload`; they are not top-level properties.
+
+```javascript
+const sent = adapters.invoke('wasl-rabbitmq', {
+  connection: 'demo-publisher', operation: 'publish',
+  payload: JSON.stringify({demoId: 'docs-order-1'})
+});
+const received = adapters.invoke('wasl-rabbitmq', {
+  connection: 'demo-consumer', operation: 'consume',
+  maxMessages: 1, autoAck: false
+});
+for (const message of received.payload.messages) {
+  // Perform and verify an idempotent business operation before acknowledging.
+  const ack = adapters.invoke('wasl-rabbitmq', {
+    connection: 'demo-consumer', operation: 'ack', messageId: message.messageId
+  });
+  if (!ack.payload.acknowledged) throw new Error('Acknowledgement failed');
+}
+response.json({published: sent.payload.published, count: received.payload.count});
+```
+
+## Operations and results
+
+| Operation | Inputs | Decoded payload |
+| --- | --- | --- |
+| `publish` / `send` | Publisher `connection`, `payload`, optional `queue`, `routingKey` | `published`, `messageId`, `queue`, `exchange` |
+| `consume` / `receive` | Consumer `connection`, `maxMessages`, `autoAck` | `messages`, `count`; each message has `messageId`, `payload`, `deliveryTag` |
+| `ack` | Same consumer `connection`, returned `messageId` | `acknowledged`, `queue` |
+
+## Behavior and limits
+
+- Consumption defaults to **auto-acknowledgement**. Set `autoAck: false` when work must succeed
+  before acknowledgement.
+- Manual acknowledgement uses the returned `messageId`, not a caller-supplied delivery tag.
+  Keep consumption and acknowledgement on the same consumer instance; do not assume another
+  replica can acknowledge its deliveries.
+- Broker acknowledgement does not make a downstream write exactly-once. Use a business
+  idempotency key and expect redelivery after failure.
+- Broker DLX/dead-letter queues and the Worker job DLQ are separate. Configure and test each
+  independently; a queue name does not create a dead-letter policy.
+
+## Verify and clean up
+
+Use a dedicated empty queue. Expect `published: true` and `count: 1`. Confirm the broker's unacked
+count falls after the acknowledgement. Test failure before acknowledgement with a synthetic
+message and verify redelivery on consumer recovery. Delete only the disposable test queue after
+closing its consumers; never purge a shared queue for this demonstration.
+
+After the isolated test, create a revision and [deploy it](/build/deployments) to the intended fleet.
+Repeat the operation through the actual gateway or Worker path with a consumer credential and
+check the backend side effect. Record the serving revision and correlation ID. Studio success
+alone does not prove runtime placement or consumer access.
+
+## Troubleshoot
+
+| Symptom | Check |
+| --- | --- |
+| Connection name not found | Named profile, installed plugin scope, active tenant, and fleet. |
+| Access denied | Resolved credential and backend resource permissions; do not widen tenant access. |
+| Timeout or capacity exhausted | Backend latency, request bounds, connection limits, and replica count. |
+| Empty results | Actual resource, filters, acknowledgement state, and backend data. |
+| Works in Studio only | Runtime plugin availability, fleet binding, deployed revision, and egress. |
+
+Use [traces](/operations/traces) and [structured log export](/operations/log-export) for diagnosis.
+Log resource names and safe error codes rather than credentials or message bodies.

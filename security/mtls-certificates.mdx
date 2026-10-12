@@ -50,6 +50,31 @@ stale local copy before declaring every replica rotated. An unavailable DB-only 
 then recovers once valid material is available. This does not qualify Vault/KMS leases, multi-host
 propagation deadlines, CRL/OCSP or native listener keystore refresh.
 
+## Import and rotate a tenant certificate
+
+<figure>
+  <a href="/images/studio/certificate-create.jpg" aria-label="Open screenshot at full size: Certificate import form separating a public trust anchor from a client mTLS identity">
+    <img src="/images/studio/certificate-create.jpg" alt="Certificate import form separating a public trust anchor from a client mTLS identity" width="1504" height="864" />
+  </a>
+  <figcaption>Choose the certificate purpose before importing material. A publisher trust anchor requires only the public certificate; follow the mTLS steps for a client identity. Select the image to view it at full size.</figcaption>
+</figure>
+
+1. Open **Security → Certificates**, select the correct tenant, and choose the intended import kind.
+2. For a trust anchor, import the public certificate/chain and record its fingerprint and owner.
+   For an outbound client identity, import the certificate plus protected private key through the
+   supported editor; do not put the key in a bundle, ticket, or browser transcript.
+3. Verify subject/issuer, validity dates, fingerprint, and intended use before selecting the certificate
+   reference on its consuming target/provider configuration.
+4. Run a connection test and a deployed request from each intended fleet. An inventory entry alone
+   does not attach the certificate to every runtime truststore or enable inbound mTLS.
+5. For rotation, import the replacement under a new reference, update its consuming bindings, verify
+   the new identity, and retain the old trust/identity for the required overlap window.
+6. Remove the old reference only after checking dependent bindings and verifying the replacement.
+
+Trust anchors, outbound client identities, plugin publisher certificates, and inbound client CAs
+have different purposes. Do not broaden a server/client truststore to resolve an unrelated publisher
+signature problem. Private keys require a protected backup/rotation plan independent of public PEM.
+
 ## Prerequisites
 
 - A certificate authority and rotation process owned by your platform team.

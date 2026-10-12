@@ -27,3 +27,12 @@ test('published module returns normalized JSON and rejects its documented invali
   assert.throws(() => exports.run({}, {}), /customerId is required/);
   assert.equal(json(exports.run({customerId: 42}, {})).countryCode, 'SA');
 });
+
+test('canonical Canvas expression defaults null fields but does not imply required-ID validation', () => {
+  const flow = JSON.parse(guide.match(/```json\n([\s\S]*?)```/)[1]);
+  const mapping = flow.plan.steps.find(step => step.type === 'transform');
+  for (const input of [{}, {name: null, country: null}]) {
+    const output = json(new vm.Script(mapping.expression).runInNewContext({input, state: {}}, {timeout: 1000}));
+    assert.deepEqual(output, {displayName: '', countryCode: ''});
+  }
+});

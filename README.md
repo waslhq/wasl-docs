@@ -30,6 +30,37 @@ The site includes search with matching sections and excerpts, a keyboard shortcu
 and light/dark themes. Pages remain readable without JavaScript; search and rendered diagrams
 require JavaScript. Preview through HTTP rather than opening `index.html` as a local file.
 
+## Maintain Studio screenshots
+
+Public captures live in `images/studio/` and are copied into `dist/images/`. Use native MDX
+`figure`, linked `img`, and `figcaption` markup so screenshots remain portable to Mintlify and
+independent static hosting. Include meaningful alt text and explain the relevant control, state,
+or result in the caption. Prefer task-local screenshots over a separate image gallery.
+
+Capture actual Studio views with synthetic examples or empty configuration forms. Do not publish
+credentials, private keys, personal account information, internal SQL/schema details, or actual
+customer payloads. Inspect the saved image after capture: check framing, rendered fonts, dialog
+animations, and the visible background. Name JPEG captures `.jpg`; do not relabel their bytes.
+
+`meta/screenshots.json` records the capture date, Wasl commit, image digest, public uses, and
+fingerprints of relevant UI sources. This maintainer record is excluded from the published site.
+
+```bash
+npm run check:screenshots
+npm run check:screenshots -- --wasl-root /path/to/wasl
+```
+
+Validation checks image bytes, captions, alt text, full-size links and manifest coverage. The source
+check flags changes in the watched UI files and shared theme sources; it does not detect every
+possible visual change or replace human review. The hosting-artifact workflow runs both source
+and screenshot checks against its selected Wasl checkout.
+
+When a capture is flagged, open the affected task in that build, compare the screenshot with the UI
+and instructions, and recapture as needed. After visual and public-content review, update its digest,
+date, source commit and fingerprints, and record the affected guide review in
+`meta/implementation-audit.json`. Do not update fingerprints merely to silence a failure. Run
+`npm run test:site` at both root and path-prefix hosting locations before publishing.
+
 The source remains compatible with Mintlify. Its optional preview and link checker are:
 
 ```bash
@@ -137,7 +168,7 @@ changes. Live connector qualification remains a separate check in the Wasl sourc
 - `gateways/` and `api-reference/`: runtime operation and consumer wire contracts, including A2A Preview.
 - `governance/`: AI providers, AI Systems, AI/MCP governance.
 - `plugins/` and `security/`: integration development, tenant identity, credentials, secrets, and egress.
-- `operations/`: production, recovery, fleets, traces, usage, AI investigation, and troubleshooting.
+- `operations/`: production, recovery, fleets, traces, usage, AI investigation, log sink configuration, and troubleshooting.
 - `reference/`: ports, configuration, support boundaries, terminology, and documentation map.
 - `meta/`: maintainer provenance and design notes; never copied into the static site.
 - `scripts/static/`: the MDX renderer, site assets, builder and local preview server.

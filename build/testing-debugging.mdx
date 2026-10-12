@@ -16,6 +16,11 @@ A passing isolated Flow test does not prove API authentication, fleet placement,
 | **API policies + flow** | Selected API policy chain plus Flow in the test context. | Public ingress and the revision currently served by a gateway. |
 | Deployed API request | Actual route, fleet, revision, consumer access, and response. | Untested inputs, other replicas, or future backend health. |
 
+**Direct · flow only** passes the path as request metadata but does not match an API route to
+populate `request.pathParams`. Use **API policies + flow** with the linked API and a concrete path
+to verify `{id}` extraction, then repeat through the deployed gateway. An absent or null `id`
+in a direct-test response does not by itself prove the deployed route is broken.
+
 ## Run a useful Studio test
 
 Running an API Flow test requires developer or administrator access. Viewers can inspect
@@ -139,6 +144,17 @@ because a Flow can create downstream data.
 The target bundle, Flow, linked API, targets, and policies must already exist. Replay calls
 Studio's authenticated execution path; it is not a deployed gateway ingress test.
 
+## Verify the deployed path before promotion
+
+After [deployment](/build/deployments) and [publication](/publish/products-plans), repeat your key
+cases against the public gateway base URL using an App credential. Record the serving revision,
+fleet, status, stable response fields, latency, and correlation ID. Include missing-credential and
+excluded-operation checks in a test environment. Verify downstream side effects separately.
+
+The command-line fixture runner tests Studio execution. Use your HTTP/API test client against the
+gateway for ingress verification; a successful fixture replay cannot substitute for this step.
+Retest after promotion and rollback because connection bindings and serving revisions can differ.
+
 ## A practical test matrix
 
 | Case | Assertion |
@@ -169,6 +185,13 @@ tests after source changes.
 Continue with [traces](/operations/traces), then [deployment verification](/build/deployments).
 
 ## Test a Canvas Flow
+
+<figure>
+  <a href="/images/studio/flow-test.jpg" aria-label="Open screenshot at full size: Canvas direct Studio test panel with viewer execution guidance">
+    <img src="/images/studio/flow-test.jpg" alt="Canvas direct Studio test panel with viewer execution guidance" width="1280" height="720" />
+  </a>
+  <figcaption>Canvas Test uses Direct Flow in Studio with the selected fleet dependencies. A viewer can inspect permitted evidence but cannot execute a fresh test; test the API policy chain and deployed ingress separately. Select the image to view it at full size.</figcaption>
+</figure>
 
 [Canvas Test](/build/flow-canvas#test-inspect-and-release) runs real connector calls in the selected
 fleet. Inspect a task or iteration's bounded, redacted captures, save module edits before running,

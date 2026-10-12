@@ -23,8 +23,10 @@ schedules, listener fan-out, and dead-letter queue (DLQ) handling.
 ## Headers
 
 <ParamField header="Authorization" type="string" required>
-  `Bearer <portal-issued-app-key>`. The App must be subscribed to the target bundle, otherwise the
-  request returns `403`.
+  `Bearer <portal-issued-app-key>`: the Portal App API key value, not an arbitrary OAuth JWT or
+  Studio session cookie. Managed bundle access requires an active REST Product bundle publication
+  and App subscription for the fleet. Operation-only publication does not grant this pathless
+  invocation. Unmanaged bundles retain legacy valid-tenant-key access. Studio has no Worker Product type.
 </ParamField>
 <ParamField header="Content-Type" type="string">
   `application/json`.
@@ -72,7 +74,7 @@ curl -s -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8093/jobs" \
 | Code | Meaning |
 | --- | --- |
 | `401` | Missing or invalid App credential. |
-| `403` | App not subscribed to the target bundle. |
+| `403` | Missing tenant identity or denied managed bundle/fleet entitlement. |
 | `409` | Replay is unavailable for the current job state. |
 | `422` | `target_not_deployable` — unpinned target has no active deployment on the Worker fleet. |
 
@@ -86,7 +88,7 @@ status or proof of upstream rollback. Reconcile before replay; see
 - The bare localhost URL is a local-runtime shortcut; use the tenant/fleet hostname at the edge.
 - Use Worker when retries, leases, or DLQ semantics matter, or when a client request should not
   wait for the work.
-- See the [Worker guide](/gateways/worker) and [Event to Worker tutorial](/tutorials/event-worker).
+- See the [Worker guide](/gateways/worker) and [JDBC Worker tutorial](/tutorials/worker-jdbc).
 
 Cancellation is cooperative for work already running. A cancellation request does not roll back
 HTTP calls, database writes, or published events that completed before cancellation. Reconcile

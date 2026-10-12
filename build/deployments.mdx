@@ -10,6 +10,13 @@ This guide covers bundle revisions; [AI routes](/tutorials/ai-application) have 
 
 ## Select the revision before editing
 
+<figure>
+  <a href="/images/studio/bundle-revisions.jpg" aria-label="Open screenshot at full size: Viewer inspection of a Draft bundle revision">
+    <img src="/images/studio/bundle-revisions.jpg" alt="Viewer inspection of a Draft bundle revision" width="1280" height="720" />
+  </a>
+  <figcaption>A viewer can inspect the selected Draft and its source/governance. Authoring and deployment require the appropriate role; Draft lifecycle alone does not grant editing access. Select the image to view it at full size.</figcaption>
+</figure>
+
 Open **Design → Bundles**, choose the bundle, and use the header's revision selector. Review its
 number, Draft/Sealed state, copy origin when shown, and active fleets. Studio remembers the selected
 revision for this tenant and bundle in the browser.
@@ -81,10 +88,14 @@ storage rather than bypassing authorization. Existing policy governance checks s
 
 ## Preflight and deploy
 
-In **Operate → Deployments**:
+Open **Design → Bundles**, select the bundle and revision, then choose **Deploy to Fleets**.
+**Operate → Deployments** is the inventory and history view; open a bundle from there to make
+a deployment change.
 
 1. Select the saved bundle revision and intended API Gateway or Worker fleet.
-2. Run **Preflight** and review blocking checks and warnings. Check targets, adapter bindings,
+2. Review **Deployment readiness**: Studio runs preflight automatically when you select the
+   revision and fleet. Use **Recheck** after correcting dependencies. Review blocking checks and
+   warnings. Check targets, adapter bindings,
    scripts/resources, policies and runtime compatibility. Verify external dependencies from the
    runtime's network when preflight cannot establish their readiness.
 3. Deploy the reviewed revision. Studio sends the reviewed source token and observed fleet placement;
@@ -105,8 +116,11 @@ zero downtime. See [fleets and health](/operations/fleets).
 **Promote** by deploying the same Sealed revision to the next fleet after its own preflight. Review
 the destination's target, secret and adapter bindings; source can stay identical while backends differ.
 
-**Rollback** selects the previous distinct revision in that fleet's deployment history. Review the
-from/to numbers, perform the action and verify a fresh request. If you want another known-good
+**Rollback** selects the previous distinct revision in that fleet's deployment history. In the
+bundle header, use the rollback action next to the fleet's deployment badge. Studio preflights
+the previous revision and shows **Roll back deployment** with the from/to numbers. Resolve any
+blocking check before confirming **Roll back**, then verify a fresh request. The action is disabled
+without a previous deployment or write permission. If you want another known-good
 number, deploy that revision explicitly. Rollback does not change your selected editing Draft or
 modify either revision's source. If another release changed the observed placement, a stale
 rollback is rejected. Refresh the fleet history and review the new from/to numbers before retrying.
