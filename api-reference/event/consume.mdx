@@ -20,7 +20,9 @@ unauthenticated topic handle.
 ## Query parameters
 
 <ParamField query="subscriptionId" type="string" required>
-  A subscription id the App is entitled to use for this endpoint.
+  The Event subscription ID for this App and endpoint, obtained by an operator from Studio's
+  **Event Gateway → Subscriptions** after approval. It is different from the Product and Portal
+  Product-subscription IDs. The current consumer UI may require this operator handoff.
 </ParamField>
 
 ## Headers
@@ -31,7 +33,20 @@ unauthenticated topic handle.
 
 ## Response
 
-An SSE stream of records as they are produced:
+An SSE stream of records as they are produced. Its `id` has the form
+`<topic>-<partition>-<offset>`. Keep the complete ID and send it as `Last-Event-ID` on reconnect
+only after successfully processing that record. A single ID resumes one partition and is not a
+complete checkpoint for a multi-partition topic.
+
+For long-poll, the response has a `records` array. Each record contains `id`, `topic`, `partition`,
+`offset`, `timestampMs` and a `value` string for UTF-8 payloads (`valueBase64` for binary data).
+A JSON event is serialized inside that `value` string; parse it in your application. A Kafka key
+can appear when the broker record has one, but the HTTP produce endpoint does not accept a key parameter.
+
+Start a new consumer before producing the demonstration record. With no committed offset its
+group starts at latest; an empty first result does not prove the producer lost data.
+
+An SSE request:
 
 <RequestExample>
 
@@ -53,7 +68,22 @@ curl -N "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>/s
 | --- | --- |
 | `401` | Missing or invalid App key. |
 | `403` | App not subscribed, or subscription not entitled to this endpoint. |
-| `404` | Endpoint not published, or not deployed to the requested fleet. |
+| `404` | Endpoint/fleet not found or endpoint not deployed to the requested fleet. |
+| `405` | Endpoint does not allow consumption. |
+| `409` | Endpoint is not published. |
+
+## Delivery and reconnect limits
+
+Do not run overlapping SSE and poll requests for one subscription expecting an independent copy
+on each connection. Immediate SSE reconnect has been observed to stall until another reconnect.
+Retain processing checkpoints, close the old request and use monitored, bounded reconnect/backoff.
+This is an open delivery issue; a later connection can recover the record, and clients must handle
+duplicates. There is no exactly-once or global-order guarantee.
+
+Consume quotas record usage but do not currently deny reads at the configured limit. Revoked
+subscriptions reject new requests and an active SSE connection is closed after a subsequent
+authorization check. Broker retention and offsets bound available data; no configured replay-window
+enforcement is promised.
 
 ## Notes
 
@@ -62,6 +92,9 @@ curl -N "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>/s
 - See the [Event Gateway guide](/gateways/event) and [Verify and troubleshoot](/getting-started/verify).
 
 ## Long-poll and commit example
+
+Set `EVENT_BASE_URL` to the routed Event origin and `EVENT_KEY` to the approved App's secret, as
+in the [Event tutorial](/tutorials/event-endpoint#6-connect-the-consumer-before-producing).
 
 ```bash
 curl --fail-with-body "${EVENT_BASE_URL}/events/<endpoint-id>/subscriptions/<subscription-id>/records?max=50&timeoutMs=5000" \

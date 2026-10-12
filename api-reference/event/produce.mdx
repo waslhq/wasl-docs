@@ -18,12 +18,17 @@ broker; produce/consume policies run before broker interaction.
 
 ## Body
 
-<ParamField body="key" type="string">
-  Optional record key for partitioning.
-</ParamField>
-<ParamField body="value" type="object" required>
-  The record payload. The shape is validated against the event contract.
-</ParamField>
+The **entire request body** is the event value. For a JSON contract, send the JSON object that
+satisfies that contract. There is no special `key` or `value` wrapper, and the HTTP producer does
+not expose a client-selected Kafka key or partition. A field named `key` is ordinary payload data.
+
+```json
+{"eventId":"demo-001","orderId":"order-123","status":"created"}
+```
+
+Validation uses the endpoint's bound active contract or configured inline schema in Enforce mode.
+Only a [JSON Schema subset](/gateways/event#contract-and-governance-limits) is implemented;
+unsupported constraints such as `const` and `additionalProperties` are silently ignored.
 
 ## Headers
 
@@ -51,12 +56,14 @@ blindly retrying the produce request can duplicate the Kafka event.
 curl -s -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>/records" \
   -H "x-api-key: ${EVENT_KEY}" \
   -H 'Content-Type: application/json' \
-  -d '{"key":"order-123","value":{"status":"created"}}'
+  -d '{"eventId":"demo-001","orderId":"order-123","status":"created"}'
 ```
 
 </RequestExample>
 
-Batch produce is available at `POST /events/{endpointId}/records:batch`. It returns `200` when
+Batch produce is available at `POST /events/{endpointId}/records:batch`. Send a JSON array of
+event values or an object containing a `records` array. Each array element is itself the event
+value, with no `key`/`value` wrapper. The limit is 500 records per request. It returns `200` when
 all records succeed and `207` when records fail. Inspect each result; do not retry the entire batch
 merely because one record failed.
 
@@ -66,11 +73,23 @@ merely because one record failed.
 | --- | --- |
 | `401` | Missing or invalid App key. |
 | `403` | App not subscribed to the Event Product / Plan. |
-| `404` | Endpoint not published, or not deployed to the requested fleet. |
-| `422` | Payload failed the event contract validation. |
+| `400` | Malformed/empty payload, schema violation or configured schema byte limit exceeded. |
+| `404` | Endpoint/fleet not found or endpoint not deployed to the requested fleet. |
+| `405` | Endpoint does not allow produce. |
+| `409` | Endpoint is not published. |
+| `429` | Produce endpoint or subscription Plan quota exceeded. |
+| `503` | A required governance dependency is unavailable. |
+| `504` | Broker send timed out; acceptance may still occur later. |
+
+## Unknown write outcome
+
+A `504` or interrupted request does not prove Kafka rejected the event. The record can become
+visible after recovery. Preserve an application `eventId`, reconcile the broker/consumer result
+and use application deduplication before retrying. The gateway does not deduplicate HTTP produce
+by that field or provide a cross-Kafka/Worker transaction.
 
 ## Notes
 
 - The tenant/fleet hostname selects placement; `localhost:8091` is not a substitute for a routed
   tenant.
-- See the [Event Gateway guide](/gateways/event) for the full configuration path.
+- See the [Event Gateway guide](/gateways/event) for the configuration reference and the [complete Event tutorial](/tutorials/event-endpoint) for the step-by-step path.

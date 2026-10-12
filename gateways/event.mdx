@@ -7,6 +7,8 @@ icon: "webhook"
 The Event Gateway serves governed produce and consume endpoints on port `8091` with control APIs on
 `8191`. It fronts Kafka-compatible brokers and exposes HTTP, SSE, and long-poll flows.
 
+For the complete admin-to-consumer walkthrough, follow [Configure and consume an Event endpoint](/tutorials/event-endpoint). It includes the contract and policy JSON, approval handoff, runnable calls, expected results and cleanup.
+
 ## Configure the path
 
 <figure>
@@ -40,12 +42,22 @@ EVENT_KEY="<app-api-key-secret>"
 curl -s -X POST "${EVENT_BASE_URL}/events/<endpoint-id>/records" \
   -H "x-api-key: ${EVENT_KEY}" \
   -H 'Content-Type: application/json' \
-  -d '{"key":"order-123","value":{"status":"created"}}'
+  -d '{"eventId":"demo-001","orderId":"order-123","status":"created"}'
 ```
 
-Batch produce is available at `/events/<endpoint-id>/records:batch`.
+The whole HTTP body is the Kafka record value, validated against the bound contract. There is no
+special `{key,value}` envelope or client-selected Kafka key/partition. The `eventId` field is
+application data, not gateway deduplication. Batch produce accepts an array of event values or
+`{"records":[...]}` at `/events/<endpoint-id>/records:batch`; inspect each outcome before retrying.
+See [produce responses and errors](/api-reference/event/produce).
 
 ## Consume
+
+SSE uses the **Event subscription ID** for the authenticated App and endpoint. The operator finds
+it under **Event Gateway → Subscriptions** after Product approval; a Product ID or Portal
+Product-subscription ID is not interchangeable. Consumer pages may not expose it yet.
+Connect before sending your first example event: a fresh group starts at latest when no offset
+has been committed.
 
 SSE uses a subscription ID:
 
@@ -61,14 +73,54 @@ routed tenant in this guide.
 Long-poll uses `/events/<endpoint-id>/subscriptions/<subscription-id>/records`; commit offsets through the matching
 `/commit` endpoint. The subscription is an App entitlement, not an unauthenticated topic handle.
 
+## Contract and governance limits
+
+- **JSON Schema subset:** `type`, `required`, `properties`, object-form `items`, `enum`,
+  `minLength`, `maxLength`, `minimum`, `maximum`, `minItems`, `maxItems`, `pattern`, and selected
+  `format` checks (email, URI/URL, UUID, date, date-time). Format checks are basic shape checks,
+  not full semantic validation. `pattern` uses Java whole-string matching.
+- Unsupported keywords are silently ignored, including `const`, `additionalProperties`, `$ref`
+  and composition keywords. Use supported constraints, test rejection and perform any stronger
+  validation at another trusted boundary. The editor accepting a schema does not prove it is enforced.
+- **Enforce** rejects policy violations; **Observe** records optional policy violations while
+  allowing traffic. Portal-backed App/subscription authorization remains mandatory on the managed path.
+- `auth.required` in endpoint Policies JSON is an additional static-key policy, not the switch
+  that enables Portal App authentication. The [tutorial configuration](/tutorials/event-endpoint#3-create-the-endpoint-and-its-policies)
+  uses Portal authorization without enabling that separate policy.
+- Produce quotas enforce limits; consume quota settings currently account for usage without denying reads.
+- Compatibility is metadata; schema changes are not compared automatically. Existing broker records
+  are not revalidated. Avro/Protobuf, field filters and replay-window enforcement are not supported.
+- Consumers must handle at-least-once delivery and partition-local offsets. There is no global
+  ordering or exactly-once processing guarantee. Immediate SSE reconnect can stall until another
+  reconnect; keep checkpoints and use bounded reconnect/backoff. Do not assume overlapping streams
+  on the same subscription each receive all records.
+- A produce `504` can have an unknown outcome: the record may appear after broker recovery.
+  Reconcile application event IDs before retrying. Worker fan-out adds a separate non-atomic
+  enqueue boundary, reported through `kafkaAccepted` and `fanout`.
+
+## Studio round-trip setup
+
+**Test & evidence** needs a trusted fleet Event URL. An operator can register
+`labels.eventGatewayUrl` in fleet configuration. Its host must match the tenant/fleet local
+hostname or an explicit Studio allowance. For an isolated local setup with a registered
+`http://localhost:8091` URL, set `WASL_STUDIO_EVENT_TEST_ALLOWED_HOSTS=localhost` on Studio and
+restart it. This approves that exact host for the Studio tester; it does not configure consumer
+routing or Kafka connectivity. Use a narrow approved host in shared installations.
+
+With no registered URL, `WASL_STUDIO_EVENT_TEST_ALLOW_LOCALHOST=true` enables the explicit local
+resolver, which derives `http://<tenant-slug>.<fleet-slug>.localhost:8091`. It does not override
+an existing untrusted registered URL. Keep remote public URLs and fleet routing consistent with
+operator configuration. A `412` test prerequisite failure is not a passed data-plane round-trip.
+
 ## Troubleshoot
 
 - `404`: confirm the endpoint exists, is published, and is deployed to the requested fleet.
-- Validation error: compare the payload with the event contract.
+- `400` validation error: compare the whole body with the supported event contract checks.
+- `409`: the endpoint is not published. Archive removes placement; republish needs explicit redeployment.
 - Unauthorized: confirm the App is subscribed to the Event Product and the key is valid.
 - Empty stream: check broker health, topic records, and subscription offsets.
 
 ## Next steps
 
-Read [fleets and tenancy](/concepts/fleets-tenancy) for endpoint placement and
+Follow the [complete Event tutorial](/tutorials/event-endpoint), then read [fleets and tenancy](/concepts/fleets-tenancy) for endpoint placement and
 [Worker](/gateways/worker) for async fan-out after a successful produce.

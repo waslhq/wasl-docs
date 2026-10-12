@@ -38,6 +38,21 @@ allowlist. A missing allowance returns `412` before a request reaches the AI run
 This guide uses chat completions. Check [AI compatibility](/gateways/ai) before choosing an endpoint
 or model. Provider discovery is not evidence that every model supports every request shape.
 
+## Keep the identifiers and credentials separate
+
+| Item | Tutorial example | Used for |
+|---|---|---|
+| Provider profile | `support-provider` | Approved connection and provider secret reference |
+| Backing model | Discovered chat-compatible model | Physical model selected by the route |
+| AI route | `support-summary` | Provider selection and route policies |
+| Public Model ID | `support-chat` | The consumer's `model` value and Plan alias entitlement |
+| App key secret | Issued once to the consumer | Gateway authentication; never use the provider key |
+| Fleet | Your AI fleet slug | Route placement, public URL and Product scope |
+
+Choose unique profile/route/Product names if these exist. Keep a record of the selected route
+revision and fleet. Authoring a route does not deploy it; deploying does not publish an alias;
+publishing does not approve an App subscription.
+
 ## 1. Approve a provider profile
 
 Open the **AI Providers** workspace and add a profile such as `support-provider`. Choose the provider
@@ -57,9 +72,12 @@ In **AI Routes**, create a Chat route named `support-summary`. Under **Manage pr
 the approved profile and an endpoint-compatible discovered model. The provider model is different
 from the public alias you will publish later. Manual model IDs remain visibly unqualified.
 
-Configure:
+Start with one provider and one model. Save the route, open its policy/plugin controls and configure:
 
-- **Authentication:** API Key with App-based validation and the expected header.
+- **Authentication:** turn on **Attach Auth Policy**, select **API Key** under **Auth Policy Type**,
+  and use `x-api-key` as **Header Name**. This App-based mode also accepts the issued App key in
+  `Authorization: Bearer`. It does not require obtaining an OAuth token and does not store literal
+  keys on the route.
 - **Quota & Cost:** bounded usage and a daily cap, with a usable rate card or configured token rate.
 - **Guardrails and PII:** the controls needed for this application's data and output.
 - **Retry/fallback:** only the provider behavior you intend to allow; keep attempts bounded.
@@ -70,6 +88,10 @@ Configure:
 For a route bound to an AI System, register and review the system, bind the route, and complete
 required evaluations before the release gate. A fleet name such as `dev` does not itself bypass
 system governance. Follow [AI Systems and evaluations](/governance/ai-systems).
+
+For a first request, avoid adding RAG, semantic cache or fallback until the single-provider path
+works. Add each optional plugin with its own verification case; see [AI policy configuration](/policies/ai).
+Route plugins are separate from API Gateway bundle policy files and Event Policies JSON.
 
 Run **Provider configuration test** with a small maximum output, such as 64 tokens:
 
@@ -109,8 +131,17 @@ configuration outside that snapshot.
 
 Use the credential value, not **Key ID**. Studio can show the App API key value. The Portal shows
 **API key secret** only at creation; its later **Key ID** cannot authenticate. Credential formats can
-differ by issuance path, so use the exact issued secret without converting it or substituting a provider key. For self-service, expose the Product in the intended Portal and follow
-[consumer onboarding](/publish/consumer-onboarding).
+differ by issuance path, so use the exact issued secret without converting it or substituting a provider key. For self-service:
+
+1. Expose this Product through **Publish → Portals** on the intended managed Portal.
+2. Sign in to that Portal as a consumer and open **My apps**. Create an App, or open an owned App
+   and choose **Edit access**.
+3. Select the AI Product and its intended active Plan. Submit the request; wait for operator
+   approval if required. Issuing a credential alone does not approve subscription access.
+4. Open the App's credentials, create a temporary API key and save the one-time secret securely.
+5. Confirm the App's model catalog includes `support-chat` before invoking it.
+
+Follow [consumer onboarding](/publish/consumer-onboarding) for account and approval details.
 
 ## 5. Prove the consumer path
 
@@ -152,8 +183,20 @@ cookie as the model-call credential.
 
 ## 6. Check failure and recovery
 
-Try an unpublished model alias with the same App, then restore `support-chat` and confirm success.
-Unknown and unauthorized public aliases intentionally share `404 model_not_found`.
+Run these cases on the same serving revision, with small prompts and output bounds:
+
+| Case | Expected result and evidence |
+|---|---|
+| Approved App, `support-chat`, buffered request | `200`, usable `choices`, usage when supplied by the provider, and an investigation record |
+| Same request without App credentials | Authentication rejection, normally `401`, before a provider call |
+| Same App, unpublished or unauthorized alias | `404 model_not_found`; those aliases intentionally share one response |
+| Streaming request | OpenAI-shaped SSE; process usage-only frames and the completion marker |
+| Disposable key revoked, then fresh request | `401`; use another approved temporary key only if further tests are needed |
+
+After a negative alias test, restore `support-chat` and confirm success. If you add fallback,
+exercise an approved isolated failure and inspect the provider-attempt timeline; a successful
+response alone does not prove which provider served it. Do not intentionally exhaust a shared
+billing cap to test denial.
 
 | Symptom | Next check |
 |---|---|
@@ -176,13 +219,37 @@ Studio's stream result labels the preflight placement as **Selected runtime**. R
 can supply the observed revision, provider model, provenance ID, and priced cost after the stream
 ends. Unavailable evidence stays unavailable; a stream result alone does not complete readiness.
 
-For streaming, send `"stream": true`; clients must handle usage-only chunks without assuming
-`choices[0]` always exists. See [chat completions](/api-reference/ai/chat-completions).
+Use the variables from step 5 for a streaming call:
+
+```bash
+curl --no-buffer --silent --show-error \
+  "${WASL_AI_BASE_URL}/chat/completions" \
+  -H "Authorization: Bearer ${WASL_APP_API_KEY}" \
+  -H "X-Tenant-ID: ${WASL_TENANT_ID}" -H "X-Fleet: ${WASL_FLEET_SLUG}" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"support-chat","messages":[{"role":"user","content":"Summarize this synthetic parcel delay."}],"max_tokens":64,"stream":true}'
+```
+
+Clients must handle usage-only chunks without assuming `choices[0]` always exists, and detect a
+truncated connection. Inspect post-stream usage separately; configured/unpriced cost is not a
+provider invoice or proof of billing reconciliation. See [chat completions](/api-reference/ai/chat-completions).
 
 The Portal playground uses the fleet URL from connection details. The Portal operator must allow
 additional exact base URLs through `PORTAL_AI_GATEWAY_ALLOWED_BASE_URLS`; the configured
 `PORTAL_AI_GATEWAY_BASE_URL` is approved by default. An unapproved URL is a setup error, not a reason
 to silently test another runtime.
 
-Revoke temporary keys and remove disposable App access when finished. Continue with
-[AI Systems](/governance/ai-systems) or [MCP tools](/tutorials/mcp-served).
+## Clean up and extend
+
+Revoke temporary keys and verify a fresh call is denied. Remove disposable App access and undeploy
+only the tutorial route from the intended fleet if it is no longer needed. Keep required release,
+evaluation and request evidence. Do not disable a provider profile used by another route. Unset
+`WASL_APP_API_KEY` from each test shell and remove it from any temporary client environment.
+
+For embeddings, create an embeddings-compatible route/model and publish its own alias, then follow
+[the embeddings reference](/api-reference/ai/embeddings). A chat model is not automatically an
+embedding model. Use [models](/api-reference/ai/models) to inspect the App-visible catalog.
+[Responses](/api-reference/ai/responses), [async jobs](/api-reference/ai/jobs) and
+[feedback](/api-reference/ai/feedback) have separate Preview boundaries; do not assume the entire
+OpenAI API is implemented. Continue with [AI Systems](/governance/ai-systems) or
+[MCP tools](/tutorials/mcp-served) when those capabilities fit your application.

@@ -1,0 +1,239 @@
+---
+title: "Build a Flow JS database integration"
+description: "Create read and update APIs with validated inputs, parameterized JDBC, explicit responses, policies, deployment and consumer verification."
+icon: "code-branch"
+---
+
+This tutorial builds two synchronous API Gateway operations: look up a synthetic order and change
+its status. It covers the complete path from a fleet connection to a deployed consumer request.
+JavaScript validates and transforms data; the JDBC plugin performs parameterized SQL.
+
+For an unchanged upstream HTTP contract, use [direct proxy](/tutorials/direct-proxy). For background
+jobs, follow [Worker JDBC](/tutorials/worker-jdbc); the APIs here execute synchronously on API Gateway.
+
+## Before you begin
+
+- Have Studio, Portal-backed App credentials and a healthy API Gateway fleet in your tenant.
+- Use Developer/Admin authoring access and the required bundle/fleet release permissions. Arrange
+  operator help for plugin installation, database permissions, Product publication and approval.
+- Install the signed `wasl-jdbc` plugin using [Marketplace](/plugins/marketplace). These examples
+  need ordinary query/update support; they do not require the separate transaction candidate.
+- Have a disposable PostgreSQL database/schema and an account limited to this tutorial's tables.
+  Never use production data to learn the write path.
+- Configure `ordersDb` for the executing fleet using the exact [JDBC connection fields](/plugins/jdbc#configure-the-connection).
+  Test it in Studio. Make the driver, network route and secret reference available to API Gateway
+  as well; Studio's environment does not automatically become the runtime's environment.
+
+The scripts below use `connection: 'ordersDb'`. This is the named connection inside `wasl-jdbc`,
+not the plugin ID, a fleet slug or a target-server alias.
+
+## 1. Prepare the synthetic database
+
+Ask the database owner to run this SQL in the tutorial database, using a dedicated schema.
+The runtime account needs schema usage, SELECT and UPDATE; it does not need schema creation rights.
+
+```sql
+CREATE SCHEMA IF NOT EXISTS wasl_tutorial;
+CREATE TABLE IF NOT EXISTS wasl_tutorial.orders (
+  id INTEGER PRIMARY KEY,
+  customer_name VARCHAR(80) NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  amount_cents INTEGER NOT NULL
+);
+INSERT INTO wasl_tutorial.orders (id, customer_name, status, amount_cents)
+VALUES (101, 'Example customer', 'OPEN', 4999)
+ON CONFLICT (id) DO NOTHING;
+SELECT id, customer_name, status, amount_cents
+FROM wasl_tutorial.orders WHERE id = 101;
+```
+
+**Check:** row 101 exists with `OPEN` and 4999 cents. The insert preserves an existing row. If a prior
+exercise changed its status, reset only this owned row deliberately before comparing results.
+The scripts qualify the schema explicitly; do not rely on JDBC's advertised `defaultSchema` field.
+
+## 2. Create the lookup Flow and API
+
+1. Open **Design → API Gateway → Bundles**, create `orders-integration`, and leave its base path empty.
+2. In **Flows**, choose **Create Flow**, name it `lookup-order`, and select the JavaScript authoring
+   option. Open **Implementation**, select the entry script and replace its starter code with the
+   script below. Save the script resource and keep the Flow's entry reference in this revision.
+3. Save, then create an API operation: **GET** `/orders/{id}`, execution mode **Run a flow**,
+   choose **Use existing flow** and link `lookup-order`. Save the API.
+
+```javascript
+(() => {
+  const rawId = String(request.pathParams.id || '');
+  const id = Number(rawId);
+  response.setHeader('content-type', 'application/json; charset=utf-8');
+  if (!/^[1-9][0-9]*$/.test(rawId) || !Number.isSafeInteger(id) || id > 2147483647) {
+    response.status = 400;
+    response.json({code: 'INVALID_ORDER_ID'});
+    return;
+  }
+
+  const rows = adapters.queryJson('wasl-jdbc', {
+    connection: 'ordersDb',
+    sql: 'SELECT id, customer_name, status, amount_cents FROM wasl_tutorial.orders WHERE id = ?',
+    params: [id]
+  });
+  if (rows.length === 0) {
+    response.status = 404;
+    response.json({code: 'ORDER_NOT_FOUND'});
+    return;
+  }
+  const row = rows[0];
+  response.status = 200;
+  response.json({
+    order: {
+      id: row.id,
+      customerName: row.customer_name,
+      status: row.status,
+      amountCents: row.amount_cents
+    }
+  });
+})();
+```
+
+This deliberately maps database column names to a public response. `params` binds data; never
+concatenate caller input into SQL. An empty result becomes `404`. A database failure throws and
+must remain a failure; do not convert it to an empty successful result. Amounts remain integer cents.
+
+**Check:** the API shows **Run a flow** and references `lookup-order`, rather than a mock response
+or a direct proxy. Review [Flow bindings](/build/flow-js) if your editor starts with sample code.
+
+## 3. Create the status-update Flow and API
+
+Create a second JavaScript Flow named `update-order-status`, paste this script and save it. Create
+**POST** `/orders/status`, select **Run a flow**, and attach `update-order-status`.
+
+```javascript
+(() => {
+  const body = request.body || {};
+  const id = body.orderId;
+  const status = body.status;
+  response.setHeader('content-type', 'application/json; charset=utf-8');
+  if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647 ||
+      !['OPEN', 'SHIPPED', 'CANCELLED'].includes(status)) {
+    response.status = 400;
+    response.json({code: 'INVALID_ORDER_STATUS'});
+    return;
+  }
+
+  const result = adapters.update('wasl-jdbc', {
+    connection: 'ordersDb',
+    sql: 'UPDATE wasl_tutorial.orders SET status = ? WHERE id = ?',
+    params: [status, id]
+  });
+  response.status = result.updated > 0 ? 200 : 404;
+  response.json(result.updated > 0
+    ? {orderId: id, status, updated: result.updated}
+    : {code: 'ORDER_NOT_FOUND'});
+})();
+```
+
+The update result uses `updated`, not `rowsAffected` or a nested `body`. This example is one database
+call. Separate adapter calls are not one transaction, and HTTP plus SQL is not distributed ACID.
+Do not automatically retry a write after an unknown outcome. Re-read the row and reconcile first.
+Setting a status twice is safe for this simple table, but real triggers or downstream side effects
+may require a stronger idempotency design.
+
+## 4. Attach the same policies to both APIs
+
+Use [create and attach policies](/tutorials/direct-proxy#3-create-and-attach-policies) to create
+`app-key` (`auth.apikey`) and `request-size` (`security.sizelimit`, 16384 bytes) in this bundle.
+Attach them to **Proxy Request** on **both** operations, or create one Policy Set and apply it
+as the bundle baseline. Inspect **Effective execution order** on each API.
+
+Keep input validation in the Flow even when adding a schema policy. Add your approved
+[rate and quota policies](/policies/limits-resilience) with explicit limits. The Event endpoint's
+Policies JSON and AI route plugins are different configuration surfaces; do not paste them here.
+
+## 5. Test the saved revision in Studio
+
+Open the lookup Flow's **Test** panel, select the intended fleet and **API policies + flow** with
+the linked GET API and concrete path `/orders/101`. Include any bundle base path if you chose one.
+Add `x-api-key` after issuing the App key in step 6. Direct Flow mode does not match `{id}` from a
+URL, so this lookup deliberately rejects a missing path parameter in **Direct · flow only**.
+
+The POST Flow can be tested directly with a JSON body to check JDBC connectivity and validation,
+but that bypasses inbound policies. It writes to the test database even before deployment.
+
+Save separate cases and assertions:
+
+| Operation and input | Expected result |
+|---|---|
+| GET `/orders/101`, authorized | `200`, `order.id: 101`, `order.amountCents: 4999` |
+| GET `/orders/not-a-number`, authorized | `400 INVALID_ORDER_ID`; no query |
+| GET `/orders/999999`, authorized | `404 ORDER_NOT_FOUND` if the row does not exist |
+| POST `{"orderId":101,"status":"SHIPPED"}`, authorized | `200`, `updated: 1`; database row changes |
+| POST `{"orderId":101,"status":"UNKNOWN"}`, authorized | `400 INVALID_ORDER_STATUS`; row unchanged |
+| Either API without the key in API-aware mode | Authentication rejection before JDBC work |
+
+Use the tester's status/body assertions. An intentional `400` or `404` is a contract result, not
+necessarily a JavaScript exception. Exported cases omit credential-like headers; re-enter secrets
+privately on replay. See [testing and debugging](/build/testing-debugging).
+
+## 6. Deploy, publish and issue a consumer key
+
+1. Save the Draft and note its number. Open **Deploy to Fleets**, select the API fleet and review
+   **Deployment readiness**. Repair missing plugin/connection/policy dependencies and **Recheck**.
+2. Deploy and confirm the serving revision and healthy runtime. A saved Draft alone is not serving.
+3. In **Publish → Products**, create an API Gateway Product for this fleet containing both
+   operations from `orders-integration`. Set explicit Default Plan limits, such as 100 requests
+   per day, and activate it.
+4. Expose it on the intended managed Portal if applicable. As a consumer, create an App, select
+   this Product and its active Plan, request access and complete approval when required.
+5. Issue a temporary App API key. Keep its one-time secret outside scripts, screenshots and Git.
+   See [consumer onboarding](/publish/consumer-onboarding) for the complete App workflow.
+6. Return to step 5 and run the API-aware cases using this key. Then verify real ingress below.
+
+## 7. Verify the deployed integration
+
+```bash
+API_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8090"
+APP_API_KEY="<app-api-key-secret>"
+
+curl --silent --show-error --include "${API_BASE_URL}/orders/101" \
+  -H "x-api-key: ${APP_API_KEY}"
+
+curl --silent --show-error --include "${API_BASE_URL}/orders/status" \
+  -H "x-api-key: ${APP_API_KEY}" -H 'Content-Type: application/json' \
+  -d '{"orderId":101,"status":"SHIPPED"}'
+
+curl --silent --show-error --include "${API_BASE_URL}/orders/101" \
+  -H "x-api-key: ${APP_API_KEY}"
+```
+
+For hosted deployments, substitute your public HTTPS base URL. Expect the first lookup to show
+the current row, the POST to report `updated: 1`, and the final lookup to show `SHIPPED`. Verify
+the row independently with the database owner. Repeat the invalid and missing-key cases from step 5
+and confirm the status remains unchanged.
+
+Enable detailed API tracing only for the synthetic test, capture a fresh correlation ID and open
+**Observability → Trace**. Look for the policy decision, Flow, JDBC call and final response. The
+deployed HTTP response and database effect together establish the result; a connection test alone does not.
+
+## Troubleshoot and recover
+
+| Symptom | Check |
+|---|---|
+| Mock body or no JDBC trace | API execution mode and Flow reference in the serving revision |
+| Invalid ID only in direct test | Direct mode does not extract API path parameters; select API policies + flow |
+| Connection/driver/secret error | Installed plugin, `ordersDb`, selected fleet and runtime environment |
+| Relation missing or permission denied | Correct database, schema-qualified SQL and least-privilege grants |
+| SQL parameter error | One value per `?`, in the same order; remove stale parameters when changing SQL |
+| `401`/`403` | Key value, App approval, Product operation selection, Plan and fleet |
+| Old behavior after save | Save did not deploy; compare Draft, selected revision and fleet |
+| Unknown write outcome | Re-read/reconcile the row before retrying; rollback does not undo data writes |
+
+For source changes, create a new Draft from the known-good revision, edit, repeat tests and deploy
+deliberately. Use [rollback](/build/deployments) for a code regression and recheck data separately.
+
+## Clean up and continue
+
+Restore the synthetic row if retaining the example, revoke the temporary key and undeploy the
+exercise bundle. Remove only the exercise's owned database rows/schema and unshared resources
+with the database owner. Unset `APP_API_KEY` and disable temporary detailed payload tracing.
+
+Continue with [HTTP target calls](/reference/flow/http), [JDBC query/update details](/plugins/jdbc),
+[Canvas mapping](/build/flow-canvas), or [AI application integration](/tutorials/ai-application).

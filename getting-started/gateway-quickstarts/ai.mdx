@@ -1,60 +1,61 @@
 ---
 title: "Quickstart: AI Gateway"
-description: "Send one governed OpenAI-shaped chat completion through an approved route"
+description: "Send one governed chat completion through an approved provider, deployed route, public model alias and App key."
 icon: "sparkle"
 ---
 
-Use this page to publish one governed AI route and send a single OpenAI-shaped request. The `model`
-must be present in the App subscription's frozen Plan catalog.
+This is the short path for an existing installation. Follow [Connect an AI application](/tutorials/ai-application)
+for complete configuration, permissions, approval, streaming, diagnostics and cleanup.
 
-## Set it up in Studio and Portal
+## Configure and publish
 
-<Steps>
-  <Step title="Configure an approved route in Studio">
-    1. Select the tenant and open **Design → AI Providers**. Create a provider profile using a secret
-       reference; do not paste a provider key into the route.
-    2. Open **Design → AI Systems** and create the accountable system record, then create an AI route
-       in **Design → AI Routes** that references the provider and system.
-    3. Evaluate/approve the route when required, then deploy it to an AI Gateway fleet through
-       **Operate → Deployments**.
-  </Step>
-  <Step title="Publish a deliberately small model catalog">
-    In **Publish → Products**, create an AI Product, add the route, and create an active Plan. Add
-    only the model profile you will send below, with token, rate, and cost caps appropriate for a
-    test.
-  </Step>
-  <Step title="Subscribe and issue a bearer in Portal">
-    Open the intended Portal, subscribe an App to the Product Plan, and issue the OAuth/App bearer
-    accepted by the route's authentication policy. Store it only in a private environment.
-  </Step>
-</Steps>
+1. Select the tenant and a healthy AI Gateway fleet. In **AI Providers**, create a profile with an
+   approved base URL and stored secret reference. Obtain approval and **Test connection**. The
+   reference must also resolve on the executing AI runtime.
+2. In **AI Routes**, create a Chat route, open **Manage providers** and select that profile and a
+   chat-compatible discovered model. Attach **API Key** authentication with App-based validation;
+   set bounded quota/cost terms and your required guardrails.
+3. If binding an AI System, register/review it and complete the evaluations required for the exact
+   route revision/model. Run **Provider configuration test** with a small prompt and output bound.
+4. Open the route's **Deploy** action, select the revision and AI fleet, then **Review release**.
+   Resolve blockers and apply the reviewed revision. A provider-only test is not deployment proof.
+5. In **Publish → Products**, create an AI Gateway Product for that fleet and route. Set
+   **Public Model ID** to `support-chat`, grant it under Plan **Consumer model access**, enter
+   explicit limits and activate the Product. Backing provider/model restrictions are separate.
+6. Expose the Product in the intended Portal. Create a consumer App, select the Product and active
+   Plan, complete approval if required, and issue a temporary App API key. Save its secret, not Key ID.
 
 ## Make the request
 
-```bash
-AI_TOKEN="<portal-issued-app-bearer>"
+Use the route's **Quick Start** connection details. For the API Key mode above, the App key value
+can be sent as bearer; it is not a provider key or an OAuth access token.
 
-curl -sS "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/chat/completions" \
-  -H "Authorization: Bearer ${AI_TOKEN}" \
+```bash
+WASL_AI_BASE_URL="https://<public-ai-host>/v1"
+WASL_TENANT_ID="<tenant-id>"
+WASL_FLEET_SLUG="<fleet-slug>"
+WASL_APP_API_KEY="<app-api-key-secret>"
+
+curl --silent --show-error --include "${WASL_AI_BASE_URL}/chat/completions" \
+  -H "Authorization: Bearer ${WASL_APP_API_KEY}" \
+  -H "X-Tenant-ID: ${WASL_TENANT_ID}" -H "X-Fleet: ${WASL_FLEET_SLUG}" \
   -H 'Content-Type: application/json' \
-  -d '{
-    "model": "<plan-allowed-model>",
-    "messages": [{"role": "user", "content": "Say hello in one sentence."}]
-  }'
+  -d '{"model":"support-chat","messages":[{"role":"user","content":"Say hello in one sentence."}],"max_tokens":64}'
 ```
 
-Expected result: an OpenAI-shaped `chat.completion` object with `choices` and, when reported by the
-provider, `usage`. Preserve the returned correlation headers when investigating a request.
+Expected: an OpenAI-shaped `chat.completion` response with usable `choices` and provider-reported
+usage when available. In Studio, also run **Run consumer test** for this fleet and App, then open
+**Investigate request**. Distinguish selected placement from observed serving revision/provider.
+For private/local consumer-test URLs, configure Studio's exact-host allowance as described in the
+[full tutorial](/tutorials/ai-application#before-you-begin).
 
-## If it does not work
+## Verify rejection and clean up
 
-| Result | Check |
-| --- | --- |
-| `401` | Bearer is missing, expired, or not an active App credential. |
-| `403` | Model is outside the subscription's allowed catalog, or the provider/route is not approved. |
-| `429` | A route limit, quota, or cost cap was reached. |
+Repeat without the App key and expect `401`. Try an unpublished alias and expect
+`404 model_not_found`; unknown and unauthorized public aliases intentionally share that error.
+A `403 model_not_in_plan` concerns a backing provider/model restriction. For `429`, check route
+and Plan budgets; for `503 plan_usage_unavailable`, inspect accounting/required price availability.
 
-## Next steps
-
-Read [Create chat completion](/api-reference/ai/chat-completions), use the [Bruno collection](/reference/bruno-collection),
-or complete the [AI application tutorial](/tutorials/ai-application) for evaluations, lifecycle, and promotion gates.
+Revoke the temporary key when done, verify a fresh request is rejected, and unset
+`WASL_APP_API_KEY`. See [the complete AI tutorial](/tutorials/ai-application) for streaming,
+rollback and safe removal of owned resources.
