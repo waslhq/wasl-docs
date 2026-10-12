@@ -9,30 +9,34 @@ contract-checked record. The payload must satisfy the endpoint's configured cont
 
 ## Set it up in Studio and Portal
 
-<Steps>
-  <Step title="Create and deploy an Event endpoint">
-    Select the tenant and open **Design → Event Gateway**. Create an endpoint with a small JSON
-    contract, bind it to an Event Gateway fleet, then deploy/activate it for that fleet.
-  </Step>
-  <Step title="Publish the endpoint">
-    In **Publish → Products**, create an Event Product, select the produce operation, and add an
-    active Plan. Expose it on the intended managed portal when applicable.
-  </Step>
-  <Step title="Create an App in Portal">
-    In Portal, subscribe an App to the Event Product Plan, generate its API-key secret, and keep the
-    secret in a private shell or Bruno environment.
-  </Step>
-</Steps>
+Follow the [complete Event tutorial](/tutorials/event-endpoint) if any resource below is missing.
+It supplies the exact contract and policy JSON used by this quickstart.
+
+1. As a tenant administrator, open **Design → Event Gateway → Clusters**, register/test the
+   broker, **Discover** its pre-provisioned topic, then **Promote** the source.
+2. In **Contracts**, create and **Activate** the tutorial's JSON contract requiring `eventId`,
+   `orderId` and `status`. Supported schema keywords are limited; do not rely on `const` or
+   `additionalProperties` enforcement.
+3. Create endpoint `orders-status-demo`, select the source/contract, **Publish + consume** and
+   **Enforce**, and save the tutorial's quota/schema/redaction policy JSON. Leave Worker fanout off.
+4. **Publish**, then separately open **Actions → Deployments** and place it on the Event fleet.
+5. In **Publish → Products**, create an active Event Gateway Product for this fleet and endpoint,
+   with explicit Plan limits. Expose it in the intended named Portal.
+6. In that Portal, create an App and request the Product/Plan. Complete required approval through
+   **Publish → Portals → the intended Portal → Product Requests** before expecting access.
+7. Issue a temporary API key and retain the secret privately. For consumption, obtain the **Event
+   subscription ID** from the operator; the Product-subscription ID is different. Start the consumer
+   before publishing if you want it to receive this first record.
 
 ## Produce a record
 
 ```bash
 EVENT_KEY="<app-api-key-secret>"
 
-curl -sS -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>/records" \
+curl -sS -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/orders-status-demo/records" \
   -H "x-api-key: ${EVENT_KEY}" \
   -H 'Content-Type: application/json' \
-  -d '{"key":"order-123","value":{"status":"created"}}'
+  -d '{"eventId":"demo-001","orderId":"order-123","status":"created"}'
 ```
 
 Expected result: `200 OK` and a produced-record acknowledgment; inspect `207` partial results if Worker fan-out is enabled.
@@ -43,9 +47,12 @@ Expected result: `200 OK` and a produced-record acknowledgment; inspect `207` pa
 | --- | --- |
 | `401` or `403` | Confirm the App key and Event Product/Plan subscription. |
 | `404` | Confirm the endpoint is published and deployed to the hostname's fleet. |
-| `422` | Make the `value` object match the event contract. |
+| `400` | Make the whole body match the supported event contract; check the configured byte limit. |
+| `409` | Publish the endpoint; if it was archived, also restore deployment explicitly. |
+| `504` | Broker outcome can be unknown; reconcile before retrying the write. |
 
 ## Next steps
 
+Continue with [poll, SSE, commits and cleanup](/tutorials/event-endpoint#6-connect-the-consumer-before-producing).
 Read [Produce a record](/api-reference/event/produce), use the [Bruno collection](/reference/bruno-collection),
 or build the complete [Event-to-Worker journey](/tutorials/event-worker) for consumers, listeners, retries, and DLQ.

@@ -1,0 +1,185 @@
+---
+title: "Create a direct proxy with policies"
+description: "Connect an existing HTTP service, attach App authentication and limits, deploy, publish, and verify a consumer request."
+icon: "route"
+---
+
+This tutorial exposes `GET /catalog` through API Gateway and forwards it to an existing service's
+`GET /catalog` endpoint. You create no Flow. The upstream supplies the response; Wasl supplies
+placement, access control and the policies you attach.
+
+## Before you begin
+
+- Complete [installation and verification](/getting-started/verify), or obtain your organization's
+  Studio, Portal and public API Gateway URLs.
+- Select a tenant and a non-production fleet with a healthy **API Gateway** runtime. Record the
+  tenant slug, fleet slug and public base URL. Control port `8190` is not a consumer URL.
+- Use Developer or Admin access for bundle authoring. Obtain the required fleet release scope;
+  an administrator may need to create target bindings, publish the Product or approve subscriptions.
+- Have a read-only upstream you own. This example assumes `https://<catalog-host>/catalog`
+  returns `200` with a small JSON body. Record its expected body before starting. No example host
+  in this page is a working service.
+- Ensure Studio and the runtime can reach that service with the correct TLS/egress configuration.
+  Use [target servers](/build/target-servers) for upstream authentication and certificates. The
+  consumer App key and upstream credentials are separate.
+
+Choose unique exercise names if the names below exist. Use the same names throughout the tutorial.
+
+## 1. Create the bundle and target
+
+1. In Studio, select the tenant and open **Design → API Gateway → Bundles**. Create
+   `catalog-proxy`. Leave the bundle base path empty for these examples.
+2. In the bundle explorer, open **Targets → +**, then **Create new target**.
+3. Set **Target alias** to `catalog-backend`, choose the API fleet, and enter
+   `https://<catalog-host>` in **Endpoint URL**. This field takes an origin, without `/catalog`.
+4. Expand **Request defaults**. Leave **Base path** empty, use **GET** and a finite timeout such
+   as `5000` ms. Choose **Create target**.
+5. Open **Manage fleet bindings** on the saved target, then run the saved binding's **Test**.
+   If the target already exists, use **Use existing target** instead and inspect its fleet coverage.
+
+The bundle target points to a tenant catalog alias, whose binding supplies this fleet's host,
+port and TLS settings. Creating a binding does not deploy an API. The Studio probe establishes
+reachability from Studio; the real gateway call in step 5 establishes runtime reachability.
+
+**Check:** the bundle contains `catalog-backend`, and its intended fleet has an active binding.
+
+## 2. Add the direct-proxy operation
+
+In **APIs**, create an operation with method **GET**, path `/catalog` and a descriptive name.
+Choose **Direct proxy** as its execution mode and fill these fields:
+
+| Field | Value for this tutorial | Effect |
+|---|---|---|
+| Bundle Target | `catalog-backend` | Resolves the target created above |
+| Path Rewrite | `/catalog` | Explicit downstream path |
+| Strip Request Path | Off | Not needed with an explicit rewrite |
+| Propagate Query | On | Forwards parameters such as `?limit=2` |
+| Propagate Headers | Off | Avoids forwarding the consumer's credentials to the upstream |
+| Response delivery | Buffered | Allows the normal buffered policy lifecycle |
+| Timeout (ms) | `5000` | Bounds this outbound call |
+
+Save the API. The target base path is **prepended** to the rewritten path. For example, a target
+base path `/v1` and rewrite `/catalog` call `/v1/catalog`. Keep it empty here to avoid doubling paths.
+Path Rewrite is a literal path, not a template that substitutes `{id}`. Use a Flow when you need
+to construct a path from validated parameters or combine responses.
+
+If you later enable header propagation, explicitly strip `x-api-key`, `authorization`, `cookie`
+and any other caller-only headers unless the upstream contract deliberately requires them.
+Hop-by-hop filtering alone does not remove all credentials. Review any configured target headers
+separately. **Stream · Preview** has additional policy/contract restrictions; keep Buffered for
+this tutorial and see [HTTP gateway behavior](/gateways/api) before using streaming.
+
+**Check:** the saved API overview says **Direct proxy**, shows the bundle target and `/catalog`
+backend path, and does not reference a Flow.
+
+## 3. Create and attach policies
+
+Follow these steps in the same editable Draft. Create each definition in **Policies → +**; use
+the editor fields or its source view. Do not paste these definitions into the API itself.
+
+Create `app-key` with type **auth.apikey**:
+
+```yaml
+type: auth.apikey
+headerName: x-api-key
+allowHeader: true
+allowQueryParam: false
+```
+
+Create `request-size` with type **security.sizelimit**:
+
+```yaml
+type: security.sizelimit
+maxRequestSizeBytes: 16384
+```
+
+1. Open the API's **Policies** tab and choose **Attach** under **Proxy Request**.
+2. Attach `app-key`, then `request-size`. Save the attachments.
+3. Expand **Effective execution order** and confirm both are present at `proxy.request`.
+4. If several operations need this baseline, follow [Policy Sets](/policies/lifecycle#3-reuse-a-policy-set)
+   to reuse it. Do not also attach the same policies directly by accident.
+
+The App key is issued in step 4. Static keys are not supported by `auth.apikey`. A policy definition
+without an attachment does not execute. Start with these two controls, then add a
+[rate policy](/policies/limits-resilience), [request validation](/policies/validation-threat),
+or [response header policy](/policies/header-transform) with its own positive and negative tests.
+
+**Check:** the effective chain has the expected definitions, stages and order. A direct Flow test
+cannot verify this proxy because this operation has no Flow.
+
+## 4. Deploy and authorize a consumer
+
+1. Save all Draft changes and record its revision number.
+2. In the bundle header, choose **Deploy to Fleets**, select the API fleet and review
+   **Deployment readiness**. Resolve blockers and choose **Recheck**, then deploy.
+3. Confirm the fleet deployment and runtime heartbeat. The first validated deployment attempt
+   seals the revision; later source changes require **Save as new revision**.
+4. In **Publish → Products**, create an API Gateway Product for this fleet and include
+   `catalog-proxy` and its `GET /catalog` operation. Enter explicit **Default Plan Limits**, such
+   as 100 requests every 1 day, and set the Product to **Active**.
+5. If using a managed Portal, expose this Product under **Publish → Portals** for that Portal.
+6. Open the intended Portal as a consumer. Create an App, choose the Product and its active
+   **Default** Plan, and submit the subscription. Complete approval when required.
+7. On the App's credentials page, issue a temporary API key and store its one-time secret securely.
+   The later **Key ID** is not the key value. Follow [consumer onboarding](/publish/consumer-onboarding)
+   for the exact App workflow and approval handoff.
+
+**Check:** the deployment is on the selected fleet, the App subscription is active/approved and
+the credential is active. Product publication alone cannot make an undeployed API serve.
+
+## 5. Verify the deployed proxy and policies
+
+Replace placeholders in a private shell. For hosted Wasl, use the public HTTPS base URL supplied
+by your operator, preserving its tenant/fleet routing.
+
+```bash
+API_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8090"
+APP_API_KEY="<app-api-key-secret>"
+
+curl --silent --show-error --include "${API_BASE_URL}/catalog?limit=2" \
+  -H "x-api-key: ${APP_API_KEY}" -H 'accept: application/json'
+```
+
+Expect the upstream's `200` and its catalog response, rather than a generated Wasl sample.
+Verify the upstream received `/catalog?limit=2` and did not receive the App key. Inspect an upstream
+test log only if you own it; do not expose headers containing credentials.
+
+Repeat without the key:
+
+```bash
+curl --silent --show-error --include "${API_BASE_URL}/catalog?limit=2"
+```
+
+Expect `401` with no protected upstream call. Restore the key and verify success again. In a
+disposable environment you can also submit an oversized body to this GET route with a valid key;
+expect the request-size policy to reject it before the target. Do not change this to POST unless
+you have authored and published that operation.
+
+Capture a fresh correlation ID, enable the API's tracing setting when detailed evidence is needed,
+and inspect **Observability → Trace**. Confirm the proxy target and policy stages. Do not expect a
+Flow execution event from a direct proxy.
+
+## Troubleshoot
+
+| Symptom | Check |
+|---|---|
+| `404` | Tenant/fleet hostname, bundle base path, method/path and serving revision; distinguish a gateway 404 from an upstream 404 in the trace. |
+| `401` | Exact App key value, header name, expiration and revocation. |
+| `403` | App subscription, Product operation selector, selected Plan and fleet. |
+| `503` key validation unavailable | Portal-backed validation/database health; keep authentication enabled. |
+| `502` or target failure | Runtime network, TLS/egress and target binding; a successful Studio probe is insufficient. |
+| Wrong upstream path | Bundle target Base path plus literal Path Rewrite. |
+| Policy absent | Saved attachment, canonical stage, effective order and deployed revision. |
+
+For a regression, roll back to the prior known-good revision using [deployment recovery](/build/deployments)
+and repeat both the positive and denied requests. A gateway timeout does not prove a write failed;
+this tutorial intentionally uses a read-only upstream.
+
+## Clean up and continue
+
+Revoke the temporary App key, undeploy only this exercise bundle, and verify it no longer reaches
+the upstream. Remove the exercise Product/App and unused target binding according to your retention
+process; shared targets can be used by other bundles. Run `unset APP_API_KEY` locally.
+
+Continue with [Flow JS integration](/tutorials/flow-js-integration) when you need validation,
+SQL, transformation or orchestration, or deepen the [policy lifecycle](/policies/lifecycle).

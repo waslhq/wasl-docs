@@ -1,0 +1,282 @@
+---
+title: "Configure and consume an Event endpoint"
+description: "Register Kafka, discover a source, enforce a supported JSON contract, deploy an endpoint, approve an App and verify produce, poll and SSE."
+icon: "tower-broadcast"
+---
+
+This tutorial publishes a synthetic order-status feed over HTTP and consumes it through long-poll
+or SSE. You configure Event Gateway without a Worker or Flow. Add asynchronous business processing
+later with [Event to Worker](/tutorials/event-worker).
+
+## Before you begin
+
+- Have Studio, a database-backed Portal and a healthy **Event Gateway** runtime registered to a
+  named fleet. Apply the migrations required by your installed build before starting it.
+- Use tenant Admin or Super admin for Event configuration and approval. A developer can follow
+  the consumer steps with an App, but current Event configuration mutations require an admin.
+- Have a Kafka-compatible broker reachable from Studio and the Event runtime. Ask the broker
+  owner to provision a dedicated topic such as `orders.status.demo`, with appropriate retention,
+  partitions, authentication, producer rights and consumer-group rights. Discovery does not create topics.
+- Obtain the tenant slug, fleet slug, public Event URL and intended **managed Portal** URL.
+  Use synthetic data and disposable App credentials. Keep `8191` internal; clients use `8091`
+  locally or your public HTTPS ingress.
+
+<Warning>
+Current Event contract enforcement is a JSON Schema subset. Unsupported keywords are silently
+ignored, including `const` and `additionalProperties`. Do not use this gateway alone when your
+security boundary requires those constraints. Compatibility settings are metadata, not a gate
+against incompatible changes. The [support boundary](/gateways/event#contract-and-governance-limits)
+lists the implemented checks and other limits.
+</Warning>
+
+## 1. Register and test the cluster
+
+1. In Studio, select the tenant and open **Design → Event Gateway** (the Events workbench).
+2. Select **Clusters**, create a cluster such as `orders-demo-kafka`, and enter its bootstrap
+   servers. Choose the correct broker type, security protocol and credential references.
+3. Save and run **Test**. Check the broker/topic result and latency. Correct TLS, SASL, network
+   or secret errors before proceeding. Use PLAINTEXT only for an isolated local broker.
+4. Choose **Discover**. Open **Sources**, find `orders.status.demo`, and **Promote** it.
+
+**Check:** the source is active and refers to your intended cluster/topic. A successful Studio
+cluster test is not proof that the deployed runtime can reach Kafka or that all broker ACLs permit
+production and consumption.
+
+## 2. Create and activate the contract
+
+In **Contracts**, create `orders-status-v1`, select **JSON Schema**, set **Schema version** to
+`1.0.0`, optionally associate the source, and paste this schema:
+
+```json
+{
+  "type": "object",
+  "required": ["eventId", "orderId", "status"],
+  "properties": {
+    "eventId": {"type": "string", "minLength": 1, "maxLength": 80},
+    "orderId": {"type": "string", "minLength": 1, "maxLength": 80},
+    "status": {"type": "string", "enum": ["created", "packed", "shipped", "delivered"]},
+    "customerEmail": {"type": "string"}
+  }
+}
+```
+
+Save and **Activate** the contract. The optional email field lets you verify redaction with
+synthetic data. Extra properties are not rejected by this schema engine. Use `enum: [2]` for a
+fixed version value if needed; `const: 2` is not enforced.
+
+**Check:** the contract is active and its saved schema contains the three required properties.
+
+## 3. Create the endpoint and its policies
+
+In **Endpoints**, create an endpoint with:
+
+| Field | Value |
+|---|---|
+| Client journey | Publish + consume |
+| Endpoint ID | `orders-status-demo` |
+| Source | The promoted `orders.status.demo` source |
+| Contract | `orders-status-v1` |
+| Display name | Order status demo |
+| Governance mode | Enforce |
+| Worker fanout | Disabled for this tutorial |
+
+The public path is derived as `/events/orders-status-demo`; the source supplies the backend topic.
+Expand **Advanced policy configuration** and set **Policies (JSON)**:
+
+```json
+{
+  "quota": {"requestsPerMinute": 100},
+  "schema": {"enabled": true, "maxBytes": 2048},
+  "redaction": {"fields": ["customerEmail"], "mask": "[REDACTED]"}
+}
+```
+
+Save, reopen and check the settings. This configuration intentionally uses Portal-backed App
+authentication. Do not add `auth.required: true` alone: that optional endpoint policy enables a
+separate static-key check and rejects calls with `no_valid_keys_configured` when its key list is
+absent. Omitting that optional policy does **not** remove the Portal credential/subscription gate
+on this managed path. A UI card saying **No auth** is not evidence that anonymous access works.
+
+Schema validation runs on the submitted payload before redaction. Redaction changes the effective
+payload sent through this endpoint; it is not a promise that all previously stored broker data,
+logs or separately configured producers are sanitized. Consume quota settings currently count
+delivery usage without blocking reads at the configured limit.
+
+## 4. Publish and deploy
+
+1. **Publish** the endpoint.
+2. Open its **Actions → Deployments**, select the intended healthy Event fleet and save placement.
+3. Reopen deployments and verify the fleet is listed. Keep its slug with your connection details.
+
+Publication and placement are separate. A published endpoint with no placement returns
+`404 endpoint_not_deployed`. In this managed configuration, a request to the deployed route with
+no key should return `401`, which verifies that routing reaches the protected endpoint.
+
+## 5. Publish a Product and approve the App
+
+Use a named managed Portal for this tutorial so its operator has a visible approval queue:
+
+1. In **Publish → Products**, create an **Event Gateway Product**, choose the same Event fleet,
+   and include only `orders-status-demo`.
+2. Enter explicit Default Plan limits, for example 100 requests every 1 day. Set the Product
+   active and enable **Subscription approval required** for this exercise.
+3. In **Publish → Portals**, open the intended Portal and expose this Product. Record that Portal's
+   consumer URL; keep its `portal` scope while navigating.
+4. Sign in to that Portal as a consumer. Create a new App, select the Event Product and its active
+   Plan, and submit the access request. For an existing App, use **Edit access**.
+5. As the operator, open **Publish → Portals → the intended Portal → Product Requests**, load the
+   request list, verify the App/Product and **Approve** the request.
+6. Refresh the consumer App and verify active/approved access. Issue a temporary API key and save
+   the one-time **API key secret** privately. The later Key ID cannot authenticate.
+7. In Studio **Event Gateway → Subscriptions**, locate the approved entry for that **App and
+   endpoint**. Copy its Event subscription ID for the consumer. This is not the Product ID or
+   the Portal Product-subscription ID. The current consumer pages may not expose this identifier,
+   so this step is an operator handoff.
+
+**Check:** both Product access and the materialized Event subscription are approved for the same
+App. A pending subscription returns `403` even with a valid key. A different App's key cannot use
+this subscription ID.
+
+<Note>
+Approval-required requests made through the shared tenant Portal can lack a named Portal scope
+and do not appear in the named Portal's approval queue. If that occurs, use the intended named
+Portal and submit a correctly scoped request; ask the operator to retire the abandoned request.
+Do not remove authentication or assume that issuing a key approves access.
+</Note>
+
+## 6. Connect the consumer before producing
+
+Replace these placeholders in a private shell. Repeat the setup in a second terminal if you use
+SSE. For hosted Wasl use the operator-supplied public HTTPS URL and routing details.
+
+```bash
+EVENT_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8091"
+EVENT_ENDPOINT="orders-status-demo"
+EVENT_SUBSCRIPTION="<event-subscription-id>"
+EVENT_KEY="<app-api-key-secret>"
+```
+
+Prime a new subscription with a long-poll request:
+
+```bash
+curl --silent --show-error --include \
+  "${EVENT_BASE_URL}/events/${EVENT_ENDPOINT}/subscriptions/${EVENT_SUBSCRIPTION}/records?max=10&timeoutMs=5000" \
+  -H "x-api-key: ${EVENT_KEY}"
+```
+
+An empty `records` array is expected before new events arrive. A new consumer group with no
+committed offset starts at the latest position; producing before its initial assignment can leave
+your first demonstration record outside its starting position. Establish the consumer first, then
+send a new event. Do not assume historical replay from the beginning.
+
+Studio's **Connect** examples may omit fleet routing, show a generic payload or leave a
+subscription placeholder. Use the explicit values and contract here. A bare `localhost:8091`
+does not select your named fleet. See [routing](/concepts/fleets-tenancy) if local hostnames fail.
+
+## 7. Produce and read a record
+
+```bash
+curl --silent --show-error --include \
+  "${EVENT_BASE_URL}/events/${EVENT_ENDPOINT}/records" \
+  -H "x-api-key: ${EVENT_KEY}" -H 'Content-Type: application/json' \
+  -d '{"eventId":"demo-001","orderId":"order-123","status":"created","customerEmail":"sample@example.com"}'
+```
+
+Expect `200`, `ok: true`, and broker `topic`, `partition` and `offset`. Record those coordinates.
+The **whole body is the event value**. There is no special `{key,value}` envelope and this HTTP
+producer does not let the client choose a Kafka key or partition. `eventId` is application data,
+not a gateway deduplication key.
+
+Run the long-poll command again. Expect a record whose `value` is JSON text containing your
+`eventId` and the masked email. The consume response envelope has broker metadata and a `value`
+field; that response shape is not the produce request format. Parse the value once in your client.
+
+For SSE, open the stream and then produce a **new** event such as `demo-002` in the other terminal:
+
+```bash
+curl --no-buffer --silent --show-error \
+  "${EVENT_BASE_URL}/events/${EVENT_ENDPOINT}/stream?subscriptionId=${EVENT_SUBSCRIPTION}" \
+  -H "x-api-key: ${EVENT_KEY}"
+```
+
+Use one active consumer request for this subscription during the exercise. Do not run long-poll
+and SSE concurrently and expect both to receive a copy of every record.
+
+## 8. Commit, reconnect and verify rejection
+
+After your business processing succeeds, commit the next offset for each processed partition.
+Replace the numbers below with your actual record's partition and **offset + 1**:
+
+```bash
+curl --silent --show-error --include \
+  "${EVENT_BASE_URL}/events/${EVENT_ENDPOINT}/subscriptions/${EVENT_SUBSCRIPTION}/commit" \
+  -H "x-api-key: ${EVENT_KEY}" -H 'Content-Type: application/json' \
+  -d '{"offsets":[{"topic":"orders.status.demo","partition":0,"offset":43}]}'
+```
+
+Expect `ok: true`. Do not copy offset 43 blindly or commit unprocessed records. Keep partition
+checkpoints independently. SSE emits an `id`; on reconnect send that last successfully processed
+ID in `Last-Event-ID`. It is not a complete multi-partition checkpoint. See the
+[consume reference](/api-reference/event/consume) for the format and commit failures.
+
+An immediate SSE reconnect has been observed to return 200 but stall until another reconnect.
+Close the prior stream, monitor delivery and use bounded reconnect/backoff with your retained
+checkpoint. A later connection can recover the record; this is an open delivery issue, so do not
+claim seamless reconnect or exactly-once processing. Consumers must handle duplicates.
+
+Before sharing the endpoint, run these checks with fresh events:
+
+| Case | Expected result |
+|---|---|
+| Valid record with approved App | `200` and broker coordinates; consumer sees the redacted payload |
+| Missing `status`, malformed JSON or payload above 2048 bytes | `400` schema rejection in Enforce mode |
+| Missing key | `401` |
+| Pending, revoked or wrong-App subscription | `403` |
+| Endpoint set to publish-only, then read | `405` after configuration refresh |
+| Produce quota deliberately exhausted in a disposable test | `429`; restore the original quota afterward |
+
+Avoid changing a shared endpoint just to test a limit. Endpoint configuration is cached; a save
+is not proof that every runtime has immediately refreshed it. Recheck effective behavior.
+
+## Troubleshoot and recover
+
+| Symptom | Check |
+|---|---|
+| `404 fleet_not_found` | Explicit tenant/fleet URL or operator-approved routing headers |
+| `404 endpoint_not_deployed` | Actual Event placement; publication alone is insufficient |
+| `409` endpoint not published | Publish state; archived endpoints cannot serve |
+| `401 no_valid_keys_configured` | Optional static-key policy was enabled without keys; use the managed App configuration in step 3 |
+| `403` with a valid key | App ownership, Product approval and the Event subscription's current status |
+| `400` schema violation | Compare the whole request body with the bound active contract |
+| Empty poll or stalled SSE | Initial group position, new records, offsets, broker health and overlapping/reconnecting requests |
+| Studio Test & evidence rejects the fleet URL | Have the operator configure a trusted registered Event URL; do not disable URL validation |
+| Broker timeout / `504` | Treat write outcome as unknown; the record can appear after broker recovery |
+
+For a timed-out produce, retain `eventId` and any available response/correlation data, reconcile
+with the broker or consumer, and apply application deduplication before retrying. A failed HTTP
+response does not prove Kafka rejected the write. Avoid restarting a shared broker to test this.
+
+The workbench's **Test & evidence** also depends on the registered runtime URL passing Studio's
+trust checks. If blocked, record that setup failure and validate with the intended public client
+path; do not describe the Studio round-trip as passed. Runtime Event audit rows currently have a
+tenant-attribution defect that can hide them from tenant-admin queries; coordinate with the
+platform operator and use correlation evidence/runtime logs, without treating an empty audit view
+as proof that no operation happened.
+
+## Change and retire safely
+
+Create and activate a new contract version, review producers and consumers, then bind it to the
+endpoint deliberately. Compatibility metadata does not block breaking changes, and old broker
+records are not revalidated under the new schema. Test both old and new payloads before rollout.
+
+When finished, revoke the temporary App key and the exercise Event subscription, then verify
+fresh requests fail. Revoking a subscription can also terminate an active SSE stream after its
+next authorization check. An Event subscription's revoke action is terminal in the current UI;
+do not plan recovery around a nonexistent reapprove button.
+
+Archive or undeploy only the owned endpoint. Archiving removes placement; republishing does not
+restore it, so a later reuse needs explicit deployment. Retain required evidence, remove only
+unshared exercise resources through the operator's retention process, and unset `EVENT_KEY`.
+
+Continue with [Event wire reference](/api-reference/event/produce) or
+[Event to Worker](/tutorials/event-worker) after this produce/consume path works.

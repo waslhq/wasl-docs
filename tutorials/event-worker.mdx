@@ -13,7 +13,7 @@ flowchart TB
   Client[Authorized HTTP client] --> Endpoint[Deployed Event endpoint]
   Endpoint --> Broker[Kafka-compatible topic]
   Broker --> Listener[Worker listener on deployed revision]
-  Listener --> Job[Durable job when async is enabled]
+  Listener --> Job[Durable job with async admission]
   Job --> Outcome[Success or retry and dead letter]
   Endpoint -. optional separate fan-out .-> Job
 ```
@@ -22,9 +22,13 @@ The Event Gateway owns broker-facing HTTP and subscription semantics. The Worker
 execution and durable job state. Exactly one Worker process should own a listener group for a given
 deployment.
 
+Complete [Configure and consume an Event endpoint](/tutorials/event-endpoint) first. That tutorial
+covers the exact schema, endpoint policies, named-Portal approval and Event subscription ID handoff.
+This page extends that working feed with a separate Worker listener.
+
 ## Before you begin
 
-- Start Studio, Event Gateway, and Worker with a database-backed tenant.
+- Start Studio, Event Gateway, and Worker with a database-backed tenant. Apply migrations 118 and 119 explicitly before upgrading Worker; see [database upgrades](/operations/database).
 - Register a Kafka-compatible broker or cluster and decide which fleet can reach it.
 - Create a worker fleet with a healthy Worker runtime.
 - Decide the event schema and retry/DLQ policy before enabling the listener.
@@ -32,7 +36,7 @@ deployment.
 
 <Steps>
   <Step title="Register the broker and discover a source">
-    In Studio **Design → Events → Clusters**:
+    In Studio **Design → Event Gateway → Clusters**:
 
     1. Register the broker endpoints and secret references for the selected fleet.
     2. Run the connection/health check. A successful TCP check is not proof that a consumer group can
@@ -43,10 +47,10 @@ deployment.
   </Step>
 
   <Step title="Define a contract and endpoint">
-    In **Design → Events → Contracts**:
+    In **Design → Event Gateway → Contracts**:
 
-    1. Define the message envelope and payload schema.
-    2. Decide whether invalid messages are rejected, redacted, or routed for operator handling.
+    1. Define the whole event value using the supported JSON Schema subset.
+    2. Choose Enforce for rejection and configure redaction separately. Invalid events are not automatically routed to a DLQ.
     3. Create an endpoint linked to the source and contract.
     4. Add produce/consume policy controls, then publish the endpoint.
 
@@ -67,10 +71,11 @@ deployment.
     curl -sS -X POST "${EVENT_BASE_URL}/events/<endpoint-id>/records" \
       -H "x-api-key: ${EVENT_KEY}" \
       -H 'content-type: application/json' \
-      -d '{"key":"order-example","value":{"orderId":"order-example","status":"created"}}'
+      -d '{"eventId":"demo-worker-001","orderId":"order-example","status":"created"}'
     ```
 
-    For SSE consume, use the subscription ID issued by the Event workflow:
+    For SSE consume, obtain the Event subscription ID from Studio for the same App and endpoint.
+    Start the consumer before producing a fresh record if it has no committed offset:
 
     ```bash
     curl -N "${EVENT_BASE_URL}/events/<endpoint-id>/stream?subscriptionId=<subscription-id>" \
@@ -85,9 +90,13 @@ deployment.
     and bind it to a Worker bundle/Flow using the [Kafka listener guide](/plugins/kafka). The Event
     workbench's sources/endpoints are a separate surface from plugin trigger listeners.
 
-    Set the trigger's async option for durable job processing and verify that a job is actually
-    enqueued. Listener inline execution and async enqueue have different failure boundaries; async
-    enqueue failure can fall back to inline execution. Keep the business operation idempotent.
+    Set the trigger's `async: true` option for durable job processing and verify that a job is
+    committed. Admission fails closed if storage is missing or enqueue fails; there is no inline
+    fallback. Kafka acknowledges only after all durable admission callbacks succeed. Admission
+    does not wait for the Flow's business operation to finish. Retained ordered-source watermarks
+    suppress redelivery within their tenant/fleet/source scope. Review `sourceEpoch` on topic
+    recreation; resetting Kafka offsets alone does not reset those watermarks. Keep business
+    effects idempotent. Legacy `async: false` callbacks are not durable admission.
     Configure job attempts/backoff through the supported Worker settings rather than assuming an
     Event-workbench selector controls the Worker's JavaScript error classification.
 
@@ -100,7 +109,7 @@ deployment.
     2. Deploy the listener revision to exactly one intended Worker owner or a correctly coordinated
        listener group.
     3. Verify Worker runtime health and listener status.
-    4. Produce a test event with a unique key and capture its correlation ID.
+    4. Produce a test event with a unique application `eventId` and capture its correlation ID.
 
     The Worker runtime resolves the deployed revision and adapter configuration for the fleet. Keep
     broker credentials in the adapter/fleet configuration layer, not in the Flow source.
@@ -122,7 +131,7 @@ deployment.
     response.json({accepted: true, orderId: event.orderId});
     ```
 
-    The `job` binding belongs to durable job execution; inline listener callbacks need their own
+    The `job` binding belongs to durable job execution; legacy inline listener callbacks need their own
     validation handling. Use `job.retryable` for known transient failures. A generic error is not
     an explicit terminal validation signal. After the attempt limit, inspect the DLQ record, payload redaction, attempt history, and correlation ID before
     replaying. Replay is an operator decision and can duplicate side effects unless the Flow is
