@@ -106,3 +106,19 @@ before any reset. Read [Worker source admission](/gateways/worker#source-acknowl
 ## Worker metric snapshot upgrade
 
 Apply fragment **120_worker_runtime_metrics.sql** explicitly before upgrading Worker or Studio. It adds nullable metric snapshots and sample timestamps to the Worker registry; old Workers remain live but do not publish counters. Take a backup, review the migration runner plan, apply pending fragments, and run `VERIFY_SCHEMA.sql`. Downgrade retains the telemetry columns. See [Worker runtime counters](/gateways/worker#retention-and-runtime-counters).
+
+
+## Event JSON Schema enforcement
+
+Upgrade Studio and all Event Gateway replicas together. Event produce now enforces Draft 7
+(default) and explicitly declared 2020-12 constraints, including `const`, `additionalProperties`,
+local references and composition that older Event runtimes silently ignored. No database migration
+is required for this change. Review existing schemas and representative events before rollout:
+formerly accepted invalid events can now receive HTTP 400. Invalid definitions must be corrected
+before they can be saved or activated; persisted invalid definitions fail closed in Enforce mode.
+Observe mode continues to record optional schema violations while allowing traffic.
+
+During mixed-version rollout, old replicas still use the previous subset, so do not rely on uniform
+schema enforcement until every replica has been replaced and rejection/correction checks pass.
+Rolling back binaries restores the previous validation gaps. Schema-version compatibility checks,
+Avro/Protobuf validation and previously stored Kafka records remain outside this change.

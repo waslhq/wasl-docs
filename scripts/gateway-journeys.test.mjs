@@ -102,6 +102,7 @@ test('Event tutorial payload satisfies the authored supported contract and byte 
   assert.ok(Buffer.byteLength(JSON.stringify(produce)) <= policies.schema.maxBytes);
   assert.ok(policies.redaction.fields.includes('customerEmail'));
   assert.equal(policies.auth, undefined, 'Portal authentication must not be confused with the optional static-key policy');
-  assert.equal(schema.additionalProperties, undefined, 'Do not advertise an unenforced closed-object constraint');
+  assert.equal(schema.additionalProperties, false, 'The tutorial exercises the enforced closed-object constraint');
+  for (const field of Object.keys(produce)) assert.ok(Object.hasOwn(schema.properties, field), field);
   assert.equal(produce.value, undefined, 'Produce accepts the whole event, not a consume-response wrapper');
 });

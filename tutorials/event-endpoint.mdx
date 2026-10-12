@@ -22,10 +22,9 @@ later with [Event to Worker](/tutorials/event-worker).
   locally or your public HTTPS ingress.
 
 <Warning>
-Current Event contract enforcement is a JSON Schema subset. Unsupported keywords are silently
-ignored, including `const` and `additionalProperties`. Do not use this gateway alone when your
-security boundary requires those constraints. Compatibility settings are metadata, not a gate
-against incompatible changes. The [support boundary](/gateways/event#contract-and-governance-limits)
+Event contracts use Draft 7 by default; declare `$schema` to select 2020-12. `const`,
+`additionalProperties`, local references and composition are enforced. External references are
+rejected. Compatibility settings remain metadata, not a gate against incompatible changes. The [support boundary](/gateways/event#contract-and-governance-limits)
 lists the implemented checks and other limits.
 </Warning>
 
@@ -50,6 +49,7 @@ In **Contracts**, create `orders-status-v1`, select **JSON Schema**, set **Schem
 ```json
 {
   "type": "object",
+  "additionalProperties": false,
   "required": ["eventId", "orderId", "status"],
   "properties": {
     "eventId": {"type": "string", "minLength": 1, "maxLength": 80},
@@ -61,8 +61,12 @@ In **Contracts**, create `orders-status-v1`, select **JSON Schema**, set **Schem
 ```
 
 Save and **Activate** the contract. The optional email field lets you verify redaction with
-synthetic data. Extra properties are not rejected by this schema engine. Use `enum: [2]` for a
-fixed version value if needed; `const: 2` is not enforced.
+synthetic data. `additionalProperties: false` rejects undeclared fields. Use `const: 2` on a
+version property if a fixed payload version is required; the separate Schema version field is
+metadata. A schema error keeps the editor open: correct the indicated definition and save again.
+
+After deployment, send a valid event, then add an undeclared field and confirm HTTP 400
+`schema_violation` in Enforce mode. Remove the field and confirm the corrected event succeeds.
 
 **Check:** the contract is active and its saved schema contains the three required properties.
 
