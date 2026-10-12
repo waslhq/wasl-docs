@@ -29,6 +29,12 @@ an approved secret/environment reference available to the executing process, not
 the consumer App. The provider can charge for tests; use a model and request budget approved by
 your organization.
 
+For a local/private fleet URL, Studio's deployed consumer tester also requires an exact-host
+allowance. For `http://localhost:8092`, start Studio with
+`WASL_STUDIO_AI_TEST_ALLOWED_HOSTS=localhost` and restart it. If the URL uses `127.0.0.1`, allow
+that exact hostname instead. This setting is separate from provider egress and the Portal proxy
+allowlist. A missing allowance returns `412` before a request reaches the AI runtime.
+
 This guide uses chat completions. Check [AI compatibility](/gateways/ai) before choosing an endpoint
 or model. Provider discovery is not evidence that every model supports every request shape.
 
@@ -57,6 +63,9 @@ Configure:
 - **Quota & Cost:** bounded usage and a daily cap, with a usable rate card or configured token rate.
 - **Guardrails and PII:** the controls needed for this application's data and output.
 - **Retry/fallback:** only the provider behavior you intend to allow; keep attempts bounded.
+  The load-balancing **Failed-attempt allowance** counts failed retry attempts. Two failed primary
+  attempts exhaust an allowance of two before fallback; use an allowance of at least three when
+  intentionally permitting a fallback after those attempts. Provider tests apply the same bound.
 
 For a route bound to an AI System, register and review the system, bind the route, and complete
 required evaluations before the release gate. A fleet name such as `dev` does not itself bypass
@@ -98,8 +107,9 @@ Plan, and issue an API key. The subscription captures a frozen Plan snapshot. Up
 later does not silently change existing subscription terms; publishing and deploying remain live
 configuration outside that snapshot.
 
-Copy the **API Key value**, not **Key ID**. Do not substitute a provider key or assume the App key
-is a JWT. For self-service, expose the Product in the intended Portal and follow
+Use the credential value, not **Key ID**. Studio can show the App API key value. The Portal shows
+**API key secret** only at creation; its later **Key ID** cannot authenticate. Credential formats can
+differ by issuance path, so use the exact issued secret without converting it or substituting a provider key. For self-service, expose the Product in the intended Portal and follow
 [consumer onboarding](/publish/consumer-onboarding).
 
 ## 5. Prove the consumer path
@@ -109,7 +119,8 @@ App key, choose `support-chat`, and use the same bounded synthetic prompt. Run t
 
 **Check:** success, fleet, serving revision, runtime, token usage, and configured cost. Open
 **Investigate request** for attempts, policy decisions, accounting, and trace/provenance links.
-Provider-only evidence cannot satisfy this check.
+Provider-only evidence cannot satisfy this check. Each **Investigate request** navigation replaces
+the previous request filters and results, even when the investigation workspace is already open.
 
 Use **Quick Start** to obtain the server-generated connection details. It supplies the public URL,
 headers, alias, endpoint, and authentication mode. Resolve missing publication or URL settings
@@ -160,6 +171,10 @@ For a release regression, review a rollback and repeat consumer validation after
 [AI investigation](/operations/ai-investigation) explains how to interpret usage and missing prices.
 
 ## Streaming and Portal use
+
+Studio's stream result labels the preflight placement as **Selected runtime**. Request accounting
+can supply the observed revision, provider model, provenance ID, and priced cost after the stream
+ends. Unavailable evidence stays unavailable; a stream result alone does not complete readiness.
 
 For streaming, send `"stream": true`; clients must handle usage-only chunks without assuming
 `choices[0]` always exists. See [chat completions](/api-reference/ai/chat-completions).
