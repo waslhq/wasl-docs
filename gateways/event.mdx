@@ -75,13 +75,18 @@ Long-poll uses `/events/<endpoint-id>/subscriptions/<subscription-id>/records`; 
 
 ## Contract and governance limits
 
-- **JSON Schema subset:** `type`, `required`, `properties`, object-form `items`, `enum`,
-  `minLength`, `maxLength`, `minimum`, `maximum`, `minItems`, `maxItems`, `pattern`, and selected
-  `format` checks (email, URI/URL, UUID, date, date-time). Format checks are basic shape checks,
-  not full semantic validation. `pattern` uses Java whole-string matching.
-- Unsupported keywords are silently ignored, including `const`, `additionalProperties`, `$ref`
-  and composition keywords. Use supported constraints, test rejection and perform any stronger
-  validation at another trusted boundary. The editor accepting a schema does not prove it is enforced.
+- **JSON Schema:** Draft 7 by default, or 2020-12 with an explicit `$schema` declaration.
+  Assertions include `const`, `additionalProperties`, nested local `$ref` references and
+  composition (`allOf`, `anyOf`, `oneOf`, `not`). Standard recognized formats are asserted;
+  `pattern` follows JSON Schema substring matching, so use `^` and `$` for a whole-string rule.
+- Schemas must have an object root. Remote/file references, unsupported dialects and malformed
+  definitions are rejected when saving or activating a contract and when saving inline schemas.
+  References must stay within the schema (`#...`); the runtime does not fetch external schemas.
+  Definitions are limited to 256 Ki characters. Payload validation defaults to 256 KiB; an inline
+  schema policy can set `maxBytes`. Invalid legacy schemas fail closed in Enforce mode.
+- Payload errors identify the failing JSON path and constraint without returning event values.
+  Unknown extension keywords are annotations, not custom validation rules. Compatibility across
+  schema versions is a separate concern from validating one event.
 - **Enforce** rejects policy violations; **Observe** records optional policy violations while
   allowing traffic. Portal-backed App/subscription authorization remains mandatory on the managed path.
 - `auth.required` in endpoint Policies JSON is an additional static-key policy, not the switch
