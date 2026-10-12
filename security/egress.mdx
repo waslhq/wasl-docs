@@ -41,6 +41,43 @@ connection or tool dispatch, including resolved-address checks where the guard a
 catalog drift or revoked approval can freeze an external MCP entry while other served tools continue
 to work.
 
+## API/Worker targets and OAuth transport
+
+With the gateway egress guard enabled, shipped API/Worker Flow targets, direct proxy and custom
+TLS pools connect directly and do not follow redirects. Studio target probes use the same direct
+transport. Shared OAuth JWKS/introspection, Studio OAuth discovery/tests, and built-in provider
+model discovery also connect directly. JVM proxy properties and the default proxy selector are
+ignored for these paths. Deployments relying on an ambient proxy need reviewed direct reachability
+before upgrading; no governed outbound proxy profile is delivered here.
+
+For API/Worker private enterprise backends, use a narrow `WASL_GATEWAY_EGRESS_ALLOWLIST` plus the
+applicable `WASL_GATEWAY_ALLOW_PRIVATE_EGRESS` or `WASL_GATEWAY_ALLOW_LOOPBACK_EGRESS` flag. HTTP
+also needs `WASL_GATEWAY_ALLOW_INSECURE_EGRESS`. These are process-wide exceptions, not new
+tenant-scoped approvals. Link-local/metadata, wildcard and multicast stay blocked while the guard
+is active. Explicitly disabling the gateway guard retains legacy proxy/redirect behavior and
+removes that protection; it does not change the OAuth clients' direct transport.
+
+DNS validation still precedes the HTTP client's own resolution/connect step. Direct transport
+closes an ambient-proxy detour but does not pin an address or fully close DNS rebinding. Enforce
+reviewed network egress controls too. Other connector/SDK/callback and AI/MCP data-plane transports
+need their own qualification; this transport scope does not cover every outbound connection.
+
+## Studio sign-in provider transport
+
+The separate [Studio OIDC Preview](/security/studio-sso) restricts discovery endpoints to the
+configured issuer origin. Calls require HTTPS/public addresses in production, ignore ambient
+proxies, refuse redirects and bound JSON/time. Private-network and cross-origin provider layouts
+are not yet supported by this profile. It shares the remaining DNS validation/connect window.
+
+## Built-in secret-provider transport
+
+Vault, AWS SSM/Secrets Manager and Azure Key Vault credential-bearing HTTP calls connect directly
+and do not auto-follow redirects. Success JSON is limited to 1 MiB; malformed, duplicate or trailing
+JSON is rejected without echoing values. Azure public-cloud secret URLs are checked before token
+acquisition. Vault accepts an operator-configured HTTP(S) origin, so production operators must
+provide HTTPS trust and appropriate private-network policy. These providers have their own endpoint
+contracts and do not inherit a universal tenant-scoped SSRF allowlist. See [provider profiles](/security/secrets).
+
 ## Verify and troubleshoot
 
 - Approved public host succeeds; an unapproved host fails closed with a typed policy/egress error.

@@ -108,6 +108,81 @@ These checks verify documentation rendering and example logic. They do not claim
 connectivity, plugin qualification, runtime enrollment, or production deployment verification.
 
 
+## AE-3 Studio identity lifecycle increment (2026-10-07)
+
+Reviewed the 16 tenancy-profile pages against TenantService, AuthService, SessionService,
+UserService, PreAuthTokenService and the existing Studio auth/session/user controllers. Updated
+four guides to describe current DB-derived authority, inactive-tenant denial, atomic cookie
+rotation, lifecycle purges/rollback and session expiry. Traffic OAuth/OIDC is explicitly distinct
+from unshipped human SSO. The remaining 12 guides retain valid runtime/policy/audit boundaries.
+Added engine authentication service watches with actual computed source fingerprints.
+
+The source regression lane includes real PostgreSQL stale-grant, tenant/account lifecycle,
+concurrent replay, SQL-failure rollback and DB-timezone tests. These guides do not claim complete
+serialization of in-flight login/revocation, IdP qualification or GA closure. AE-2 deferral changes
+sequencing only. Validation is recorded in the source AE-3 lifecycle report.
+
+
+## AE-3 Studio OIDC Preview (2026-10-07)
+
+Reviewed source commit `48f408a8892f4e94359180d73af732f8437749a7`, based on the credential-generation increment `c9e92f06`.
+Reviewed the OIDC config/client/store/controller, auth facade and proof/session admission/validation,
+current grants and generation checks, login/user-management UI, tab proof handling and migration
+109. Reviewed all tenancy/database-linked pages and navigation, environment and production
+references, then searched published guides for outdated human-federation and session-lifetime claims.
+
+Added Studio organization sign-in as a bounded Preview. Updated authentication, tenant lifecycle,
+traffic-provider separation, production, egress and migration guidance. The guides require explicit
+issuer/subject links to ordinary existing users, retain local platform-admin recovery and default
+ordinary-password denial, and document local-only logout, bounded expiry and absence of automatic
+IdP deprovisioning, SCIM, Portal federation or enterprise MFA qualification. Migration 109 is required
+even with SSO disabled; rollback preserves local credentials while removing federated credentials.
+
+Recorded actual source/content digests together for seven affected profiles: platform, setup,
+studio, tenancy, logs, audit and database. Broader platform/setup/log watches changed only through
+optional OIDC environment comments; navigation adds the callback page and startup registers the
+bounded controller. Existing traffic/runtime/log-export and audit-delivery contracts are retained.
+Unchanged implementation profiles were not reset. Final logout proof-storage cleanup is reflected
+in the tenancy fingerprint and verified by the final source UI tests/build.
+
+Validation: 30 documentation tests, one built-site integration test, content/MDX/navigation/link/icon
+checks and source alignment for 168 pages passed. Product evidence is in the source report
+`docs/testing/API_INTEGRATION_AE3_STUDIO_OIDC_2026-10-07.md`: local Docker Keycloak, PostgreSQL,
+backend/UI/HTTP tests and browser control on 5137. The HTTP role lane uses a SQL-stamped fixture;
+browser code exchange is real. Forced stored expiry is not a timed one-hour test. These guides do
+not claim exact release-image, deployed perimeter, enterprise IdP/MFA or independent assessment.
+AE-2 remains deferred and AE-3 remains open.
+
+
+## AE-3 provider-session logout and local MFA (2026-10-08)
+
+Reviewed final OIDC client/controller/provider-session store, auth proof/session binding and current
+identity/generation checks, migration 110 up/down, fresh consolidated schema and verifier. Reviewed
+tenancy/database-related guides and environment, setup, navigation, production, security and audit
+references. Customer guidance now requires signed ID-token SID and advertised session-scoped
+back-channel support, describes exact public token authority, bounded parsing, fresh trusted JWKS,
+selective revocation and late-insert denial. First upgrade invalidates legacy untracked SSO credentials
+and preserves local credentials/links; coordinated rollback remains explicit.
+
+Local Keycloak 26.8.0 password/TOTP and exact essential ACR `mfa`, invalid OTP denial, real admin logout,
+next-validation browser denial and fresh-session recovery are qualified. IdP disable alone remains
+insufficient. Wasl sign-out is still local-only. Delivery outage, DB capacity/tombstone retention,
+production TLS/load and broader IdP/MFA, Portal/SCIM/RP logout remain explicit limits. Logout audit
+reuses the existing best-effort/durable writer; no new transactional audit guarantee is implied.
+Traffic policies, adapters, Portal credentials, runtime ports and logging/export contracts are
+unchanged. Manifest reviews record actual content/source fingerprints after this semantic review,
+including the new110 fragments. Internal evidence:
+`docs/testing/API_INTEGRATION_AE3_BACKCHANNEL_2026-10-07.md`.
+
+Reviewed committed Wasl source `02e0f76fb56036226a3c0c131fdc1e36bfa0da6d`; actual fingerprints recorded for platform, setup,
+Studio, tenancy, logs, audit and database profiles. All other profiles are preserved.
+
+Final checks passed: 30 documentation unit tests, validation/build of168 public pages, the static-site
+integration check for every page/anchor/local asset, and `check-user-docs.sh` against the committed
+Wasl source. The initial content-review test correctly reported pending guide fingerprints; the
+final run passed after recording the actual semantically reviewed digests. Source/evidence scans
+found no fixture secrets. No customer-site publishing was requested or performed.
+
 ## Preserved earlier checkout review
 
 The following notes were preserved from pending checkout commit `8c1d828`. They record the
@@ -285,3 +360,42 @@ maintainer metadata. Both implementation and screenshot source-drift checks pass
 checkout. Browser review verifies the Canvas/JDBC figures load with captions, and the full-size
 Canvas link opens the original image. No bundle assets, deployments, credentials, role grants or
 runtime settings were changed to collect these captures.
+
+
+## PR integration review, 2026-10-12
+
+Committed Portal notice guidance as `c26b517`, then merged documentation main `1803efc`.
+Resolved fourteen text/provenance conflicts by retaining current AE-1–AE-7 runtime, role,
+revision, fleet, consumer, recovery and Preview contracts together with newer task guides,
+site rendering, walkthroughs and images. Preserved main's retirement of the maintainer
+public-content checklist from public navigation. Target binding instructions retain the
+current Design → Targets → Manage → Edit binding workflow; Studio target tests are not
+runtime/fleet execution evidence.
+
+Reviewed the three imported source profiles that drifted (connector-details, lifecycle-ui,
+worker-authoring) against Wasl `e0974a8f`. Added SOAP provider/WSDL support boundaries,
+unknown-write reconciliation/shared retry guidance and execution-role/conflict recovery
+to their affected tasks. Reviewed merged content before recording its page digests.
+Other source watches were preserved; no blanket source-fingerprint reset was performed.
+
+Native current-build review used owned disposable Studio/Gateway/Worker dependencies and
+synthetic viewer/admin identities. Refreshed eight changed screenshots after visual and
+public-content review. Retained the valid existing Execution Log image after comparing
+current controls/UTC rows/expansion/Details and instructions, preserving its original capture
+provenance and recording a separate current review. The poorly framed replacement was
+discarded. The provider form stayed empty and was cancelled; no provider was created.
+Viewer/admin sessions were logged out, the temporary tab closed and developer tab preserved.
+The harness passes 61 assertions and five browser journeys; owned containers/processes,
+private fixture directory and browser handoff are verified absent.
+
+Final documentation validation: 49 tests, 190 compiled/served pages, complete root and
+`/wasl-docs` static-site checks, implementation source watches and all 25 screenshot checks
+pass. This merge preparation is separate from the earlier 168-page AE-7 notice receipt.
+Those earlier source/artifact/test receipts remain historical evidence of the recorded build.
+No customer hosting/publishing was performed.
+
+Additional native usability observations for subsequent qualification: the viewer bundle
+inventory exposes create/import entry points, and the read-only Canvas shows dim node text
+and white branch controls. Inventory submission was not exercised in this review; no
+authorization bypass is claimed. Reproduce and qualify these controls/contrast before
+closing the independent/manual AE-7 gates.

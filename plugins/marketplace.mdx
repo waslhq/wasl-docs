@@ -25,12 +25,33 @@ In Studio **Design → Marketplace** (the sidebar label is **Marketplace**):
    are supplied when the installed plugin is configured; do not treat catalog text as a credential.
 3. Confirm the intended install scope: `global` for all tenants or `tenant` for one tenant.
 4. Review certification/trust metadata and any preview boundary before installing. Only versions
-   listed as available are installable; an entry marked **Coming Soon** is informational.
+   listed as available are installable. The default **Available** filter also includes qualified source
+   templates; those are informational and have no install action. **Coming Soon** entries remain in Roadmap.
 
 <Warning>
   Never treat a catalog listing without an installable version as a promise. Planned entries are not
   installable.
 </Warning>
+
+## SOAP Preview template
+
+**SOAP Connector Template** is installable as **Preview** version `0.1.0-rc.1` in the default
+Available view and when searching for SOAP. Open its detail, choose **Review installation** and
+accept the Preview acknowledgment before **Install Plugin**. Select the active tenant scope and
+verify publisher trust as described in [managed signing](/plugins/managed-signing).
+
+The signed package supplies the example `urn:wasl:example` echo contract through `invoke11` and
+`invoke12`, with Basic authentication, escaped values and SOAP Fault detection. Configure endpoint,
+username, password (prefer a secret reference), action and a safe read-only healthPath for each fleet.
+The health path is appended to the configured endpoint: `/soap` plus `/health` probes `/soap/health`.
+Use a current Wasl host that includes the configured-path interpolation fix.
+
+Provider-specific envelopes/namespaces require a separately packaged and trusted variant of
+`plugins/soap-template-connector`. Local packaging produces unsigned bytes and does not replace
+the signed Marketplace package. WSDL import, WS-Security, MTOM and attachments remain outside this
+Preview. The separate signed
+[SOAP prerelease](https://github.com/waslhq/wasl/releases/tag/connectors-soap-v0.1.0-rc.1) records exact
+package and qualification evidence.
 
 ## Install and configure
 
@@ -42,7 +63,8 @@ In Studio **Design → Marketplace** (the sidebar label is **Marketplace**):
 6. Add the plugin alias/connection to a new bundle revision or listener.
 
 Global installation does not mean global credentials. Fleet/environment configuration remains an
-explicit layer.
+explicit layer. Studio performs installation directly into the shared store; the API Gateway can be
+stopped. Verify actual runtime activation independently after installation.
 
 ## Configure and remove runtime use
 
@@ -61,6 +83,32 @@ coordinate listener ownership with the Worker); keep the installed artifact whil
 5. Uninstall only after no active revision/listener requires the old version. The **Uninstall**
    action removes the installed plugin; keep a tested prior artifact if a rollback may be needed.
 
+A rejected replacement retains the previous files/registry. Interrupted local swaps recover from
+`.lifecycle/` on the next scan/install; preserve a failed journal for repair. This does not make the
+filesystem, history, distribution database and remote rollout one transaction. See
+[installation lifecycle limits](/plugins/architecture#failure-recovery).
+
+Plugin versions belong to the tenant/global installation, not a bundle revision or one fleet.
+Replacement changes new calls for every Flow using that installation as replicas converge. Test in
+a separate installation scope first; rolling back a bundle alone does not restore plugin bytes.
+
+Active Java calls/listeners retain verified private snapshots while draining. A stopped listener
+recreates resources from the current installation when restarted. Uninstall blocks future resolution;
+remove deployed references and coordinate listener drain first.
+
+For API Gateway/Worker replicas managed by signed pull, successful replacement refreshes Flow and
+control-test registries and retires only the exact tenant/global installation's pools/loaders.
+Authoritative uninstall withdraws owned archives and expanded bundles; a durable receipt prevents
+restart from resurrecting retained files during interrupted removal. Native convergence is polled
+(every 60 seconds), so verify each replica and a Worker job before reporting completion. Offline or
+malformed inventory cannot authorize removal. Source listeners still need a coordinated graceful
+stop/restart. See [remote lifecycle boundaries](/plugins/architecture#runtime-lifecycle).
+
+Pre-existing local/shared-filesystem installs and older additive pull caches are preserved: they have
+no pull ownership receipts. Provision an empty dedicated runtime store or drain and explicitly reseed
+that installation, preserving credentials/configuration and unrelated data. A changed owned artifact,
+invalid receipt or symlink blocks destructive cleanup and requires operator reconciliation.
+
 Do not delete a plugin to hide a failed deployment. Keep audit and artifact metadata for recovery.
 
 ## Trust and development mode
@@ -69,6 +117,11 @@ Production signature verification is required. A local development-only signatur
 be set with `WASL_ADAPTER_SIGNATURE_DISABLED`, but it must not be enabled with production
 database/runtime signals. Apply the setting consistently to Studio and Gateway when testing unsigned
 artifacts.
+
+Declared incompatible/malformed engine ranges are rejected by default. A warning-only exception
+requires `WASL_ADAPTER_COMPATIBILITY_REQUIRED=false`; do not use it to conceal unqualified behavior.
+Tenant installs require publisher trust in that tenant. Global installs use the default store;
+upload prechecks use the selected Studio tenant and installation verifies the final scope again.
 
 ## Failure modes
 

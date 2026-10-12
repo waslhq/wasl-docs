@@ -30,7 +30,9 @@ continue to run.
    [preflight and deployment](/build/deployments), then verify through that actual entry point.
 
 An undeployed **Sealed** revision is still immutable. Create an editable revision before changing
-its tasks; undeploying does not unlock source. See [bundle revisions](/build/bundles-apis).
+its tasks; undeploying does not unlock source. Viewers inspect the plan and permitted evidence
+without editing or executing it. The bundle header shows **Draft · view only** for that role.
+See [bundle revisions](/build/bundles-apis).
 
 ## Tasks and returned values
 
@@ -89,10 +91,10 @@ if your contract requires a non-empty name or customer ID.
 ## Build that customer mapping visually
 
 <figure>
-  <a href="/images/studio/flow-canvas.jpg" aria-label="Open screenshot at full size: Canvas Input, Data mapping and Result nodes with three field mappings in Properties">
-    <img src="/images/studio/flow-canvas.jpg" alt="Canvas Input, Data mapping and Result nodes with three field mappings in Properties" width="1504" height="864" />
+  <a href="/images/studio/flow-canvas.jpg" aria-label="Open screenshot at full size: Read-only Canvas inspection of a nested Flow">
+    <img src="/images/studio/flow-canvas.jpg" alt="Read-only Canvas inspection of a nested Flow" width="1280" height="720" />
   </a>
-  <figcaption>Select Data mapping to inspect customerId → externalId, trimmed name → displayName, and uppercase country → countryCode. This saved revision is read only. Select the image to view it at full size.</figcaption>
+  <figcaption>Canvas displays the saved plan, variables and connected steps inside the bundle workspace. This viewer inspects a nested plan; authoring remains role-aware and Canvas retains its Preview limits. Select the image to view it at full size.</figcaption>
 </figure>
 
 1. Create the Canvas Flow in an editable Draft. Choose **Insert after Input**, add **Data mapping**,
@@ -213,6 +215,24 @@ Worker job or prove a deployed gateway policy path. Use disposable data and conn
 input and output. These bounded, redacted inspection captures belong to the test session; ordinary
 runtime tracing does not persist an unrestricted per-task payload history.
 
+When a named HTTP target fails, the failure explanation can show its recorded upstream status
+alongside the Flow response status. An ordinary call does not imply a retry.
+
+After a partial failure, select an earlier recorded successful step to inspect its captured
+values. A missing capture is not an empty result. **View execution trace** opens the full trace;
+**Return to workspace** continues the request in the bundle. Correct the cause and run fresh
+evidence; completed external writes still require a reconciliation decision before replay.
+
+For a recorded Canvas event, **Open Canvas step** verifies the saved plan against the recorded
+source and opens it read only. **Return to execution trace** keeps the owning bundle return link.
+The plan comparison does not verify module resources, target bindings or contracts.
+
+If a save reports a concurrent revision change, the Canvas keeps the draft. Before reloading,
+use **Definition read only → Export** to retain the plan, and copy any unsaved module code
+separately. The plan export does not include resource files. Reload, compare the current
+revision, and reapply the intended changes with fresh context. Unsaved drafts are not
+automatically restored after a page reload.
+
 Save module edits before running. Save and export test cases for normal, absent, null, malformed,
 oversized, and rejected inputs. Mapping preview validates the supported mapping expressions without
 calling a backend; it is not proof that the complete Flow will pass authentication or deployment.
@@ -230,3 +250,13 @@ Keep the test schedule disabled and account for jobs before undeploying the bund
 For an API bundle, attach the Flow to an API and test through the API Gateway with the intended credential and fleet.
 Confirm the revision, response, backend effect, and correlation ID. Follow [testing and debugging](/build/testing-debugging)
 for the distinction between Studio tests and deployed policy execution.
+
+## Shared retry allowance
+
+Managed task retries, declarative connector read transport retries, nested `blocks.retry` callbacks and parallel branches share a default
+allowance of 20 additional executions. A task's 1–3 attempts remain a narrower bound. Exhaustion
+or inability to verify a Worker reservation stops before another task attempt and is not handled
+as a recoverable technical failure. API/Studio invocations use an in-memory allowance; Worker
+persists it across whole-Flow attempts. Job submissions may lower it using
+`retryBudget.maxRetries` (0–20). This is retry accounting, not a durable step checkpoint or a count
+of every external call. See [retry bindings](/reference/flow/blocks#shared-automatic-retry-allowance).

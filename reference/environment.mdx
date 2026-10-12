@@ -32,6 +32,52 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 
 Cluster mode is an honesty switch: every replica must set it and reach Redis or startup fails.
 
+## Worker shutdown
+
+`WORKER_GRACEFUL_SHUTDOWN_MS` defaults to 30000 and bounds the shared wait for pending pickup
+and accepted executions after SIGTERM. Pickup closes first; per-job lease renewal and target health
+remain active during drain. Source shutdown and cleanup IO are separate from the wait budget.
+An unreturned lease recovers through expiry. Forced stop can leave uncertain external effects;
+use upstream idempotency or reconcile before replay. See [Worker drain and restart](/gateways/worker#drain-and-restart).
+
+## Studio browser origins
+
+| Variable | Purpose |
+| --- | --- |
+| `WASL_STUDIO_PUBLIC_ORIGIN` | Canonical external `https://host[:port]` behind TLS termination; no path, credentials, query or fragment. |
+| `WASL_STUDIO_ALLOWED_ORIGINS` | Comma-separated complete additional HTTP(S) origins; scheme and effective port must match. |
+
+Restart Studio after changes. Without a canonical origin, the listener scheme and Host define
+same-origin; forwarded host/protocol headers are ignored. The implicit HTTP loopback Vite origin
+on `5173` is available only for a loopback destination without a canonical origin. A different dev
+port needs an explicit origin. CORS grants are issued only for allowed origins; no wildcard grant
+is paired with credentials.
+
+## Studio OIDC Preview
+
+`WASL_STUDIO_OIDC_ISSUER`, `_CLIENT_ID` and `_CLIENT_SECRET` configure the separate human
+sign-in relying party. `_DISPLAY_NAME`, `_SESSION_SECONDS`, `_LOCAL_LOGIN` and `_REQUIRED_ACR`
+control the label, expiry, local recovery policy and exact ACR requirement.
+`WASL_STUDIO_OIDC_DEV_LOOPBACK` is restricted to non-production HTTP loopback fixtures.
+Use [Studio organization sign-in](/security/studio-sso) for the full profile and explicit identity
+links and the required session-scoped back-channel profile. Required ACR is requested as an essential
+ID-token claim and checked against the signed value. Apply migrations 109 and 110 before Studio
+upgrade even when SSO is disabled. The first 110 upgrade invalidates legacy untracked SSO credentials.
+
+## Studio audit journal
+
+| Variable | Default and purpose |
+| --- | --- |
+| `STUDIO_AUDIT_SPOOL_DIR` | `$WASL_DATA_ROOT/control-audit-spool`, or `data/control-audit-spool`; private persistent volume. |
+| `STUDIO_AUDIT_SPOOL_MAX_BYTES` | `67108864`; retained pending/quarantined/incomplete record bytes. |
+| `STUDIO_AUDIT_SPOOL_MAX_EVENT_BYTES` | `262144`; single serialized record and replay allocation ceiling. |
+| `STUDIO_AUDIT_SPOOL_MAX_FILES` | `10000`; retained record count ceiling. |
+| `STUDIO_AUDIT_REPLAY_INTERVAL_SECONDS` | `10`; delay between replay passes. |
+| `STUDIO_AUDIT_REPLAY_BATCH_SIZE` | `100`; maximum candidates per pass. |
+
+Restart Studio after changing these settings. Replay requires migration 107 and chain-v1; storage
+limits never evict unresolved evidence. Read [audit delivery and recovery](/security/audit-incident).
+
 ## AI, MCP, and transport
 
 | Variable | Purpose |
@@ -52,6 +98,10 @@ Cluster mode is an honesty switch: every replica must set it and reach Redis or 
 | `AI_TRANSPARENCY_HEADER` | Add configured AI transparency headers to `/v1/*` responses. |
 | `HTTPS_PORT` | Optional native runtime TLS listener when TLS does not terminate at the edge. |
 | `TLS_KEYSTORE_*` / `TLS_TRUSTSTORE_*` | Protected server/client certificate material references. |
+| `GATEWAY_TRUSTED_PROXY_CIDRS` | Literal proxy IPv4/IPv6 IPs/CIDRs for shared GatewayRouter listeners; empty uses the peer. Trusted XFF is walked right-to-left with a 64-address cap. |
+| `GATEWAY_TRUSTED_CERT_PROXY_CIDRS` | Separate literal peer IP/CIDR allowlist for certificate headers; empty refuses them. Also requires route `trustProxyHeader: true` and a TLS terminator that validates clients and replaces inbound headers. |
+| `WEBSOCKET_ENABLED` | API Gateway governed GET Flow events; true by default, false refuses upgrades with 501. |
+| `WS_MAX_FRAME_SIZE` / `WS_IDLE_TIMEOUT_SEC` | Frame and aggregate inbound/outbound message limit (65536 bytes) and idle timeout (60 seconds). |
 | `GATEWAY_MTLS_ENABLED` / `GATEWAY_MTLS_REQUIRED` | Enable or require native mTLS where configured. |
 
 <Warning>

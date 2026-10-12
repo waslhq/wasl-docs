@@ -38,6 +38,23 @@ as inspectable output, not as a second authoring interface.
 The Studio test is a design-time check. It may use a default fleet or test context and does not
 prove a consumer Product/Plan entitlement.
 
+On narrow screens the bundle explorer stacks above the editor. Scroll the bundle workspace to
+reach the editor; the Flow workspace retains its own scrollable area for implementation and tests.
+The selected revision and its Draft/Sealed behavior remain the same.
+
+Bundle creation and asset authoring require a developer or administrator role. The
+overview and explorer show create, edit and bundle-default actions only when
+that role can edit the selected Draft. Deleting bundle assets additionally requires
+administrator access. Viewers can inspect permitted assets; a Sealed
+revision offers source, governance and resource inspection. Authors use **Save as new
+revision** before changing its assets. Copying does not deploy or modify the old revision.
+API Flow test execution and Worker test submission require developer or administrator access,
+even on a Draft. Viewers can inspect permitted evidence; execution controls explain the required role.
+
+If an API save reports that another editor changed the revision, the dialog keeps your edits.
+Copy them before closing, reload the selected revision, compare current content, and save with
+fresh context. Unsaved dialog edits do not survive a page reload automatically.
+
 Choose **Run a flow** when the operation must execute Flow JS or Canvas adapter steps. A mock
 operation returns its configured response without running a Flow. An explicit execution mode
 selects the behavior; legacy APIs without a mode can infer mock behavior from an enabled mock
@@ -77,10 +94,10 @@ fleet deployment and consumer entitlement if it is called through the data plane
 ## Revisions
 
 <figure>
-  <a href="/images/studio/bundle-revisions.jpg" aria-label="Open screenshot at full size: Bundle revision selector, read-only notice, fleet deployment badge and Flow test workspace">
-    <img src="/images/studio/bundle-revisions.jpg" alt="Bundle revision selector, read-only notice, fleet deployment badge and Flow test workspace" width="1504" height="864" />
+  <a href="/images/studio/bundle-revisions.jpg" aria-label="Open screenshot at full size: Viewer inspection of a Draft bundle revision">
+    <img src="/images/studio/bundle-revisions.jpg" alt="Viewer inspection of a Draft bundle revision" width="1280" height="720" />
   </a>
-  <figcaption>The selected revision is Sealed. Save as new revision creates an editable candidate; the fleet badge identifies the revision currently serving traffic. Select the image to view it at full size.</figcaption>
+  <figcaption>A viewer can inspect the selected Draft and its source/governance. Authoring and deployment require the appropriate role; Draft lifecycle alone does not grant editing access. Select the image to view it at full size.</figcaption>
 </figure>
 
 Revisions group the bundle assets under a number. A **Draft** saves in place, including an older
@@ -88,9 +105,31 @@ Draft when newer revisions exist. A **Sealed** revision stays read only after un
 the source and choose **Save as new revision** to edit a copy; save or discard pending browser
 changes first. The copy uses the selected saved source, not the newest revision.
 
-Draft saves and deletions do not change a currently serving release. Remove references before
+Draft API creation, saves and deletions persist without contacting a gateway. An offline or
+stalled runtime does not block drafting. These edits do not change a currently serving release;
+deployment and its runtime reload/acknowledgement remain separate explicit operations. Remove references before
 deleting a Flow or resource, then deploy the changed candidate deliberately. Follow
 [deployments and revisions](/build/deployments) for the complete lifecycle and stale-edit recovery.
+
+## API lifecycle notices
+
+Open the API Gateway bundle's **Overview → API lifecycle** to inspect the selected saved revision.
+Developers/admins can choose **Edit lifecycle** on an editable Draft after saving pending source
+changes. Enter a nonblank **API version** (up to 128 characters), optionally mark the bundle
+**Deprecated**, choose a valid **Planned sunset** date, and supply an absolute HTTPS **Migration
+guide URL** without embedded credentials. A sunset requires deprecation; clearing deprecation
+clears the date. Viewer access is read only, and Worker bundles have no API lifecycle editor.
+
+**Save lifecycle** changes only that Draft. Deploy and publish the revision deliberately to make
+its notices visible to consumers. The API version is separate from the artifact version and
+revision number. Released/Sealed revisions stay immutable after undeployment: create a new revision
+to change them. Unavailable deployment governance disables editing. A stale save preserves the
+accepted source; **Reload saved lifecycle** discards the pending lifecycle form and reads the
+current saved metadata. Changing the selected bundle/revision discards the form.
+
+A planned sunset does not schedule retirement or stop traffic. Communicate the migration, use
+[deployment controls](/build/deployments) to explicitly undeploy the retiring revision from the
+intended fleets, and adjust Product/publication access. No new migration is needed for these notices.
 
 ## Imports and validation
 

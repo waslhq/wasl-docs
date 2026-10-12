@@ -1,19 +1,25 @@
 ---
 title: "Target servers and fleet bindings"
-description: "Target servers keep backend endpoints and credentials out of Flow source; a bundle target is a logical name and a fleet target server is the environment-specific URL and secret binding that resolves it at runtime"
+description: "Target servers keep backend endpoints and TLS material out of Flow source; a bundle target is a logical name and a fleet target server is the environment-specific endpoint and TLS binding that resolves it at runtime"
 icon: "server"
 ---
 
-Target servers keep backend endpoints and credentials out of Flow source. A bundle target is a
-logical name; a fleet target server is the environment-specific URL and secret binding that resolves
+Target servers keep backend endpoints and TLS material out of Flow source. A bundle target is a
+logical name; a fleet target server is the environment-specific endpoint and TLS binding that resolves
 it at runtime.
+
+Bundle target inspection remains available on a Sealed revision and to viewers.
+The modal says **Inspect target**, disables editing and offers no save action. To change
+the bundle target or create a shared target and fleet endpoint from that modal, use an
+editable Draft with developer or administrator access. **Inspect fleet bindings** opens
+the existing fleet context; its own permissions still apply.
 
 ## Two layers
 
 | Layer | Owned by | Contains | Changes when |
 | --- | --- | --- | --- |
-| Bundle target | Tenant author | Logical name such as `crm-target`, optional target policy defaults | The integration contract changes |
-| Fleet target server | Fleet operator | URL, TLS trust, credential reference, health/timeout settings | The environment or backend changes |
+| Bundle target | Tenant author | Logical name such as `crm-target`, base path, method, headers and timeout | The integration contract changes |
+| Fleet target server | Fleet operator | host/port, optional pool, TLS references and enablement | The environment or backend changes |
 
 This is why a single immutable API revision can move from a test fleet to a production fleet without
 editing JavaScript. The target name must exist in the bundle and its fleet binding must be present.
@@ -27,24 +33,129 @@ editing JavaScript. The target name must exist in the bundle and its fleet bindi
   <figcaption>The catalog holds stable target names. Manage the fleet endpoint separately; a configured count does not establish that every deployed request succeeds. Select the image to view it at full size.</figcaption>
 </figure>
 
-1. Open **Design → Targets** for the tenant logical target catalog, then open
-   **Operate → Runtimes → select the fleet → Targets** for its endpoint binding.
-2. Create a target server with an HTTPS URL and an owner-readable name.
-3. Select the authentication mode and a secret/provider reference.
-4. Configure connection/read timeout and TLS trust/certificate references.
-5. Run the health/connection check from the intended fleet.
-6. Open the bundle and add a bundle target that points to the target server.
-7. Use the target name in Flow source and create a new revision.
+1. Open **Design → Targets** and create a tenant catalog alias.
+2. Select **Manage → Edit binding** for a fleet, then bind the alias to a host, port and protocol.
+3. For HTTPS, configure trust anchors and a client certificate under **SSL/TLS Configuration**.
+4. Leave **Upstream pool** off for a single endpoint, or enable it and add the other backend endpoints.
+5. Run **Test** to check saved endpoints from Studio. This is a control-plane reachability check.
+6. Add a bundle target referencing the catalog alias; set its base path, method, headers and timeout there.
+7. Call the bundle target from Flow source, or select it for a direct-proxy API, then verify a deployed runtime request.
 
-Target health validates the configured endpoint from the control/runtime context. It does not prove
-that every API path, method, policy, or downstream permission works.
+The Studio probe sends HEAD with saved TLS settings and applies egress checks to every enabled
+member. Pool checks share an eight-second network budget and report each endpoint. A reachable
+HTTP response, including a rejection, does not establish API health or downstream permissions.
+Deployment preflight checks binding availability; runtime requests establish actual connectivity.
+
+## Weighted upstream pools
+
+A fleet binding can opt into **passive health** and smooth weighted round-robin. The existing
+host/port is the primary member; `pool.additionalEndpoints` adds 1–15 members. Every member shares
+that binding's protocol, TLS references, bundle base path and request headers. Use equivalent
+backend instances and verify their authorization and write semantics.
+
+```json
+{
+  "alias": "crm-api", "protocol": "https", "host": "crm-a.example.com", "port": 443,
+  "enabled": true,
+  "pool": {
+    "primaryWeight": 3, "primaryEnabled": true, "failureThreshold": 3, "cooldownMs": 30000,
+    "additionalEndpoints": [
+      {"host": "crm-b.example.com", "port": 443, "weight": 1, "enabled": true}
+    ]
+  }
+}
+```
+
+Weights are integers 1–100. With healthy members and sufficient requests, weights 3:1 distribute
+about three primary requests for each additional request. Failures before pause are 1–10 (default
+3); pause is 1000–300000 milliseconds (default 30000). Connection/I/O failures and raw upstream
+502/503/504 responses consume the passive failure threshold. Other statuses, including 429/500,
+do not. Buffered calls observe the complete transport; streamed calls observe response headers.
+
+The request that encounters failure returns that failure. The pool does not retry it on another
+member. Later requests skip the paused member. With active checks off, after the pause one real request tests recovery;
+a successful transport response outside 502/503/504 restores it. If every member is paused or
+unavailable, direct proxy returns 503 and Flow HTTP throws through its existing error contract.
+
+Health and scheduling are local to each Gateway or Worker process and isolated by tenant, fleet
+and alias. Redis does not share these observations. Restart, pool membership/settings changes or eviction
+from the bounded 4096-pool registry reset observations. Upgrade all participating runtimes before
+enabling pools; older runtimes only understand the primary endpoint. Shared health is not included.
+
+Saved endpoint changes, whole-binding disablement, and member removal/disablement affect new
+calls without a bundle reload, including calls from an existing Flow binding. Already selected or
+submitted calls finish normally. To drain the primary member individually, turn off **Primary enabled** (`pool.primaryEnabled: false`); whole-binding `enabled: false`
+stops new calls to all members. No operation cancels or replays an in-flight write.
+
+## Active health checks
+
+In the fleet binding editor, enable **Active health checks** under **Upstream pool** and configure
+an upstream-owned health endpoint. The saved `pool.healthCheck` object is optional:
+
+```json
+{
+  "path": "/ready", "method": "HEAD", "expectedStatus": 200,
+  "intervalMs": 10000, "timeoutMs": 2000,
+  "healthyThreshold": 2, "unhealthyThreshold": 3
+}
+```
+
+Only `HEAD` and `GET` are accepted. Use a read-only endpoint on each member's own origin. Paths
+must start with `/` and cannot contain an authority, query, fragment, control characters or dot
+segments. Expected status is an exact 200–299 value (default 200); redirects and other statuses
+are unhealthy. No redirects are followed, even with insecure development egress enabled. Probes
+send no caller/API-key/application headers or body, use saved TLS/mTLS references, validate egress
+and reread the binding and certificate source before each request. Use mTLS if the health endpoint
+requires client authentication; token/header authentication and response-body assertions are unsupported.
+GET bodies are closed after headers; health proves the exact response status, not its content.
+Probes do not run bundle/API/Flow target-stage policies or caller authorization. Their boundary
+is the saved binding, process egress rules, configured TLS and validated health settings.
+
+Intervals are 1000–300000 ms, timeouts 100–10000 ms, and timeout must not exceed interval.
+Healthy/unhealthy thresholds are consecutive observations from 1–10 (defaults 2 and 3).
+New/reset pools start eligible. Failed probes exclude a member after its unhealthy threshold;
+successful probes restore active or passively paused members after the healthy threshold. With
+active checks enabled, production requests do not test paused members after cooldown. Business
+failures still return once without pool-level replay. An already submitted business call is allowed
+to finish; its late success cannot override a newer unhealthy observation.
+
+API Gateway and Worker start checks on the first target use, not at deployment/startup. Each
+process admits at most four simultaneous health requests with no queued probe work and no
+member/cycle overlap. Members are checked sequentially per pool. The interval is a delay after a
+completed cycle; slow members or saturation can delay checks. An inactive pool is retired after
+five minutes without target use; later use starts fresh observations. Restart, eviction and active
+pool TLS-reference changes also reset observations. Binding deletion/disablement, member edits
+and shutdown stop obsolete work; an already dispatched request can still reach its endpoint.
+A missing/invalid certificate fails closed on business calls even before a probe marks it unhealthy.
+
+Studio **Test** remains a separate reachability check. Studio Flow tests use local passive selection
+and do not start background probes. Studio does not show aggregate data-plane health. Health is
+process-local; two replicas can have different observations. Validate every deployed runtime's
+network/egress permissions, health endpoint and recovery behavior before enabling this option.
+This local qualification does not establish production capacity or DNS/connect pinning.
 
 ## TLS and egress
 
 TLS normally terminates at the edge for public ingress. Native target TLS and mTLS require the
 configured keystore/truststore or certificate references. Private/loopback targets are rejected by
-the egress guard unless an explicit operator allowlist permits them. Keep production exceptions
-reviewed and tenant-scoped.
+the egress guard unless the applicable process allow flag and any configured host allowlist permit
+them. Keep production exceptions narrow and reviewed; process flags are shared across tenants.
+
+Configured trust/client material requires HTTPS. A missing, deleted or invalid reference blocks
+Flow HTTP with a safe TLS configuration error and direct proxy with 502. The Studio connection
+check reports `TLS_CONFIGURATION_FAILED` for material errors; it reports `TLS_FAILED` for a peer
+handshake failure. The configuration field is `tls`, with `trustStoreRefs`, `clientCertificateRef`,
+`hostnameVerificationEnabled` and `allowInsecure`.
+
+Material is reread at each resolution. Rotation replaces the target's HTTP client pool without a bundle
+redeploy; submitted calls drain normally. Verify each runtime's actual file/DB source and follow
+[certificate rotation and its limits](/security/mtls-certificates). Keep certificate and hostname
+validation enabled; development opt-outs require `WASL_GATEWAY_ALLOW_INSECURE_TLS`.
+
+When the gateway egress guard is enabled, shipped target clients and Studio probes connect
+directly and ignore ambient JVM proxies. Redirects remain terminal; credentials and bodies are
+not replayed to the location. Provide direct reachability before upgrading a proxy-dependent
+installation and review the [egress scope and DNS limits](/security/egress).
 
 ## Fleet promotion
 
@@ -61,6 +172,7 @@ production at a development database by accident.
 | `target not found in bundle` | Flow logical name differs | Compare Flow name and bundle target. |
 | `target server not found in fleet` | No binding for selected fleet | Correct the fleet binding and retest the selected deployment; create a new revision if bundle references changed. |
 | Health `401` | Upstream credential wrong/expired | Rotate the secret reference and retest; do not expose value. |
+| `TLS_CONFIGURATION_FAILED` | Configured material missing, invalid, expired, or attached to HTTP | Restore valid tenant certificates and use HTTPS; retest. |
 | TLS handshake failure | Trust/hostname/certificate mismatch | Verify truststore/cert refs and upstream hostname. |
 | Private address rejected | SSRF/egress guard | Use an approved edge address or reviewed allowlist exception. |
 | Works in one fleet only | Layering drift | Compare fleet bindings, not Flow source. |

@@ -8,6 +8,10 @@ icon: "arrows-rotate"
 
 Promote a known revision to another fleet without changing its source. You need deployment permission, a Sealed revision tested in the source fleet, destination runtime placement, and a previous known-good revision/change record.
 
+Optional [release scopes](/security/tenant-rbac#bundle-release-access-bounded-preview) must permit
+`deploy` for promotion to the destination, `rollback` for recovery, and `undeploy` for removing
+placement. These actions are distinct; a deploy rule does not grant rollback.
+
 ## Prepare the destination
 
 1. Record bundle, revision number, source fleet, destination fleet, and affected APIs.
@@ -27,7 +31,27 @@ There is no separate promotion endpoint: promotion is deployment of the same rev
 
 ## Roll back
 
-Select the last known-good revision for the same destination fleet, run preflight, and use rollback. Repeat the consumer request and inspect a new correlation ID. Rollback does not revert database migrations, downstream writes, sent events, or edited fleet configuration. Keep those recovery steps in the change plan.
+Rollback selects the previous distinct revision from the same destination fleet’s deployment history. Review its health and from/to numbers, run preflight, and use rollback. To restore another known-good number, deploy that reviewed revision explicitly. API preflight for recovery should include `"action":"rollback"` to check the intended action. Studio performs that check before offering rollback confirmation; a permission denial stops the workflow at preflight. Repeat the consumer request and inspect a new correlation ID. Rollback does not revert database migrations, downstream writes, sent events, or edited fleet configuration. Keep those recovery steps in the change plan.
+
+## Reviewed repository client
+
+From a current source checkout, normal `scripts/deployment.mjs plan/check/apply` promotes the same
+Sealed revision using the destination fleet's deploy permission and bindings. Recovery uses
+`rollback-plan`, `rollback-check`, then `rollback-apply`, with the explicit previous distinct revision.
+Rollback preflight checks rollback permission; source and from/to history conditions are sent to
+Studio admission. Check source/placement/history drift before submission. Plans cannot cross actions.
+
+An already selected revision is observed without another submission; that does not identify who
+selected it. Unknown acknowledgements must be investigated before replanning. The client never
+retries deployment or rollback automatically, and accepted intent does not prove runtime application
+or reversal of external side effects. See [commands and recovery boundaries](/build/deployments#promotion-and-reviewed-rollback-from-the-repository).
+
+Use read-only `scripts/deployment.mjs status` after promotion or rollback with the explicit tenant,
+bundle, destination fleet and revision. Optionally bind the accepted authoritative intent using
+`--deployment-id`. Viewer access is sufficient. Exit 0 requires matching current intent/projection
+and Studio's Applied coverage; empty, stale, failed, partial or unverified activation is non-success.
+A same-revision replacement does not qualify the earlier ID. This is a snapshot, so retain the
+fresh authorized ingress request in verification. See [status commands and exits](/build/deployments#observe-current-activation-from-the-repository).
 
 ## Cleanup and next steps
 

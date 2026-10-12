@@ -19,11 +19,40 @@ or consumer application.
 
 1. Sign in through `POST /api/auth/login`; inspect the returned accessible tenant list.
 2. Select exactly one tenant with `POST /api/auth/select-tenant`. The session is bound to that
-   tenant for its 24-hour lifetime.
+   tenant until expiry (at most 24 hours), logout or invalidation.
 3. In **Users**, grant tenant-admin, developer, or viewer access. Reserve
    super-admin for platform-wide maintenance.
 4. Create or select a fleet and attach runtimes, target servers, secrets, identity providers, and
    deployments. A fleet is a configuration boundary, not a second tenant.
+
+When creating a user with a tenant role, Studio checks the administrator’s tenant scope
+and validates the role before creating the account. A foreign-tenant request by a tenant
+administrator returns `403`; an invalid tenant role returns `400`. These rejected requests
+create no user or grant. Platform administration is a separate account flag, not a tenant
+role such as `super_admin`. This admission check does not make account creation and a later
+database grant failure a single atomic operation.
+
+## Bundle release access (bounded Preview)
+
+As an administrator in the selected tenant, open **Users → Release access** for an ordinary user.
+Choose **Only allow listed rules** and specify action (`deploy`, `rollback`, `undeploy`), bundle name
+and fleet slug. Each selector is an exact safe name or `*` for all names in this tenant. An empty
+scoped list denies every bundle release. **Use tenant role** restores existing role access.
+
+Rules restrict existing roles; they cannot authorize a viewer, expired/revoked grant or inactive
+account/tenant. Without a policy, existing role access remains. Platform administrators retain
+recovery authority and cannot be scope targets, but bundle releases still use their selected tenant.
+Policies survive revoking and re-granting the same user's tenant access.
+
+This stage covers API Gateway/Worker bundle release preflight, deploy/promotion, rollback and
+undeploy. Source editing, AI/Event/MCP releases, secrets and runtime registration retain their
+existing privileges. Independent author/reviewer approval and machine principals remain later
+stages; these rules are not two-person release approval.
+
+Apply [migration 111](/operations/database#studio-release-scope-upgrade) before upgrading Studio.
+Every admission reads current database permissions; an unavailable store denies access. Scope
+changes affect the next admission, while already admitted work can finish and running traffic
+continues. Successful changes use the existing RBAC audit category and best-effort audit contract.
 
 ## Choose a Studio role
 
@@ -68,9 +97,49 @@ http://<tenant-slug>.<fleet-slug>.localhost:<public-port>/<api-path>
 The fleet segment is optional for the tenant's default fleet. Control-plane sessions and data-plane
 credentials remain separate; a Studio session is not an API App key.
 
+Tenant-detail reads use the selected session tenant. Ordinary sessions receive `403` for another
+tenant before its existence is checked; platform super administrators may read across tenants.
+
+## Access lifecycle
+
+Studio validates the active user, active selected tenant, platform-admin flag and current tenant
+role directly from PostgreSQL. Role reductions apply on the next validation. Super administrators
+can administer across tenants, but cannot select or retain a session bound to an inactive tenant.
+
+Switching tenant rotates the session cookie and preserves its original absolute expiry. Only one
+concurrent use of the old cookie succeeds. An unavailable destination leaves the original session
+unchanged; a database failure cannot leave an additional usable session.
+
+Use the supported user and tenant management operations for lifecycle changes:
+
+- Password reset, bootstrap-password rotation and account disabling rotate the account's credential
+  generation and remove stored sessions and pending login tokens together with the account change.
+  Login proofs and sessions carry the generation whose password was verified; older generations
+  cannot complete tenant selection or validate a session after rotation, even if their inserts
+  committed too late for the purge.
+- Revoking a tenant grant removes that tenant's sessions and the user's pending login tokens.
+  Re-granting access does not restore the old session.
+- Tenant-service suspension or soft deletion removes sessions bound to that tenant. Reactivation
+  requires a fresh session. An active session in another tenant is unaffected.
+
+A credential-purge failure rolls back its associated database operation. Profile-only edits retain
+sessions. Direct database edits bypass these purge operations, so they are not a supported recovery
+workflow. Apply [migration 108](/operations/database#studio-credential-generation-upgrade) before
+upgrading Studio, then apply [109 and 110](/operations/database#studio-oidc-schema-upgrade). Already admitted
+requests are not cancelled; one can finish and return an already-invalid cookie that cannot authenticate a subsequent request. This is invalidation on the
+next validation, not full serialization of all in-flight work. Concurrent group/grant/tenant
+lifecycle changes and automatic federated deprovisioning require separate qualification.
+[Studio organization sign-in](/security/studio-sso) is a bounded Preview: explicit stable links
+inherit current tenant roles and credential generations. Link revocation invalidates pending and
+active SSO access; recreated links cannot revive old credentials. Platform admins use local
+recovery. Signed session-scoped provider logout revokes the matching binding and denies late inserts;
+provider account disable alone still needs explicit logout delivery or Wasl revocation. SCIM, Portal
+federation and RP-initiated logout remain separate stages. This is not a
+fleet-wide emergency-stop guarantee.
+
 ## Verify and troubleshoot
 
-- Valid tenant + developer: author and deploy only within the selected tenant.
+- Valid tenant + developer: author within the selected tenant; release actions also require any configured bundle/fleet scope.
 - Valid identity, wrong tenant: expect `403` and no resource or usage disclosure.
 - Viewer attempting a mutation: expect `403`; the action should not create a partial deployment.
 - Missing tenant context: inspect the selected surface's tenant-resolution configuration. An

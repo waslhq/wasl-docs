@@ -17,6 +17,51 @@ cannot reach Redis refuses to start.
 3. Start one replica, verify readiness and shared policy state, then scale out.
 4. Exercise a rate limit, quota, circuit, and cache path from two replicas and compare decisions.
 
+## API Gateway ingress
+
+Use the shipped `nginx/cluster.conf` with the cluster Compose overlay. It preserves the request
+Host authority, replaces client-IP/protocol forwarding claims, removes the unverified default
+`X-Client-Cert` header, and forwards HTTP/1.1 responses without buffering. API Gateway requests
+remain buffered. Review Nginx's `client_max_body_size` alongside `GATEWAY_MAX_BODY_BYTES`; an edge
+limit can reject an upload before it reaches Gateway.
+
+Set `GATEWAY_TRUSTED_PROXY_CIDRS` to the actual ingress socket-peer CIDR when forwarded client IP
+is needed for policy decisions. Certificate-proxy trust is separate: enable it only for an edge
+that verifies client certificates and replaces the policy's certificate header with verified
+material. The ordinary cluster profile does not verify client certificates. A custom certificate
+header needs corresponding edge stripping or verified replacement. Adding `proxy_set_header` in
+an Nginx location replaces inheritance of the server's header overrides; preserve the complete
+security header configuration in that location.
+
+Connection/header failover uses at most two attempts, a five-second retry window and a two-second
+connect timeout. Complete upstream error statuses and `Retry-After` pass through. Accepted
+POST/PATCH requests are not replayed after an ambiguous failure, and a response already being
+streamed cannot fail over to another replica. Reconcile an uncertain business write with its
+upstream before retrying.
+
+Nginx uses passive failure detection. A restarted JVM can be ready before ingress's failure
+cooldown expires. Remove a replica from ingress admission before terminating it for a rollout;
+accepted work can drain, but zero-error rolling deployment under load remains unqualified.
+Reload/reconcile Nginx when Docker replica addresses change. The Compose ingress healthcheck fails
+when no gateway is reachable; check each gateway's readiness and dependencies separately.
+
+Local qualification covers two JVMs behind TLS, real API-key and verified client-certificate
+allow/deny, shared tenant-scoped token buckets, explicit revision reload, bounded SSE delivery,
+stream rejection/recovery, an 8 MiB slower reader, failover/rejoin and one-execution uncertain POST.
+It does not establish sustained memory/capacity bounds, dynamic Docker membership, separate-host
+availability, or HTTP/2, WebSocket and gRPC behavior through ingress. Qualify the actual deployment
+profile and workload before production rollout.
+
+## Worker drain
+
+A Worker closes pickup admission on SIGTERM, reports internal readiness as 503 while accepted jobs
+drain, and keeps their leases and target health checks alive. Control liveness remains available
+until drain ends. The default execution/pickup wait is 30s; source shutdown and cleanup IO are
+separate. Two local Worker JVMs qualify graceful lease protection and expired-lease crash recovery;
+this does not qualify a production rolling restart or listener failover. An uncertain write may be
+repeated after crash recovery, so use upstream idempotency or reconcile before replay. See
+[Worker drain and restart](/gateways/worker#drain-and-restart).
+
 ## What clustering does not provide
 
 Redis does not make the database, provider, broker, or downstream service highly available. It does

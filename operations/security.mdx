@@ -14,6 +14,7 @@ development test explicitly opts out, and document each exception with its scope
   that can be spoofed.
 - Give developers the authoring, testing, deployment, and read access their role permits; reserve user and tenant management for
   tenant admins and super admins.
+- Restrict bundle release actions through [Users → Release access](/security/tenant-rbac#bundle-release-access-bounded-preview) where required; source authoring and other resource privileges remain separate.
 - Treat App credentials, runtime enrollment tokens, OAuth client secrets, and provider references as
   secrets. Store values in a vault or secret reference, never in a bundle or docs page.
 
@@ -24,12 +25,35 @@ reachable off-host. The public data plane should sit behind an ingress, load bal
 Studio management private or behind authenticated operator ingress. Publish Portal through its
 intended HTTPS developer-facing ingress while keeping direct backend access appropriately restricted.
 
+Cookie-authenticated Studio writes check complete origins, including scheme and effective port.
+Set `WASL_STUDIO_PUBLIC_ORIGIN` to the canonical HTTPS origin behind TLS termination and keep
+additional allowed origins narrow. Forged forwarded host/protocol headers do not grant trust.
+An ordinary session may read only its active tenant's detail; platform super administrators retain
+cross-tenant access. The [Studio OIDC Preview](/security/studio-sso) supports signed session-required
+back-channel logout; protect delivery and qualify the exact provider/MFA policy. Provider disable
+alone does not notify Wasl, and local sign-out does not initiate provider logout. See [Studio sessions](/authentication#studio-operator-sessions).
+
 ## Transport and egress
 
 TLS terminates at the edge by default. Native TLS uses `HTTPS_PORT` and keystore/truststore settings;
 native mTLS can require a verified client certificate, which is surfaced to the request as
 `auth.mtls`. AI and MCP provider/upstream egress is HTTPS-only and blocks private or loopback
 addresses unless the operator opts in with an allowlist.
+
+Outbound target certificate references fail closed and are reread on every resolution. Configure
+HTTPS, valid trust/client material and hostname verification. Studio never exports a certificate
+private key, including to administrators. Protect owner-only PEM files and verify each runtime's
+source after rotation; see [certificate lifecycle limits](/security/mtls-certificates).
+
+Guarded shipped API/Worker target clients, Studio target probes, and OAuth/JWKS/introspection
+clients connect directly. Ambient JVM proxies are ignored and redirects require a new reviewed
+endpoint decision. Confirm direct network reachability before upgrade. DNS address pinning and
+broader connector/callback transport qualification remain open; see [egress scope](/security/egress).
+
+Built-in external secret-provider calls also use direct connections and terminal redirects.
+Their successful JSON is bounded and provider error bodies are not echoed. This is a credential
+transport boundary, not a substitute for provider ACLs, DNS/network controls, or production
+Vault/cloud lifecycle qualification. See [provider support limits](/security/secrets).
 
 ## Policies and secrets
 

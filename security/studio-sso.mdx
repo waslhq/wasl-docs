@@ -1,0 +1,150 @@
+---
+title: "Studio organization sign-in (Preview)"
+description: "Configure bounded OIDC sign-in, explicit user links, local recovery, and session revocation"
+icon: "user-check"
+---
+
+Studio supports one configured OIDC issuer for ordinary human users. This bounded Preview was
+qualified locally with Keycloak 26.8.0, including password/TOTP and signed provider logout. It uses existing Wasl accounts and tenant roles. Gateway
+traffic identity providers and Portal login are separate; configuring either does not enable this
+sign-in. Production IdP, MFA, ingress and lifecycle qualification remain operator release gates.
+
+## Prepare the provider and Studio
+
+Apply [migrations 109 and 110](/operations/database#studio-oidc-schema-upgrade) before upgrading Studio,
+including installations with SSO disabled. Use an active local platform administrator for recovery.
+Register a confidential client with authorization-code flow, S256 PKCE, `client_secret_basic`,
+RS256 ID tokens, fresh `auth_time`, and a nonempty `sid`. Register exactly:
+
+```text
+https://studio.example.com/api/auth/oidc/callback
+```
+
+Also register the session-required back-channel logout URL:
+
+```text
+https://studio.example.com/api/auth/oidc/backchannel-logout
+```
+
+The provider must advertise `backchannel_logout_supported=true` and
+`backchannel_logout_session_supported=true`. Keep the callback and logout route reachable through
+reviewed ingress while protecting ordinary management paths. For Keycloak, retain the default
+`basic` scope for `auth_time` and the `acr` scope. The local fixture used conditional LoA flows:
+password at level 1, TOTP at level 2, and exact ACR mapping `mfa` to level 2. Configure and qualify
+your deployed provider's policy; this is not a universal MFA recipe.
+
+Set the exact external HTTPS `WASL_STUDIO_PUBLIC_ORIGIN`, then configure:
+
+| Setting | Behavior |
+| --- | --- |
+| `WASL_STUDIO_OIDC_ISSUER` | Exact trusted issuer; unset disables organization sign-in. |
+| `WASL_STUDIO_OIDC_CLIENT_ID` / `_CLIENT_SECRET` | Confidential client credentials, injected privately. |
+| `WASL_STUDIO_OIDC_DISPLAY_NAME` | Button label; default `Organization SSO`. |
+| `WASL_STUDIO_OIDC_SESSION_SECONDS` | Absolute Wasl session lifetime, default 3600; 60–86400 seconds. |
+| `WASL_STUDIO_OIDC_LOCAL_LOGIN` | Default `platform-admin` permits only platform administrators to use local passwords. Explicit `all` also permits ordinary local login. |
+| `WASL_STUDIO_OIDC_REQUIRED_ACR` | Optional exact `acr` requested as an essential ID-token claim and verified in the signed result. Qualify the deployed provider policy. |
+
+Keep the same configuration on all Studio replicas. Secure cookies are required. Protect the client
+secret through your environment/secret delivery process; never place it in a bundle or public guide.
+Changing trusted configuration invalidates outstanding sign-in flows. Disabling configuration
+alone does not revoke existing sessions; revoke links first when access must end.
+
+The initial provider profile requires authorization, token and JWKS endpoints on the issuer's
+exact scheme, host and port, without query parameters. Production calls require HTTPS and public
+addresses. Private-network issuers and providers with cross-origin endpoint layouts are not yet
+supported by this profile. Calls connect directly, ignore ambient JVM proxies, refuse redirects,
+and bound time and JSON size. JWKS is fetched for every callback and logout notification. Verify provider reachability,
+clock synchronization and rotation before rollout. [DNS connect pinning](/security/egress) remains
+an open deployment qualification boundary.
+
+`WASL_STUDIO_OIDC_DEV_LOOPBACK=true` supports HTTP loopback fixtures only; production profile or
+`STUDIO_REQUIRE_DB=true` rejects that setting. It does not turn off Secure cookies. Local browser
+qualification is not deployed HTTPS/ingress qualification.
+
+## Link an existing user
+
+1. Sign in with a local platform administrator and select an active tenant.
+2. Create an ordinary active user and grant their required tenant role. From the tenant/account
+   menu choose **Manage users**, then **SSO** on that user's row.
+3. Verify the provider's exact immutable subject and its owner through your IdP administration
+   process. Add the subject under the displayed configured issuer.
+4. Test the user's sign-in and actual viewer/developer/admin permissions before sharing access.
+
+Only a platform super administrator can list, add or revoke links. One issuer/subject binds one
+account; multiple identities may link to one ordinary account. Email, provider groups and role
+claims do not create users, link accounts or grant Wasl permissions. A platform super administrator
+cannot enter through SSO; retain the separate local recovery account.
+
+## Sign in, expire, and revoke
+
+Choose **Continue with Organization SSO** (or its configured label), authenticate at the provider,
+then use the existing tenant-selection journey. One accessible tenant is selected automatically.
+Wasl validates signature, issuer, audience, authorized party, nonce and fresh authentication, plus
+configured ACR. Browser-bound state expires after five minutes and is consumed once. Unknown or
+unlinked subjects are denied. Provider tokens are not stored by Wasl or returned to the UI.
+
+The selected session uses an HttpOnly/Secure/Strict cookie, with current account, tenant and grant
+checks. Tenant switching preserves its absolute expiry. The temporary tenant-selection proof is
+tab-scoped and consumed once; it does not establish access without the current approved link.
+
+In **Manage users → SSO**, revoke a link to invalidate its pending sign-ins and active Wasl SSO
+sessions on the next validation. Recreating the same subject link does not revive old credentials.
+Existing local sessions are unaffected by link-only revocation. Account disabling/password reset
+and tenant grant changes retain their existing [lifecycle](/security/tenant-rbac#access-lifecycle).
+Already admitted requests can finish; revocation does not cancel running work.
+
+## Provider-driven session logout
+
+The provider can send a signed form POST to `/api/auth/oidc/backchannel-logout`. This exact public
+endpoint uses the verified logout token as authority; it needs neither a Wasl cookie nor browser
+Origin. Wasl verifies RS256 with fresh trusted JWKS, exact issuer and audience, `iat` no older than
+five minutes (30-second future tolerance), `exp`, nonempty `jti`, the back-channel logout `events`
+object and absence of `nonce`. It requires a nonempty `sid`; subject-only notifications are
+unsupported. Optional `sub` must match a known session's subject. `sub`, `sid` and `jti` are limited
+to 255 characters. An ID token cannot substitute for a logout token.
+
+A valid notification atomically revokes that issuer/client/session binding and removes its pending
+sign-in proofs and active Wasl sessions. Each admission and validation checks the original binding
+UUID, so a late credential insert does not restore access. Other provider sessions, local credentials
+and identity links remain. Unknown sessions receive a revocation marker to deny late callbacks.
+Repeated valid notifications return `200`; malformed or invalid tokens return `400`; provider or
+DB unavailability returns `503`. The form is bounded to 96 KiB, the token to 64 KiB, and duplicate
+form fields are rejected. Configure perimeter rate limits and reliable delivery.
+
+Wasl stores hashed issuer/client/session keys and subject hashes, never raw SIDs or logout tokens.
+Bindings and revocation markers expire 25 hours after the latest registration/logout, covering the
+maximum 24-hour session and pending-proof window. Reclamation happens on a subsequent bind/logout,
+so physical retention may be longer. At 100,000 rows, new admissions and unknown-session markers
+fail closed; known-session logout remains available. Monitor DB capacity and ingress failures.
+Production concurrency and load qualification remain required.
+
+<Warning>
+  **Sign out ends the local Wasl session only.** It does not initiate provider logout. IdP account
+  disable alone does not notify Wasl; verify the provider's actual logout/deprovisioning action
+  and delivery. The local Keycloak check required explicit admin logout after disable. Without a
+  delivered valid notification, revoke the Wasl link/account or rely on absolute expiry. Already
+  admitted requests may finish. SCIM, automatic group deprovisioning, RP-initiated logout, Portal
+  federation, SAML and target enterprise IdP/MFA qualification remain separate stages.
+</Warning>
+
+## Verify and troubleshoot
+
+- **Denied:** check the exact issuer/subject link, active account and selected tenant, current
+  grants, required ACR and provider clock. Do not link accounts by matching email.
+- **Unavailable:** verify provider, JWKS and database reachability. Retry a fresh flow after
+  recovery; ordinary local passwords are not automatically enabled during an outage.
+- **Recovery:** test the local platform-admin account and normal tenant selection independently
+  from provider availability. An SSO identity cannot gain platform administration through claims.
+- **Rotation:** publish the new JWKS before issuing tokens with its key and retain old keys for
+  in-flight responses. Wasl does not silently use stale cached keys when the provider is offline.
+
+Protect the control-plane DB and backups: login state includes a sensitive plaintext PKCE verifier,
+even though state/browser secrets are hashed. State is valid for five minutes; expired rows can
+remain until a subsequent start reclaims them. Outstanding state is bounded at 10,000 rows. Protect
+the public sign-in surface against abuse in the deployed perimeter. Link changes, login outcomes and accepted provider logout use the existing
+best-effort audit/recovery contract; this is not a transactional action/audit guarantee.
+
+## Next steps
+
+Verify [tenant RBAC](/security/tenant-rbac), [production origins and cookies](/operations/production),
+and [audit recovery](/security/audit-incident) for the topology you intend to release.

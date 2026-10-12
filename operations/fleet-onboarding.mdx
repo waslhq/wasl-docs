@@ -27,6 +27,17 @@ Create a placement scope ready to run a reviewed bundle. An operator needs tenan
 
 Run a connection check, preflight, and deployment of a known revision. Invoke through the real fleet hostname, check the fresh trace, and confirm the target/adapter actually uses the destination binding. Exercise invalid credentials and one safe dependency failure. A Studio test alone is not evidence that the runtime has network or secret access.
 
+For HTTPS/mTLS targets, verify the configured tenant certificate source on every runtime. Test
+wrong/missing/expired material and a safe rotation/recovery. A Studio `TLS_CONFIGURATION_FAILED`
+result means local material/configuration failed before connection. See [certificates](/security/mtls-certificates)
+for file-first/DB-mirror distribution and in-flight rotation limits.
+
+Verify direct network reachability from each API Gateway and Worker: guarded shipped target
+clients ignore ambient JVM proxies. Exercise a target redirect and confirm its destination gets
+no replayed request. Review [egress scope and DNS limits](/security/egress) for the deployment.
+
+For separate runtime disks, verify [signed pull distribution](/operations/fleets#verify-pull-distribution), including download entitlement, outage/reconnect, rollback and actual Gateway activation or Worker job execution. Revoke credentials and fence ingress separately when retiring a runtime.
+
 ## Operate and cleanup
 
 Record runtime owners, deployment source, alert/log destination, and recovery contacts. Before retiring the fleet, inspect deployments, jobs/listeners, consumers, and bound configuration; stop new traffic and drain work deliberately. Continue with [fleet reference](/operations/fleets), [production readiness](/operations/production), and [promotion](/operations/promote-rollback).

@@ -76,6 +76,19 @@ can enter URL logs; prefer a header when the upstream supports one. Protocols al
 and SOAP; their operation body must follow the actual upstream contract. REST YAML is not itself a
 GraphQL schema or SOAP envelope generator.
 
+## Protocol and write-safety boundaries
+
+The signed SOAP template in [Marketplace](/plugins/marketplace) is a bounded Preview.
+Supply the provider-specific SOAP envelope, operation/action and fault contract; WSDL import,
+WS-Security, MTOM and attachments are not supplied by this template. REST/OpenAPI and GraphQL
+interpreters also require the actual provider contract, approved egress and fleet credentials.
+A configured health check does not qualify every provider operation.
+
+A dispatched write with a lost or incomplete response can have an unknown outcome. Do not repeat
+it merely because the response failed; reconcile the upstream result or use a verified stable-key
+deduplication contract. Worker retry and replay follow the
+[unknown-write recovery rules](/gateways/worker#review-unknown-writes-in-studio).
+
 ## Verify and operate
 
 1. Validate the definition and manifest, then install a signed test package in the intended tenant.

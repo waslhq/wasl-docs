@@ -82,11 +82,22 @@ status/revocation matters, or hybrid when local validation can be followed by in
 Outbound JWKS/introspection calls are SSRF-guarded and keys/tokens are bounded in cache. A provider
 credential that is missing, expired, or revoked should fail closed.
 
+For `providerRef: wasl-internal` with `usePortalKeys: true`, validation uses the exact issued
+bearer hash and rereads active owned Apps, current client bindings and token/client expiry/status.
+Internal validation does not cache those lifecycle decisions. Freeze/delete or expiry denies an
+earlier bearer. Basic App credentials and external-token client-ID mapping also require the
+current active owned App; external signature/JWKS validation remains provider-specific. These
+App checks do not qualify all external IdP flows. See [credential lifecycle](/security/credentials#portal-oauth-bearer-lifecycle).
+
 ## mTLS
 
 Use a certificate registry reference or trusted CA, validate expiry, and bind the certificate to an
-App when Product/Plan enforcement is required. The edge may terminate TLS and forward a verified
-certificate attribute; do not trust an arbitrary client-supplied certificate header.
+App when Product/Plan enforcement is required. Native TLS supplies the verified peer certificate
+through immutable runtime context. Edge termination additionally requires policy `trustProxyHeader:
+true` and the listener `GATEWAY_TRUSTED_CERT_PROXY_CIDRS` socket-peer allowlist. The edge must verify
+client TLS and replace certificate headers; source-IP proxy trust grants no certificate authority.
+`enableRevocationCheck: true` is rejected because this policy does not implement CRL/OCSP. Configure
+and separately test revocation at the TLS terminator.
 
 ```json
 {
@@ -130,3 +141,9 @@ logging raw credentials or tokens.
 
 Read [identity providers](/security/identity-providers), then [entitlement resolution](/publish/entitlements)
 to distinguish authentication from publication access.
+
+The Portal's bounded [App-owner code grant](/authentication#app-owner-authorization-code-with-s256)
+adds authenticated consent, exact registered callbacks and mandatory S256. It mints the same internal
+ledger bearer checked by the API OAuth policy. Consent proofs do not authenticate API requests, and
+approval cannot grant scopes beyond current App subscriptions/client limits. This does not qualify
+external IdPs, public clients or arbitrary third-party user delegation.

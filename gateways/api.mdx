@@ -16,6 +16,23 @@ backend requests.
 4. Execute Flow(JS) with the request, response, target, adapter, and policy bindings.
 5. Run post-flow policies and return the response.
 
+## Consumer plan admission
+
+Managed consumer APIs enforce captured plan terms before execution. Business quotas and plan-rate
+caps reserve atomically across replicas after [migration 113](/operations/database#api-consumer-admission-upgrade).
+For managed consumer access, Basic, OAuth, JWT and mTLS tenant evidence cannot replace the API route's owning
+tenant for App/subscription/publication checks, captured counters or usage attribution. A conflicting
+tenant returns `403` before Flow/backend dispatch, including cached responses and policies with
+`enforceProductPlan: false`. An absent claim still uses the route owner for managed entitlement
+lookup; a foreign App cannot supply another tenant's grants. Disabling product-plan enforcement
+continues to skip that lookup; it does not let an authenticated tenant claim select a foreign tenant.
+Malformed/unavailable external OAuth introspection evidence returns sanitized `503`; inactive,
+expired or contradictory returned issuer/validity evidence returns `401`.
+
+Quota history is tenant/App-wide for managed API admissions, including uncapped plans; credential
+changes and plan refresh do not reset it. Admitted failures still count. This is not per-plan billing
+or the quota contract of other product gateways. See [products and plans](/publish/products-plans).
+
 ## Minimal Flow
 
 ```javascript
@@ -55,9 +72,139 @@ keeps code unchanged as a revision moves between fleets.
 | Mock API | Stable contract before the backend exists |
 | Policy-wrapped API | Authentication, rate limits, validation, CORS, cache, or threat controls |
 
+An explicit API `executionMode` (or nested `execution.mode`) selects the behavior. A saved mock
+response does not override explicit Flow mode. For older definitions without a mode, an enabled
+mock response selects mock; otherwise the runtime selects Flow. Clearing an old mock body is not
+required to switch to explicit Flow mode.
+
+## HTTP proxy behavior
+
+Direct proxy retains repeated upstream response field lines, including separate Set-Cookie
+headers. Unchanged fields keep their original values through response policies; removed/replaced
+fields deliver only the policy result. Header-only policies preserve untouched binary bytes.
+Repeated ordinary request fields use comma separators; repeated Cookie fields use semicolons.
+Transport fields and all fields nominated by Connection are removed on both proxy legs.
+
+Explicit HEAD APIs and 204/205/304 responses return no body. HEAD/304 retain the upstream declared
+representation length without consuming the response byte budget; missing Content-Type stays
+missing for these no-body responses. Range metadata, gzip bytes and terminal redirect Location
+pass through. The gateway does not generate ranges or transparently recompress content.
+A local TLS Nginx profile also exercises two Gateway replicas, shared Redis admission, streaming,
+failover and graceful drain. Repeat it on the intended production ingress. Duplicate singleton
+authentication and the full HTTP/2/trailer matrix remain separate qualification work.
+
+Direct-proxy upstream deadlines before stream handoff, or while buffering a response body, return
+**504 Gateway Timeout**. Other incomplete transport responses, oversized buffered content and
+caller interruption retain **502**. Complete upstream error responses keep their status/body and
+Retry-After unless a response policy changes them. Once stream delivery begins, a failure aborts
+delivery rather than replacing an emitted status.
+
+Direct proxy makes one application send and adds no retry/failover loop. A timeout or lost response
+cannot prove that an upstream write stopped or was undone. A stable Idempotency-Key passes through,
+but only the upstream's actual deduplication contract can make a retry safe. Reconcile uncertain
+writes before replaying them. Local HTTP/1.1 POST tests cover timeout/disconnect with one upstream
+execution; they do not qualify every JDK/HTTP2 recovery or custom client. Update clients and alerts
+that previously expected all direct-proxy transport failures to be 502.
+
+## Upstream pool health
+
+Fleet [target pools](/build/target-servers#weighted-upstream-pools) provide weighted routing and
+passive health for direct proxy and Flow HTTP. Optional [active health checks](/build/target-servers#active-health-checks)
+probe enabled members on safe HEAD/GET endpoints using saved TLS and egress rules, and restore
+paused members without a customer request. Checks start on first target use, stop after five
+minutes of inactivity and are cancelled during gateway shutdown. Observations are bounded and
+process-local; background work has four concurrent requests and no queue. A failed business
+request is returned once without automatic peer replay. Qualify the selected production topology.
+
+## Direct-proxy response streaming (bounded Preview)
+
+In **Create/Update API → Direct proxy**, choose **Response delivery → Stream · Preview** for SSE
+or binary downloads. Buffered responses remain the default; requests still use the existing body
+buffer and request-size limit. The Overview shows delivery mode and budgets.
+
+```yaml
+directProxy:
+  target: backend
+  responseMode: stream
+  timeoutMs: 60000
+  idleTimeoutMs: 15000
+  maxResponseBytes: 67108864
+```
+
+The target is an existing bundle target/fleet target server. Total timeout includes upstream headers
+and relay. Idle timeout is 100–600000 ms (default 30000); maximum response bytes is 1–2147483647.
+An omitted/null byte budget uses `WASL_GATEWAY_MAX_RESPONSE_BYTES` (16 MiB by default). Set a larger
+finite budget explicitly for large downloads. `GATEWAY_MAX_RESPONSE_STREAMS` bounds active/pending
+streams per process (default 128, valid 1–10000); saturation returns 503 before an upstream call.
+
+Supported request-stage authentication, rate/quota, CORS/IP, request validation/security, KVM,
+header transform and AI guardrail policies still run. This initial profile rejects every response
+or post-client attachment, masking/cache/callout/custom/concurrency/circuit policies and HTTP
+operation contracts before calling the upstream, including conditional attachments. Missing policy
+files fail closed. Use buffered mode when complete response inspection or mutation is required.
+
+Use a streaming HTTP client such as `curl -N` against the deployed API with its normal credential;
+a buffered Studio Flow test does not qualify streamed delivery. Declared oversized responses return
+502 before forwarding. A byte/time/transport failure after delivery starts aborts the response;
+received bytes cannot be recalled and a 200 header alone does not prove completion. There is no
+retry after emission. Stream bodies are not accumulated/captured in target traces; completion
+records report outcome and bytes accepted by the writer.
+
+Transport-detected disconnects close the upstream. An HTTP/1.1 client close while the upstream is
+idle may only become visible on the next write; the idle deadline bounds cleanup in that case.
+Immediate passive detection, production ingress/drain/replica sizing, request upload streaming,
+WebSocket proxying and gRPC streaming remain outside this Preview qualification.
+
 Create a revision, deploy it to an `api-gateway` fleet, publish it through a Product and Plan, and
 call it with the App credential. Deployment is a database operation; it does not copy files into a
 running gateway.
+
+## Client-address trust
+
+IP policies, IP rate/quota keys and request telemetry use the runtime-verified client address.
+`GATEWAY_TRUSTED_PROXY_CIDRS` defaults to empty: the socket peer is the client and forwarding
+headers cannot grant access or renew a rate bucket. Configure only your ingress/LB literal IPs or
+IPv4/IPv6 CIDRs. The edge must safely append or replace `X-Forwarded-For`.
+
+For a trusted peer, WASL walks XFF right-to-left through trusted proxies to the first untrusted hop.
+Malformed/empty chains or more than 64 addresses from a trusted peer return HTTP 400 before
+execution. Headers from untrusted peers are ignored. `Forwarded` and `X-Real-IP` do not select
+client identity or rewrite request authority. Preserve the intended Host header at the edge.
+An IP policy's `trustProxyHeaders: false` uses the socket peer; true uses the verified client.
+
+## Certificate transport trust
+
+Native mTLS takes the verified client certificate from the peer TLS session and retains it in
+immutable runtime context for HTTP and WebSocket Flow events. For edge termination, certificate
+headers require both policy `trustProxyHeader: true` and a socket peer in
+`GATEWAY_TRUSTED_CERT_PROXY_CIDRS` (empty by default). Source-IP forwarding trust and XFF never
+authorize certificate headers. The edge must validate client TLS and replace inbound copies.
+Read [mTLS and certificates](/security/mtls-certificates), including the explicit revocation boundary.
+
+## WebSocket and unary framing boundaries
+
+Registered GET APIs can serve governed WebSocket Flow events when `WEBSOCKET_ENABLED=true`.
+The gateway resolves tenant/fleet and credentials, checks the route and request policies before
+HTTP 101, and binds that connection context for every connected, message and close event.
+Denied upgrades never execute a Flow or proxy. Portal App keys are revalidated before every event;
+route policies and entitlements can deny subsequent execution too. Basic credentials are rechecked
+by their policy.
+Use [Flow JS WebSocket events](/build/flow-js#websocket-flow-events) to author the handler.
+This is a Flow event adapter; transparent upstream WebSocket proxying is outside this surface.
+
+`WS_MAX_FRAME_SIZE` caps frames and aggregate inbound/outbound messages (65536 bytes by default).
+Oversized input closes with 1009 before message execution; policy denial closes with 1008 and
+server failures with 1011. Sends are serialized with at most 64 queued responses; a slow consumer
+that exhausts the bound closes with 1013. `WS_IDLE_TIMEOUT_SEC` defaults to 60. Disabled support
+returns HTTP 501 before authorization or business work. Other gateway runtimes refuse upgrades
+because they do not install the API Flow authorizer. Sessions are local to one process.
+
+The gRPC adapter validates one uncompressed length-prefixed message over HTTP/2. Unsigned lengths
+must equal the received payload exactly; incomplete, trailing and multiple frames are rejected
+before dispatch. Unsupported compression and oversized bodies are rejected too. This qualifies
+input framing safety, not generated-client/protobuf codecs, complete trailer/error handling,
+transcoding or client/server/bidirectional streaming. Ordinary Flow JS text conversion is not a
+protobuf codec. Review the supported release surface before selecting it for gRPC service traffic.
 
 ## Verify
 

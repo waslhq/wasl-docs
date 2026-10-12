@@ -7,11 +7,21 @@ icon: "plug"
 Use this guide when the operator has already deployed a surface and published it through a Product
 and Plan. You will leave with a working request and a clear way to diagnose access failures.
 
+Use the saved App state, subscription status and response to confirm each step. Success
+notices are brief, show the latest confirmation and clear when you navigate. Request errors
+and access warnings remain available for their normal lifetime.
+
 ## 1. Get the connection details
 
 Open the Portal URL supplied by the operator. Confirm its tenant or managed-portal name before
 signing in. You need the published Product, intended Plan, runtime base URL, and supported credential
 mode. The Portal URL and the runtime base URL serve different purposes.
+
+Portal sign-in uses a **Portal developer account**, separate from Studio's username/password and
+tenant roles. A Studio viewer can consume a published API with their own Portal App and approved
+subscription. A Studio administrator still needs a Portal account and App access; administrator
+status does not grant ownership of another consumer's App. A Portal session does not authorize
+Studio authoring.
 
 For AI, copy the route's published **public model alias**. For MCP, copy the server URL and protocol
 requirements. For Event, use the endpoint and subscription identifiers. Do not infer these from an
@@ -25,7 +35,13 @@ subscription. If approval is required, wait for the operator to approve it befor
 
 An active credential proves identity; an active subscription with the right selectors grants access.
 Plan snapshots capture entitlement settings, so a later Plan edit may require deliberate subscription
-reauthorization. See [Products and Plans](/publish/products-plans).
+reauthorization. Saving an App with the same Product/Plan selections preserves its subscription IDs, captured terms and review status. Removing a Product revokes its retained subscription; adding it again does not restore access. Contact the operator for rejected, revoked or expired access. See [Products and Plans](/publish/products-plans).
+
+In Portal's API **Test request**, **Choose an App** opens the App selection
+journey. Selecting an App keeps you in **Products** so you can review access.
+Use **Return to API Test request** after arranging the subscription. The return
+keeps tenant/portal context and the selected App; approval and credentials are
+still required before sending a request.
 
 ## 3. Obtain the credential the policy accepts
 
@@ -39,6 +55,46 @@ reauthorization. See [Products and Plans](/publish/products-plans).
 Store secrets in your application's secret store. A credential ID, masked suffix, or Studio session
 cookie is not a replacement for a consumer secret. Rotate by validating a replacement in the client
 before revoking the old value, except when compromise requires immediate revocation.
+
+### Obtain a Portal OAuth bearer for a managed HTTP API
+
+Use this path when the published API has an OAuth policy using `providerRef: wasl-internal` and
+`usePortalKeys: true`. Load the issued client ID/secret privately and use the operator's HTTPS
+Portal base URL:
+
+```bash
+curl --fail-with-body "${WASL_PORTAL_URL:?Set the Portal base URL}/oauth/token" \
+  -u "${WASL_CLIENT_ID:?Load the client ID}:${WASL_CLIENT_SECRET:?Load the client secret}" \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=client_credentials' \
+  --data-urlencode 'scope=orders.read'
+```
+
+Choose scopes actually allowed by your App subscription. A successful response contains
+`access_token`, `token_type`, `expires_in`, and `scope`; send that access token to the API in
+`Authorization: Bearer`. Treat the entire response as secret data. Token responses prohibit caching.
+
+For REST products, issuance uses captured subscription scopes, including an unset scope dimension.
+Editing the live plan does not change an existing captured grant. Configured client scopes only
+narrow the union of active App subscription scopes. An unsupported requested scope returns
+`400 invalid_scope` without creating a token; invalid credentials return `401 invalid_client`.
+Malformed captured scopes or unavailable subscription storage return sanitized
+`503 temporarily_unavailable`; the operator must repair the contract/storage. Explicit Studio
+term refresh changes subsequent issuance and may make an older bearer fail gateway plan checks.
+
+Pending/revoked subscriptions and disabled products do not grant scopes. Token issuance alone is
+not API access: operation/fleet publication, live entitlement and API policy checks still apply.
+The built-in internal policy rereads exact token bytes and current token/client/App status,
+expiry and ownership on each call. App freezing or deletion denies previously issued bearers.
+An active subscription does not override a frozen App.
+
+When refreshing, send the owning client's credentials along with `grant_type=refresh_token` and
+`refresh_token`. Replace both secrets after the successful rotation; replay fails and the previous
+access bearer becomes inactive. Refresh may reduce scopes after entitlement or client changes,
+including reducing them to empty. A failure after consumption can require fresh client-credentials
+issuance. See [credential lifecycle](/security/credentials#portal-oauth-bearer-lifecycle).
+Local internal-ledger checks cover confidential refresh and signed single-hop exchange. External
+IdPs, public clients, nested actor chains and production deployment remain separate.
 
 ## 4. Make a small request
 
@@ -60,7 +116,10 @@ that is a surface-specific contract, not evidence that the key is an OAuth token
 
 In a test environment, repeat the request without a credential and to an operation excluded by the
 Plan. Confirm rejection and verify the allowed request still succeeds. Share the time, correlation
-ID, App ID, tenant/fleet, and sanitized error with the operator when investigating a failure.
+ID, App ID, tenant/fleet, and sanitized error with the operator when investigating a failure. In
+Portal **Test request**, use **Refresh access status** to reread a selected App's subscriptions
+after access changes. A previously loaded active badge does not override the Gateway's current
+authorization checks; inactive access disables **Send** after refresh and keeps your request input.
 
 | Result | What to investigate |
 |---|---|
@@ -70,6 +129,7 @@ ID, App ID, tenant/fleet, and sanitized error with the operator when investigati
 | `429` | Returned limit reason and retry hint; avoid immediate unbounded retries. |
 | `207` on Event produce | Per-record and Worker fan-out outcomes; Kafka may already have accepted the event. |
 | Browser fails but local client works | CORS, published gateway base URL, or Portal proxy configuration. |
+| `503` with unavailable subscription plan terms | Ask the operator to inspect and replace malformed plan terms; changing only the live plan cannot repair an existing captured snapshot. |
 
 ## Run reliably
 
@@ -78,3 +138,50 @@ for side effects. Monitor your App's usage and limits. For AI streaming, handle 
 after headers have arrived. Do not log keys, bearer tokens, private prompts, or unredacted payloads.
 
 Continue with [entitlement troubleshooting](/publish/entitlements) or the [Portal guide](/publish/portal).
+
+A managed API `503` after upgrade can also mean its required admission function/storage is missing
+or unavailable. Apply [migration 113](/operations/database#api-consumer-admission-upgrade) before
+upgrading all API replicas. A `429` quota denial can include earlier admitted attempts that later
+failed; credential replacement and plan refresh do not erase that history.
+
+## Approve your App's confidential OAuth client
+
+For an interactive code journey, set the App callback before issuing a new OAuth client, then use
+[App-owner authorization with S256](/authentication#app-owner-authorization-code-with-s256).
+Sign in as the App owner and review the client, scopes and exact callback before approving. Another
+developer or tenant cannot approve that client. Approval does not add subscriptions or widen captured
+REST/client terms. Denial is final for that approval request. Changing the App callback requires a
+replacement client; existing registrations remain fixed. Migration 114 is required before rollout.
+Public clients, external identity providers and complete saved Portal subscription journeys remain separate.
+
+## Certificate consumer access
+
+For a managed HTTP API protected by `auth.mtls`, ask the operator to provision the certificate and
+an existing tenant/fleet binding to your App. Certificate import alone does not establish this
+binding. Keep an active approved subscription to the product publishing the intended operation and
+fleet. App status, publication, captured rate/quota and binding revocation still apply. Certificate
+consumers do not need an OAuth scope claim merely because the plan lists scopes.
+
+Use a real TLS client certificate at the configured edge or native HTTPS listener. A caller-supplied
+certificate header cannot replace verified transport evidence. `403` can mean missing/revoked binding
+or entitlement; `503` can mean binding storage is unavailable. Binding revocation affects later
+admissions, not in-flight requests. See [certificate access and current boundaries](/security/mtls-certificates#certificate-access-to-a-managed-api).
+
+## External OAuth consumers
+
+Use the tenant Identity Provider and bearer profile selected by the operator for the published API.
+External authentication does not create an App or subscription. Owned active App bindings,
+publication method/fleet, current subscription/product state and captured plan scope/rate/quota
+still govern each admission, including cached identity. API Gateway uses the route owner tenant
+for entitlement and usage; conflicting authenticated tenant claims return `403`. A token cannot
+select another tenant's subscription, even when product-plan enforcement is disabled.
+
+For introspection, malformed provider evidence returns sanitized `503` on API Gateway; an inactive,
+expired, future-not-before or conflicting returned issuer is denied with `401`. Optional issuer and
+validity claims can be absent; the trusted endpoint's active decision and configured audience/scope
+checks then apply. Successful external identity caches expire no later than returned/verified token
+expiry, or the configured TTL if no expiry is supplied. Provider revocation can remain cached for
+that window; operators can choose `cacheTokens: false` for a fresh decision each time. Internal
+Portal ledger tokens continue to be reread without caching. Confirm the actual enterprise IdP,
+claim shape, TLS, client authentication and rotation before production use. Operators can map top-level introspection claims and select Basic, POST or no client authentication; custom mappings never grant access through an unselected default claim. App ownership and entitlements remain separate. See
+[Identity Providers](/security/identity-providers).

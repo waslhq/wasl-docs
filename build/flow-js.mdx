@@ -12,6 +12,30 @@ Start with the [first HTTP API tutorial](/tutorials/http-api), or use the comple
 [adapter recipes](/build/flow-js-adapters) for JDBC, Kafka, and Redis. The scripts on this page are
 Flow script bodies to paste into Studio; they are not standalone Node.js programs.
 
+## WebSocket Flow events
+
+For API Gateway WebSocket events, `flow.ws` exposes read-only `event` (`connected`, `message`,
+`close`), `sessionId`, `protocol`, `closeCode` and `closeReason`. It is null for ordinary HTTP and
+Worker invocations. The request path, path parameters, query and headers come from the authorized
+upgrade; text message payload is `request.content`.
+
+```javascript
+if (flow.ws.event === 'close') {
+  response.content = '';
+} else if (request.content === 'bye') {
+  response.content = '';
+  flow.ws.close(1000);
+} else {
+  response.json({event: flow.ws.event, sessionId: flow.ws.sessionId,
+    id: request.pathParams.id, received: request.content});
+}
+```
+
+`flow.ws.frameType` accepts `text` or `binary`; `flow.ws.close(code)` accepts 1000, 1001, 1008,
+1011 or application codes 3000–4999 and works without a response payload. Guest JS cannot access
+Java Session or trusted identity objects through this binding. See [API Gateway](/gateways/api)
+for authorization, limits and the current transport support boundary.
+
 ## Development workflow
 
 1. Open **Design → Bundles**, select a Draft revision, and create or open a Flow(JS).
@@ -23,7 +47,10 @@ Flow script bodies to paste into Studio; they are not standalone Node.js program
 6. Give a test App access through a Product/Plan, invoke the deployed gateway URL, and inspect traces.
 
 A Sealed revision stays read-only after undeployment. Use **Save as new revision** before editing
-its assets. Saving a script does not deploy it. See [revision lifecycle](/build/deployments).
+its assets. Viewers can select and inspect JavaScript source, including a Draft, but cannot edit
+or save it. Creating/importing scripts requires developer or administrator access to an editable
+Draft; deleting helper resources additionally requires administrator access. Saving a script
+does not deploy it. See [revision lifecycle](/build/deployments).
 
 ## Execution model
 
@@ -46,10 +73,10 @@ to the Worker lifecycle. A direct Flow test does not execute an API's inbound po
 ## Binding reference
 
 <figure>
-  <a href="/images/studio/flow-js-bindings.jpg" aria-label="Open screenshot at full size: Flow JS Implementation tab with the Bindings and examples reference open">
-    <img src="/images/studio/flow-js-bindings.jpg" alt="Flow JS Implementation tab with the Bindings and examples reference open" width="1504" height="864" />
+  <a href="/images/studio/flow-js-bindings.jpg" aria-label="Open screenshot at full size: Flow JavaScript bindings reference beside the source workspace">
+    <img src="/images/studio/flow-js-bindings.jpg" alt="Flow JavaScript bindings reference beside the source workspace" width="1280" height="720" />
   </a>
-  <figcaption>Open Bindings for task examples and method names. This example is a Worker Flow: job.payload supplies its input; HTTP API Flows use request and input. Select the image to view it at full size.</figcaption>
+  <figcaption>Open Bindings beside the entry source to review examples. Copying an example does not run or change the Flow; source editing requires an editable revision and authoring role. Select the image to view it at full size.</figcaption>
 </figure>
 
 | Binding | Read or call | Purpose |
@@ -221,8 +248,9 @@ Flow Canvas mapping. For exact decimals, dates, collections, CSV/XML, and encodi
 ## Retry and circuit breakers
 
 `blocks.retry({attempts, delayMs}, fn)` makes a bounded number of attempts for thrown failures.
-It retries every thrown failure; it does not automatically distinguish a bad request, missing
-configuration, or transient network failure. A returned HTTP `500` is not an exception until your
+It immediately propagates typed unknown HTTP write outcomes, explicit terminal Worker signals,
+and execution interruption/cancellation. Permanent declarative REST/GraphQL/SOAP validation/configuration errors also stop retry. Other thrown failures retain the existing retry behavior;
+it does not supply a general business or connector-aware classifier. A returned HTTP `500` is not an exception until your
 code turns it into one. Restrict it to operations where all retried outcomes are safe and classified.
 
 A script-level circuit breaker can wrap a dependency:
@@ -285,6 +313,13 @@ missing, suppressed, or truncated according to tracing/privacy configuration.
 
 ## Failure modes
 
+When an ordinary Flow test includes a bundle script location, its source shortcut opens
+that file and selects the reported line and column. Unavailable coordinates are omitted
+or bounded to the loaded file. Editor checks and runtime failures remain separate evidence;
+correct and save the script before a fresh test. **Cmd/Ctrl+S** saves an edited script in
+the focused Flow pane when your role can edit the selected Draft. Viewers and Sealed
+revisions retain source inspection.
+
 | Symptom | Check and action |
 |---|---|
 | Undefined module/binding | Correct bundle resource name and documented Flow API; remove assumptions about Node.js APIs. |
@@ -312,3 +347,12 @@ automatically converted. Visual field mapping belongs to [Canvas tasks](/build/m
 ## Look up a method
 
 Use the [Flow binding reference](/reference/flow/overview) for method signatures, result shapes, failure behavior, and differences between ordinary scripts, modules, Canvas, and Worker jobs.
+
+## Bound combined retries
+
+`blocks.retry`, managed Canvas tasks and parallel branches share one automatic retry allowance,
+default 20 extra executions. Worker persists this allowance across additional whole-Flow attempts;
+a public job submission may lower it with `retryBudget.maxRetries` (0–20). Initial callbacks/job
+runs are free. Exhaustion stops before another automatic execution. Ordinary calls and guest loops
+are outside this count; external writes still need their own verified idempotency/reconciliation
+contract. See [shared retry admission](/reference/flow/blocks#shared-automatic-retry-allowance).

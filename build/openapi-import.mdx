@@ -4,89 +4,277 @@ description: "OpenAPI import creates a starting bundle from a versioned OpenAPI 
 icon: "file"
 ---
 
-OpenAPI import creates a starting bundle from a versioned OpenAPI 3.x document. Treat the result as
-generated source to review: import does not know your fleet target, entitlement policy, or production
-security boundary.
+WASL Studio can generate a full bundle of `direct-proxy` (or `mock`) APIs
+directly from an OpenAPI 3.0 / 3.1 document. This is the fastest way to stand up
+a gateway for an existing backend: hand Studio the spec and review the preview.
+When `servers[0].url` is present, Studio derives a stable logical target alias so
+ordinary OpenAPI documents import without WASL-specific extensions. The alias is
+reused or created in the tenant-wide Target Catalog; the fleet endpoint/TLS binding
+is configured later during test or deployment.
 
-## What import can create
+Swagger 2.0 specs are **not** supported — upgrade to OpenAPI 3 first (Swagger
+Editor and `swagger2openapi` both work).
 
-- API operations from `paths` and methods;
-- request/response schemas and a bundled spec resource;
-- a bundle target from supported Wasl extensions or a stub target for follow-up configuration;
-- direct-proxy or mock behavior when the import mode and examples support it;
-- per-operation policy references when the document carries supported extensions.
+## What gets created
 
-## Studio workflow
+For each operation (`path` × `method`) in the spec, Studio creates one API in
+the new bundle:
 
-1. Open **Bundles → Import OpenAPI**.
-2. Upload or paste an owner-approved OpenAPI YAML/JSON document. Do not upload secrets or private
-   internal descriptions that are not intended for the tenant's developers.
-3. Select direct-proxy, mock, or Flow-backed import behavior where offered.
-4. Review generated operations, path parameters, body schemas, target names, and response examples.
-5. Add target server bindings and authentication policies.
-6. Save as a bundle, test in Studio, and create a revision.
+| OpenAPI construct                  | WASL artifact                                    |
+|------------------------------------|--------------------------------------------------|
+| `info.title`                       | Bundle name (slugified)                          |
+| `servers[0].url` path              | Bundle `basePath`                                |
+| `servers[0].url` host              | Tenant catalog alias (for example, `api.example.com` → `api-example-com`) |
+| `paths./foo.get`                   | One API `GET /foo`                               |
+| `operationId`                      | API name (falls back to `method-path-slug`)      |
+| `summary` / `description`          | API description                                  |
+| `x-wasl-target`                    | Target for `direct-proxy` mode                   |
+| `x-wasl-execution-mode`            | Execution mode (`direct-proxy` default, `mock`)  |
+| `x-wasl-policies[]`                | Inline policies attached to the API              |
+| `responses.200.content.example`    | Mock body when `x-wasl-execution-mode: mock`     |
 
-## Validation boundaries
+Flow-mode APIs are **not** generated. Import creates zero-code proxies by
+design — hand-author Flow(JS) when custom logic is required.
 
-Import should reject malformed documents and unsupported OpenAPI constructs with a structured error.
-Even a successful import can require manual review for:
+### Stub bundle targets
 
-- duplicate/ambiguous paths;
-- missing `basePath` or server URL needed by Portal spec generation;
-- unsupported security schemes or vendor extensions;
-- target placeholders that have no fleet binding;
-- schemas that are too permissive or too large for the runtime limits.
+For every unique logical target referenced by the imported APIs, Studio ensures a
+tenant catalog row and creates a matching YAML request stub under the new bundle
+revision's `targets/` directory:
 
-## Minimal safe spec
+```yaml
+name: crm-target
+description: "Stub target generated from OpenAPI import — points at https://api.example.com/v1. Bind this logical target to a fleet target server before deployment."
+targetServer: crm-target
+basePath: /v1
+defaultMethod: GET
+headers: {}
+timeoutMs: 10000
+```
+
+- `basePath` is derived from the path component of `servers[0].url`.
+- `targetServer` is seeded to the same catalog alias for runtime compatibility.
+  Each fleet must bind that alias in Fleet → Targets. The bundle stub stores only
+  request/basePath/timeout defaults; it does not define another endpoint or a
+  second alias.
+- If the alias already exists for the tenant, import reuses it and does not
+  overwrite its metadata or create a duplicate bundle-local identity.
+- Existing targets are never overwritten — if a file with the same name is
+  already in the bundle, the import leaves it untouched.
+- Names of created stubs are returned in the apply response as
+  `targetsCreated`.
+
+## API version and consumer contract review
+
+Import retains info.version in the new bundle's apiVersion metadata, separate from Wasl revision
+numbers and bundle artifact version. Imported operation deprecation is retained in the API's
+proposal source metadata and appears in the existing Portal catalog/detail and OpenAPI export.
+Deprecation is a notice; it does not stop traffic, schedule retirement or send notifications.
+Portal export remains a simplified generated specification, not a lossless source export.
+
+After import, use **Bundle Overview → API lifecycle** on a saved editable Draft to configure the
+consumer API version and lifecycle notices. Generated Portal OpenAPI prefers that explicit bundle
+version over imported source metadata. Bundle-level deprecation and independent imported operation
+deprecation are both reflected; withdrawing one does not withdraw the other. Deploy/publish the
+candidate through the existing controls. See [API lifecycle notices](/build/bundles-apis#api-lifecycle-notices).
+
+The existing wizard accepts an optional **Previous OpenAPI contract**. Preview displays both
+versions, structural lint and consumer-impact findings. Import recomputes the review from the
+submitted documents. Fix structural errors before importing; explicitly acknowledge breaking or
+uncertain changes before creating a new bundle. Acknowledgement is an authoring review, not
+independent approval, an entitlement change or a deployment gate. Existing bundles still return
+409; import does not overwrite the baseline or deployed revision.
+
+Read-only POST /api/openapi/review accepts content and optional baselineContent strings and returns
+candidateVersion, baselineVersion, compared, status, counts, findings, truncated and
+requiresAcknowledgement. An authenticated viewer can review; Developer/Admin is required to import.
+Preview includes the same result as contractReview. Import additionally accepts the boolean
+acknowledgeContractChanges; strings or an earlier preview cannot bypass the current review.
+
+The bounded comparison detects removed operations/parameters/responses/media types, mandatory
+request inputs and direct type/enum breaks. Schema constraints, security, referenced components,
+routing and unclassified changes require manual review. Additions, version labels and deprecation
+notices are reported separately. No-breaking-changes-detected describes this bounded document
+comparison, not complete consumer or runtime compatibility. Supply a trusted baseline yourself;
+the service does not fetch deployed state. At most 200 findings are returned; counts remain complete.
+
+Structural lint checks OpenAPI 3.0/3.1, required title/version/operations/responses, duplicate
+operation IDs/parameters and path-parameter requiredness. It is not a complete OpenAPI validator.
+HTTP contract proposals remain disabled until explicitly reviewed and configured; import does
+not automatically enforce the source schema. Verify real clients before deployment, coordinate
+consumer migration and use existing revision/preflight/approval/deployment workflows.
+
+### Document security and limits
+
+Import, review and declarative connector generation accept documents up to 1 MB each, reject
+duplicate keys and bound nesting/document complexity (80 levels, 50,000 tree nodes). Bundle all
+references locally as valid JSON pointers before submission. HTTP, file, relative external,
+unresolved and anchor-only references are rejected before Swagger parsing; this path does not
+fetch external reference documents. Recursive/advanced schemas and serialized parameters still
+need manual runtime review. Avoid including credentials or private examples.
+
+## Vendor extensions
+
+| Extension                  | Where                 | Purpose                                                             |
+|----------------------------|-----------------------|---------------------------------------------------------------------|
+| `x-wasl-target`            | root / path / op      | Named target server for `direct-proxy` (operation overrides path, path overrides root) |
+| `x-wasl-execution-mode`    | operation             | `direct-proxy` (default) or `mock`. `flow` is rejected              |
+| `x-wasl-policies`          | operation             | Array of `{name, type, config, stage}` — each becomes a policy file |
+| `x-wasl-policy-set`        | root                  | Name of a `PolicySet` to attach (set must exist post-import)        |
+| `x-wasl-base-path`         | root                  | Explicit basePath override (wins over `servers[0].url`)             |
+
+## Examples
+
+### Minimal spec → direct-proxy bundle
 
 ```yaml
 openapi: 3.0.3
 info:
-  title: Example orders API
+  title: Customer API
   version: 1.0.0
 servers:
-  - url: https://api.example.invalid
+  - url: https://api.example.com/customer/v1
+x-wasl-target: crm-target
 paths:
-  /orders/{id}:
+  /profile:
     get:
-      operationId: getOrder
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: {type: string}
+      operationId: getProfile
+      summary: Fetch profile
       responses:
         '200':
-          description: Example response
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [id, status]
-                properties:
-                  id: {type: string}
-                  status: {type: string}
+          description: OK
 ```
 
-The `.invalid` host is an intentional placeholder. Replace it only with an approved target server
-through Studio/fleet configuration.
+Creates:
 
-## Failure modes
+- Bundle `customer-api` with `basePath: /customer/v1`
+- API `getProfile` (`GET /profile`) in `direct-proxy` mode → `crm-target`
 
-| Error | Meaning | Action |
-| --- | --- | --- |
-| Invalid document | YAML/JSON or OpenAPI shape is malformed | Validate locally with an OpenAPI-aware tool and re-import. |
-| Operation missing | Path/method unsupported or filtered | Check import mode and document `paths`. |
-| Target stub | No supported server/extension resolved | Create a target server and bundle target manually. |
-| Portal spec incomplete | Bundle metadata lacks required base path | Add the supported base path metadata before publishing. |
-| Validation rejects valid traffic | Imported schema stricter than client payload | Fix the contract or intentionally choose warn/log mode; do not disable blindly. |
+### Mock with example payload
 
-## Security boundary
+```yaml
+openapi: 3.0.3
+info: { title: Catalog, version: 1.0.0 }
+paths:
+  /items/{id}:
+    get:
+      operationId: getItem
+      x-wasl-execution-mode: mock
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example: { id: 42, name: widget }
+```
 
-OpenAPI descriptions are user-supplied configuration. Import does not grant access, publish a
-Product, or bypass policy stages. Review examples for secrets and private URLs before sharing the
-bundle.
+### Per-operation target + policies
 
-## Next steps
+```yaml
+paths:
+  /orders:
+    post:
+      operationId: createOrder
+      x-wasl-target: orders-service
+      x-wasl-policies:
+        - name: api-key
+          type: auth.apikey
+          stage: proxy.request
+          config: { header: x-api-key }
+      responses:
+        '201':
+          description: Created
+```
 
-Read [bundles and APIs](/build/bundles-apis), then [validation and threat protection](/policies/validation-threat).
+## Endpoints
+
+POST /api/openapi/review performs read-only lint/comparison. Import/preview reject unsafe references and size limits; structural lint errors block import. The review requires a session and does not mutate source, catalog entries or deployments.
+
+| Method | Path                     | Purpose                                                     |
+|--------|--------------------------|-------------------------------------------------------------|
+| POST   | `/api/openapi/review`    | Read-only structural lint and supplied-contract comparison  |
+| POST   | `/api/openapi/preview`   | Parse a spec and return the blueprint preview (no writes)   |
+| POST   | `/api/openapi/import`    | Parse + create bundle + APIs (requires Developer or Admin)  |
+| GET    | `/api/openapi/targets`   | List available targets for the import wizard                |
+
+Import/preview request body (review also accepts the two document strings):
+
+```json
+{
+  "content": "<yaml or json string>",
+  "baselineContent": "<optional previous yaml or json string>",
+  "acknowledgeContractChanges": false,
+  "options": {
+    "bundleName": "optional override",
+    "basePath": "optional override",
+    "defaultTarget": "optional fallback target for operations without x-wasl-target"
+  }
+}
+```
+
+Target resolution order (first non-blank wins):
+
+1. `x-wasl-target` on the operation
+2. `x-wasl-target` on the path
+3. `x-wasl-target` on the root (or on `servers[0]`)
+4. `options.defaultTarget` from the import request
+5. A stable alias derived from the host in `servers[0].url` (ensured in the tenant catalog)
+
+If none of these are set (for example, when the server URL is relative),
+direct-proxy operations are skipped with a warning. Mock operations remain
+target-free even when a server URL is present.
+
+## Limits and rejected cases
+
+- Swagger 2.0 specs → 400 (`error: Swagger 2.0 specs are not supported`)
+- Missing info.title or a string info.version → structural lint error; import returns 400 even when a bundle-name override is supplied
+- `direct-proxy` mode with no explicit target, no `options.defaultTarget`, and
+  no usable host in `servers[0].url` → operation is skipped with a warning; if
+  all operations skip, the import returns 400 with `skippedOperations` listing
+  the reason per operation
+- `x-wasl-execution-mode: flow` → operation is skipped; author Flow(JS)
+  explicitly when custom logic is required
+- Empty `paths` → 400 (`error: Spec contains no operations to import`)
+
+### Error response shape
+
+When every operation is skipped (e.g. direct-proxy without any target), the
+response body includes a diagnostic list:
+
+```json
+{
+  "error": "All 4 operation(s) in the spec were skipped",
+  "hint": "Most commonly: direct-proxy mode needs a target. Set x-wasl-target on the spec root, a path, or each operation, pass options.defaultTarget, or provide a server URL so Studio can derive a logical target alias.",
+  "skippedOperations": [
+    "/orders [GET]: direct-proxy mode requires a target — set x-wasl-target on the operation, path, or a server",
+    "/orders [POST]: direct-proxy mode requires a target — set x-wasl-target on the operation, path, or a server"
+  ]
+}
+```
+
+## UI flow
+
+From **Bundles → Import OpenAPI**:
+
+1. **Source** — paste the spec or upload a `.yaml` / `.json` file (≤1 MB).
+   Optionally override bundle name and base path.
+2. **Preview** — review version/lint/consumer changes (optionally against a pasted previous contract), then detected APIs with method, path, logical target, mode,
+   and policy counts. When a server URL is present, Studio shows the derived
+   catalog alias and reminds you to bind it for the destination fleet.
+3. **Confirm** — acknowledge breaking/uncertain findings after reviewing them; creates the bundle and APIs, then navigates to the new bundle
+   detail view.
+
+## Declarative connector generation
+
+The separate authenticated `POST /api/connectors/from-openapi` surface returns a REST connector
+YAML template. Review and package it as a declarative plugin; this does not create a deployed API.
+Root and operation security requirements support one Basic, Bearer, header/query API key or OAuth2
+client-credentials scheme. An operation's `security: []` creates an unauthenticated connection.
+An empty optional security alternative is treated as public. Other compound/alternative requirements, unknown schemes and unsupported auth types are rejected for
+manual review. If only schemes are declared without root security, the first is a compatibility
+template with a warning. Review it explicitly.
+
+Review operation/path servers, server variables, parameter serialization and request bodies manually.
+OpenAPI request/response schemas do not become runtime validation. Add the required Flow contracts
+and integration policies. The existing local-reference and document bounds still apply. See
+[declarative connector limits](/plugins/adapters#declarative-connectors).

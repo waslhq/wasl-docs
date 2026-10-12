@@ -55,6 +55,53 @@ App is the consumer identity that subscribes and receives a credential.
   while reviewing a change.
 </Note>
 
+## Portal subscription saves
+
+Routine saves with unchanged Product/Plan selections preserve identity, captured terms, timestamps and review decisions. A different available Plan captures new terms under the same subscription ID and applies its approval requirement. Unchanged captured subscriptions remain stable when the live Plan is disabled; runtime Product/publication/status gates still apply.
+
+Removal retains the subscription as revoked, including its captured terms and history. Reselecting the same Plan does not reactivate it; choosing another Plan for rejected/revoked/expired access returns a conflict. An operator must reconcile ownership or duplicate stored bindings before Portal can save them. Portal does not offer same-plan term refresh; use the existing explicit Studio control where supported.
+
+The existing Event bridge revokes removed access while retaining subscription IDs, consumer groups and offsets. Unchanged saves do not recapture Event quota terms. Administrator approval/rejection returns a conflict if the stored subscription changed during the decision. This boundary does not establish full Event runtime or production failover qualification.
+
+## API plan terms at runtime
+
+API Gateway admission uses the subscription's captured `scopeJson`, `rateLimitJson`, and
+`quotaJson` terms. A later edit to the live plan cannot widen scopes or raise/lower those captured
+caps. Unset captured dimensions stay unset. API keys and bound client certificates have no OAuth
+scope claim; bearer tokens must intersect the captured allowed scopes. In **Publish → Apps**, the subscription table shows
+**Captured** or **Live terms** and displays captured API scopes. To intentionally replace the
+terms, open **Edit App**, select an active plan, check **Use current plan terms on save**, and save; verify the consumer again afterward.
+
+Product status, publications (operation/method/fleet), subscription status, App status and credential
+status remain live gates. Disabling a plan prevents new selection; it does not revoke an existing
+captured contract. Revoke the subscription or credential to withdraw access. A selected plan must
+still belong to the subscription's tenant and Product.
+
+Older subscriptions with no snapshot use one live selected plan, or the first active default when
+no plan was selected. An explicitly selected missing/foreign/disabled live plan is denied. A legacy
+planless Product without an active default retains uncapped plan access; configure and save an
+active plan to establish captured caps.
+
+Malformed captured terms return a sanitized `503` before dispatch; they never fall back to a less
+restrictive live plan. Request caps/windows must be valid integers with recognized units; windows
+are limited to 366 days. API-key and plan rate admission use shared atomic reservations. Managed API business
+quotas also reserve admission atomically across replicas. Quota history is shared by the tenant and
+App across its managed API subscriptions and credentials; it is not per-plan billing. Every managed
+API admission is recorded, including uncapped plans, so enabling a quota or refreshing terms cannot
+reset usage. A quota denial does not spend plan-rate capacity, and a plan-rate denial does not spend
+quota. The earlier credential-rate gate still counts authentication attempts independently.
+
+Apply [migration 113](/operations/database#api-consumer-admission-upgrade) before upgrading API
+runtimes. Admission counts once when entitlement/plan checks pass, regardless of the later response
+status, timeout or uncertain upstream effect; it is not refunded. Retention is 366 days. Historical
+UTC App analytics before first admission contribute to the active window once; later analytics
+do not count again. After cutover the quota counts managed API admissions, rather than AI/Event/MCP
+activity or unmanaged calls. Upgrade all API replicas together; old binaries do not record these
+reservations, so mixed versions do not provide an atomic quota guarantee. New usage
+writes store UTC even when a runtime JVM uses another time zone. Existing ambiguous historical
+timestamps are not rewritten automatically; operators must review historical usage before
+relying on a quota window during upgrade.
+
 ## Approval and lifecycle
 
 Subscription approval controls whether an App may subscribe. It is not synchronous human approval of
@@ -101,6 +148,41 @@ For compromised credentials, revoke first and investigate with the correlation/a
 
 Use [entitlement resolution](/publish/entitlements) to debug the authorization chain, then [Portal](/publish/portal)
 for consumer-facing onboarding.
+
+
+## OAuth scope issuance for REST subscriptions
+
+Portal `client_credentials` and the selected-client self-service mint derive REST scopes from the
+captured subscription, then apply configured client downscoping. Absent captured scopes stay
+empty; they do not inherit live plan scopes. Legacy subscriptions without a snapshot use one
+current active tenant/product-owned plan. Non-REST products retain their existing live-scope
+issuance behavior.
+
+The product and subscription must still be active, and an explicit plan must belong to the same
+tenant/product. A disabled plan preserves an existing captured REST contract, but cannot grant
+legacy live scopes. Malformed captured scope data blocks issuance with a sanitized unavailable
+response. After an explicit term refresh, verify both new token scopes and an actual API request;
+older tokens can fail the updated plan intersection. This is a consumer admission contract,
+separate from billing and external identity-provider qualification.
+
+Existing internal-ledger bearers also require a current active owned App and active unexpired
+clients. App freeze/delete and client expiry/revocation deny earlier tokens before API dispatch.
+Refresh and signed single-hop exchange intersect the earlier scope with current subscription and
+client grants; removal leaves no scopes. Live plan edits still preserve captured REST terms until
+explicit refresh. Thawing an App restores still-valid unrevoked tokens, so revoke compromised
+credentials before restoring access.
+
+App-owner code consent reviews the existing App/client scope ceiling. Approval and token mint reread
+current subscriptions and ownership; consent cannot add a subscription or widen captured REST terms.
+See [the bounded code flow](/authentication#app-owner-authorization-code-with-s256). A pending or revoked
+subscription, frozen App or reassigned client can prevent approval/issuance. Portal subscription-save
+identity and captured terms are retained on unchanged saves. Removing access keeps its subscription row as revoked; a Portal save cannot reactivate it.
+
+## Historical consumption reporting
+
+API Gateway records the request-time subscription/Product/Plan selection in its existing consumer usage row. Changing a Plan or revoking/removing a subscription does not reassign previous recorded requests. Studio's authenticated `/api/analytics/consumer` report and `/api/analytics/consumer/export` filters use those stored Product/Plan IDs; a combined Product/Plan filter refers to the same recorded request. Portal shows the corresponding App breakdown under **Usage**.
+
+Old rows are not inferred from current subscriptions. Unknown selections stay **Unattributed**, and planless selections have no captured Plan. Names use current tenant catalog labels or retained IDs. Reporting remains best effort, with bounded top lists and request/error outcomes; quota reservations and commercial billing remain separate. See [analytics](/operations/analytics#consumer-product-and-plan-reports).
 
 Continue with [App/subscription management](/publish/apps-subscriptions) for approval, snapshot
 changes, credential verification, and revocation.

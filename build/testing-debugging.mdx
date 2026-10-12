@@ -23,6 +23,9 @@ in a direct-test response does not by itself prove the deployed route is broken.
 
 ## Run a useful Studio test
 
+Running an API Flow test requires developer or administrator access. Viewers can inspect
+permitted evidence; **Run** is disabled with role guidance.
+
 1. Open the bundle, select the revision, open the attached Flow, and choose **Test**.
 2. Choose **API policies + flow** for the API path. Use **Direct · flow only** only when deliberately
    isolating Flow behavior.
@@ -37,6 +40,35 @@ in a direct-test response does not by itself prove the deployed route is broken.
 **Check:** both the response and assertions match the intended request. Editing the input, path,
 headers, API, fleet, or mode makes earlier results stale, including edits made while a run was in
 flight. Run again after changing the request.
+
+When a failure includes a source location, use its source button to inspect the referenced
+script at the reported line and column. API-policy Flow failures retain a safe bundle-relative source location when available;
+trace masking can suppress it. Public Gateway errors remain generic. In the result **Trace** tab,
+choose **Open full trace**, then **Return to workspace**
+to continue with the same request. After correcting a read-only upstream failure, run a fresh
+test and compare the new result and correlation ID. Do not replay an uncertain write without reconciliation.
+
+## Test a Worker Flow
+
+Open a Worker bundle, select a saved revision, open its Flow, and choose **Test**.
+Select an online **Worker fleet**, enter a JSON object in **Job payload**, then
+choose **Submit job**. This creates a durable job; leaving the panel does not
+cancel it. Inspect the submitted fleet/revision, job ID, status, and correlation,
+then use **Open in Worker** or **Open trace** for diagnosis.
+
+Invalid JSON or a non-object payload prevents submission. If fleet discovery
+fails, use **Reload Worker fleets**; your edited payload remains available.
+A status lookup failure keeps the latest known job. **Refresh** checks that job
+again without submitting another. Changing the payload or fleet marks the result
+as evidence of the earlier request. Changing tenant, bundle, Flow, or revision
+clears the earlier job display; a revision-only change keeps edited input.
+**Use example** deliberately replaces the current payload with the chosen
+contract example. Job polling stops when the panel closes or the job reaches a
+terminal state; the durable job continues independently.
+
+This Studio action requires a developer or administrator role. Viewers can inspect
+permitted evidence, but **Submit job** is disabled with role guidance. Verify published consumer access
+separately through the [Worker job API](/api-reference/worker/jobs).
 
 ## Run a deployed consumer test
 
@@ -155,10 +187,10 @@ Continue with [traces](/operations/traces), then [deployment verification](/buil
 ## Test a Canvas Flow
 
 <figure>
-  <a href="/images/studio/flow-test.jpg" aria-label="Open screenshot at full size: Canvas test panel with fleet selector and JSON request body">
-    <img src="/images/studio/flow-test.jpg" alt="Canvas test panel with fleet selector and JSON request body" width="1504" height="864" />
+  <a href="/images/studio/flow-test.jpg" aria-label="Open screenshot at full size: Canvas direct Studio test panel with viewer execution guidance">
+    <img src="/images/studio/flow-test.jpg" alt="Canvas direct Studio test panel with viewer execution guidance" width="1280" height="720" />
   </a>
-  <figcaption>Choose the execution fleet and enter synthetic JSON. This direct Studio test uses fleet dependencies; verify policies through the API and repeat against the deployed runtime. Select the image to view it at full size.</figcaption>
+  <figcaption>Canvas Test uses Direct Flow in Studio with the selected fleet dependencies. A viewer can inspect permitted evidence but cannot execute a fresh test; test the API policy chain and deployed ingress separately. Select the image to view it at full size.</figcaption>
 </figure>
 
 [Canvas Test](/build/flow-canvas#test-inspect-and-release) runs real connector calls in the selected

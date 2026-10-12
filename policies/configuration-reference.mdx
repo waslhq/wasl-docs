@@ -38,7 +38,7 @@ Each example is a starting configuration, not proof of connectivity or a complet
 | [`traffic.header-transform`](#trafficheader-transform) | Remove, rename, then set headers at a request or response stage. Transport headers are protected. |
 | [`traffic.circuitbreaker`](#trafficcircuitbreaker) | Prevent cascading failures — fails fast when backend failure rate exceeds threshold. Redis-backed in cluster mode with per-tenant isolation. |
 | [`traffic.spike-arrest`](#trafficspike-arrest) | Smooth burst traffic over time without using a fixed-window rate limit |
-| [`traffic.response-cache`](#trafficresponse-cache) | Cache successful GET/HEAD responses with Redis-backed cluster mode and memory fallback |
+| [`traffic.response-cache`](#trafficresponse-cache) | Cache complete 200 application responses with deployment isolation, Redis-backed sharing and memory fallback |
 | [`ai.guardrail`](#aiguardrail) | Request-side AI safety checks for prompt injection, secrets, PII, and policy-defined categories. |
 
 ## Compatibility aliases
@@ -55,10 +55,11 @@ Use canonical keys for new definitions. Compatibility wrappers and stages are do
 
 ## Important configuration boundaries
 
+- IP filtering/reputation, IP rate/quota keys and telemetry use the runtime-verified client address. `GATEWAY_TRUSTED_PROXY_CIDRS` is empty by default; raw forwarding headers cannot establish identity. The IP policy `trustProxyHeaders` flag selects verified client versus socket peer and never expands proxy trust. Read [API Gateway](/gateways/api#client-address-trust).
 - `auth.apikey` uses Portal App keys. Its legacy `enforceProductPlan` value is accepted in existing documents but does not control authorization; App subscription checks belong to the gateway.
 - `security.jsonschema` supports a structural subset: types, required properties, enum, item schemas/counts, string lengths, and numeric bounds. Do not assume `additionalProperties`, formats, or every JSON Schema keyword is enforced.
 - `security.data-masking` changes data only where its hook executes. It cannot retract earlier trace events or logs.
-- `auth.mtls.enableRevocationCheck` is reserved and does not enforce certificate revocation.
+- `auth.mtls.enableRevocationCheck: true` is rejected; CRL/OCSP must be separately configured and tested at the TLS terminator.
 - `ai.guardrail` response behavior requires the AI response pipeline. A request-only hook does not provide post-response inspection.
 - No built-in type is offered at `post.client`. Use only stages declared for the type and verify the runtime supports that hook.
 
@@ -214,7 +215,7 @@ Mutual TLS certificate authentication with optional app binding for product/plan
 |---|---|---|---|
 | `requireClientCert` | `boolean` | `true` | Optional or defaulted. |
 | `validateExpiration` | `boolean` | `true` | Optional or defaulted. |
-| `enableRevocationCheck` | `boolean` | `false` | Optional or defaulted. |
+| `enableRevocationCheck` | `boolean` | `false` | Optional or defaulted. CRL/OCSP is not implemented by this policy; true is rejected. Enforce revocation at the TLS terminator. |
 | `certificateHeader` | `string` | `x-client-cert` | Optional or defaulted. Header to read client certificate from when TLS terminates upstream |
 | `trustedCertificateRefs` | `string-or-array` | Not set | Optional or defaulted. Select trust anchors uploaded via Certificate Manager (recommended for production). |
 | `trustedCertificates` | `array` | Not set | Optional or defaulted. Fallback inline allowlist. One certificate or fingerprint per line. |
@@ -222,7 +223,7 @@ Mutual TLS certificate authentication with optional app binding for product/plan
 | `allowedIssuers` | `array` | Not set | Optional or defaulted. One issuer DN per line (e.g., CN=Acme Root CA,O=Acme Corp) |
 | `appBindingMode` | `string` | `none` | Optional or defaulted. When set, certificate identity is mapped to application identity before product/plan authorization. Choices: none, subject_dn, san_dns, san_uri, thumbprint_sha256. |
 | `enforceProductPlan` | `boolean` | `true` | Optional or defaulted. |
-| `trustProxyHeader` | `boolean` | `false` | Optional or defaulted. Accept the certificate header only when the gateway is behind a trusted TLS terminating proxy. |
+| `trustProxyHeader` | `boolean` | `false` | Optional or defaulted. Also requires the socket peer to match GATEWAY_TRUSTED_CERT_PROXY_CIDRS. The TLS terminator must verify clients and replace incoming certificate headers. |
 
 **Starting definition**
 
@@ -483,7 +484,7 @@ Whitelist or blacklist access based on client IP addresses
 | `allowedIps` | `string-or-array` | Not set | Optional or defaulted. Comma-separated list of IPs/CIDR blocks (e.g., 192.168.1.1,10.0.0.0/8) |
 | `deniedIps` | `string-or-array` | Not set | Optional or defaulted. Comma-separated list of IPs/CIDR blocks to block |
 | `defaultAction` | `string` | `deny` | Optional or defaulted. Choices: allow, deny. |
-| `trustProxyHeaders` | `boolean` | `true` | Optional or defaulted. Trust X-Forwarded-For and X-Real-IP headers |
+| `trustProxyHeaders` | `boolean` | `true` | Optional or defaulted. Use the runtime-verified client address from configured trusted proxies; false uses the socket peer. |
 
 **Starting definition**
 
@@ -781,7 +782,7 @@ Block IPs listed in operator-provided reputation feed URLs. Feed data is cached 
 | `refreshIntervalSeconds` | `integer` | `3600` | Optional or defaulted. How often a background refresh is triggered per gateway node. Defaults to cacheTtlSeconds. |
 | `onMatch` | `string` | `block` | Form required. Choices: block, log. |
 | `fallback` | `string` | `allow` | Form required. What to do when all feeds have failed and no cached data is available. Choices: allow, block. |
-| `trustProxyHeaders` | `boolean` | `true` | Optional or defaulted. Read client IP from x-forwarded-for / x-real-ip before falling back to remote.address. |
+| `trustProxyHeaders` | `boolean` | `true` | Optional or defaulted. Use the runtime-verified client address from configured trusted proxies; false uses the socket peer. |
 
 **Starting definition**
 
@@ -954,13 +955,13 @@ Smooth burst traffic over time without using a fixed-window rate limit
 
 ## `traffic.response-cache`
 
-Cache successful GET/HEAD responses with Redis-backed cluster mode and memory fallback
+Cache complete 200 application responses with deployment isolation, Redis-backed sharing and memory fallback
 
 **Category:** Traffic Management. **Stages:** `proxy.request`.
 
-**Dependencies:** `redis-optional`. **Counter/state scope:** cache key includes method + path + sorted query + configured varyBy; tenant scope adds tenant, environment adds tenant and fleet, global omits both.
+**Dependencies:** `redis-optional`. **Counter/state scope:** Every scope includes trusted tenant, fleet, bundle, revision, method, path, complete wire query, cache configuration and configured varyBy; authenticated opt-in also includes credentials and verified principal identity.
 
-**Failure/lifecycle behavior:** Returns a cached response on a hit or stores a normally returned execution response after execution; early rejection and unhandled faults bypass cache storage.
+**Failure/lifecycle behavior:** Lookup runs after other request policies; hits still require product/plan authorization. HEAD, conditional/range and protected requests bypass; only complete 200 responses without protected cache directives, Set-Cookie or Vary are admitted.
 
 **Template inputs to supply:** None.
 
@@ -982,10 +983,10 @@ Cache successful GET/HEAD responses with Redis-backed cluster mode and memory fa
 |---|---|---|---|
 | `ttlSeconds` | `integer` | `300` | Form required. How long a cached response remains valid. |
 | `backend` | `string` | `auto` | Optional or defaulted. Choices: auto, redis, memory. |
-| `scope` | `string` | `tenant` | Optional or defaulted. Choices: tenant, environment, global. |
-| `cacheMethods` | `string-or-array` | `["GET","HEAD"]` | Optional or defaulted. Keep this to GET/HEAD unless the endpoint is explicitly safe to cache. Choices: GET, HEAD, POST. |
-| `varyBy` | `string-or-array` | Not set | Optional or defaulted. Optional request header names. The runtime accepts a JSON array or comma/newline separated text. |
-| `cacheAuthenticated` | `boolean` | `false` | Optional or defaulted. Disabled by default to avoid caching personalized responses unless varyBy is configured safely. |
+| `scope` | `string` | `tenant` | Optional or defaulted. Namespace label retained for compatibility. All choices isolate tenant, fleet, bundle and revision; global never shares across deployments. Choices: tenant, environment, global. |
+| `cacheMethods` | `string-or-array` | `["GET","HEAD"]` | Optional or defaulted. Use GET. HEAD always passes through to preserve origin metadata. Other methods require an explicitly safe endpoint and body variation. Choices: GET, HEAD, POST. |
+| `varyBy` | `string-or-array` | Not set | Optional or defaulted. Use header.&lt;name&gt;, query.&lt;name&gt;, body, path or method. Complete wire query identity is always included; configure additional response-changing headers explicitly. |
+| `cacheAuthenticated` | `boolean` | `false` | Optional or defaulted. Disabled by default for credentials or verified identities. Opt-in isolates credentials and principal identity; configure additional application header variation explicitly. |
 | `maxBodyBytes` | `integer` | `1048576` | Optional or defaulted. Responses larger than this are not cached. |
 
 **Starting definition**

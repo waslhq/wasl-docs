@@ -44,6 +44,74 @@ applied; use it only after proving the database already contains those changes. 
 Rollback is available only for fragments with the corresponding reviewed `.down.sql`; restoring
 application binaries does not automatically undo schema or data changes.
 
+## Control-plane audit receipt upgrade
+
+Before rolling out Studio with the audit journal, apply fragment `107_control_audit_replay.sql`.
+It adds nullable legacy-compatible `audit_log.event_id` and a unique receipt index; chain-v1 is also
+required. Fresh consolidated installs include it. Missing prerequisites leave new Studio audit
+events pending locally rather than delivering a non-idempotent replay.
+
+The fragment has no automatic down script. An older binary can retain the additive column, but
+removing receipts while unresolved or copied journal records remain loses duplicate protection.
+Preserve the private journal volume alongside database backups and resolve backlog before receipt
+retention. Follow [audit recovery](/security/audit-incident) to verify reconciliation.
+
+## Studio credential-generation upgrade
+
+Apply `108_studio_credential_generation.sql` before rolling out the new Studio binaries, using the
+explicit migration procedure above. It adds a required UUID generation to accounts, pending login
+proofs and sessions. Existing sessions are backfilled and retained; pending tenant-selection logins
+without a generation are removed, so those users must sign in again. Fresh consolidated installs
+include this idempotent change. Application constructors do not create the pre-auth schema at boot.
+
+Coordinate all Studio instances during the upgrade. Older binaries do not supply the new required
+columns, so mixed versions cannot reliably issue login proofs or sessions. Apply, verify and roll
+out compatible Studio instances together, then test login, password reset, old-cookie denial and
+fresh login. Gateway traffic credentials are unaffected.
+
+The paired `.down.sql` purges **all** pending login proofs and sessions before dropping generation
+columns. Coordinate application rollback and require a fresh sign-in for every operator. Restoring
+an older binary alone does not undo the schema; reapplying creates new account generations.
+See [access lifecycle](/security/tenant-rbac#access-lifecycle) for the validation and in-flight limits.
+
+## Studio OIDC schema upgrade
+
+Apply `109_studio_oidc.sql` explicitly before upgrading Studio, **even with SSO disabled**. Local
+proof/session queries use its nullable identity columns. Existing local proofs and sessions retain
+their duration and null link. The new schema supports explicit issuer/subject links and shared
+five-minute browser state. Fresh consolidated installs include it; boot does not auto-apply it.
+Run the migration runner and `VERIFY_SCHEMA.sql`, then coordinate all Studio instances. Older
+binaries ignore link validation, so mixed versions must not serve SSO admission or sessions.
+
+The paired down fragment removes federated proofs/sessions and identity/browser state before
+restoring the local-only schema. Local proofs/sessions remain. Coordinate application and schema
+rollback. Disabling SSO alone does not revoke existing sessions; revoke links before removing
+configuration when access must end. See [Studio sign-in](/security/studio-sso) for the profile.
+
+Apply `110_studio_oidc_sessions.sql` before the current Studio upgrade, **even with SSO disabled**.
+It adds hashed provider-session bindings/revocation markers and UUID bindings on pending proofs
+and tenant sessions, with indexes for session-scoped purges. The first upgrade invalidates legacy
+SSO credentials lacking provider-session tracking; local credentials and explicit links remain.
+SSO users must sign in again. Repeating the fragment preserves current tracked credentials; fresh
+consolidated installs include it. Run the explicit runner and verifier and coordinate all replicas.
+The provider must support signed session-required back-channel logout. Mixed old/new binaries must
+not serve federated credentials. The 110 down fragment removes SSO credentials and provider bindings
+while retaining local credentials and identity links; coordinate binary/schema rollback.
+
+## Studio release scope upgrade
+
+Apply `111_studio_release_scopes.sql` before upgrading Studio. Fresh consolidated installations
+include the table; startup rejects a missing migration even if no user scopes are configured.
+The fragment creates optional versioned tenant/user bundle release policies without rewriting
+existing grants. Missing policies preserve role access. Run the explicit runner and schema verifier,
+then coordinate Studio replicas so an older role-only binary cannot bypass newly configured scopes.
+
+Policies survive grant revoke/regrant; deletion of their user or tenant cascades their own rows.
+The down fragment removes all restrictive policies. Export them and coordinate an explicit binary
+and schema rollback; an older binary restores broader role access. Restoring binaries alone does
+not undo schema. See [release access](/security/tenant-rbac#bundle-release-access-bounded-preview).
+
+
 ## Make a backup
 
 The backup script uses `PG*` variables and requires PostgreSQL client tools plus Python 3:
@@ -85,6 +153,26 @@ Database recovery is one part of platform recovery. Preserve the bundle/artifact
 keys, external secret access, configuration, and connector dependencies required to use the restored
 rows. A green database drill alone does not prove a complete service recovery.
 
+## API consumer admission upgrade
+
+Apply fragment **113_consumer_api_plan_admission.sql** before upgrading API Gateway replicas.
+Fresh consolidated bootstrap includes it. It adds `consumer_api_plan_admit` over migration 104's
+reservation tables; it does not delete analytics, subscriptions or existing reservations.
+Use the explicit migration runner and `VERIFY_SCHEMA.sql`; startup does not auto-apply migrations.
+
+The function atomically admits managed API business quota and plan-rate reservations. API quota
+history is tenant/App-wide across managed API subscriptions and credentials, including uncapped
+plans. UTC analytics before the first admission contribute once; future managed API attempts use
+reservations. Post-cutover AI/Event/MCP and unmanaged activity are outside this API quota.
+Admitted attempts count even if execution fails; no uncertain dispatch is refunded. Windows and
+history retention are bounded to 366 days; this is admission accounting, not financial billing.
+Review ambiguous older timestamp data before relying on historical windows.
+
+Drain old API replicas and upgrade them together. A mixed fleet cannot enforce atomic API quotas:
+older binaries still use delayed analytics and do not record quota reservations. Missing function
+or storage returns `503` before dispatch. Roll back binaries before removing the function. Its down
+fragment retains reservation tables/history, so reapplying does not reset active windows.
+
 ## Diagnose failures
 
 | Signal | Action |
@@ -100,3 +188,75 @@ must preserve tenant isolation and prepared-statement safeguards; use the deploy
 settings rather than placing an arbitrary pooling proxy in front of the database.
 
 Continue with [deployment upgrades](/operations/deployment-upgrades) and [clustering](/operations/clustering).
+
+## Consumer authorization upgrade
+
+Apply fragment **114_consumer_oauth_authorization.sql** explicitly before upgrading Portal/Studio.
+It adds owner/App/client bindings and a unique consent receipt to `oauth2_auth_codes`, plus the
+client redirect registration column. Fresh consolidated installs include these fields. Run the custom
+migration runner and `VERIFY_SCHEMA.sql`; boot does not apply pending fragments.
+
+The upgrade marks legacy unconsumed codes without approved bindings/receipts as used. It never
+creates an owner, grant or consent record on their behalf. Clients with empty redirect registrations
+need replacement issuance from an App with a valid callback before using the code grant. Existing
+client-credentials clients and developer subscriptions are not rewritten.
+
+The down fragment preserves code rows, bindings, denial receipts and used state. Downgrade code
+first; down/reapply must not resurrect legacy or consumed grants. Roll out current Portal/Studio
+code together; older Portal authorize handlers retain the earlier consent/redirect gaps. API Gateway
+bearer admission still uses the current ledger lifecycle rules. Approval/consumption are atomic
+individually; code consumption and token mint are not one transaction.
+
+## Consumer usage attribution upgrade
+
+Explicitly apply **115_consumer_usage_attribution.sql** before upgrading Studio, Portal and API Gateway, then run `VERIFY_SCHEMA.sql`. It adds nullable subscription, Product and Plan IDs to `consumer_api_usage`, plus a tenant/Product/Plan/time index. Existing rows, quotas, credentials and subscriptions remain unchanged. No historical selection is guessed or backfilled. The full consolidated fresh-install path includes the columns.
+
+The down fragment retains fields, rows and the index so older writers can continue omitting these values and re-upgrade preserves attribution. Downgrade binaries first. Review lock/build time for the usage table and partitions during a production upgrade; local qualification does not establish a production migration duration. Mixed old/new API replicas produce partial attribution. This migration does not replace the atomic admission function from fragment 113, add durable outcome receipts or establish billing reconciliation.
+
+
+## Portal request diagnostics upgrade
+
+Apply **116_portal_request_diagnostics.sql** explicitly before upgrading Portal and API Gateway,
+after earlier required fragments. It adds nullable `consumer_api_usage.correlation_id` and App/time
+and App/correlation/time indexes. Schedule index creation for a maintenance window on large stores.
+Historical IDs are not backfilled; older binaries and other runtime writers may omit them. The down
+fragment retains the evidence and indexes. See [Portal diagnostics](/publish/portal#app-readiness-and-request-diagnostics)
+for ownership boundaries, retained-window limits and best-effort recording semantics.
+
+
+## Portal developer workspace (migration 117)
+
+Apply **117_portal_developer_workspace.sql** explicitly before upgrading Portal. It adds personal request templates, notification preferences and read receipts in a tenant/developer/managed-portal scoped table. The consolidated fresh-install schema includes it. Restart Portal after the upgrade. Variable values and secret credential values are not stored in these documents. The down fragment retains the table and its personal data for re-upgrade; older binaries simply do not use it. See [Portal workspace features](/publish/portal#saved-request-collections).
+
+## Worker retry and recovery upgrade
+
+Apply fragment **118_worker_retry_recovery.sql** explicitly before upgrading Worker or Studio.
+It adds persisted shared retry allowance/unknown-outcome/owner columns and admission receipt and
+reconciliation tables. Use the existing migration status/dryrun/apply procedure and
+`VERIFY_SCHEMA.sql`; fresh consolidated installation contains the same schema. Worker verifies
+required columns/tables at startup. No production boot-time column upgrade is introduced.
+
+Normal cleanup retains jobs referenced by receipts or reconciliation chains. Receipts have no
+automatic expiry; 50,000 per tenant is the admission cap for new keys. Plan storage retention
+before enabling keyed submission. Removing retained evidence ends the associated deduplication
+guarantee; this release adds no automatic expiry or evidence-deletion UI.
+
+The paired downgrade retains columns and recovery evidence while removing the schema-version
+marker. Re-upgrade preserves them. An older runtime does not enforce the new retry/reconciliation
+contract and must not be advertised as doing so. See [Worker jobs](/api-reference/worker/jobs).
+
+Unresolved typed unknown-write dead letters also survive routine cleanup so upstream review
+is not silently discarded. Storage retention remains an explicit operator responsibility.
+
+## Worker source admission migration119
+
+Apply `119_worker_source_admission.sql` explicitly before upgrading Worker; migration118
+remains required. The fresh consolidated schema includes both. Fragment119 preserves opaque
+polling checkpoints and adds target binding/lease fields and ordered listener watermarks.
+Check that each configured polling alias still points to the intended target before its first
+upgraded lease binds the checkpoint. Worker probes the required columns before accepting work.
+
+Downgrade retains checkpoints and watermarks. Stop upgraded source intake before a rollback;
+older runtimes do not enforce the new acknowledgment/fencing contract. Job cleanup preserves
+source watermarks. Deleting them removes deduplication protection, so review retired sources
+before any reset. Read [Worker source admission](/gateways/worker#source-acknowledgment-and-checkpoints).

@@ -17,11 +17,20 @@ revision to the next fleet.
 4. Observe analytics and logs; keep the previous revision available for rollback.
 5. Roll back by selecting the known-good revision and confirm the runtime reports and serves that revision.
 
+Bundle release actions also require any configured [action/bundle/fleet scopes](/security/tenant-rbac#bundle-release-access-bounded-preview).
+Promotion uses the destination's deploy scope; rollback and undeploy require their own actions.
+A fleet name alone does not grant release permission.
+
 ## Runtime upgrades
 
 Coordinate database fragments, Studio, Portal, runtime images, adapter/plugin compatibility, and
-configuration changes. Drain or pause Worker listeners before replacing the owner. For MCP, verify
+configuration changes. Apply [migration 111](/operations/database#studio-release-scope-upgrade) before the current Studio upgrade and coordinate replicas; older binaries do not enforce release scopes. Drain or pause Worker listeners before replacing the owner. For MCP, verify
 served protocol revision and external-egress compatibility before scaling replicas.
+
+Apply [API admission migration 113](/operations/database#api-consumer-admission-upgrade) before
+upgrading API Gateway replicas. Drain old replicas and upgrade them together; mixed binaries do not
+share atomic quota accounting. Roll back binaries before removing the function, and retain its
+reservation history.
 
 ## Verify and failure modes
 
@@ -37,3 +46,59 @@ served protocol revision and external-egress compatibility before scaling replic
 
 Read [bundles and APIs](/build/bundles-apis), [database operations](/operations/database), and the [rollback
 section in the HTTP tutorial](/tutorials/http-api).
+
+For the App-owner OAuth code profile, explicitly apply [migration 114](/operations/database#consumer-authorization-upgrade)
+before Portal/Studio upgrade and verify the unique receipt and approved binding columns. Replace
+clients with empty registrations after setting an App callback; App callback edits never rewrite existing
+client registrations. Legacy unbound codes are invalidated. Down/reapply preserves used codes and
+receipts. Upgrade the Portal/Studio binaries together; older authorize handlers retain the prior
+consent/redirect weaknesses. Production transport/capacity and external IdPs remain separate gates.
+
+For consumer Product/Plan reporting, apply [migration 115](/operations/database#consumer-usage-attribution-upgrade) before upgrading Studio, Portal and API Gateway. Verify attributed API-key/OAuth successes, errors and plan denials on each replica; change/revoke a disposable subscription and confirm historical counts do not move. Older replicas leave attribution empty, so upgrade all replicas before expecting full coverage. Downgrade retains captured history; no startup rewrite backfills old selections.
+
+
+## Portal request diagnostics (migration 116)
+
+Before installing the Portal/API Gateway build with App readiness and request diagnostics, apply
+fragment **116** after the earlier required migrations. Plan its usage-table index creation for a
+maintenance window. Restart Portal and API Gateway after the upgrade. Old requests keep an empty
+correlation ID, and mixed runtime versions provide partial ID coverage. Downgrade retains the
+additive evidence fields and indexes. See [database upgrade details](/operations/database#portal-request-diagnostics-upgrade).
+
+
+## Portal developer workspace (migration 117)
+
+Apply **117_portal_developer_workspace.sql** explicitly before upgrading Portal. It adds personal request templates, notification preferences and read receipts in a tenant/developer/managed-portal scoped table. The consolidated fresh-install schema includes it. Restart Portal after the upgrade. Variable values and secret credential values are not stored in these documents. The down fragment retains the table and its personal data for re-upgrade; older binaries simply do not use it. See [Portal workspace features](/publish/portal#saved-request-collections).
+
+## Worker retry and recovery upgrade
+
+Apply fragment **118_worker_retry_recovery.sql** explicitly before upgrading Worker or Studio.
+It adds persisted shared retry allowance/unknown-outcome/owner columns and admission receipt and
+reconciliation tables. Use the existing migration status/dryrun/apply procedure and
+`VERIFY_SCHEMA.sql`; fresh consolidated installation contains the same schema. Worker verifies
+required columns/tables at startup. No production boot-time column upgrade is introduced.
+
+Normal cleanup retains jobs referenced by receipts or reconciliation chains. Receipts have no
+automatic expiry; 50,000 per tenant is the admission cap for new keys. Plan storage retention
+before enabling keyed submission. Removing retained evidence ends the associated deduplication
+guarantee; this release adds no automatic expiry or evidence-deletion UI.
+
+The paired downgrade retains columns and recovery evidence while removing the schema-version
+marker. Re-upgrade preserves them. An older runtime does not enforce the new retry/reconciliation
+contract and must not be advertised as doing so. See [Worker jobs](/api-reference/worker/jobs).
+
+Unresolved typed unknown-write dead letters also survive routine cleanup so upstream review
+is not silently discarded. Storage retention remains an explicit operator responsibility.
+
+## Worker source admission migration119
+
+Apply `119_worker_source_admission.sql` explicitly before upgrading Worker; migration118
+remains required. The fresh consolidated schema includes both. Fragment119 preserves opaque
+polling checkpoints and adds target binding/lease fields and ordered listener watermarks.
+Check that each configured polling alias still points to the intended target before its first
+upgraded lease binds the checkpoint. Worker probes the required columns before accepting work.
+
+Downgrade retains checkpoints and watermarks. Stop upgraded source intake before a rollback;
+older runtimes do not enforce the new acknowledgment/fencing contract. Job cleanup preserves
+source watermarks. Deleting them removes deduplication protection, so review retired sources
+before any reset. Read [Worker source admission](/gateways/worker#source-acknowledgment-and-checkpoints).

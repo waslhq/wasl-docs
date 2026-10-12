@@ -67,9 +67,32 @@ than silently enforce node-local limits.
 
 ## Cache safety
 
-Default to `cacheAuthenticated: false`, a tenant scope, a short TTL, and an explicit `varyBy` list.
-Do not use global cache for personal, tenant-private, authorization-sensitive, or secret-bearing
-responses. Memory backend is per-node; Redis is shared.
+Default to `cacheAuthenticated: false`, a short TTL, and an explicit `varyBy` list for
+response-changing application headers. Every scope, including the legacy `global` label, isolates
+tenant, fleet, bundle and revision. Memory is per-node; Redis shares the same deployment's entries.
+
+The default bypasses Authorization, Cookie, API-key and verified-principal requests, including
+Portal keys and native client certificates. Authenticated opt-in adds credential digests and verified
+principal fields to the key, including subjects within the same App. Complete wire queries retain
+duplicates and order. HEAD, Range and conditional requests always pass through to the origin.
+
+Lookup runs after other request policies even when listed earlier. HITs still pass product/plan
+authorization; cached representation headers are released only after that gate. Put cache last for
+clear authoring. Attachment conditions retain their listed-position evaluation. Current request
+policy headers, such as remaining quota, override stored headers on HITs. Policy-result metadata
+omits cached bodies and representation headers before final authorization; permitted response
+capture uses its existing tracing and privacy controls.
+
+Request Cache-Control no-cache/no-store bypasses lookup and storage. Only complete status 200
+responses within the body limit are admitted. Set-Cookie, private/no-store/no-cache Cache-Control,
+and any nonempty Vary prevent storage, even with configured `varyBy`. This is an application TTL
+cache; origin freshness negotiation, revalidation, range assembly and cached HEAD metadata are
+outside its support boundary. Empty and binary HITs retain their bytes.
+
+Version-2 keys never read older entries; those expire naturally without a destructive flush.
+Changing revision gives a separate partition; rollback may reuse its own still-valid entry. Local
+two-JVM qualification covers Redis sharing/expiry, Portal-key isolation, limits on HITs and
+revision/rollback identity. Redis outage consistency and production capacity remain separate.
 
 ## Failure modes
 

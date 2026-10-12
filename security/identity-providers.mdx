@@ -9,6 +9,10 @@ boundary. The Portal also hosts the `wasl_internal` OAuth authorization server w
 JWKS, and OIDC discovery. Choose one issuer per integration and document its tenant scope; do not
 mix a development issuer with a production audience.
 
+These traffic-provider entries do not configure Studio human login. Use the separate
+[Studio organization sign-in Preview](/security/studio-sso) for explicit issuer/subject links.
+Portal human federation remains a separate stage.
+
 ## Prerequisites
 
 - An identity provider with a stable issuer URL, audience, signing keys, and rotation process.
@@ -19,10 +23,10 @@ mix a development issuer with a production audience.
 ## Studio workflow
 
 <figure>
-  <a href="/images/studio/identity-provider-create.jpg" aria-label="Open screenshot at full size: Identity provider creation form with provider type, key, validation mode and OAuth credential reference">
-    <img src="/images/studio/identity-provider-create.jpg" alt="Identity provider creation form with provider type, key, validation mode and OAuth credential reference" width="1504" height="864" />
+  <a href="/images/studio/identity-provider-create.jpg" aria-label="Open screenshot at full size: Empty identity provider form for gateway traffic validation">
+    <img src="/images/studio/identity-provider-create.jpg" alt="Empty identity provider form for gateway traffic validation" width="1280" height="720" />
   </a>
-  <figcaption>Register the provider identity and validation mode, then configure its endpoints and claims. The provider key is the stable reference used by policies. Select the image to view it at full size.</figcaption>
+  <figcaption>Identity Providers configures trusted issuers and token validation for gateway traffic. This empty setup form is separate from Studio human sign-in and does not prove a successful provider request. Select the image to view it at full size.</figcaption>
 </figure>
 
 1. Open **Security → Identity providers** for the target tenant.
@@ -40,6 +44,58 @@ optional settings are not an implicit claim that every installation checks the s
 configuration; an unavailable verifier must fail closed for protected routes. Portal client
 credentials produce tokens whose issuer is `PORTAL_BASE_URL`; the signing key is protected by the
 Portal key-encryption configuration.
+
+JWKS refresh, token introspection, and Studio OAuth discovery/tests use direct connections and
+never auto-follow redirects. Ambient JVM proxies do not receive these requests or their client
+credentials. A 3xx endpoint needs a reviewed endpoint update; it is not automatically retried at
+its location. Confirm direct provider reachability and the applicable [egress policy](/security/egress).
+
+For `auth.oauth2` introspection, `active` must be a JSON boolean. If returned, `exp` and `nbf`
+are integer seconds and `iss` is a nonblank string. Expired tokens and conflicting issuer evidence
+return `401`; not-before uses the configured clock skew. Expiry has no leeway in this path. Missing
+optional claims retain the trusted endpoint's active decision; configured audience and scope rules
+still apply. Malformed or unavailable provider evidence maps to sanitized `503` on API Gateway.
+
+External JWT/introspection identity caches expire at the earlier of the configured TTL (including
+`WASL_OAUTH2_MAX_CACHE_TTL_SECONDS`) and returned/verified token expiry. Without expiry, TTL still
+applies. External provider revocation may remain cached until that deadline: set `cacheTokens:
+false` for a fresh decision on every admission. Internal Portal ledger mode remains uncached.
+Current managed App/subscription/publication/fleet and captured plan checks remain authoritative
+after cached authentication. API Gateway uses the immutable route owner for entitlement, counters and
+attribution. A conflicting authenticated tenant is denied with `403`; disabling product-plan checks
+does not permit crossing tenants. Revocation governs later admissions and does not cancel admitted work.
+
+The local external qualification uses a controlled introspection endpoint. Validate your enterprise
+IdP's TLS, claim shape, client authentication, issuance/grants and credential/key rotation separately.
+For `auth.oauth2`, introspection uses the provider's configured `activeClaim`, `subjectClaim`,
+`clientIdClaim`, `scopeClaim`, `tenantClaim` and `audienceClaim`. Defaults are `active`, `sub`,
+`client_id`, `scope`, `tenant_id` and `aud`. Names select top-level JSON fields; dotted paths are
+not traversed. Custom names do not fall back to standard claims. If the issuer uses `username`
+rather than `sub`, select `username` as Subject Claim; the previous hardcoded username extraction
+is not retained. Studio now exposes Audience Claim and preserves it when other fields are edited. Active must be a boolean,
+identity fields must be strings, scope may be a space-delimited string or an array of individual
+strings, and audience may be one literal string or a string array. With the default `aud` mapping,
+the existing `audience` extension remains accepted. `app_id` remains a separate string extension;
+claim mapping does not provision or grant an App. A malformed selected claim is unavailable.
+For local JWT verification in this policy, a custom audience is read only after signature/issuer/
+validity verification; configured expected audiences use any-match semantics.
+
+Select exactly one introspection authentication method:
+
+| Method | Credential channel |
+| --- | --- |
+| `client_secret_basic` | HTTP Basic; each ID/secret component is form-encoded first |
+| `client_secret_post` | Form body; no Authorization credential header |
+| `none` | Neither header nor form credentials, even if a credential reference is stored |
+
+Credential bytes are preserved. Basic/POST require the referenced active, unexpired credential.
+`private_key_jwt`, mTLS and unknown introspection modes are unsupported: they are unavailable
+in new provider authoring and never silently become Basic. Existing unsupported provider records
+fail closed as configuration errors (`500` on the API Gateway route); reconcile them explicitly.
+This is separate from supported inbound consumer mTLS. Changing mappings/authentication can change
+admission; review the provider and affected API policies together. Cached configuration/revocation
+still has the documented refresh window. Controlled two-Gateway evidence covers these methods and
+mappings; enterprise IdP/TLS/rotation qualification is still required.
 
 Example policy using a provider already configured in **Security → Identity Providers**:
 

@@ -28,6 +28,44 @@ Tenant admins can use the Studio Security audit view or the tenant-scoped `GET /
 surface. Secret audit rows record the action and identity, never the secret value. Restrict export
 permissions and set retention to the tenant's legal and operational need.
 
+## Audit delivery and recovery
+
+DB-backed Studio journals audit events on a private local persistent volume before database delivery.
+The existing per-tenant audit hash chain and a unique event receipt commit together; replay after a
+lost acknowledgement or process restart does not create another row while that receipt is retained.
+Recovered rows preserve actor, tenant, details and the original UTC occurrence time.
+
+Apply migration `107_control_audit_replay.sql` before Studio rollout, using the explicit
+[migration workflow](/operations/database). Chain-v1 is also required. Missing prerequisites leave
+new events pending in the journal. Normal pooled Studio automatically retries bounded batches;
+DB-free development boot retains its no-op writers.
+
+Configure `STUDIO_AUDIT_SPOOL_DIR` on a persistent volume owned by the Studio account. The default is
+`$WASL_DATA_ROOT/control-audit-spool`, or `data/control-audit-spool`. Defaults retain at most 64 MiB,
+10,000 records and 256 KiB per event; replay attempts at most 100 candidates every ten seconds.
+Pending, quarantined and incomplete records count against capacity and are never evicted to make
+space. POSIX journal directories/files are owner-only. Protect the parent path, volume encryption
+and backups; checksums detect corruption but are not signatures.
+
+On Studio `/metrics/audit`, monitor pending files, bytes, oldest age and quarantined files under
+`wasl_audit_spool_*`, plus `wasl_audit_database_failures_total`, `wasl_audit_spool_failures_total`,
+`wasl_audit_replayed_total` and `wasl_audit_dropped_total`. This audit-only scrape does not query the DB; the
+combined `/metrics` also includes audit signals but may wait for its runtime-inventory DB call. `wasl_audit_spool_readable=0` means backlog gauges are
+unavailable. Restrict metrics to the operator network and alert on any drop, unreadable or
+quarantined evidence, spool failures, backlog growth and nearing limits.
+
+Restore DB connectivity and confirm migration/chain prerequisites; observe the backlog decrease,
+then verify tenant-scoped rows and the existing audit chain. Invalid/checksum-failed records,
+permanent SQL data errors and incomplete `.tmp` files need controlled manual review. Do not delete
+or rewrite evidence to silence alerts. There is no repaired-record import command in this increment.
+
+Resolve pending/copy journal evidence before pruning corresponding DB receipts. If disk persistence
+fails, Studio attempts the existing DB-only write; if both fail, the user action retains its current
+availability behavior and a drop is counted. A process can still die between an action and journal
+publication, and a lost volume requires backup recovery. This is recoverable delivery, not an atomic
+business-action/outbox or zero-loss guarantee. Network-filesystem locking, Windows ACLs, host/disk
+loss and external signed anchoring need their own qualification.
+
 ## Retrieve a bounded audit history
 
 1. Open **Security → Audit Log** with admin access and confirm the tenant scope.

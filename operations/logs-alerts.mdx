@@ -153,5 +153,16 @@ latency.
 Read [analytics](/operations/analytics) and [traces](/operations/traces), then add a [troubleshooting](/operations/troubleshooting)
 entry for every alert that your team owns.
 
+## Control-plane audit delivery alerts
+
+Studio's DB-backed security audit has its own bounded private journal and replay scheduler. It is
+separate from data-plane structured log export. On Studio `/metrics/audit`, alert on
+`wasl_audit_dropped_total` increases, `wasl_audit_spool_failures_total`, unreadable spool state,
+quarantine, increasing pending-file age and approaching byte/file limits. Recoverable journal writes
+are pending rather than dropped; replay metrics count new DB inserts, not acknowledged duplicates.
+The audit-only endpoint performs no DB query, avoiding pool waits during an outage; the combined
+`/metrics` also exports the signals after its runtime-inventory query. Restrict both endpoints to operators.
+Read [audit delivery and recovery](/security/audit-incident) before repairing or removing evidence.
+
 For actual Studio rule fields, units, SLA targets, history, and acknowledgement, follow
 [Configure alerts and service objectives](/operations/alerts).

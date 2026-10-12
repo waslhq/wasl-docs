@@ -27,6 +27,55 @@ The credential form depends on the surface:
   file that is excluded from version control.
 </Warning>
 
+## Studio operator sessions
+
+The packaged Studio server serves the login form at `/login` and supports direct links
+into workspaces; a Vite development server is not required. An expired session returns
+through the UI sign-in flow. Management APIs still require their documented session
+and role, including when the caller reaches Studio through a workspace deep link.
+
+Studio login lists accessible tenants; tenant selection establishes an `HttpOnly`, `Secure`,
+`SameSite=Strict` session cookie. Management requests use that cookie; the session identifier is
+not returned in login JSON. A session selects one tenant. Tenant-detail reads are restricted to
+that active tenant unless the session is a platform super administrator.
+
+If organization selection reports an invalid or expired login, choose **Sign in again**.
+Studio discards the obsolete pending proof and returns to the login form. A temporary
+selection failure offers **Try again** without discarding a still-pending sign-in.
+
+Use `WASL_BOOTSTRAP_ADMIN_PASSWORD` only for initial administrator activation. After
+controlled password rotation, remove it from the launch environment and environment file.
+Leaving it configured reapplies the password on every Studio start and revokes that
+administrator’s sessions and pending logins. Removing the setting preserves the current
+password; it does not rotate it. Remove the assignment from the environment file and unset
+it in the process launch environment, then restart Studio. Verify that the current credential
+still signs in and an established session survives a further restart. Any desired password
+rotation remains a separate administrator action.
+
+Studio checks the current account, selected tenant and permissions against PostgreSQL on each
+validated management request. A disabled account or suspended/deleted selected tenant receives
+`401`; role changes apply on the next validation. Supported password resets and account disabling
+rotate the account credential generation as well as removing stored sessions and pending login
+tokens. Old proofs and cookies remain invalid even if a concurrent insert commits after the purge.
+Re-enabling an account requires signing in again. Apply [migration 108](/operations/database#studio-credential-generation-upgrade)
+before upgrading Studio, followed by [migrations 109 and 110](/operations/database#studio-oidc-schema-upgrade) and [111 for bundle release scopes](/operations/database#studio-release-scope-upgrade).
+Optional [Studio OIDC](/security/studio-sso) uses default one-hour sessions and platform-admin local
+recovery; its link revocation and signed session-scoped provider logout invalidate pending and active SSO access. See [tenant access lifecycle](/security/tenant-rbac#access-lifecycle).
+
+For TLS termination, set `WASL_STUDIO_PUBLIC_ORIGIN` to the externally visible HTTPS origin.
+Cookie-authenticated writes validate the full scheme, host and effective port from `Origin`,
+with `Referer` as a fallback. Forwarded host/protocol headers do not redefine this trust boundary.
+Add only necessary complete origins to `WASL_STUDIO_ALLOWED_ORIGINS`. Missing browser origin
+metadata is not a general CLI prohibition, but `Sec-Fetch-Site: cross-site` writes are denied.
+SameSite cookies remain an additional browser boundary. See [production safety](/operations/production).
+
+For local Studio development, the supplied Vite API proxy keeps the browser Host and Origin
+aligned. With no public origin configured, cookie writes work at `http://localhost:5173` or a
+custom local Vite port without adding an origin exception. Use
+`./run-webapp.sh --host localhost --port 5173 --strictPort` to select the usual development port.
+Custom proxies must preserve Origin rather than rewrite it. A configured external public origin
+still takes precedence; add a separately hosted trusted UI only through the explicit allowlist.
+
 ## App API keys
 
 Portal issues App API keys for the catalog, subscriptions, and credentials workflow. The API
@@ -40,10 +89,26 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
 
 ## OAuth, JWT, and OIDC
 
+The provider/discovery capabilities below validate traffic credentials. Studio has a separate
+[organization sign-in Preview](/security/studio-sso) with explicit issuer/subject links and existing
+tenant selection. Portal human federation remains a separate unimplemented stage.
+
 Wasl includes the `wasl_internal` OAuth authorization server on the Portal backend (JWT issuance,
 JWKS, and OIDC discovery) and supports tenant-scoped identity providers for JWT and OAuth2 policy
 checks. See [Identity providers](/security/identity-providers) to configure them, and
 [Authentication policies](/policies/authentication) for how the policy engine validates credentials.
+
+Portal's confidential-client `client_credentials` endpoint and selected-client self-service mint
+use captured REST subscription scopes, narrowed by client configuration. A live plan edit cannot
+change those captured grants; explicit Studio term refresh can change subsequent issuance and
+make older bearers fail the gateway's plan intersection. Malformed captured scope data fails
+closed with `503 temporarily_unavailable`. Token responses prohibit caching and omit internal
+failure details. Follow [consumer onboarding](/publish/consumer-onboarding#obtain-a-portal-oauth-bearer-for-a-managed-http-api)
+for the bounded built-in internal profile. Its Portal and gateway checks require the exact issued
+bearer, an active unexpired client and current tenant/owner/App bindings. App freezing or deletion
+invalidates earlier bearers; thawing restores still-valid unrevoked credentials. See
+[confidential refresh and lifecycle limits](/security/credentials#portal-oauth-bearer-lifecycle).
+External IdPs and production deployment remain separately qualified. The App-owner authorization-code profile below is locally qualified.
 
 - **AI Gateway** accepts an App key or bearer credential against the Plan's model catalog.
 - **Worker** authenticates a Portal-issued App key in the `Authorization: Bearer` form.
@@ -90,3 +155,37 @@ External JWTs and Basic credentials alone cannot access these Preview resources.
 [A2A Preview](/gateways/a2a) uses a configured tenant and does not itself authenticate a supplied
 agent ID. Keep that limit with your deployment configuration. Health probes are operator endpoints,
 not authenticated consumer executions.
+
+## App-owner authorization code with S256
+
+After explicit [migration 114](/operations/database#consumer-authorization-upgrade), an existing
+Portal developer can approve their own App's confidential OAuth client. This is a bounded local
+profile; it does not provide arbitrary third-party user delegation, public clients or OIDC login.
+
+Set a valid HTTPS callback on the App before issuing a new client. Exact HTTP loopback callbacks
+(`localhost`, `127.0.0.1`, `[::1]`) are supported for local testing, including an exact port. New
+Studio and Portal clients capture the persisted callback as their redirect registration. App edits
+cannot change existing registrations; issue a replacement client after changing the callback.
+Older clients with empty registrations refuse the code grant, while client credentials remain available.
+
+Open `/oauth/authorize` (or `/portal/oauth/authorize`) with `response_type=code`, the client ID,
+exact `redirect_uri`, requested `scope`, nonempty `state`, `code_challenge`, and
+`code_challenge_method=S256`. Use a fresh 43–128 character unreserved ASCII verifier and its
+base64url SHA-256 challenge. Missing/plain PKCE, duplicate parameters and unregistered callbacks
+are rejected locally. Redirects must have no userinfo, fragment or reserved OAuth response query fields.
+
+Unsigned developers go to local Portal sign-in, then return to the same authorization request.
+The App owner reviews the client, App, scopes and callback before choosing **Approve access** or
+**Deny**. GET never creates a code. The session-bound approval request expires after five minutes;
+approval or denial consumes its receipt once. Denial returns `error=access_denied` and the original
+state only to the registered callback. Approval returns a ten-minute, single-use code and state.
+
+At `/oauth/token`, authenticate the same confidential client and send `grant_type=authorization_code`,
+`code`, the exact `redirect_uri` and original `code_verifier`. Verify the returned state in your client.
+Wrong client/redirect/verifier attempts cannot burn another valid code. Concurrent redemption has
+one winner. Current App status/ownership, client identity and grants still govern issuance and gateway
+admission. Consent and bearer JWTs use separate purposes; an approval proof is not an access token.
+
+Code consumption precedes token issuance. If issuance fails after consumption, start a new approval
+request. Key rotation can require restarting consent. Production HTTPS/ingress, external IdPs and
+capacity qualification remain separate; this is not complete OAuth-AS or replacement certification.

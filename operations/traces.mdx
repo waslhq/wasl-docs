@@ -29,13 +29,18 @@ cannot prove the final deployed API exchange or a consumer's access.
 Studio uses the session established by login and tenant selection. A data-plane App key or bearer
 credential does not replace that management session. Protect access to trace evidence.
 
+From an API Flow test, **Trace → Open full trace** carries a return link to the bundle.
+**Return to workspace** returns to the request for further diagnosis. Viewers may inspect
+permitted traces but cannot execute a new Flow test; ask a developer or administrator to
+generate fresh evidence when required.
+
 ## Read the trace workspace
 
 <figure>
-  <a href="/images/studio/trace-visual-timeline.jpg" aria-label="Open screenshot at full size: Trace summary and connected execution timeline showing a grouped JDBC call">
-    <img src="/images/studio/trace-visual-timeline.jpg" alt="Trace summary and connected execution timeline showing a grouped JDBC call" width="1504" height="864" />
+  <a href="/images/studio/trace-visual-timeline.jpg" aria-label="Open screenshot at full size: Connected Flow and target timeline for a synthetic failed HTTP request">
+    <img src="/images/studio/trace-visual-timeline.jpg" alt="Connected Flow and target timeline for a synthetic failed HTTP request" width="1280" height="720" />
   </a>
-  <figcaption>Read request outcome and elapsed duration above the node-and-arrow diagram. One grouped JDBC call represents this adapter invocation; event durations can overlap. Select the image to view it at full size.</figcaption>
+  <figcaption>The timeline connects the request, Flow and outbound target with their recorded responses. Red outlines identify failed events; select a node for its captured evidence. Event durations can overlap. Select the image to view it at full size.</figcaption>
 </figure>
 
 The summary shows the correlation and OTel trace IDs, observed runtimes, final outcome,
@@ -60,10 +65,10 @@ contains captured final response evidence; **Request completed** is the terminal
 ## Read the Execution Log
 
 <figure>
-  <a href="/images/studio/trace-execution-log.jpg" aria-label="Open screenshot at full size: Execution Log rows with UTC time, runtime, result, duration and Details links">
-    <img src="/images/studio/trace-execution-log.jpg" alt="Execution Log rows with UTC time, runtime, result, duration and Details links" width="1504" height="864" />
+  <a href="/images/studio/trace-execution-log.jpg" aria-label="Open screenshot at full size: Recorded execution log with UTC time and HTTP failure evidence">
+    <img src="/images/studio/trace-execution-log.jpg" alt="Recorded execution log with UTC time and HTTP failure evidence" width="1504" height="864" />
   </a>
-  <figcaption>The log preserves recorded event order. Use search to narrow events, expand a row for fields, or open Details for the full event inspector. Select the image to view it at full size.</figcaption>
+  <figcaption>The log preserves recorded order and original step numbers. Inspect status and per-event duration, expand a row for fields, or open Details; a failed request is not proof of downstream rollback. Select the image to view it at full size.</figcaption>
 </figure>
 
 The **Execution Log** below the timeline lists recorded events in execution order. Each row shows
@@ -100,15 +105,28 @@ log inspector with the recorded outcome, runtime, duration, full timestamp and t
 Search uses the evidence already captured for this event. It cannot recover an omitted body or
 reveal a payload suppressed by privacy rules.
 
+A failed direct-proxy send records one target error linked to its outbound request. Its category
+identifies timeout, connection, DNS, TLS, interruption, oversized response or transport IO. The
+error event omits exception text, URL, headers and body; it does not invent an upstream HTTP status.
+The gateway response can separately be 504 for a deadline or 502 for another incomplete transport
+failure. These diagnostics are best-effort and do not prove rollback of an upstream write.
+
+For direct-proxy response streaming, the API header event is marked `streaming`, not completed
+success. Response bodies are not captured. The target completion records `streamOutcome` and bytes
+accepted by the writer; a delivered 200 header alone does not prove completion. Idle/total/byte
+budget and transport failures remain failed completion outcomes.
+Expiry completion telemetry uses a bounded worker queue and can be dropped under exporter
+saturation; it is best-effort evidence, not a durable audit receipt.
+
 Review content before copying it into a ticket or exporting it.
 
 ## Inspect an adapter call
 
 <figure>
-  <a href="/images/studio/trace-event-fields.jpg" aria-label="Open screenshot at full size: Event Details Fields view filtering a JDBC response to rowCount">
-    <img src="/images/studio/trace-event-fields.jpg" alt="Event Details Fields view filtering a JDBC response to rowCount" width="1504" height="864" />
+  <a href="/images/studio/trace-event-fields.jpg" aria-label="Open screenshot at full size: Event Details showing a recorded target failure and capture states">
+    <img src="/images/studio/trace-event-fields.jpg" alt="Event Details showing a recorded target failure and capture states" width="1280" height="720" />
   </a>
-  <figcaption>Find event field or value searches captured evidence. This example isolates rowCount without opening the SQL or returned records; capture availability depends on tracing settings. Select the image to view it at full size.</figcaption>
+  <figcaption>The structured inspector keeps the failure, metadata and request/response capture states visible. Missing request bodies cannot be recovered; expand captured fields for the recorded response rather than inferring uncaptured data. Select the image to view it at full size.</figcaption>
 </figure>
 
 Each linked adapter request/response pair appears as one expandable step, such as

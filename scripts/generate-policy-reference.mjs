@@ -21,10 +21,11 @@ export function generatePolicyReference(catalog) {
     ...Object.entries(catalog.aliases).map(([alias, canonical]) => `| ${code(alias)} | ${code(canonical)} |`), '',
     'Use canonical keys for new definitions. Compatibility wrappers and stages are documented per type below; they do not create additional execution hooks.', '',
     '## Important configuration boundaries', '',
+    '- IP filtering/reputation, IP rate/quota keys and telemetry use the runtime-verified client address. `GATEWAY_TRUSTED_PROXY_CIDRS` is empty by default; raw forwarding headers cannot establish identity. The IP policy `trustProxyHeaders` flag selects verified client versus socket peer and never expands proxy trust. Read [API Gateway](/gateways/api#client-address-trust).',
     '- `auth.apikey` uses Portal App keys. Its legacy `enforceProductPlan` value is accepted in existing documents but does not control authorization; App subscription checks belong to the gateway.',
     '- `security.jsonschema` supports a structural subset: types, required properties, enum, item schemas/counts, string lengths, and numeric bounds. Do not assume `additionalProperties`, formats, or every JSON Schema keyword is enforced.',
     '- `security.data-masking` changes data only where its hook executes. It cannot retract earlier trace events or logs.',
-    '- `auth.mtls.enableRevocationCheck` is reserved and does not enforce certificate revocation.',
+    '- `auth.mtls.enableRevocationCheck: true` is rejected; CRL/OCSP must be separately configured and tested at the TLS terminator.',
     '- `ai.guardrail` response behavior requires the AI response pipeline. A request-only hook does not provide post-response inspection.',
     '- No built-in type is offered at `post.client`. Use only stages declared for the type and verify the runtime supports that hook.', ''
   ];
@@ -84,7 +85,7 @@ const verificationCases = {
   "auth.mtls": [
     "A trusted, unexpired client certificate with the intended binding.",
     "Omit the certificate and test an untrusted disposable certificate.",
-    "Verify the edge/handshake path and 401/403 rejection; reserved revocation configuration is not enforced."
+    "Verify native peer TLS or an explicitly trusted certificate-proxy peer, 400/401/403 rejection and zero denied business work; true on the reserved revocation setting is rejected."
   ],
   "security.jsonschema": [
     "A body within the documented supported structural schema subset.",

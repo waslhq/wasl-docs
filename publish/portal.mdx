@@ -9,6 +9,10 @@ catalogs, App onboarding, credentials, OAuth client credentials, interactive API
 Studio remains the operator surface for Products, Plans, fleet deployments, policy configuration, and
 audit review.
 
+Portal keeps one brief success confirmation at a time and clears it when you navigate.
+Check the App's product/credential status and the request response for the lasting result.
+Errors and warnings retain their normal notice lifetime; a later success does not erase them.
+
 <figure>
   <a href="/images/studio/portal-create.jpg" aria-label="Open screenshot at full size: Managed developer portal identity and branding options">
     <img src="/images/studio/portal-create.jpg" alt="Managed developer portal identity and branding options" width="1504" height="864" />
@@ -39,7 +43,53 @@ are resolved on the server before catalog and credential operations run.
   visibility is an access boundary, not merely a hidden navigation item.
 </Note>
 
+## Find your way around
+
+Use **Catalog** to search published interfaces and filter by type, tenant (in the shared portal),
+or saved items. Open an interface to review its reference, authentication, and testing options.
+**Back to catalog** restores the search and type/saved filters used to open the reference.
+When signed out, the Home discovery cards open filtered API, AI, Event, and MCP catalog views; they do not imply
+that a particular interface is published or accessible in your portal.
+
+**Products** opens the available product catalog and access plans. **My apps** opens the application
+workspace, including credentials and product access. **Docs** opens the configured documentation
+in a new tab when documentation is enabled. On desktop, the left sidebar separates primary
+navigation from **Resources**: Documentation, Service status, Updates, and configured Support.
+Search sits above navigation; the account/tenant menu and theme control sit at the bottom.
+On mobile, primary destinations stay in the top header and resource links appear in the footer.
+Home is available only when the dashboard feature is enabled. Private portals still require
+sign-in before protected catalog or workspace content is available.
+
+Signed-in **Home** provides catalog and product discovery links, recent applications, and
+saved/recent resources. Open an App directly or choose its **Usage** shortcut for detailed analytics
+in **My apps → Usage**. A create-first-App prompt appears after the application list loads
+successfully with no Apps. Home does not display an analytics dashboard.
+
+**Catalog** exposes interface types as visible filter tabs above search and Saved. **My apps** uses
+a table of application names, update dates, API-key counts, and status; the Updated column is
+hidden on narrow screens. Select an application name to open its workspace.
+
+The default logo text is **WASL · Developer Portal**. Tenant branding files and managed-portal
+branding can override the name and logo explicitly. The account menu retains your tenant context.
+
+App details provide **Overview**, **Products**, **Credentials**, **Usage**, and **Diagnostics** sections. Use the section navigation to move within the selected App. **Edit Settings** remains in the
+header; **Delete App** is beneath Overview. Catalog cards use three columns on wide screens and
+a single column on mobile. Interfaces without a description still show their name, path, and source.
+The Products catalog begins with search and type filters. Open a Product to compare plans, connect
+an App, and inspect its included resources. Subscription and credential requirements still apply.
+
+When an API asks you to **Choose an App** to arrange access, selecting an App
+keeps the requested **Products** section and the API return context. Review or
+edit its subscription there, then choose **Return to API Test request**. The
+request retains the selected tenant, portal, and App. Pending approval still
+blocks the call; choosing an App does not itself grant access.
+
 ## Consumer onboarding
+
+Use a Portal developer account to sign in. Studio accounts and tenant roles are separate: Studio
+viewer, developer and administrator roles do not grant access to a consumer workspace. App
+management is scoped to the signed-in Portal developer and tenant. Consuming an API also requires
+a valid App credential, approved product access and the published operation/fleet.
 
 1. Open the Portal base URL supplied by the operator.
 2. Sign in and select the tenant you are allowed to use.
@@ -49,6 +99,23 @@ are resolved on the server before catalog and credential operations run.
 6. Generate an API key or OAuth client credential. Copy secret values once into a private secret
    store; Portal should not be treated as a password vault.
 7. Use the interactive tester or a local shell with the correct tenant/fleet hostname.
+
+## Editing an App and its product access
+
+App section navigation (Overview, Products, Credentials, Usage, and Diagnostics) updates the URL so a section
+can be bookmarked or restored after refresh. On narrow screens all five destinations are visible
+in a compact grid. Product selection controls appear only in access-editing mode.
+
+Plan summaries retain all published fields, including interval and period values when provided.
+Missing scope details do not mean unrestricted access. Dashboard limits without a positive
+credential-specific value refer you to the product plan rather than showing a zero allowance.
+
+
+Use **Edit Settings** for profile details and **Products → Edit access** for selections. Load product access before saving; a failed or loading subscription view does not count as an empty selection. An unchanged selection keeps the subscription ID, captured terms, creation time and approval/denial state. Live Plan edits are not captured by a routine App save.
+
+Selecting a different available Plan keeps the existing subscription ID and captures that Plan's terms; an approval-required Plan becomes pending. Removed Products retain revoked subscriptions and their history. Saving, reselecting or switching Plans cannot restore rejected, revoked or expired access. Contact the administrator for an explicit decision.
+
+Concurrent saves are serialized per App; the later accepted selection wins. Profile and access use separate requests: a profile save can succeed even if the subsequent access save fails. Correct the access error and retry without recreating the App.
 
 ## API keys
 
@@ -70,6 +137,32 @@ curl -sS "http://<tenant-slug>.<fleet-slug>.localhost:8090/<api-path>" \
 
 ## Interactive testing
 
+REST API details use four sections: **Overview** for authentication, endpoint and product access;
+**Test request** for authentication setup, request parameters and response inspection;
+**Code samples** for generated language examples and SDK downloads when available; and
+**OpenAPI** for the published specification. On mobile the section buttons remain visible in a
+two-column grid. Code samples appear in their own section rather than beside every reference view.
+
+Select an App and credential in Test request, then supply the saved secret if needed. Enter path
+parameters, headers or body values before sending. Responses appear below the request editor.
+Section selection is reflected in the page URL. Runtime availability and subscription requirements
+still govern testing; the new layout does not grant access or create credentials.
+
+For a selected App, **Refresh access status** rereads its product subscriptions without leaving
+Test request. Use it after an operator changes access or when a call returns `403`. The badge is
+the last loaded status; the Gateway checks current authorization on every call. If matching access
+is no longer active, refreshing disables **Send** while retaining your request and credential input.
+
+
+AI route details separate **Access & route**, **Playground**, and **Code samples**. The response
+panel appears in Playground. MCP details separate **Overview**, **Tool contract**, **Test a tool**,
+and **Code samples**; the credential, tool and argument controls live in Test a tool. Event endpoint
+context appears in Overview, leaving examples full width. A2A remains discovery-only in the Portal: its
+preview accompanies Overview and Skills, with code examples in their own section.
+
+Product details use compact resource/plan counts above the access plans. Service status displays `—`
+when an uptime or latency measurement is absent.
+
 The Portal tester uses the published OpenAPI spec and a CORS proxy where configured. It is useful for
 checking a subscription and response shape, but it does not replace a production client or verify
 backend performance.
@@ -78,6 +171,22 @@ backend performance.
   Do not paste real production secrets into a browser form unless the operator's security policy
   explicitly permits it.
 </Warning>
+
+## Creating Apps and credentials
+
+**My apps → Create App** starts with the required application slug. Display name, callback URL,
+and description are optional. Choose products in the optional second section, or add them later;
+use **Create App** below the form to finish. Missing required fields show feedback beside the input.
+Cancel restores existing settings and product selections. Leaving a changed form asks whether to
+discard the draft. If the App is created but product access fails to save, the existing App stays open
+for an access retry; do not create a second App. Product activation waits for the App access check
+to succeed, with an explicit retry when that check fails.
+
+Open an App’s **Credentials → Add Credential** to choose an API key or OAuth client, name it, and
+set its expiry. OAuth clients also expose access-token lifetime (1–86400 whole seconds). The submit button names the selected
+credential type; approval-gated portals instead offer **Request approval**. Save errors keep the form
+values visible for correction. When a credential is issued, copy and securely store its values, then
+acknowledge storage before finishing. Leaving an unacknowledged issued credential asks for confirmation. Approval requests do not immediately issue a credential.
 
 ## Usage and limits
 
@@ -107,6 +216,111 @@ management access separately protected; consumer requests still use the runtime 
 
 Read [entitlement resolution](/publish/entitlements), then the [API Gateway guide](/gateways/api) or
 [MCP guide](/gateways/mcp) for wire examples.
+
+## Product and plan usage
+
+Open **Apps → your App → Usage**. **Product and plan usage** shows the top 100 recorded Product/Plan combinations with request and error counts over the selected App's last 30 days. New managed API requests capture the subscription, Product and Plan selected at authorization. Later Plan changes or subscription removal do not move those earlier counts. Plan-rate/quota denials can retain their matched selection; requests denied before a selection and older traffic remain unattributed.
+
+Counts describe best-effort recorded gateway outcomes, including failed requests. They are separate from atomic quota reservations, downstream completion and billing totals. Separate inbound retries count separately; an internal retry does not create another completed-request row. A crash, storage outage or delivery failure can prevent an outcome from being recorded. Other gateway writers retain their existing telemetry; this increment does not add their Plan attribution.
+
+Apply [migration 115](/operations/database#consumer-usage-attribution-upgrade) before upgrading Portal, Studio and API Gateway. Older binaries leave new attribution fields empty; mixed replicas provide partial attribution. Display names come from the current tenant catalog, while captured IDs retain the historical grouping.
+
+
+## Imported API contract versions
+
+OpenAPI import retains info.version as the API version displayed by the existing catalog/version view. Imported operation deprecated: true appears as a notice and in generated OpenAPI export. API IDs use fleet slugs; export resolves them to the tenant-owned fleet ID. Wasl bundle revision numbers are separate from API version labels. Import does not automatically retire traffic or notify consumers, and generated Portal specs remain a simplified view rather than a lossless copy of the source OpenAPI document. Review and communicate changes before publishing a replacement version.
+
+### Author lifecycle notices in Studio
+
+API Gateway bundle **Overview → API lifecycle** edits API version, bundle deprecation, planned
+sunset date and an HTTPS migration guide on a saved editable Draft. Deploy and publish that revision
+through the existing workflow. The catalog displays the deployed notices; generated OpenAPI prefers
+an explicit bundle API version over imported source metadata. A bundle notice marks its operations
+deprecated alongside independent imported operation notices. Withdrawing the bundle notice does
+not clear an imported operation's deprecation.
+
+Sunset is a communication notice, with no automatic retirement, 410 responses, HTTP Sunset headers
+or new email/push guarantee. Use existing deployment and publication controls to retire access.
+See [Bundles and APIs](/build/bundles-apis#api-lifecycle-notices) for the editing and recovery steps.
+
+## App readiness and request diagnostics
+
+**My apps → App → Overview** checks saved active product access, an active unexpired credential,
+and whether an HTTP 2xx response was recorded in the last 30 days. Each check has its own action.
+Use **Refresh checks** after an access decision or a test call. Pending access is not active access;
+loading or unavailable evidence is not treated as an incomplete configuration. A ready credential
+must still match the API's authentication scheme. One active subscription does not grant every API.
+
+**Diagnostics** shows the latest 50 recorded App outcomes in the last 30 days. Enter an exact
+request/correlation ID to find matching records. The ID can be copied from your client's gateway
+response headers; it may match multiple calls when a client reused it. Older rows and other runtime
+writers may show **Not recorded**. Suggested checks explain what to inspect for an HTTP status;
+they do not establish the actual failure cause. A 403 alone does not prove credentials were accepted.
+
+You must be signed in as the App owner. Results are scoped to your tenant and App and, in a managed
+portal, to that portal. The shared tenant portal includes the owner's App outcomes across its portals.
+The view excludes paths, bodies, headers, credential IDs/values, internal traces and stack traces.
+Only method, timestamp, status, latency and correlation ID are presented.
+
+These are best-effort outcome records. Requests rejected before App identification, recording
+failures, retention and uninstrumented runtime paths can leave gaps. **No matching recorded
+requests** does not prove no calls occurred, and an HTTP success does not verify business completion.
+The readiness success check covers the full scoped 30-day window independently of the search.
+
+Operators must explicitly apply migration **116** before upgrading Portal and API Gateway, after
+earlier required fragments. It adds a nullable correlation-ID field and App lookup indexes. API
+Gateway records validated correlation IDs for new identified consumer outcomes; historical rows
+are not backfilled. Plan index creation for a maintenance window on large usage stores. Rollback
+retains recorded evidence and additive indexes. Other runtimes retain their current recording behavior.
+
+
+## Saved request collections
+
+Signed-in developers can save requests from the REST tester into named collections and load them into the composer for review. Loading does not send a request. Saved templates contain field names, JSON structure, variables and optional credential references. All entered values become variables; authentication headers and query fields are omitted. Credential references are checked against current App ownership, status and expiry when loaded.
+
+Development, Staging and Production value sets stay only in the current browser component's memory and disappear on reload or context change. Labels and field names are saved, so do not put secrets into names. Each tenant/developer/managed-portal workspace supports 50 requests, 200 variables per request and 256 KiB. Concurrent edits show a reload conflict instead of silently replacing another tab's changes. Use **Edit details** to rename a request or change its collection. **Duplicate** creates a separate template; current environment values are copied only in memory and are never persisted.
+
+### Export and import templates
+
+Choose **Export templates** to download all saved templates for the current API/method or MCP tool.
+The WASL JSON export includes names, field structure and variable declarations, with credential/App
+references and entered values removed. Names and field names are visible; review them before sharing.
+
+Choose **Import templates**, select a WASL export of at most 256 KiB, review its names and structures,
+and confirm **Import templates**. It adds new copies without replacing existing requests. Files must
+match the current API/method or MCP tool; other collection formats and cross-tenant remapping are
+unsupported. The combined workspace remains limited to 50 requests and 256 KiB. Select credentials
+again and enter variable values before loading a request. Import does not send it. On a concurrent
+save conflict, reload and review again. Changing context clears the pending review.
+
+## Personal notifications and API comparison
+
+**Updates → For you** shows current credential expiry, recent Product access status and published lifecycle notices for subscribed Products. Category preferences and up to 300 read receipts are saved; older read notices may reappear when receipts are displaced. The inbox refreshes every 60 seconds while open and visible. It is not an event archive or email/push service. Quota alerts are not inferred from incomplete usage data.
+
+Expiry covers the preceding and following 30 days; access changes cover the preceding 30 days. Results are capped at 100 per credential type and for access changes, with up to 500 subscribed Products. The inbox reports truncation. Expiry reminders renew in the final week and after expiry.
+
+**Updates → API changes** compares two currently published REST catalog contracts and suggests migration checks. It highlights selected operation, parameter, schema, response and security changes. Review the warnings for unsupported references or composed schemas. Comparison is bounded to 200 changes and limited schema traversal; it is not a compatibility guarantee or historical revision archive. Open the target Reference or tester to validate your integration manually. **Published releases** retains the general release view.
+
+Operators must apply migration **117** before upgrading Portal. OpenAPI and SDK exports enforce selected/authenticated tenant context alongside existing publication checks.
+
+### Review an API migration
+
+Filter API changes by potential breaking changes, review items or additions. Mark individual items reviewed as you work; marks stay on the page and reset when changing contracts or comparing again. **Download review report** saves a Markdown checklist with contract labels, comparison time, all changes in the bounded result, warnings, and your review marks. The active display filter does not remove changes from the report. Checked items record manual review only, not compatibility or passing tests.
+
+
+Choose **Exported OpenAPI JSON file** under **Baseline source** to compare an export you retained with a currently published target. Select an OpenAPI 3.0 or 3.1 JSON file of at most 1 MiB, then choose the target and compare. The file stays in browser memory; Portal does not upload or save it. Clear the baseline to discard it; changing context or leaving the page also discards it. YAML is unsupported, structural size/depth are bounded, and external references are never fetched. Results and review reports identify the local file and warn that Portal has not verified its publication or authenticity. Portal does not maintain a historical contract archive.
+
+## MCP tool explorer
+
+Open a published MCP server and choose **Test a tool**. The embedded client uses the existing Portal backend proxy and MCP Gateway; it does not connect to arbitrary external server URLs. Choose an active, unexpired App OAuth credential, or select an API key and enter its saved one-time secret. Entered key secrets stay in page memory and clear when changing credential or context. No credentials are issued or rotated by the explorer.
+
+**Refresh from gateway** retrieves the tools available to that credential. The view distinguishes a catalog snapshot from live discovery; calling is enabled only after live discovery succeeds. Discovery follows pagination up to 500 tools or 10 pages and reports truncation. **Tool contract** search filters the loaded tool names and descriptions.
+
+Plain object schemas provide typed argument fields. Include optional fields explicitly; nested objects and arrays use JSON inputs. Advanced schemas fall back to the full JSON editor. Basic required/type/enum/range/length checks help catch mistakes; the gateway validates the complete schema. Arguments are limited to 32 KiB in the explorer, with bounded local validation. A catalog entry without a schema asks you to refresh its live contract.
+
+**Call tool** sends one explicit invocation. The client mirrors protocol and supported argument-routing metadata. It never automatically retries: a lost response may mean work completed without a confirmed result. Text and structured results render separately from the raw protocol response. Tool errors are labeled. Resource URIs are displayed rather than fetched; media does not load automatically. The preview shows up to 100 content blocks. Tool hints do not override gateway grants or approval rules.
+
+**Saved invocations** stores parameterized argument structure per server/tool in the personal workspace from migration 117. Environment values and secret credentials are not persisted. Templates share the 50-request limit with REST collections. Loading rechecks the App/credential reference, refreshes available tools and fills the editor without invoking. Review a changed tool schema before calling again. Changing context discards pending UI results; this is not a server-side cancellation guarantee.
 
 Operators can follow [Manage a consumer Portal](/publish/managed-portals) for branding, catalog
 selection, domains, access requests, verification, and retirement.

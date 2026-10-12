@@ -38,13 +38,16 @@ The SDK compiles at Java 17 for contributor compatibility even though the platfo
 
 The TCK checks lifecycle behavior, idempotent close, optional connection/discovery contracts, manifest
 required fields, implementation/kind, and compatibility range shape. A green TCK is evidence of
-contract conformance, not production maturity or backend availability.
+contract conformance, not production maturity or backend availability. TCK review runs before
+publication; installation does not execute arbitrary plugin operations as a TCK check. Test the
+exact packaged/signed bytes in an isolated runtime as well.
 
 ## Compatibility and release
 
 Use SemVer: patch for internal fixes, minor for additive optional SPIs, major for breaking changes
-after a deprecation cycle. Set `WASL_ADAPTER_COMPATIBILITY_REQUIRED=true` in a qualification fleet to
-turn engine-range warnings into refusal.
+after a deprecation cycle. Declared engine-range mismatch or malformed constraints refuse loading
+by default. `WASL_ADAPTER_COMPATIBILITY_REQUIRED=false` is an explicit operator exception; absent
+constraints remain compatible with older manifests. Signature/content verification is a separate gate.
 
 ## Minimal manifest fragment
 
@@ -53,9 +56,9 @@ turn engine-range warnings into refusal.
   "id": "<plugin-id>",
   "name": "<display-name>",
   "version": "<semver>",
-  "implementationClass": "<your.package.Adapter>",
+  "metadata": {"implementationClass": "<your.package.Adapter>", "alias": "example"},
   "compatibility": {"engineRange": ">=<owner-approved-version>,<next-major-version>"},
-  "capabilities": {"flow": true, "listener": false, "connectionTest": true}
+  "capabilities": [{"type": "adapter", "name": "invoke", "properties": {"supportsConnectionTest": true}}]
 }
 ```
 
@@ -76,3 +79,17 @@ turn engine-range warnings into refusal.
 
 Read [Marketplace operations](/plugins/marketplace) and [adapter maturity](/plugins/adapters), then consult the parent
 repository's SDK/TCK source when implementing code.
+
+## Optional source admission contracts
+
+`OrderedListenerRecord` is an additive optional SDK value, attached under its `ATTRIBUTE` key
+to listener callback attributes. Use it only for a strictly ordered partition and offset.
+In durable async mode, callback success means admission; a thrown exception must prevent
+source acknowledgment. Confirm each provider's actual acknowledgment behavior before adoption.
+
+`WorkerPollable` remains a custom extension seam without built-in production discovery. Polling
+must be repeatable and non-destructive, return at most 1,000 records within the host's 60-second
+lease, and advance its opaque checkpoint for a nonempty batch. The host commits jobs and
+checkpoint atomically. These contracts do not resume Flow steps or guarantee downstream effects.
+The signed Kafka 0.1.0 release remains unchanged; new plugin builds require the existing release
+and signing checks. See [Worker sources](/gateways/worker#source-acknowledgment-and-checkpoints).
