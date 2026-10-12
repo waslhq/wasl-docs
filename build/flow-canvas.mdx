@@ -129,6 +129,13 @@ do not infer validation from an authoring schema or from the normal preview alon
 
 ## Values, variables, and schemas
 
+Open **Input → Input variables → Modify**, or **Add variable** in the Variables explorer.
+Use **+ Add variable**, enter its name, then press Tab or Enter to commit the name before setting
+its type and Required flag. Renaming preserves the schema constraints and required-field reference;
+it does not rewrite existing expressions. Use **Schema source** for a shared schema or advanced shapes.
+Save the contract before editing the graph. After that save, new inputs are available in connector
+parameter and mapping pickers, and **Save flow** can continue in the same editor without reloading.
+
 Use the value picker for `input`, outputs of preceding tasks under `state.<outputName>`, initialized
 local variables, and read-only Flow metadata. Inside a loop, `item` and `index` describe the current
 iteration. Inside connector checks and output mapping, `result` is the raw helper result; it is not
@@ -149,6 +156,11 @@ For a JDBC customer lookup, configure the connector's `query` operation with a p
 statement. In its result checks, use `result.length === 1`, status `404`, and code
 `CUSTOMER_NOT_FOUND`. Then map the raw row with an expression such as
 `({customerId: result[0].id, name: result[0].name})` and name the output `customer`.
+
+For JDBC `update`, **Add result check** starts with `result.updated > 0`, status `409`, and
+`NO_ROWS_UPDATED`. Adjust the condition and public error code for the operation; for example,
+require `result.updated === 1` for exactly one affected row. Changing the operation does not rewrite
+existing checks. Queries retain the non-empty result-array default.
 
 Checks run before output mapping. A false result check is a business rejection and bypasses
 technical retries and recovery; it does not undo an update or publish that already completed.
@@ -226,6 +238,11 @@ evidence; completed external writes still require a reconciliation decision befo
 For a recorded Canvas event, **Open Canvas step** verifies the saved plan against the recorded
 source and opens it read only. **Return to execution trace** keeps the owning bundle return link.
 The plan comparison does not verify module resources, target bindings or contracts.
+
+Configured Check and connector-result rejections are presented as **Request rejected by configured
+check**. Confirm the HTTP status and body match your intended business contract. Technical failures
+remain failures, and all execution evidence remains available. Native Canvas checks return `code`
+and `stepId`; a hand-written JS error body must adopt those fields if callers require matching envelopes.
 
 If a save reports a concurrent revision change, the Canvas keeps the draft. Before reloading,
 use **Definition read only → Export** to retain the plan, and copy any unsaved module code
