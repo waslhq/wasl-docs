@@ -25,6 +25,22 @@ the current compatibility boundary before adopting it.
 Served tools are live projections. There is no separate MCP deploy: expose a deployed API on a
 server and the tool appears; undeploy the API and it disappears.
 
+## Configure the consumer endpoint
+
+Set **MCP Gateway URL** in the MCP fleet's **Overview**, then select that fleet in the server or
+external connection. Connection readiness requires a configured ingress and a non-revoked member
+with a heartbeat newer than 60 seconds. A stored registration status alone does not determine
+liveness. Use **Refresh connection** after fixing placement or ingress configuration.
+
+External connections expose **MCP runtime fleet** and **Save MCP fleet** in **Connect and verify**.
+Saving placement returns the entry to pending; inspect and approve its catalog again before running
+a governed test. Approval and endpoint readiness are prerequisites, and the test still requires an
+entitled consumer credential. See [external MCP setup](/tutorials/mcp-external).
+
+For delegated API tools, explicit OAuth audiences preserve spaces within an audience such as
+`POST /orders/lookup`. Separate multiple audiences with commas or newlines. Scopes continue to use
+spaces as separators. After saving, reopen the policy and verify each complete audience.
+
 ## Stateless served protocol
 
 Revision `2026-07-28` uses stateless Streamable HTTP. Served requests do not run an `initialize`
@@ -127,7 +143,27 @@ consumer route is the tenant/fleet hostname on `8094`.
 - Worker tools enqueue durable jobs and return a job identifier.
 - Event tools publish through the Event Gateway.
 
-The agent's token is not forwarded upstream; delegated calls use an audience-bound credential.
+The consumer authenticates to MCP first; its App subscription and tool grants control which
+tools it can call. MCP exchanges that bearer token for a different short-lived token whose audience
+identifies the exact API. The API Gateway then independently validates that exchanged token and
+runs its policy chain before executing the Flow.
+
+For the built-in Portal issuer, attach `auth.oauth2` using `wasl-internal`, enable Portal-managed
+validation (`usePortalKeys: true`), require a bearer token, and configure this exact audience:
+
+```text
+wasl:api:<tenantId>:<bundleName>:<METHOD> <full API path>
+```
+
+For example, `wasl:api:tenant_default:orders:POST /orders/lookup` is one complete audience,
+including the space. `enforceProductPlan: false` leaves Product/tool authorization at the MCP
+layer. Confirm that this matches your authorization design; the API still validates the issued
+token, tenant, expiry and audience.
+
+An API-key-only endpoint rejects the delegated bearer. If existing clients use API keys, retain
+that route and expose a separate OAuth-protected endpoint for MCP. **MCP endpoint ready** means
+the runtime and endpoint placement are ready; it does not validate the backing API's authentication.
+Use **Test MCP tools → Call a tool** and inspect the API trace to verify both hops.
 
 ## Next steps
 
