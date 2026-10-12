@@ -39,14 +39,14 @@ SSRF checks must not be treated as governed.
 
 <Steps>
   <Step title="Register the upstream">
-    In Studio **Design → MCP Servers**, use the **External server inventory**:
+    In Studio **Design → MCP Gateway**, open **External connections**:
 
-    1. Register the upstream URL and a stable entry name.
+    1. Register the upstream URL and a stable entry name, and select the intended **MCP runtime fleet**.
     2. Reference upstream authentication through a secret/provider record. Do not store an upstream
        bearer in a bundle, catalog example, or public page.
     3. Set the egress policy for DNS resolution, private/loopback address rejection, and TLS validation.
     4. Leave the entry in its initial `pending` approval state while discovery and review are
-       incomplete. The **Register & inspect** action must not be treated as approval.
+       incomplete. Register the entry, then use **Inspect** to discover its catalog; registration is not approval.
 
     The governed egress proxy remains dual-era because the upstream controls its protocol revision. This
     does not change the served Wasl endpoint, which is stateless revision `2026-07-28`.
@@ -90,6 +90,11 @@ SSRF checks must not be treated as governed.
   </Step>
 
   <Step title="Call through the authorized decision path">
+    In **Connect and verify**, confirm the selected **MCP runtime fleet**. Use **Open MCP fleet settings**
+    to configure its **MCP Gateway URL** in the fleet Overview, then **Refresh connection**. Saving a
+    different fleet returns the entry to pending and requires inspection/approval again. A fresh
+    heartbeat and configured ingress are both needed before **Run governed test** is enabled.
+
     The consumer calls the governed egress route with its bearer/App credential. The gateway checks
     identity and tenant, Product/Plan, grant, approved catalog, then egress policy before dispatching.
     The route is dual-era: a modern stateless upstream receives each request as-is, while a session-era

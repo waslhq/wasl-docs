@@ -156,6 +156,24 @@ Send `X-Correlation-ID` to join job attempts to upstream requests. Worker record
 attempt events; use **Open trace** to investigate. Continue with [job reference](/api-reference/worker/jobs)
 and [operational monitoring](/operations/analytics).
 
+## Retention and runtime counters
+
+`WORKER_DLQ_RETENTION_DAYS` defaults to **30** days and `WORKER_COMPLETED_RETENTION_DAYS` to **7** days;
+**0 disables** the corresponding cleanup. Negative or malformed retention values fail startup.
+`WORKER_DLQ_CLEANUP_BATCH` must be positive (default 500). Cleanup runs at most once per day
+per process, one bounded batch per job class. Restarting a process resets that daily gate.
+
+Each cleanup is constrained to the registered Worker's exact fleet. Tenant-qualified fleets also
+constrain the tenant; a platform-shared fleet can contain jobs from participating tenants. A Worker
+cannot use cleanup to remove jobs from another fleet. Unknown-write dead letters, idempotency
+receipts and reconciliation/replay chains remain protected. Rehearse retention on disposable data
+with a verified backup/restore before enabling it for historical jobs.
+
+In **Operate → Worker → Runtimes**, `—` means the runtime has not reported that metric; it does
+not mean zero. Job detail labels the persisted attempt counter **Recorded failures**, including
+execution failures and rejected retry reservations. A recovered job can retain its earlier error
+and retry timestamp as history. Only a queued job labels the timestamp **Next whole-job retry**.
+
 ## Shared retries and keyed admission
 
 Whole-Flow attempts, inline `blocks.retry` and managed Canvas retries share a persisted allowance
