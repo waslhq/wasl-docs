@@ -223,10 +223,11 @@ checkpoints independently. SSE emits an `id`; on reconnect send that last succes
 ID in `Last-Event-ID`. It is not a complete multi-partition checkpoint. See the
 [consume reference](/api-reference/event/consume) for the format and commit failures.
 
-An immediate SSE reconnect has been observed to return 200 but stall until another reconnect.
-Close the prior stream, monitor delivery and use bounded reconnect/backoff with your retained
-checkpoint. A later connection can recover the record; this is an open delivery issue, so do not
-claim seamless reconnect or exactly-once processing. Consumers must handle duplicates.
+On the same runtime node, a new SSE request replaces the old reader before seeking to your
+checkpoint; the old stream may emit `:replaced` and close. Overlapping long-polls return
+`409 consumer_reader_conflict`. Close the prior connection, monitor delivery and use bounded
+reconnect/backoff with retained partition checkpoints. Cross-replica Kafka rebalancing remains
+separate; do not assume seamless failover or exactly-once processing. Consumers must handle duplicates.
 
 Before sharing the endpoint, run these checks with fresh events:
 
@@ -262,10 +263,12 @@ response does not prove Kafka rejected the write. Avoid restarting a shared brok
 
 The workbench's **Test & evidence** also depends on the registered runtime URL passing Studio's
 trust checks. If blocked, record that setup failure and validate with the intended public client
-path; do not describe the Studio round-trip as passed. Runtime Event audit rows currently have a
-tenant-attribution defect that can hide them from tenant-admin queries; coordinate with the
-platform operator and use correlation evidence/runtime logs, without treating an empty audit view
-as proof that no operation happened.
+path; do not describe the Studio round-trip as passed. New governed runtime Event audit rows include
+the resolved endpoint tenant and appear in **Security → Audit Log → Event Gateway** for that tenant's
+admins. The API returns UTC timestamps; Studio shows local time with a timezone label. Older rows
+missing tenant attribution are not backfilled. Audit writes remain best-effort, and governance `off`
+bypasses these events. Use correlation evidence/runtime logs too; an empty audit view is not proof
+that no operation happened.
 
 ## Change and retire safely
 
