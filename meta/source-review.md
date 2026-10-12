@@ -399,3 +399,22 @@ inventory exposes create/import entry points, and the read-only Canvas shows dim
 and white branch controls. Inventory submission was not exercised in this review; no
 authorization bypass is claimed. Reproduce and qualify these controls/contrast before
 closing the independent/manual AE-7 gates.
+
+
+## PR #245 CI recovery review (2026-10-12)
+
+Reviewed the source diff and the affected authentication, AI result/feedback, Worker dispatch,
+connector catalog and release/support guides. OAuth input validation moves before dependency
+lookups; consent POST still requires a session and its existing proof. JWKS fixture injection
+retains the shared production resolver/cache and changes no customer settings or JWT acceptance
+rule. AI background dispatch now checks the AI Gateway fleet type and tenant; ordinary Flow work
+still checks Worker fleets. The jobs guide records the matching fleet/capability/control settings.
+
+The connector matrix now includes the already shipped signed SOAP Preview envelope template
+(12 installable: 3 Production, 8 Beta, 1 Preview), preserving WSDL/WS-Security/attachment limits.
+The root dependency and standalone candidate patches add no endpoints, ports or schema changes.
+Reviewed the broad platform/setup source-watch associations against this dependency-only change;
+the existing installation, wire, auth and lifecycle contracts remain accurate. Candidate security
+updates are explicitly distinguished from unchanged immutable signed Marketplace archives.
+Historical release receipts and screenshots are retained as historical evidence. No review
+acknowledgment substitutes for the fresh Java, connector, runtime or vulnerability checks.
