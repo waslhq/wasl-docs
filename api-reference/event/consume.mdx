@@ -72,7 +72,8 @@ curl -N "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>/s
 | `404` | Endpoint/fleet not found or endpoint not deployed to the requested fleet. |
 | `405` | Endpoint does not allow consumption. |
 | `409` | Endpoint is not published, an overlapping long-poll, or an SSE admission replaced by a newer request (`consumer_reader_conflict`). |
-| `503` | Reconnect seek is not ready, consumer initialization, or session capacity; inspect `reasonCode`. |
+| `429` | Long-poll has buffered records but its consume quota is exhausted (`consume_quota_exceeded`). Honor `Retry-After`. |
+| `503` | Reconnect seek, consumer initialization/session capacity, or unavailable configured quota enforcement (`consume_quota_unavailable`); inspect `reasonCode`. |
 
 ## Delivery and reconnect limits
 
@@ -88,10 +89,61 @@ still follow Kafka group assignment and rebalancing. A reconnect seek that canno
 `503` (`reconnect_seek_timeout`). This does not provide seamless cross-replica failover, an independent
 copy on every connection, exactly-once processing, or global ordering. Clients must handle duplicates.
 
-Consume quotas record usage but do not currently deny reads at the configured limit. Revoked
-subscriptions reject new requests and an active SSE connection is closed after a subsequent
+Revoked subscriptions reject new requests and an active SSE connection is closed after a subsequent
 authorization check. Broker retention and offsets bound available data; no configured replay-window
 enforcement is promised.
+
+## Consume quotas
+
+Consume counts **records admitted for delivery**, not HTTP requests, stream duration or completed
+business processing. Each batch reserves capacity atomically in PostgreSQL against both the endpoint
+`policies.quota` and the approved App subscription's captured quota. The stricter remaining budget
+wins. Scope is tenant + endpoint, with an additional App budget; fleets and replicas share these
+counters. Produce has separate counters, even when it uses the same configured thresholds.
+
+Use positive `requestsPerMinute` and/or `requestsPerDay` values for fixed UTC minute/day windows.
+For example, endpoint Policies JSON can include:
+
+```json
+{"quota":{"requestsPerMinute":100,"requestsPerDay":10000}}
+```
+
+Missing/non-positive limits are unbounded, following existing quota parsing. Legacy Plan snapshots
+use the same normalization as produce: `requestLimit` with `period: second` or `minute` caps the
+minute bucket; other periods cap the day bucket. `requestEvery` does not create a multiplied window.
+These are not sliding-window, per-second, hourly, byte-rate or Product-wide quotas. Use the direct
+minute/day fields when configuring exact Event limits. Plan changes do not automatically recapture
+existing subscription terms.
+
+- **Enforce:** long-poll returns the available prefix with `200`, which can be shorter than `max`.
+  When no capacity remains and records are buffered, it returns `429 consume_quota_exceeded`, with
+  `Retry-After` and `retryAfterSeconds`. Denied records remain buffered in the live session.
+- **SSE:** an established stream keeps HTTP `200`. Exhaustion emits the terminal named event below
+  and closes. A quota-store failure emits `event: consume_quota_unavailable` instead. These control
+  events have no `id`; never treat them as data or advance your checkpoint from them.
+- **Observe:** records over-budget/dependency violations in audit and allows delivery. Reservations
+  still count when the store is available. **Off:** bypasses consume quota accounting/enforcement;
+  subscription authorization remains required.
+- A configured budget whose reservation cannot be confirmed fails closed: long-poll returns
+  `503 consume_quota_unavailable`; SSE emits the corresponding terminal event. Errors omit database
+  details. Empty polls, heartbeats and `max=0` warm-up do not reserve records.
+
+```text
+event: consume_quota_exceeded
+data: {"ok":false,"reasonCode":"consume_quota_exceeded","message":"Consume record quota exhausted","retryAfterSeconds":30}
+
+```
+
+After exhaustion, commit only successfully processed offsets and wait at least the supplied delay
+before reconnecting. For an unavailable store, use bounded backoff and investigate database health.
+An empty buffer can still return an empty `200` even when the budget is exhausted. Ordinary session
+expiry, restart and partition ownership still apply: retain processed partition checkpoints; do not
+rely on an in-memory buffer as durable storage.
+
+Replay consumes quota again. A committed reservation is not refunded after a disconnected socket,
+unknown database acknowledgement, reader replacement or process crash; delivery may be uncertain.
+Counts therefore represent admitted delivery attempts, not verified client receipt. Quota reservations
+do not commit Kafka offsets, deduplicate events or make consume routing transparent across replicas.
 
 ## Notes
 
