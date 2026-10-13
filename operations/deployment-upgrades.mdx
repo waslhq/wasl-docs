@@ -123,6 +123,20 @@ schema enforcement until every replica has been replaced and rejection/correctio
 Rolling back binaries restores the previous validation gaps. Schema-version compatibility checks,
 Avro/Protobuf validation and previously stored Kafka records remain outside this change.
 
+## Event produce failures and offset commits
+
+Upgrade Event Gateway and Studio with matching core libraries. No migration is added. Studio now
+retains an unknown-produce failure status and displays reconciliation guidance for broker timeouts
+and lost HTTP responses. Event commits wait for assignment on the consumer poll thread under one
+15-second queue/acknowledgement deadline. Clients should handle explicit `409` ownership/overlap,
+`503` readiness/closed-session and `504` ambiguous-timeout responses; see
+[the commit contract](/api-reference/event/consume#long-poll-and-commit-example).
+
+Missing/coerced offset coordinates and duplicate partitions now return `400`. Kafka remains the
+recovery source; the SQL mirror is not promoted to authoritative storage. This does not add
+cross-node coordination or monotonic-offset enforcement. Older replicas retain the request-thread
+commit race and older error responses, so update every Event replica before relying on this contract.
+
 ## Event inventory and round-trip evidence
 
 Upgrade Studio with matching core libraries for native Event fleet inventory counts and

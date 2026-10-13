@@ -120,7 +120,29 @@ curl --fail-with-body -X POST "${EVENT_BASE_URL}/events/<endpoint-id>/subscripti
   -d '{"offsets":[{"topic":"<allowed-topic>","partition":0,"offset":43}]}'
 ```
 
-The topic must be within the subscription's scope. A successful commit returns `ok: true` and a
-count of committed partition entries. A Kafka rebalance or absent active consumer-group member
-can make a commit fail with `502`; investigate group/session health and reconcile processed
-records before retrying. HTTP consumption and commit are not an exactly-once processing guarantee.
+Each entry must contain a topic within the subscription's scope and non-negative integer
+`partition` and `offset` values. Missing fields, numeric strings, fractions and duplicate
+partitions are rejected with `400`; an out-of-scope topic returns `403`.
+
+The runtime queues the commit on the subscription's consumer poll thread and waits for assignment.
+Queueing and broker acknowledgement share a 15-second deadline. A successful response returns
+`ok: true` and the count of committed partition entries. Kafka's group offsets are authoritative;
+the SQL offset table is a best-effort audit mirror.
+
+| Response | Meaning and action |
+| --- | --- |
+| `409 commit_conflict` | Another commit is outstanding on this node, or partition ownership changed. Resolve overlap and use the runtime that owns the partitions. |
+| `503 commit_not_ready` / `commit_closed` | Assignment did not become ready before the deadline, or the session closed. An expired queued commit cannot run later. |
+| `504 commit_timed_out` | The acknowledgement deadline expired after committing began. The outcome is unknown. |
+| `502 commit_failed` | Another broker/client failure prevented confirmation. Treat the reported unknown outcome conservatively. |
+
+For `outcome: "unknown"`, some or all offsets may already be committed. Reconcile the group's
+committed offsets before retrying; an older retry can overwrite newer progress. Do not reprocess
+records solely because the HTTP commit failed. Commit execution failures include `retrySafe: false`;
+submit only the latest successfully processed next offsets after resolving the cause. A session
+closing during an in-flight commit can also report an unknown outcome.
+
+A rebalance rejection can be reconsidered after another poll only while the deadline remains and
+the requested partitions are still assigned. There is no automatic retry after an ambiguous broker
+timeout. Coordination is node-local: keep consume and commit on the owning runtime. This does not
+provide transparent round-robin consumption, monotonic-offset fencing or exactly-once processing.
