@@ -52,6 +52,18 @@ It does not establish sustained memory/capacity bounds, dynamic Docker membershi
 availability, or HTTP/2, WebSocket and gRPC behavior through ingress. Qualify the actual deployment
 profile and workload before production rollout.
 
+## Event Gateway handoff
+
+Event produce supports active/active nodes. Consume remains active/passive per subscription
+consumer group: a node-local buffer and HTTP reader are not shared through Redis. Keep a
+subscription's SSE, long-poll and commits on its intended owner, and close that owner's session
+before routing to a replacement. Warming a passive consumer can join the Kafka group and change
+partition ownership. Use [Event rolling restart and backpressure guidance](/gateways/event#replicas-backpressure-and-rolling-restarts).
+
+The local secured three-broker qualification covers one broker failure at a time and explicit
+handoffs between two Event JVMs. It does not establish arbitrary round-robin consume routing,
+load-balancer failover, separate-host availability, mixed binaries or zero-error rollout.
+
 ## Worker drain
 
 A Worker closes pickup admission on SIGTERM, reports internal readiness as 503 while accepted jobs
