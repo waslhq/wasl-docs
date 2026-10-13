@@ -183,7 +183,12 @@ fragment retains reservation tables/history, so reapplying does not reset active
 | Pool exhaustion | Inspect Studio and data-plane pools separately, including slow queries and connection limits. |
 | Recovered rows but failed requests | Check encryption keys, artifact storage, deployment placement, and external dependencies. |
 
-Studio's hot paths and data-plane stores use separate pools. Production PgBouncer configuration
+Studio's hot paths and data-plane stores use separate pools. Event consume quota reservations use
+`WASL_EVENT_DB_POOL_SIZE` (default 4, range 1–256) on independent connections, in addition to the
+Event catalog connection. Include that pool in connection capacity planning. Reservations lock
+endpoint/App minute/day counters in one transaction; configured quotas fail closed when that
+transaction cannot be confirmed. No new migration is added beyond the existing Event quota schema
+including fragment 067. See [consume rollout](/operations/deployment-upgrades#event-consume-quota-enforcement). Production PgBouncer configuration
 must preserve tenant isolation and prepared-statement safeguards; use the deployment chart's
 settings rather than placing an arbitrary pooling proxy in front of the database.
 

@@ -8,6 +8,15 @@ icon: "clock-rotate-left"
 
 This documentation set describes the current Wasl development implementation. It is not a numbered supported-release archive. Record your installed build and runtime versions, and use [version compatibility](/reference/versioning) before following new behavior.
 
+## Event consume quota enforcement: October 13, 2026
+
+Long-poll and SSE now reserve record-delivery capacity against endpoint and App quotas in PostgreSQL.
+Exhausted long-polls receive `429`; an established SSE stream emits a terminal quota event. Configured
+quota-store failures deny delivery, while Observe reports violations without blocking. Unadmitted
+records remain in the live session buffer. The two previously quarantined consume tests are enabled
+with deterministic batch synchronization. See [consume behavior](/api-reference/event/consume#consume-quotas)
+and [rollout requirements](/operations/deployment-upgrades#event-consume-quota-enforcement).
+
 ## Event commit reliability and Studio failure guidance: October 13, 2026
 
 Studio identifies ambiguous produce outcomes and warns against retrying before reconciliation.

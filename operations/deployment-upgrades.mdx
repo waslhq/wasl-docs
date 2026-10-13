@@ -123,6 +123,26 @@ schema enforcement until every replica has been replaced and rejection/correctio
 Rolling back binaries restores the previous validation gaps. Schema-version compatibility checks,
 Avro/Protobuf validation and previously stored Kafka records remain outside this change.
 
+## Event consume quota enforcement
+
+Upgrade all Event Gateway replicas with matching core libraries before relying on consume limits.
+No new migration is added; the existing Event quota schema, including fragment **067**'s operation
+column, is required. Older replicas only account for consume usage and can bypass enforcement.
+Rollback to those binaries removes enforcement again. Do not clear retained quota counters.
+
+Review endpoint `policies.quota` and approved subscription quota snapshots before rollout: previously
+accounting-only settings now stop reads in Enforce mode. Use Observe to evaluate limits first.
+Consume counts reserved record delivery attempts; minute/day buckets are separate from produce.
+Existing per-App accepted counts remain applicable. The new endpoint aggregate begins from its
+existing consume counter (normally absent on older builds); for a complete aggregate window, finish
+upgrading before the next applicable UTC bucket starts. Historical totals are not reconstructed.
+
+The Event process uses a separate PostgreSQL pool for atomic consume reservations:
+`WASL_EVENT_DB_POOL_SIZE=4` by default (1–256). Include these connections in database capacity planning.
+Configured quotas fail closed when that pool/store is unavailable. Long-poll clients must handle
+`429`/`503`; SSE clients must handle terminal named quota events and back off. See
+[consume quotas](/api-reference/event/consume#consume-quotas) for reservation, replay and recovery limits.
+
 ## Event produce failures and offset commits
 
 Upgrade Event Gateway and Studio with matching core libraries. No migration is added. Studio now

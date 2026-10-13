@@ -94,7 +94,10 @@ Long-poll uses `/events/<endpoint-id>/subscriptions/<subscription-id>/records`; 
 - `auth.required` in endpoint Policies JSON is an additional static-key policy, not the switch
   that enables Portal App authentication. The [tutorial configuration](/tutorials/event-endpoint#3-create-the-endpoint-and-its-policies)
   uses Portal authorization without enabling that separate policy.
-- Produce quotas enforce limits; consume quota settings currently account for usage without denying reads.
+- Produce and consume quotas enforce separate budgets. Consume reserves records before delivery against
+  both endpoint `policies.quota` and the App subscription's quota snapshot, shared across long-poll,
+  SSE, fleets and replicas for that tenant/endpoint. Empty polls and `max=0` warm-up cost no records.
+  See [quota behavior and recovery](/api-reference/event/consume#consume-quotas).
 - Compatibility is metadata; schema changes are not compared automatically. Existing broker records
   are not revalidated. Avro/Protobuf, field filters and replay-window enforcement are not supported.
 - Consumers must handle at-least-once delivery and partition-local offsets. There is no global

@@ -299,3 +299,13 @@ unshared exercise resources through the operator's retention process, and unset 
 
 Continue with [Event wire reference](/api-reference/event/produce) or
 [Event to Worker](/tutorials/event-worker) after this produce/consume path works.
+
+
+### Consume quota recovery
+
+Endpoint and approved Plan limits now apply to record delivery in Enforce mode. A long-poll can
+return fewer records than requested, followed by `429 consume_quota_exceeded`. SSE emits the named
+`consume_quota_exceeded` event and closes. Commit only processed records, retain partition
+checkpoints and honor `retryAfterSeconds` before reconnecting. A `consume_quota_unavailable`
+response/event requires bounded backoff and an operator database check. See
+[consume quotas](/api-reference/event/consume#consume-quotas); repeated reconnects do not reset quota.
