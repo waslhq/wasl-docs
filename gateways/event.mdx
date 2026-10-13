@@ -128,6 +128,15 @@ An unrelated backlog record cannot pass the round-trip. A missing or malformed b
 an incomplete verification, even if produce returned success; do not retry automatically.
 The result displays the broker position and whether that exact record was matched.
 
+If the broker acknowledgement times out, or Studio loses the produce HTTP response, the result
+shows **Delivery outcome: Unknown — reconcile before retrying**. The event may still be delivered.
+Reconcile your application event ID before another produce; Wasl does not deduplicate these writes.
+The response includes `produce.outcome: "unknown"` and `produce.retrySafe: false`; the saved run
+retains the `produce_outcome_unknown` failure status. Raw broker responses, event bodies and keys
+are not saved in that evidence. A confirmed rejection and a partial Worker handoff remain separate
+outcomes. See [commit recovery](/api-reference/event/consume#long-poll-and-commit-example) for
+consumer checkpoint handling.
+
 **Test & evidence** needs a trusted fleet Event URL. An administrator opens
 **Fleets → selected Event fleet → Overview → Event Gateway URL** and saves the address
 (`labels.eventGatewayUrl`). Its host must match the tenant/fleet local hostname or an explicit
