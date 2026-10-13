@@ -189,3 +189,17 @@ shared audit writer now explicitly stores UTC; upgrade other audit-writing runti
 relying on uniform timestamps across the installation. Mixed binaries can still write different
 time conventions. Historical rows are not rewritten or tenant-backfilled. Rollback restores the
 previous reader race and audit behavior. See [audit evidence boundaries](/security/audit-incident).
+
+
+## Event secured Kafka and rotation
+
+Upgrade Studio and every Event Gateway replica together to use the full Kafka security fields in
+Studio connection testing/discovery and to clear cached secrets during explicit Event client
+refresh. No database migration is added by this change. Older Event binaries can recreate clients
+with a stale value at the same secret reference; use a graceful restart if retaining those binaries.
+Ensure configured truststore/keystore files and secret providers exist in every consuming process.
+
+Follow [Kafka credential rotation](/gateways/event#kafka-credential-rotation): quiesce each selected
+node, preserve checkpoints, refresh its clients, verify new operations, and test retired credentials
+on fresh connections. Refresh closes consumer sessions and affects all Event client pools on that
+node; it is not a fleet broadcast. Restart Studio to clear its cached same-reference secret values.
