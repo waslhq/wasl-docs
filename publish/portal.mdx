@@ -117,6 +117,21 @@ Selecting a different available Plan keeps the existing subscription ID and capt
 
 Concurrent saves are serialized per App; the later accepted selection wins. Profile and access use separate requests: a profile save can succeed even if the subsequent access save fails. Correct the access error and retry without recreating the App.
 
+## Shared Portal approval and Event clients
+
+For requests with neither a named Portal on the request nor on its Product, administrators open
+**Publish → Portals → Shared portal product requests → Load requests**. Review the App, Product
+and Plan before approving or rejecting. This queue is scoped to the selected tenant; named Portal
+requests stay under the corresponding Portal's **Product Requests**. Event approval materializes
+the Event subscription atomically with the Product approval.
+
+Event resource cards identify **API Key** authentication. On an Event endpoint's
+**Producer / consumer** section, choose its deployed fleet, an owned approved Event subscription
+and an operation. The App context from Product detail selects its matching subscription when
+available. The ID is not an API-key secret; a valid key for that App is still required. Generate
+`payload.json` from the attached contract before running Produce. An acknowledgement timeout has
+an unknown delivery outcome, so reconcile before retrying.
+
 ## API keys
 
 Portal-generated API keys are App credentials. Send them in `x-api-key` unless the published policy

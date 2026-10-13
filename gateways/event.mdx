@@ -53,9 +53,11 @@ See [produce responses and errors](/api-reference/event/produce).
 
 ## Consume
 
-SSE uses the **Event subscription ID** for the authenticated App and endpoint. The operator finds
-it under **Event Gateway → Subscriptions** after Product approval; a Product ID or Portal
-Product-subscription ID is not interchangeable. Consumer pages may not expose it yet.
+SSE uses the **Event subscription ID** for the authenticated App and endpoint. After Product
+approval, sign in to Portal, open the Event endpoint's **Producer / consumer** section and select
+**Approved Event subscription**. Only your owned Apps' approved subscriptions for that endpoint
+appear. Studio operators can also inspect **Event Gateway → Subscriptions**. A Product ID or
+Portal Product-subscription ID is not interchangeable.
 Connect before sending your first example event: a fresh group starts at latest when no offset
 has been committed.
 
@@ -104,11 +106,26 @@ Long-poll uses `/events/<endpoint-id>/subscriptions/<subscription-id>/records`; 
   Reconcile application event IDs before retrying. Worker fan-out adds a separate non-atomic
   enqueue boundary, reported through `kafkaAccepted` and `fanout`.
 
+## Generated clients
+
+Studio **Connect** and Portal **Producer / consumer** offer a deployed-fleet selector. The examples
+use its registered Event Gateway URL when configured, with explicit tenant and fleet headers.
+With several placements, choose the intended fleet before copying. No deployment means the
+endpoint is not ready to serve. Portal selects the originating App's approved Event subscription
+when available; Studio retains a subscription placeholder for the operator to supply.
+
+Each operation is a separate example. Before running Produce, save a JSON value satisfying the
+attached contract as `payload.json`; no generic business payload is assumed to satisfy arbitrary
+schemas. Supply the approved App API key privately. Node uses built-in fetch (18+) for raw SSE;
+reconnect/checkpoint handling remains the client's responsibility.
+
 ## Studio round-trip setup
 
-**Test & evidence** needs a trusted fleet Event URL. An operator can register
-`labels.eventGatewayUrl` in fleet configuration. Its host must match the tenant/fleet local
-hostname or an explicit Studio allowance. For an isolated local setup with a registered
+**Test & evidence** needs a trusted fleet Event URL. An administrator opens
+**Fleets → selected Event fleet → Overview → Event Gateway URL** and saves the address
+(`labels.eventGatewayUrl`). Its host must match the tenant/fleet local hostname or an explicit
+Studio allowance. For local testing, prefer `http://<tenant-slug>.<fleet-slug>.localhost:8091`.
+The prerequisite error points to this field and the expected local hostname. For an isolated local setup with a registered
 `http://localhost:8091` URL, set `WASL_STUDIO_EVENT_TEST_ALLOWED_HOSTS=localhost` on Studio and
 restart it. This approves that exact host for the Studio tester; it does not configure consumer
 routing or Kafka connectivity. Use a narrow approved host in shared installations.
