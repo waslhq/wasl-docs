@@ -118,7 +118,7 @@ no key should return `401`, which verifies that routing reaches the protected en
 
 ## 5. Publish a Product and approve the App
 
-Use a named managed Portal for this tutorial so its operator has a visible approval queue:
+This tutorial uses a named managed Portal for its published catalog. Shared tenant Portal requests also have an administrator queue:
 
 1. In **Publish → Products**, create an **Event Gateway Product**, choose the same Event fleet,
    and include only `orders-status-demo`.
@@ -132,20 +132,21 @@ Use a named managed Portal for this tutorial so its operator has a visible appro
    request list, verify the App/Product and **Approve** the request.
 6. Refresh the consumer App and verify active/approved access. Issue a temporary API key and save
    the one-time **API key secret** privately. The later Key ID cannot authenticate.
-7. In Studio **Event Gateway → Subscriptions**, locate the approved entry for that **App and
-   endpoint**. Copy its Event subscription ID for the consumer. This is not the Product ID or
-   the Portal Product-subscription ID. The current consumer pages may not expose this identifier,
-   so this step is an operator handoff.
+7. In the signed-in Portal, open the Event endpoint's **Producer / consumer** section. Select the
+   deployed fleet and your App under **Approved Event subscription**. Its Event subscription ID is
+   filled into consumer examples. Studio operators can also inspect **Event Gateway → Subscriptions**.
+   The Product ID and Portal Product-subscription ID are not substitutes.
 
 **Check:** both Product access and the materialized Event subscription are approved for the same
 App. A pending subscription returns `403` even with a valid key. A different App's key cannot use
 this subscription ID.
 
 <Note>
-Approval-required requests made through the shared tenant Portal can lack a named Portal scope
-and do not appear in the named Portal's approval queue. If that occurs, use the intended named
-Portal and submit a correctly scoped request; ask the operator to retire the abandoned request.
-Do not remove authentication or assume that issuing a key approves access.
+Requests with no named Portal on either the request or Product appear in
+**Publish → Portals → Shared portal product requests → Load requests**. A tenant administrator can
+approve or reject them there. Named Portal requests remain under that Portal's **Product Requests**.
+Shared review uses the current tenant and approval creates the Event subscription in the same
+transaction. It does not require recreating the App or issuing another credential.
 </Note>
 
 ## 6. Connect the consumer before producing
@@ -173,9 +174,11 @@ committed offset starts at the latest position; producing before its initial ass
 your first demonstration record outside its starting position. Establish the consumer first, then
 send a new event. Do not assume historical replay from the beginning.
 
-Studio's **Connect** examples may omit fleet routing, show a generic payload or leave a
-subscription placeholder. Use the explicit values and contract here. A bare `localhost:8091`
-does not select your named fleet. See [routing](/concepts/fleets-tenancy) if local hostnames fail.
+Studio **Connect** and Portal **Producer / consumer** now select deployed fleets and include
+`X-Tenant-ID` and `X-Fleet` in each example. Portal can fill your approved Event subscription ID;
+Studio retains that placeholder. For generated Produce examples, save the contract-valid JSON
+below as `payload.json`. Select an operation separately before copying. See
+[routing](/concepts/fleets-tenancy) if local hostnames fail.
 
 ## 7. Produce and read a record
 
