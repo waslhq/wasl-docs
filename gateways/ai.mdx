@@ -23,6 +23,40 @@ audio, realtime, batch/files, and fine-tuning are outside the current surface. P
 qualification evidence for specific tested provider/model combinations; Azure OpenAI, Vertex, and Bedrock remain Preview until
 their contracts are qualified. Confirm the installed build and provider/model capability before selecting a model.
 
+## Choose models consumers can list and use
+
+This configuration is under **Publish → Products**, rather than the route's provider picker. The
+**AI Routes** page includes **Configure model access in Products** as a shortcut.
+
+1. Open an **AI Gateway Product** and choose **Edit Product**. Under **Published AI models**, use **Add Model**
+   to add a deployed route on the intended fleet and assign its **Public model ID**, such as `support-chat`.
+2. In each Plan, use **Consumer model access** to select the public IDs that its subscribers may list
+   and use. Empty selection means every alias published by that Product; it does not deny all access.
+3. Use **Backing provider models (advanced)** when the route must also be restricted to particular
+   physical provider/profile models. This does not publish a model or change its public ID. If this
+   picker is empty, refresh model discovery under **Design → AI Providers**.
+
+4. Save and activate the Product/Plan, then approve the App subscription. Existing subscriptions
+   retain their frozen Plan terms; use the supported subscription renewal/access workflow to adopt
+   changed terms and verify the result with that App's credential.
+5. Call `GET /v1/models` with the credential. Send an entitled ID as `model` to chat or embeddings.
+   Unknown and non-entitled IDs both return `404 model_not_found`. Listing an entitled alias does
+   not guarantee provider readiness or that every backing-model restriction will pass.
+
+Cancelling Product edits restores the saved model publications and Plan controls.
+
+Provider discovery lists upstream capabilities for operators; it does not expose those models to
+end users. Use App authentication for the consumer governance described here. An explicitly public,
+auth-disabled route is outside the App/Plan entitlement boundary.
+
+## Operator release permissions
+
+An administrator can restrict route editing, evaluation review and fleet release actions through
+[Users → Release access](/security/tenant-rbac#ai-route-release-access-bounded-preview). Deploy,
+promotion, rollback and emergency undeploy are separate permissions. Bundle scope rules do not
+apply to AI routes. Release preflight and submission read current permissions, alongside the
+existing provider and evaluation gates. Product/Plan model access remains a separate authority.
+
 ## Readiness and outbound connectivity
 
 Use public `GET /__health/ready` for load-balancer readiness and keep control port `8192` private.

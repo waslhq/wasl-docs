@@ -130,13 +130,41 @@ tenant's ordinary-user policy. PUT requires exactly `mode` (`role` or `scoped`),
 `rules`; a rule has `action`, `bundleName`, `fleetSlug`. Read the current version first (zero when
 absent). Up to 100 unique rules use actions `deploy`, `rollback`, `undeploy`; selectors are exact
 safe names or `*` within this tenant, at most 255 characters. `role` requires no rules; an empty
-`scoped` list denies all bundle releases. There is no tenant override or DELETE shortcut.
+`scoped` list denies all bundle releases and covered AI actions. There is no tenant override or DELETE shortcut.
 
 Stale/concurrent writes return `409 RELEASE_SCOPE_STALE`. Release admission without a matching
 scope returns `403 RELEASE_SCOPE_DENIED`; unavailable permission storage returns
 `503 RELEASE_SCOPES_UNAVAILABLE`. Rules cannot elevate tenant roles or bypass policy baselines.
 See [bundle release access](/security/tenant-rbac#bundle-release-access-bounded-preview) for current
 scope, recovery authority and in-flight limits.
+
+### AI route scope rules
+
+AI rules use `resourceType: "ai-route"`, `routeId`, `action` and `fleetSlug`:
+
+```json
+{
+  "mode": "scoped",
+  "version": 0,
+  "rules": [
+    { "resourceType": "ai-route", "routeId": "support-summary", "action": "edit", "fleetSlug": "*" },
+    { "resourceType": "ai-route", "routeId": "support-summary", "action": "deploy", "fleetSlug": "test" },
+    { "resourceType": "ai-route", "routeId": "support-summary", "action": "undeploy", "fleetSlug": "test" }
+  ]
+}
+```
+
+The AI action vocabulary is `edit`, `delete`, `approve`, `deploy`, `promote`, `rollback`, `undeploy`.
+`edit`, `delete` and `approve` require fleet `*`; `approve` covers evaluation review decisions, not
+an independent release-approval workflow. A policy may mix legacy bundle rules and typed AI rules
+within the same 100-rule limit. Bundle rules cannot grant AI permissions. Rules cannot elevate a
+viewer or give a developer administrator-only deletion. Unknown fields/actions and duplicate rules
+are rejected. See [AI route release access](/security/tenant-rbac#ai-route-release-access-bounded-preview).
+
+AI `release-preflight` accepts `action: deploy|promote|rollback`, defaulting to `deploy`. Actual mutation
+endpoints determine their own action; supplying a different action in the body cannot override it.
+Review fingerprints bind the selected action and consistency state, and final submission rereads
+current permissions. Selecting an older revision through deploy or promotion also requires rollback.
 
 ## MCP-specific errors
 

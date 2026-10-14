@@ -45,14 +45,56 @@ recovery authority and cannot be scope targets, but bundle releases still use th
 Policies survive revoking and re-granting the same user's tenant access.
 
 This stage covers API Gateway/Worker bundle release preflight, deploy/promotion, rollback and
-undeploy. Source editing, AI/Event/MCP releases, secrets and runtime registration retain their
-existing privileges. Independent author/reviewer approval and machine principals remain later
+undeploy. Bundle source editing, Event/MCP releases, secrets, Product publication and runtime/fleet
+infrastructure administration retain their existing privileges. AI route scopes are described below. Independent author/reviewer approval and machine principals remain later
 stages; these rules are not two-person release approval.
 
 Apply [migration 111](/operations/database#studio-release-scope-upgrade) before upgrading Studio.
 Every admission reads current database permissions; an unavailable store denies access. Scope
 changes affect the next admission, while already admitted work can finish and running traffic
 continues. Successful changes use the existing RBAC audit category and best-effort audit contract.
+
+## AI route release access (bounded Preview)
+
+In **Users → Release access**, add a rule with resource type **AI route**, an exact route ID or `*`,
+an action, and a fleet slug or `*`. Bundle wildcard rules never grant AI permissions. Existing users
+with **Only allow listed rules** therefore need explicit AI rules. No policy or **Use tenant role**
+preserves existing role access. An empty scoped list denies bundle releases and covered AI actions.
+
+| Action | What it permits |
+| --- | --- |
+| Create / edit route | Create or edit the selected route and its plugins across fleets. |
+| Delete undeployed route | Delete the selected route after removing all its AI fleet deployments; still requires an administrator role. |
+| Review evaluation evidence | Approve, reject or revoke this route's evaluation evidence. Executor/suite-author self-approval remains prohibited. |
+| Deploy | Deploy to the selected fleet. |
+| Promote to fleet | Promote a source revision to the permitted destination fleet. |
+| Roll back | Roll back the selected fleet. Deploying or promoting an older revision also requires rollback permission. |
+| Undeploy / emergency stop | Withdraw the selected fleet placement independently of deploy permission. |
+
+Editing, deletion and evaluation review are route-wide, so their fleet selector is fixed to `*`.
+Evaluation review is bound to a route revision/model and does not constitute independent deployment
+approval. Other actions match the tenant-resolved fleet slug, even when an API caller supplies a
+fleet ID. Shared fleets still use the selected tenant's route permissions.
+
+**Review release** checks the selected action. Submitting a previously successful review rereads
+current permissions; the review fingerprint cannot bypass revocation. Legacy AI release endpoints
+and generic AI runtime placement use the same scope gate. Generic deployed AI placement also
+requires an exact positive revision and the provider/evaluation release prerequisites.
+
+On `403 RELEASE_SCOPE_DENIED`, ask the selected tenant's administrator to review the route, action
+and destination fleet under **Users → Release access**. On `503 RELEASE_SCOPES_UNAVAILABLE`, restore
+the permission database; do not remove the policy as a workaround. Scope changes affect the next
+admission; they do not cancel admitted work or automatically remove running traffic. Undeployment
+is placement withdrawal, not an instantaneous cancellation of active provider calls.
+
+The extension reuses migration 111. Upgrade every Studio replica before configuring AI rules:
+older binaries ignore AI restrictions and cannot parse new rules. Existing scoped bundle users are
+restricted from AI actions until explicitly granted them. Preserve/export policies before a binary
+rollback. These scopes do not grant machine principals a Studio session, replace infrastructure
+administration privileges, or implement two-person deployment approval.
+
+Consumer model entitlement is configured separately under
+[AI Product and Plan model access](/gateways/ai#choose-models-consumers-can-list-and-use).
 
 ## Choose a Studio role
 
