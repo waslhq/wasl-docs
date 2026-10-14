@@ -108,6 +108,26 @@ before any reset. Read [Worker source admission](/gateways/worker#source-acknowl
 Apply fragment **120_worker_runtime_metrics.sql** explicitly before upgrading Worker or Studio. It adds nullable metric snapshots and sample timestamps to the Worker registry; old Workers remain live but do not publish counters. Take a backup, review the migration runner plan, apply pending fragments, and run `VERIFY_SCHEMA.sql`. Downgrade retains the telemetry columns. See [Worker runtime counters](/gateways/worker#retention-and-runtime-counters).
 
 
+## Event audit transaction isolation
+
+Upgrade and restart every Event Gateway replica to isolate audit transactions from its shared
+catalog connection. `WASL_EVENT_DB_POOL_SIZE` now covers both audit writes and consume quota
+reservations (default `4`, range 1–256); no new migration is required. Mixed binaries retain the
+race on old replicas.
+
+Use the [planned Event-owner restart procedure](/gateways/event#replicas-backpressure-and-rolling-restarts):
+quiesce the affected subscription, finish processing, confirm commits, close the old session and
+restore the configured owner before reopening reads. A runtime restart also closes its old JDBC
+connections and releases any stranded transaction; do not move the consume owner independently
+through each proxy or reset offsets to work around an audit lock.
+
+After rollout, check SSE reconnect plus produce/consume/commit, PostgreSQL transaction waits and
+`event_gateway_audit_dropped_total{reason="write_failed"}`. Verify historical audit chains with
+`scripts/verify-audit-chain.sh --json --table audit_log` against the intended database. The fix does
+not repair previously divergent chains or recreate missing audit rows. Preserve any such evidence
+for investigation. A produce response lost during recovery still needs application reconciliation
+before retry. See [the diagnosed failure](/gateways/event#request-timeout-after-reconnect).
+
 ## Event JSON Schema enforcement
 
 Upgrade Studio and all Event Gateway replicas together. Event produce now enforces Draft 7
