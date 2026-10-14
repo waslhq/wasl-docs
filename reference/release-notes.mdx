@@ -8,6 +8,20 @@ icon: "clock-rotate-left"
 
 This documentation set describes the current Wasl development implementation. It is not a numbered supported-release archive. Record your installed build and runtime versions, and use [version compatibility](/reference/versioning) before following new behavior.
 
+## AI Gateway replica resilience and accounting: October 14, 2026
+
+AI audit recovery preserves separate outage/quarantine batches and can finish a failed commercial
+ledger settlement from retained reservation and token metadata. Lost commit acknowledgements no
+longer trigger a second unchained insert; new live/replayed receipt IDs match stored audit timestamp
+precision. Terminal fallback writes preserve usage when request cancellation is already signalled.
+Redis-backed weighted routing and circuit reads fail closed under the configured fail-closed mode,
+and circuit reads resume after recovery.
+
+Upgrade all AI runtimes and replay tools together; no new migration is required. Review
+[recovery steps and limits](/operations/ai-investigation#recover-accounting-after-a-database-interruption).
+Local two-replica failure tests do not establish production ingress capacity, hard-crash billing
+completeness, persistent-volume recovery or cloud-provider invoice reconciliation.
+
 ## AI Gateway deadlines and admission: October 14, 2026
 
 AI execution now has a shared 120-second default budget across policy/provider work, retries,

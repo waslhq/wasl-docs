@@ -67,7 +67,9 @@ MCP turns, and streamed delivery. Active chunks do not reset it. Before response
 expiry returns `504` with `error.code: request_deadline_exceeded`; after commitment the response is
 aborted. Treat a stream without its expected terminal event as incomplete.
 
-The gateway cancels work when Jetty observes a client failure or the deadline expires. It interrupts
+The gateway cancels work when Jetty observes a client failure or the deadline expires. A silent
+HTTP/1 stream may not expose a disconnect until the next write or transport failure; the request
+deadline still bounds it. Cancellation interrupts
 execution, closes tracked provider connections, and prevents subsequent attempts. Unwritten stream
 bodies also release their slots and reservations. Observed partial usage remains accounted;
 disconnecting does not prove the provider stopped inference or cancelled its charges.
@@ -97,6 +99,24 @@ and idle limits. Cancellation is cooperative: JDBC/native/custom work that ignor
 can delay completion and cleanup, so dependency timeouts still matter. Preview background work
 gets a fresh admitted budget at execution; queue wait and completion callbacks are outside it.
 This change does not promote Preview features or certify production-ingress capacity.
+
+## Replicas and recovery
+
+Use shared PostgreSQL and Redis with `GATEWAY_CLUSTER_MODE=true` on every replica. With
+`AI_GATEWAY_FALLBACK_MODE=FAIL_CLOSED`, unavailable Redis circuit reads or weighted routing counters
+reject provider admission with `503 shared_state_unavailable`. A recovered backend is retried on
+subsequent requests; restarting every replica is unnecessary. Optional cache misses and the
+node-local concurrency ceilings remain separate.
+
+Drain a replica from ingress before stopping it, keep another ready replica serving, then restore
+traffic after the replacement is ready. Disable automatic replay of inference POSTs at ingress.
+A disconnected stream is incomplete, and a provider may still charge for it. Keep a persistent,
+private `WASL_DATA_ROOT` for each replica so database-outage accounting can survive its restart.
+See [accounting recovery](/operations/ai-investigation#recover-accounting-after-a-database-interruption).
+
+The local two-replica profile uses one build, a deterministic provider and a simple HTTP ingress.
+It does not qualify mixed versions, a production TLS/HTTP2 ingress, cross-host availability,
+Redis data loss, a sustained soak or provider invoices. Verify those boundaries for your deployment.
 
 ## Operator order
 

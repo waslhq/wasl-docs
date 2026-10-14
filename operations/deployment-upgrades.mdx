@@ -266,3 +266,22 @@ and Event session after each proxy returns. The example limits old-worker draini
 SSE clients must reconnect if cut. Changing owner requires pausing reads across all proxies,
 confirming processed commits, closing/fencing the previous owner, and updating every proxy before
 reads resume. A proxy-local HTTP failure is not authority to select a new Event owner.
+
+
+## AI accounting and shared-state recovery
+
+Upgrade every AI Gateway replica, its matching core libraries and any standalone audit replay CLI.
+No new database migration is required; the existing AI audit, hash-chain and governed ledger schema
+must already be installed. Older replicas retain the weighted-routing outage behavior and the audit
+spool overwrite/settlement gaps. Older replayers can discard new settlement metadata, so do not use
+them on a volume containing new recovery records. Keep replica spools on separate persistent volumes.
+
+After upgrade, verify Redis fail-closed rejection and recovery, then recover a bounded database-outage
+record and check its audit, allowed usage and reservation release together. New receipts use the
+same timestamp precision as stored audit rows. Historical duplicate/mismatched receipts and missing
+or overwritten evidence are not repaired automatically. Legacy JSONL records still replay their
+audit row but lack the linkage needed to finish an old reservation automatically.
+
+See [AI accounting recovery](/operations/ai-investigation#recover-accounting-after-a-database-interruption)
+for verification and remaining durability limits. The local rolling-restart profile uses the same
+build on both nodes; qualify mixed-version and production-ingress rollout separately.

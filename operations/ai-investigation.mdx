@@ -49,6 +49,7 @@ changing the current Plan does not silently rewrite an existing subscription.
 | `429` with `gateway_concurrency_limit`, `tenant_concurrency_limit`, or `provider_concurrency_limit` | Serving replica, active calls/streams and configured node-local ceilings | Use bounded retry with jitter; investigate long-lived work before raising capacity. |
 | Other `429` or cap denial | Token/request/cost counters and remaining allowance | Wait for reset or review authorized limits. |
 | `504 request_deadline_exceeded` | Total execution time across policies, retries/backoff, fallback and delivery | Review the shared request budget and slow dependency. A shorter per-operation timeout can still fire first. |
+| `503 shared_state_unavailable` | Redis-backed circuit or weighted routing operation failed under fail-closed mode | Restore Redis reachability and retry a bounded request; do not disable cluster mode. |
 | `503 plan_usage_unavailable` | Accounting and pricing availability | Restore the required accounting dependency. |
 | Long latency | Attempt count, timeout, fallback, and provider duration | Bound retries and fix the slow dependency. |
 | Unexpected provider | Released route, provider profile, fallback order | Compare current serving revision with release intent. |
@@ -69,8 +70,48 @@ See [AI policies](/policies/ai).
 Deadline expiry after response commitment aborts delivery; the original HTTP status can remain
 `200`. Inspect the terminal outcome and expected stream completion marker. On cancellation, observed
 partial usage is reconciled and unused reservations are released; missing provider billing data
-remains unknown. An upstream socket close does not establish charge reversal. See
+remains unknown. During provider silence, a client disconnect may be detected only on the next
+write or transport failure; the request deadline remains the bound. An upstream socket close does not establish charge reversal. See
 [deadline and admission scopes](/gateways/ai#deadlines-and-concurrent-requests).
+
+## Recover accounting after a database interruption
+
+A provider can finish while PostgreSQL is unavailable. For governed allowed requests, a failed audit
+or ledger settlement now preserves the observed usage, split token counts and reservation identity
+in the serving replica's `WASL_DATA_ROOT/tenants/<tenant-id>/ai-audit-fallback` directory. Cancellation
+already signalled on the request thread does not prevent this terminal file write. A failed chained
+audit commit is retained for recovery, including when its acknowledgement was lost.
+
+The scheduled replay retries the audit receipt and commercial ledger settlement. The allowed row
+and reservation release commit together; the file is removed only after both sinks succeed.
+Repeated replay uses the same receipt ID. Separate pending and quarantined batches retain unique
+names. Writers and replayers coordinate through filesystem locks; retain those lock files.
+
+1. Restore PostgreSQL connectivity and inspect `ai_audit_dropped_total`,
+   `ai_audit_spool_pending_files`, `ai_audit_spool_oldest_age_seconds`,
+   `ai_audit_quarantined_files` and `ai_audit_replayed_total` on the private control metrics endpoint.
+2. Keep the replica's persistent data volume attached. Automatic replay defaults to enabled and
+   a 60-second interval (`WASL_AI_AUDIT_REPLAY_ENABLED`, `WASL_AI_AUDIT_REPLAY_INTERVAL_SECONDS`).
+   An operator can run `scripts/ai-audit-replay.sh --data-root <replica-data-root>` with the intended
+   `POSTGRES_URL`, `POSTGRES_USER` and `POSTGRES_PASSWORD` environment configuration.
+3. Verify the tenant/correlation's audit receipt, allowed ledger usage and reservation release.
+   Once the incident window has no active requests, run
+   `scripts/ai-cost-reconciliation.sh --tenant <tenant-id> --since-hours 1 --ttl-seconds 0`.
+   Review estimation drift and unresolved holds rather than deleting them to make a check pass.
+4. Preserve quarantined files for investigation. A conflicting prior release or unavailable ledger
+   keeps the recovery file pending. An audit row count alone does not prove completed settlement.
+
+This recovery covers records successfully preserved on disk. It does not recreate records lost
+before the fallback write, after permanent volume loss, or from earlier overwritten files. Abrupt
+process death during provider work can leave an unresolved reservation and unknown final provider
+usage. Provider receipts/invoices still require reconciliation; configured prices and partial token
+estimates are not invoices. The daily usage rollup and Portal dashboard remain separate best-effort
+writes and are not rebuilt by this replay.
+
+Upgrade the runtime and replay CLI together. Legacy spool records lack reservation linkage and need
+separate ledger/reservation review; do not run an older replayer against new recovery records.
+Historical receipts from the previous timestamp mapping are not rewritten automatically. See
+[upgrade requirements](/operations/deployment-upgrades#ai-accounting-and-shared-state-recovery).
 
 ## Save useful incident evidence
 
