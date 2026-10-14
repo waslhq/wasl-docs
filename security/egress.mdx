@@ -59,8 +59,18 @@ removes that protection; it does not change the OAuth clients' direct transport.
 
 DNS validation still precedes the HTTP client's own resolution/connect step. Direct transport
 closes an ambient-proxy detour but does not pin an address or fully close DNS rebinding. Enforce
-reviewed network egress controls too. Other connector/SDK/callback and AI/MCP data-plane transports
+reviewed network egress controls too. Other connector/SDK and MCP data-plane transports
 need their own qualification; this transport scope does not cover every outbound connection.
+
+## AI Gateway transport
+
+Built-in model-provider requests, embeddings, external guard HTTP calls, AI callbacks and GCP
+service-account token exchange connect directly and do not automatically follow redirects. The
+default AI Responses MCP client does the same. JVM proxy properties and the default proxy selector
+are ignored. Existing AI/MCP allowlists, HTTPS requirements and private-address restrictions still
+apply. Provide reviewed direct reachability before upgrading if you used an ambient proxy, then
+restart every AI Gateway replica. No managed outbound proxy or DNS-to-socket pinning is included;
+custom injected clients and other MCP transports need separate review.
 
 ## Studio sign-in provider transport
 

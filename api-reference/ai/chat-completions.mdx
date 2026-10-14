@@ -24,11 +24,18 @@ or `Accept: text/event-stream`.
   When `true`, responses are sent as OpenAI `chat.completion.chunk` SSE frames.
 </ParamField>
 <ParamField body="temperature" type="number">
-  Sampling temperature, forwarded to the provider (subject to route/Plan limits).
+  Behavior is provider-specific. The OpenAI adapter currently uses its effective route/provider
+  temperature; a per-request override is not implemented there.
 </ParamField>
 <ParamField body="max_tokens" type="integer">
-  Completion token ceiling, subject to route and Plan caps.
+  Used by governance projections and plan output reservations. Provider translation is not uniform;
+  configure route/Plan caps rather than assuming this field alone is a hard ceiling on every adapter.
 </ParamField>
+
+For OpenAI, subsequent tool turns retain assistant `tool_calls` (including `content: null`) and
+the matching tool-result `tool_call_id`. OpenAI and Azure forward `response_format` unchanged;
+other adapters do not currently implement that translation. Schema acceptance and output conformance
+depend on the provider/model and require qualification. Multimodal messages remain outside this contract.
 
 ## Headers
 
