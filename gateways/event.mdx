@@ -189,6 +189,51 @@ Long-poll uses `/events/<endpoint-id>/subscriptions/<subscription-id>/records`; 
   Reconcile application event IDs before retrying. Worker fan-out adds a separate non-atomic
   enqueue boundary, reported through `kafkaAccepted` and `fanout`.
 
+## Replicas, backpressure and rolling restarts
+
+Produce can use multiple active Event nodes. Consume buffers and HTTP readers are local to a node;
+keep one active HTTP node per subscription consumer group and route its SSE, long-poll and commit
+requests there. Kafka partition assignment does not forward HTTP requests between Wasl nodes.
+An ordinary round-robin pool can split ownership or send a commit to a node that does not own its
+partitions. Use an explicit active/passive handoff for the supported consume model.
+
+For a planned node restart:
+
+1. Remove the selected node from new ingress admission. Pause new consume requests for subscriptions
+   assigned to it; retain application checkpoints for every partition.
+2. Finish processing delivered records and confirm their next-offset commits on the current owner.
+   Resolve an unknown commit outcome against Kafka before handing off; do not send an older checkpoint
+   after a newer one. Stop the old HTTP readers.
+3. Gracefully stop the node. Ensure its old consumer session has closed before directing that
+   subscription to the replacement. A restarted passive node should receive no consume warm-up,
+   SSE, long-poll or commit request for that subscription until it becomes the intended owner.
+4. Reconnect on the replacement with bounded backoff while Kafka assigns partitions. Resume from
+   Kafka's confirmed commits. `Last-Event-ID` changes one partition only; it cannot replace a
+   complete multi-partition checkpoint. After a crash, expect uncommitted records to be replayed.
+5. Verify produce, consumption and a confirmed checkpoint on the replacement. Restart the old node,
+   check readiness and dependencies, then proceed to the next handoff.
+
+SIGTERM starts router drain. The router has a `GATEWAY_SHUTDOWN_DRAIN_SECONDS` deadline (default 30);
+client/pool cleanup adds time, so this is not a hard total process-exit bound. Readiness alone does
+not prove Kafka availability or complete ingress removal. A broken SSE connection cannot move its
+existing socket to another node. Reconcile uncertain produce outcomes before retrying.
+
+A slow consumer pauses Kafka fetching while continuing polls for membership, rebalances, seeks
+and commits. The local delivery queue holds at most 1,000 records; the remainder of one fetched
+poll batch can wait beside it. The private authenticated
+`GET /control/events/consumer-sessions` snapshot reports `bufferSize`, `pendingPollRecords` and
+`paused`. These are record counts, not a total JVM byte-memory bound. Kafka fetch buffers and
+payload sizes still affect memory. Advanced `max.poll.records` overrides affect the pending batch;
+keep them consistent with the workload and monitor Kafka lag.
+
+Local qualification uses two Event JVMs, three Apache Kafka 3.9.2 brokers, SCRAM-SHA-512 over TLS,
+a three-partition topic with replication factor 3 and minimum in-sync replicas 2, and shared
+PostgreSQL/Redis. It exercises one broker down at a time, explicit consume handoffs, graceful
+restarts, crash replay, full-buffer recovery and shared quota accounting. Broker/controller
+traffic in that disposable fixture uses PLAINTEXT on an isolated Docker network. This is not
+multi-host/zone, load-balancer, sustained capacity, mixed-version upgrade, zero-error rollout or
+exactly-once qualification. Verify those separately for your deployment.
+
 ## Generated clients
 
 Studio **Connect** and Portal **Producer / consumer** offer a deployed-fleet selector. The examples

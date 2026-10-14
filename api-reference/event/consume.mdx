@@ -93,6 +93,19 @@ Revoked subscriptions reject new requests and an active SSE connection is closed
 authorization check. Broker retention and offsets bound available data; no configured replay-window
 enforcement is promised.
 
+## Backpressure and node handoff
+
+Fetching pauses when the local queue is near capacity, but the consumer continues polling Kafka
+and services reconnect/commit work. An oversized fetched batch retains its unbuffered suffix;
+reconnecting one partition discards only that partition's buffered and pending records before
+fetching again from the requested offset. Records for other partitions remain available.
+The private session snapshot distinguishes `bufferSize` from `pendingPollRecords`.
+
+Keep SSE, long-poll and commits for a subscription on its active node. For a planned move, stop
+admission, finish processing, confirm per-partition next offsets, close the old owner and reconnect
+to the new one with bounded backoff. Uncommitted delivery can replay and spend quota again.
+Follow the [rolling-restart procedure and qualification limits](/gateways/event#replicas-backpressure-and-rolling-restarts).
+
 ## Consume quotas
 
 Consume counts **records admitted for delivery**, not HTTP requests, stream duration or completed

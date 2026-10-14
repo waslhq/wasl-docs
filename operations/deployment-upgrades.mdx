@@ -203,3 +203,17 @@ Follow [Kafka credential rotation](/gateways/event#kafka-credential-rotation): q
 node, preserve checkpoints, refresh its clients, verify new operations, and test retired credentials
 on fresh connections. Refresh closes consumer sessions and affects all Event client pools on that
 node; it is not a fleet broadcast. Restart Studio to clear its cached same-reference secret values.
+
+
+## Event consumer backpressure and rolling restart
+
+Upgrade every Event node for the full-buffer fix. Older binaries can stop polling when a fetched
+batch exceeds remaining queue capacity, lose group membership after `max.poll.interval.ms`, and
+time out a reconnect seek. New binaries retain the pending batch while polling in the paused state;
+reassignment preserves that pause until delivery makes room. No schema migration is required.
+
+Use the [active/passive consume handoff procedure](/gateways/event#replicas-backpressure-and-rolling-restarts).
+Preserve per-partition checkpoints, close the old owner before opening the new one, and reconcile
+unknown writes or commits. Local rolling-restart evidence uses the same build on both nodes and
+does not qualify a mixed-version upgrade or ingress failover. Existing Kafka, PostgreSQL and Redis
+availability requirements still apply.
