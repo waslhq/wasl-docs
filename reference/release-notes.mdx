@@ -8,6 +8,19 @@ icon: "clock-rotate-left"
 
 This documentation set describes the current Wasl development implementation. It is not a numbered supported-release archive. Record your installed build and runtime versions, and use [version compatibility](/reference/versioning) before following new behavior.
 
+## AI Gateway request-field compatibility: October 14, 2026
+
+Chat adapters now honor caller temperature, nucleus sampling, stop sequences and either output-limit
+name consistently, including streaming. Plan admission recognizes `max_completion_tokens` and retains
+the enforced ceiling. Direct Anthropic keeps system-role instructions; Azure filters gateway control
+fields; Vertex/Bedrock keep the runtime-selected physical model. Known unsupported adapter fields
+return typed `400`/`422` errors instead of silent omission. Only `n: 1` is supported.
+
+Restart AI Gateway replicas after upgrade; no schema migration is required. If you relied on an
+adapter's implicit temperature `0.2`, set it explicitly: absent sampling controls now use model defaults.
+Review client fields and heterogeneous fallbacks using the [field matrix](/api-reference/ai/chat-completions).
+These local regression fixes do not promote Preview providers or certify new model combinations.
+
 ## AI Gateway transport, request fidelity and readiness: October 14, 2026
 
 AI outbound HTTP and the default Responses MCP client now ignore ambient JVM proxies. OpenAI

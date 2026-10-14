@@ -24,18 +24,64 @@ or `Accept: text/event-stream`.
   When `true`, responses are sent as OpenAI `chat.completion.chunk` SSE frames.
 </ParamField>
 <ParamField body="temperature" type="number">
-  Behavior is provider-specific. The OpenAI adapter currently uses its effective route/provider
-  temperature; a per-request override is not implemented there.
+  Explicit values, including zero, override the provider default in buffered and streaming calls.
+  The gateway accepts 0–2 for OpenAI/Azure/Gemini/Vertex and 0–1 for Anthropic/Bedrock.
+  The selected model can impose narrower restrictions or forbid sampling controls.
+</ParamField>
+<ParamField body="top_p" type="number">
+  Nucleus sampling, between 0 and 1. Translated to the provider's corresponding field.
+</ParamField>
+<ParamField body="stop" type="string | string[]">
+  One non-empty string or an array of one to four non-empty strings. Translated to provider stop sequences.
 </ParamField>
 <ParamField body="max_tokens" type="integer">
-  Used by governance projections and plan output reservations. Provider translation is not uniform;
-  configure route/Plan caps rather than assuming this field alone is a hard ceiling on every adapter.
+  Positive output limit, used for admission projection and sent to the selected provider.
+  An enforced plan reservation can lower it. Do not combine with `max_completion_tokens`.
+</ParamField>
+<ParamField body="max_completion_tokens" type="integer">
+  Alternative output-limit field. OpenAI/Azure retain this spelling; other adapters translate it to
+  their native output-limit field. Provider accounting of reasoning versus visible output differs;
+  this does not make model token semantics identical. Do not send both limit fields.
 </ParamField>
 
-For OpenAI, subsequent tool turns retain assistant `tool_calls` (including `content: null`) and
-the matching tool-result `tool_call_id`. OpenAI and Azure forward `response_format` unchanged;
-other adapters do not currently implement that translation. Schema acceptance and output conformance
-depend on the provider/model and require qualification. Multimodal messages remain outside this contract.
+## Provider field compatibility
+
+| Caller field | OpenAI / Azure | Anthropic / Bedrock Anthropic | Gemini / Vertex | Bedrock Titan |
+|---|---|---|---|---|
+| `temperature` | `temperature` | `temperature` | `generationConfig.temperature` | `textGenerationConfig.temperature` |
+| `top_p` | `top_p` | `top_p` | `generationConfig.topP` | `textGenerationConfig.topP` |
+| Output limit | Original limit field | `max_tokens` | `generationConfig.maxOutputTokens` | `textGenerationConfig.maxTokenCount` |
+| `stop` | `stop` | `stop_sequences` | `generationConfig.stopSequences` | `textGenerationConfig.stopSequences` |
+| `response_format` | Forwarded | `422` | `422` | `422` |
+| `tools`, `tool_choice` | Forwarded | Translated | Translated | `422` |
+| `parallel_tool_calls` | Forwarded | Translated | `422` | `422` |
+
+Request values take precedence over configured provider defaults. If neither the request nor provider
+configuration sets a temperature, the adapter omits it and lets the model choose its default; the
+previous implicit `0.2` is no longer injected. Configure it explicitly if your application depends on
+that value. Anthropic, Gemini, Vertex and Bedrock Anthropic use a 1,024-token fallback when no output
+limit or provider default is supplied. Plan reservations may supply a stricter ceiling. Titan remains
+buffered-only; the other listed mappings apply to buffered and streaming requests.
+
+OpenAI/Azure also forward `seed`, `frequency_penalty`, `presence_penalty`, `logit_bias`, `logprobs`,
+`top_logprobs`, `user`, `reasoning_effort`, `store`, `metadata`, `service_tier`, and legacy
+`functions`/`function_call`. Those fields return `422 unsupported_parameter` on the other adapters.
+Only one completion is supported (`n` omitted or `1`). Audio, modalities and prediction fields return
+`422`; multimodal messages remain outside this text-chat contract. This is a bounded compatibility
+surface, not a promise to forward arbitrary new provider fields. Streaming usage collection is
+controlled by the gateway (`include_usage: true` for OpenAI/Azure).
+
+OpenAI/Azure preserve assistant `tool_calls` (including `content: null`) and the matching tool-result
+`tool_call_id`. Anthropic preserves system-role instructions alongside gateway-injected context.
+Azure forwards the supported fields rather than sending gateway controls such as `providerId` or
+`debug` upstream. The runtime-selected physical model is retained for Vertex/Bedrock fallbacks;
+public aliases are not sent as cloud model identifiers.
+
+The selected provider is checked before semantic-cache lookup and each fallback is checked before
+invocation. An unsupported field stops execution with a typed client error; it is not retried or
+silently stripped to reach another provider. Choose fields supported by every intended fallback.
+Model acceptance, structured-output conformance and cloud IAM remain qualification-specific.
+
 
 ## Headers
 
@@ -93,6 +139,8 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/chat/completions" \
 
 | Code | Meaning |
 | --- | --- |
+| `400` | Invalid field type/range, invalid stop sequences, or both output-limit names supplied. `error.param` identifies the field. |
+| `422` | A known field is unsupported by the selected adapter (`unsupported_parameter`). |
 | `401` | Missing or invalid App credential. |
 | `403` | Model not in the subscription's frozen `allowedModels` snapshot, or provider profile not approved. |
 | `429` | Route quota, rate limit, or cost cap exceeded. |
