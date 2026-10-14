@@ -934,9 +934,9 @@
       ]
     },
     "event": {
-      "reviewedCommit": "aa811d171ef0c29d87ed8ec2d1c9d3bd4bb01738",
-      "reviewedAt": "2026-10-14T00:34:25.963Z",
-      "reason": "Reviewed EventGatewayApp public and private readiness wiring to one PostgresHealthMonitor before router start, its one-second database cache, shutdown rejection and unchanged dependency/ownership limits. Updated Event guide, consume reference, clustering, upgrades and release notes with a scoped HAProxy configuration and handoff procedure. Secured qualification uses one HAProxy 3.2.25 with verified TLS ingress, HTTP backends, two Event JVMs and three Kafka 3.9.2 brokers using SASL_SSL SCRAM-SHA-512; broker/controller links remain private-network plaintext. Balanced produce and a constant-key sticky consume backend keep SSE, long-poll, warm-up and commit together; survivor affinity remains after restart. Proxy retries disabled. 62 checks passed: crash replay, same-build rolling restarts, live SSE and produce during drain, checkpoint forwarding, shared quota, database outage removal and recovery. All 75 acknowledgements observed; 90 deliveries including replay matched both quota counters. Pre-fix baseline reproduced four readiness/admission failures. 68 Java tests and matching build passed. Explicit limits cover HTTP-only partitions requiring old-owner fencing, proxy HA/reload/table loss, cross-host/zone, sustained capacity, mixed versions and zero-error/exactly-once claims. No migration, new runtime/port, automatic owner election or forwarding.",
+      "reviewedCommit": "24f810f9d466c632e89fc458c1aa0018d8dda316",
+      "reviewedAt": "2026-10-14T00:53:20.569Z",
+      "reason": "Reviewed new haproxy/event-proxy-ha.cfg and the secured two-proxy qualification. The same explicit consume-owner address is persisted on every proxy, without a consume backup; only exact produce POST paths enter the balanced backend. Independent sticky-table baseline reproduced two Event sessions/Kafka members, split partition ownership and commit conflict after second-proxy admission and isolated reload. The final profile passed 87 checks against two Event JVMs and three SASL_SSL Kafka 3.9.2 brokers through verified TLS proxies: same member/all partitions across proxy failures/reloads, cold restart of both proxies, encoded consume paths, asymmetric reachability fail-closed, invalid candidate rejection and coordinated Event-owner change. Deliberately lost response replayed from Kafka commits through quiesced node-wide refresh; all 60 acknowledged offsets observed, 66 quota attempts including six unobserved admissions. Prior recovery gap and an intermediate read timeout are retained as limitations/evidence, not zero-error proof. Updated Event, consume, clustering, upgrades and release notes. No Java runtime/migration changes; configuration consistency, fencing and owner changes remain operator-managed. Template environment changes require process replacement; qualification uses rendered files. Excludes director/VIP/DNS HA, cross-host/zone, peer replication, configuration split brain, automatic owner election, mixed versions and sustained capacity.",
       "sources": [
         {
           "path": "engine/src/main/java/com/wasl/integration/engine/eventgateway",
@@ -1006,6 +1006,11 @@
         {
           "path": "studio-control/src/main/java/com/wasl/integration/studio/control/services/eventgateway/ClusterScanner.java",
           "sha256": "9d20334a6da7f558c0441fd36fb2cc6687272d305507701472167f06b6f9e42e",
+          "files": 1
+        },
+        {
+          "path": "haproxy/event-proxy-ha.cfg",
+          "sha256": "8c53b38acc10d626d45bf3ee8b856ebd19148a6e2e81910dce810518ea5ad206",
           "files": 1
         }
       ]
@@ -2745,9 +2750,9 @@
       ]
     },
     "gateway-walkthroughs": {
-      "reviewedCommit": "aa811d171ef0c29d87ed8ec2d1c9d3bd4bb01738",
-      "reviewedAt": "2026-10-14T00:34:25.980Z",
-      "reason": "Reviewed Event produce/consume walkthrough contracts and ingress recovery following shared public/private database readiness. The customer consume reference links the new scoped sticky backend and preserves per-partition checkpoints, confirmed next-offset commits, uncertain-outcome reconciliation and at-least-once replay. All subscription operations retain the same active owner; clients reconnect only after the old session closes, and node rejoin does not cause automatic failback. Generated clients, Studio/Portal UI, App authentication, API shapes, other gateways and deferred Integration Runtime behavior are unchanged. No new browser qualification claimed.",
+      "reviewedCommit": "24f810f9d466c632e89fc458c1aa0018d8dda316",
+      "reviewedAt": "2026-10-14T00:53:20.610Z",
+      "reason": "Reviewed Event consume workflows and new proxy profile links. Reads/SSE/warm-up/commits must reach the same Event owner on every proxy. SSE reconnect replaces the stale node-local reader; a transport switch may encounter reader conflict. Lost responses do not establish receipt or automatically rewind a live session. Retain all partition checkpoints; Last-Event-ID is one-partition only, and full-session recovery from Kafka commits requires quiesced authenticated owner-node client refresh affecting all Event sessions/producers. Never commit past missing work; replay spends quota again. Current Studio/Portal UI, authentication, endpoint API shapes, other gateways and deferred Integration Runtime remain unchanged. No new browser or Java behavior qualification claimed.",
       "sources": [
         {
           "path": "studio-control/src/main/resources/webapp/src/components/APIEditModal.vue",
@@ -2942,7 +2947,7 @@
         "publication",
         "gateway-walkthroughs"
       ],
-      "sha256": "bcf46cccfd0ed70824ec15dd538267598a715cdf26ea65086d5f1b401ca20cb8"
+      "sha256": "05cfdec2e5b877abddff8cc162b628ee6262d9005996964cf41b4160226944d7"
     },
     "api-reference/event/produce": {
       "profiles": [
@@ -3234,7 +3239,7 @@
         "publication",
         "gateway-walkthroughs"
       ],
-      "sha256": "54e78ab65b2702b893778e916964abea477e7ce3f303b603b8a64a52e893b954"
+      "sha256": "d53601fec4e5f8782544994a233c564e545dfa3fe3ee0db3d0a6b9d0473c744e"
     },
     "gateways/mcp": {
       "profiles": [
@@ -3511,7 +3516,7 @@
         "setup",
         "event"
       ],
-      "sha256": "7d6c8c41df0d5416d369ff2f7f0b530251249f5a16d24f35cf22e68021a33d9d"
+      "sha256": "4b7a03eb1684baa265389713316ec66a1533a0ce484777847bee2677376eb333"
     },
     "operations/database": {
       "profiles": [
@@ -3542,7 +3547,7 @@
         "event",
         "audit"
       ],
-      "sha256": "d487bfb6a100bc0205e830c4ceda00918164336922a280064e85028431957516"
+      "sha256": "62d5822fa2b4b0d66d6fc437783331dc2cc424791b459f020e0a3c3125cb0458"
     },
     "operations/fleets": {
       "profiles": [
@@ -4585,7 +4590,7 @@
         "gateway-walkthroughs",
         "audit"
       ],
-      "sha256": "ea3180c342ffe2470fceb691eedfb5269277daa8ce8249e994ef65f7731c7c37",
+      "sha256": "22d30b034cfcabc5d2b49c8b5461ec75277401600f96c375f6c15c3ac43f52b2",
       "contentReviewedCommit": "e0974a8fa853ae9f78d2074463e2b621a81fca6a",
       "contentReviewedAt": "2026-10-12T04:39:59.477Z",
       "contentReviewReason": "Reviewed the merged current-wave contracts and newer main task instructions/captions. Retained role, revision, fleet, consumer, runtime and Preview limits; preserved both sets of valid task/recovery guidance."

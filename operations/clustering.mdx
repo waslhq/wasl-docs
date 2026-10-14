@@ -64,8 +64,11 @@ The local secured three-broker qualification covers one broker failure at a time
 handoffs between two Event JVMs. A separate [HAProxy failover profile](/gateways/event#load-balancer-failover)
 qualifies one TLS proxy with balanced produce and a shared sticky consume backend, crash recovery,
 retained survivor affinity and same-build rolling restart. Use `/__health/ready` for admission.
-Arbitrary round-robin consume routing, proxy HA/reload, HTTP-only partition fencing, separate-host
-availability, mixed binaries and zero-error rollout remain unqualified.
+A separate [multi-proxy profile](/gateways/event#multiple-proxies-and-reloads) uses the same persisted
+consume owner on every proxy. Local tests cover proxy failures and reloads without changing Kafka
+ownership; loss of owner reachability fails closed. Operator-coordinated owner changes require
+quiescence and closing the old session. VIP/director HA, inconsistent proxy configurations, automatic
+Event-owner fencing, separate-host availability, mixed binaries and zero-error rollout remain unqualified.
 
 ## Worker drain
 
