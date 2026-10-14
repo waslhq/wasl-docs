@@ -215,5 +215,19 @@ reassignment preserves that pause until delivery makes room. No schema migration
 Use the [active/passive consume handoff procedure](/gateways/event#replicas-backpressure-and-rolling-restarts).
 Preserve per-partition checkpoints, close the old owner before opening the new one, and reconcile
 unknown writes or commits. Local rolling-restart evidence uses the same build on both nodes and
-does not qualify a mixed-version upgrade or ingress failover. Existing Kafka, PostgreSQL and Redis
+does not qualify a mixed-version upgrade. The separately tested HAProxy profile is described below. Existing Kafka, PostgreSQL and Redis
 availability requirements still apply.
+
+
+## Event load-balancer readiness and failover
+
+Upgrade every Event node to make public `/__health/ready` share the private control probe's
+PostgreSQL readiness check. Older builds can report public readiness while the database is down.
+No migration or new port is required. Configure the proxy to require HTTP `200` from that probe;
+readiness does not certify Kafka or subscription ownership.
+
+Follow the [load-balancer profile and handoff boundaries](/gateways/event#load-balancer-failover).
+Keep produce and consume routing separate, preserve one owner across every subscription operation,
+disable automatic request replay, and retain survivor affinity after a node rejoins. Confirm
+processed commits before removing the old consume route, close the old session, then reconnect.
+Qualify ingress reload/failover separately: loss of the affinity table can change the consume owner.

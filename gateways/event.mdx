@@ -231,8 +231,67 @@ a three-partition topic with replication factor 3 and minimum in-sync replicas 2
 PostgreSQL/Redis. It exercises one broker down at a time, explicit consume handoffs, graceful
 restarts, crash replay, full-buffer recovery and shared quota accounting. Broker/controller
 traffic in that disposable fixture uses PLAINTEXT on an isolated Docker network. This is not
-multi-host/zone, load-balancer, sustained capacity, mixed-version upgrade, zero-error rollout or
+multi-host/zone, sustained capacity, mixed-version upgrade, zero-error rollout or
 exactly-once qualification. Verify those separately for your deployment.
+
+## Load-balancer failover
+
+The public `GET /__health/ready` probe checks PostgreSQL connectivity through the same monitor as
+the private control readiness probe. It returns `503` during drain or database unavailability;
+the monitor caches its database result for one second. Use this probe for ingress admission,
+not `/__health` or `/__health/live`. It does not test Kafka, Redis, subscription ownership or
+end-to-end delivery. Keep control ports private.
+
+A locally qualified HAProxy profile terminates TLS at the edge, balances produce requests and
+uses a separate sticky backend for consume. SSE, long-poll, warm-up and commit must select the
+**same** backend for a tenant/fleet/subscription. IP affinity and separate routing rules for reads
+and commits do not establish that property. Preserve the tenant/fleet Host and headers, App key,
+`Last-Event-ID`, streaming responses and heartbeats. Set proxy timeouts above the selected
+long-poll and SSE heartbeat intervals.
+
+For one explicitly scoped consume backend, the relevant HAProxy settings are:
+
+```text
+backend event_consume
+    mode http
+    balance first
+    stick-table type integer size 1
+    stick on int(1)
+    retries 0
+    option httpchk
+    http-check send meth GET uri /__health/ready ver HTTP/1.1 hdr Host tenant.fleet.example.net
+    http-check expect status 200
+    server event_a event-a:8091 check inter 500ms fall 2 rise 2
+    server event_b event-b:8091 check inter 500ms fall 2 rise 2
+```
+
+This is a routing excerpt, not a complete ingress configuration. Supply TLS, timeouts, private
+backend addresses and frontend rules selecting this backend for **all** of its consume operations.
+The constant key pins every request routed here to one owner. Use a separately scoped backend
+when subscriptions need independent placement. The table has no expiry, so an idle period does
+not trigger failback. A healthy returning node serves produce while consumption stays on the
+survivor. Proxy restart/reload or table loss can lose that routing state; coordinate such changes
+with the same checkpoint-and-close procedure as an Event node handoff. Multiple independent
+proxies need coordinated ownership and are outside this qualification.
+
+Disable automatic proxy retries for Event requests, including POST produce and commit. A lost
+response can hide a completed operation. Reconcile uncertain outcomes before retrying. Clients
+must tolerate connection failures and temporary `503` responses while health checks and Kafka
+assignment converge; a live SSE connection cannot migrate between nodes.
+
+For a planned restart, pause new reads and confirm processed checkpoints on the current owner
+**before** removing its consume route. Let the old session close before reconnecting through the
+proxy. Do not immediately fail back when that node restarts. A failed HTTP probe alone does not
+prove that its Kafka consumer stopped: fence or stop the old owner for a network partition or
+HTTP-only fault before opening the replacement. Wasl does not elect or fence an HTTP consume owner.
+
+The load-balancer fixture uses one HAProxy 3.2 instance, verified TLS ingress, two Event JVMs and
+three Kafka 3.9.2 brokers with SCRAM-SHA-512 over TLS. It covers abrupt owner death, replay,
+retained survivor affinity, same-build rolling restarts with live SSE, produce during drain,
+partition checkpoint forwarding, quota accounting and PostgreSQL readiness removal/recovery.
+Proxy-to-Event traffic is HTTP on the local test host; broker/controller links use PLAINTEXT on
+an isolated Docker network. It does not qualify proxy HA/reload, network partition fencing,
+separate hosts/zones, sustained capacity, mixed binaries, zero-error rollout or exactly-once delivery.
 
 ## Generated clients
 
