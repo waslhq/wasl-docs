@@ -83,6 +83,11 @@ limits never evict unresolved evidence. Read [audit delivery and recovery](/secu
 
 | Variable | Purpose |
 | --- | --- |
+| `WASL_AI_REQUEST_TIMEOUT_MS` | Shared AI execution/delivery budget in milliseconds; default `120000`. Includes retries, fallback and active streams; begins after inbound body parsing. |
+| `WASL_AI_MAX_CONCURRENT_REQUESTS` | Node-local global AI compatibility admission ceiling; default `256`. |
+| `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_TENANT` | Authorized route executions per tenant on this node, across credentials/routes/fleets; default `32`. |
+| `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_PROVIDER` | Active primary chat/embedding calls and streams per vendor type across tenants on this node; default `64`. |
+| `WASL_AI_STREAM_IDLE_TIMEOUT_MS` | Upstream streaming read-idle timeout; default `60000`. Does not renew the shared request deadline. |
 | `WASL_AI_EGRESS_ALLOWLIST` | Approved AI provider destinations. |
 | `WASL_MCP_EGRESS_ALLOWLIST` | Approved external MCP destinations; intentionally separate from AI. |
 | `WASL_AI_ALLOW_INSECURE_EGRESS` / `WASL_AI_ALLOW_PRIVATE_EGRESS` | Explicit development/exception controls; review before use. |
@@ -131,3 +136,12 @@ private/loopback destinations. For a saved fleet URL of `http://localhost:8092`,
 `localhost` before starting Studio, then restart Studio. Use `127.0.0.1` if that is the URL's host.
 This allowance is independent of provider egress controls and Portal AI proxy base-URL approval.
 See [Connect an AI application](/tutorials/ai-application) for the end-to-end check.
+
+### AI execution budgets
+
+The deadline and three concurrency settings require positive integers and a runtime restart.
+Capacity denial is immediate `429` with `Retry-After: 1`; deadline expiry is
+`504 request_deadline_exceeded` before commitment and aborts delivery after commitment. Limits
+are node-local and independent of shared token/cost/request quotas. Keep finite edge upload/idle
+and dependency timeouts; cancellation is cooperative. See [AI request limits](/gateways/ai#deadlines-and-concurrent-requests)
+for exact scopes, cleanup and Preview boundaries.

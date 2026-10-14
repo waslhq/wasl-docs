@@ -266,3 +266,37 @@ and Event session after each proxy returns. The example limits old-worker draini
 SSE clients must reconnect if cut. Changing owner requires pausing reads across all proxies,
 confirming processed commits, closing/fencing the previous owner, and updating every proxy before
 reads resume. A proxy-local HTTP failure is not authority to select a new Event owner.
+
+
+## AI accounting and shared-state recovery
+
+Upgrade every AI Gateway replica, its matching core libraries and any standalone audit replay CLI.
+No new database migration is required; the existing AI audit, hash-chain and governed ledger schema
+must already be installed. Older replicas retain the weighted-routing outage behavior and the audit
+spool overwrite/settlement gaps. Older replayers can discard new settlement metadata, so do not use
+them on a volume containing new recovery records. Keep replica spools on separate persistent volumes.
+
+After upgrade, verify Redis fail-closed rejection and recovery, then recover a bounded database-outage
+record and check its audit, allowed usage and reservation release together. New receipts use the
+same timestamp precision as stored audit rows. Historical duplicate/mismatched receipts and missing
+or overwritten evidence are not repaired automatically. Legacy JSONL records still replay their
+audit row but lack the linkage needed to finish an old reservation automatically.
+
+See [AI accounting recovery](/operations/ai-investigation#recover-accounting-after-a-database-interruption)
+for verification and remaining durability limits. The local rolling-restart profile uses the same
+build on both nodes; qualify mixed-version and production-ingress rollout separately.
+
+## AI route release scopes
+
+The AI extension reuses migration 111; no new migration is required. Upgrade every Studio instance
+before configuring typed AI rules under **Users → Release access**. Older Studio binaries ignore
+AI scope admission and cannot parse the new rules. Existing bundle rules remain unchanged and do
+not grant AI actions, including wildcard bundle rules. Users already in scoped mode need explicit
+AI permissions; users in role mode retain their current role access.
+
+Export policies before rollback and coordinate all Studio replicas. Do not discard AI rules to make
+an older binary accept a policy. Verify permitted and denied route/action/fleet combinations using
+the user's own session, including final submission after permission revocation. Route deletion now
+requires removing all authoritative AI fleet deployments first. Generic deployed AI placement
+requires an exact positive revision and the same provider/evaluation prerequisites as route release.
+See [AI release permissions](/security/tenant-rbac#ai-route-release-access-bounded-preview).

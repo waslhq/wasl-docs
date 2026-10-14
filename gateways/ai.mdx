@@ -23,6 +23,70 @@ audio, realtime, batch/files, and fine-tuning are outside the current surface. P
 qualification evidence for specific tested provider/model combinations; Azure OpenAI, Vertex, and Bedrock remain Preview until
 their contracts are qualified. Confirm the installed build and provider/model capability before selecting a model.
 
+## SDK and provider qualification
+
+The tested Python client is **`openai==2.45.0`**. Its deterministic WASL checks cover chat and
+stream usage, entitled model listing, typed client errors, OpenAI structured-output parsing,
+embeddings and Preview Responses. Parallel tool calls, streamed argument assembly and matching
+tool-result conversations are checked through the OpenAI, Anthropic and Gemini adapters using
+mock upstreams. This does not establish compatibility with every SDK version or schema.
+
+Live evidence is separate. The reviewed October 12, 2026 protected baseline tested
+`gpt-4.1-mini-2025-04-14`, `claude-haiku-4-5-20251001`, and `gemini-3.5-flash` for chat, streaming
+and tool calls. An October 14 local OpenAI check additionally passed a small structured schema and
+tool-result follow-up. These results do not qualify a later release automatically: obtain the full
+protected provider result and pinned SDK result for your release candidate. Live embeddings,
+other model families, cloud IAM and a combined live-provider SDK matrix need separate evidence.
+
+Discovery and a successful Studio provider test do not replace deployed consumer qualification.
+See [provider evidence](/governance/ai-providers#qualification-evidence) and
+[the pinned Python example](/api-reference/ai/chat-completions#python-client).
+
+## Choose models consumers can list and use
+
+This configuration is under **Publish → Products**, rather than the route's provider picker. The
+**AI Routes** page includes **Configure model access in Products** as a shortcut.
+
+1. Open an **AI Gateway Product** and choose **Edit Product**. Under **Published AI models**, use **Add Model**
+   to add a deployed route on the intended fleet and assign its **Public model ID**, such as `support-chat`.
+2. In each Plan, use **Consumer model access** to select the public IDs that its subscribers may list
+   and use. Empty selection means every alias published by that Product; it does not deny all access.
+3. Use **Backing provider models (advanced)** when the route must also be restricted to particular
+   physical provider/profile models. This does not publish a model or change its public ID. If this
+   picker is empty, refresh model discovery under **Design → AI Providers**.
+
+4. Save and activate the Product/Plan, then approve the App subscription. Existing subscriptions
+   retain their frozen Plan terms; use the supported subscription renewal/access workflow to adopt
+   changed terms and verify the result with that App's credential.
+5. Call `GET /v1/models` with the credential. Send an entitled ID as `model` to chat or embeddings.
+   Unknown and non-entitled IDs both return `404 model_not_found`. Listing an entitled alias does
+   not guarantee provider readiness or that every backing-model restriction will pass.
+
+Cancelling Product edits restores the saved model publications and Plan controls.
+
+Provider discovery lists upstream capabilities for operators; it does not expose those models to
+end users. Use App authentication for the consumer governance described here. An explicitly public,
+auth-disabled route is outside the App/Plan entitlement boundary.
+
+## Operator release permissions
+
+An administrator can restrict route editing, evaluation review and fleet release actions through
+[Users → Release access](/security/tenant-rbac#ai-route-release-access-bounded-preview). Deploy,
+promotion, rollback and emergency undeploy are separate permissions. Bundle scope rules do not
+apply to AI routes. Release preflight and submission read current permissions, alongside the
+existing provider and evaluation gates. Product/Plan model access remains a separate authority.
+
+## Readiness and outbound connectivity
+
+Use public `GET /__health/ready` for load-balancer readiness and keep control port `8192` private.
+The public and private readiness checks use the same PostgreSQL monitor: an unavailable database
+returns `503`, including DB-less development startup. Liveness is separate and does not establish
+readiness. This check does not certify provider health or every deployed route.
+
+AI outbound HTTP now uses direct connections and ignores ambient JVM proxies. Review direct
+network reachability and [egress configuration](/security/egress#ai-gateway-transport), then restart
+all AI Gateway replicas after upgrading. No migration is required for these fixes.
+
 ## Call shape
 
 ```bash
@@ -41,6 +105,71 @@ curl -s "${AI_BASE_URL}/chat/completions" \
 For chat completions, set `"stream": true` or request `Accept: text/event-stream` for OpenAI `chat.completion.chunk`
 SSE frames. Provider-native shapes are translated server-side; metadata such as correlation ID,
 route, provider, fallback, and cost is exposed in `X-WASL-*` response headers.
+
+Per-request sampling, stop sequences and output limits now follow the same
+[chat field contract](/api-reference/ai/chat-completions) in buffered and streaming calls.
+Explicit request values override provider defaults while plan reservations retain their output
+bounds. Check that every intended fallback supports the fields your client sends; unsupported
+adapter fields return an explicit client error.
+
+## Deadlines and concurrent requests
+
+AI requests have one execution budget: `WASL_AI_REQUEST_TIMEOUT_MS`, **120000 ms** by default.
+It covers policy/provider work, retries and backoff, fallback, embedding inputs, buffered Responses
+MCP turns, and streamed delivery. Active chunks do not reset it. Before response commitment,
+expiry returns `504` with `error.code: request_deadline_exceeded`; after commitment the response is
+aborted. Treat a stream without its expected terminal event as incomplete.
+
+The gateway cancels work when Jetty observes a client failure or the deadline expires. A silent
+HTTP/1 stream may not expose a disconnect until the next write or transport failure; the request
+deadline still bounds it. Cancellation interrupts
+execution, closes tracked provider connections, and prevents subsequent attempts. Unwritten stream
+bodies also release their slots and reservations. Observed partial usage remains accounted;
+disconnecting does not prove the provider stopped inference or cancelled its charges.
+
+Each replica also enforces immediate admission ceilings:
+
+| Environment variable | Default | Scope / overload code |
+|---|---:|---|
+| `WASL_AI_MAX_CONCURRENT_REQUESTS` | 256 | Global compatibility executions; `gateway_concurrency_limit` |
+| `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_TENANT` | 32 | Authorized route executions for one tenant across credentials, routes and fleets; `tenant_concurrency_limit` |
+| `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_PROVIDER` | 64 | Active primary chat/embedding calls and streams for one provider vendor type, across tenants; `provider_concurrency_limit` |
+
+Saturation returns `429` and `Retry-After: 1` without queuing. Use bounded backoff with jitter.
+Tenant admission follows authorization and precedes quota reservation. A provider slot lasts for
+one attempt or stream; request/tenant slots remain occupied through stream cleanup or buffered
+HTTP completion. Changing App credentials does not give a tenant a new allowance.
+
+These are node-local ceilings. Replicas multiply capacity; there is no fleet-wide semaphore or
+weighted fairness guarantee. Shared request/token/cost quotas remain separate. Model catalog and
+other compatibility control reads use the global budget but do not acquire route tenant/provider
+slots. Auxiliary guard/RAG calls share the deadline, but are outside the primary-provider ceiling.
+All four settings require positive integers and a restart of every affected AI replica. No schema
+migration is required.
+
+The budget starts after the inbound body has been read and parsed. Keep finite edge/Jetty upload
+and idle limits. Cancellation is cooperative: JDBC/native/custom work that ignores interruption
+can delay completion and cleanup, so dependency timeouts still matter. Preview background work
+gets a fresh admitted budget at execution; queue wait and completion callbacks are outside it.
+This change does not promote Preview features or certify production-ingress capacity.
+
+## Replicas and recovery
+
+Use shared PostgreSQL and Redis with `GATEWAY_CLUSTER_MODE=true` on every replica. With
+`AI_GATEWAY_FALLBACK_MODE=FAIL_CLOSED`, unavailable Redis circuit reads or weighted routing counters
+reject provider admission with `503 shared_state_unavailable`. A recovered backend is retried on
+subsequent requests; restarting every replica is unnecessary. Optional cache misses and the
+node-local concurrency ceilings remain separate.
+
+Drain a replica from ingress before stopping it, keep another ready replica serving, then restore
+traffic after the replacement is ready. Disable automatic replay of inference POSTs at ingress.
+A disconnected stream is incomplete, and a provider may still charge for it. Keep a persistent,
+private `WASL_DATA_ROOT` for each replica so database-outage accounting can survive its restart.
+See [accounting recovery](/operations/ai-investigation#recover-accounting-after-a-database-interruption).
+
+The local two-replica profile uses one build, a deterministic provider and a simple HTTP ingress.
+It does not qualify mixed versions, a production TLS/HTTP2 ingress, cross-host availability,
+Redis data loss, a sustained soak or provider invoices. Verify those boundaries for your deployment.
 
 ## Operator order
 

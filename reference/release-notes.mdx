@@ -8,6 +8,84 @@ icon: "clock-rotate-left"
 
 This documentation set describes the current Wasl development implementation. It is not a numbered supported-release archive. Record your installed build and runtime versions, and use [version compatibility](/reference/versioning) before following new behavior.
 
+## AI Gateway provider and SDK qualification: October 14, 2026
+
+The qualification lane pins OpenAI Python `2.45.0` and now checks catalog entitlement, typed client
+errors, structured output and parallel tool-result conversations through deterministic adapters.
+The live October 14 OpenAI probe passed five bounded contracts. The reviewed three-provider baseline
+is from October 12; a later release still requires fresh full protected provider evidence and its
+pinned SDK result. Independent security sign-off remains separate. See
+[the exact scope](/gateways/ai#sdk-and-provider-qualification) and [Python usage](/api-reference/ai/chat-completions#python-client).
+These changes strengthen test evidence and documentation; they do not expand Preview support or
+require a database migration.
+
+## AI Gateway release access and model configuration: October 14, 2026
+
+**Users → Release access** now supports explicit AI route/action/fleet rules alongside bundle rules.
+The permissions distinguish editing, deletion, evaluation review, deploy, promotion, rollback and
+undeploy; existing evaluation independence remains enforced. Current permissions are checked by
+preflight, final submission and generic AI placement. An older revision also requires rollback
+permission. Deleting a route requires removing its AI fleet deployments first.
+
+Upgrade all Studio replicas before configuring AI rules. No new migration is required beyond 111.
+Bundle rules do not grant AI access; existing scoped users need explicit AI rules. Independent
+release approval and machine principals remain separate. See
+[release access](/security/tenant-rbac#ai-route-release-access-bounded-preview).
+
+The AI Routes page now links to **Publish → Products**, where **Published AI models**, Plan
+**Consumer model access**, and **Backing provider models (advanced)** configure the existing
+consumer catalog and invocation restrictions. This adds navigation guidance; provider discovery
+and consumer model exposure remain separate controls.
+
+## AI Gateway replica resilience and accounting: October 14, 2026
+
+AI audit recovery preserves separate outage/quarantine batches and can finish a failed commercial
+ledger settlement from retained reservation and token metadata. Lost commit acknowledgements no
+longer trigger a second unchained insert; new live/replayed receipt IDs match stored audit timestamp
+precision. Terminal fallback writes preserve usage when request cancellation is already signalled.
+Redis-backed weighted routing and circuit reads fail closed under the configured fail-closed mode,
+and circuit reads resume after recovery.
+
+Upgrade all AI runtimes and replay tools together; no new migration is required. Review
+[recovery steps and limits](/operations/ai-investigation#recover-accounting-after-a-database-interruption).
+Local two-replica failure tests do not establish production ingress capacity, hard-crash billing
+completeness, persistent-volume recovery or cloud-provider invoice reconciliation.
+
+## AI Gateway deadlines and admission: October 14, 2026
+
+AI execution now has a shared 120-second default budget across policy/provider work, retries,
+fallback, embedding inputs, Responses MCP turns and streamed delivery. Observed client failures
+cancel active work; abandoned response bodies release their resources. Before commitment, expiry
+returns `504 request_deadline_exceeded`; committed delivery is aborted.
+
+Node-local global, tenant and provider-vendor admission ceilings default to 256, 32 and 64.
+Saturation returns `429` with `Retry-After: 1`; shared quotas remain separate. Review
+[scope and configuration](/gateways/ai#deadlines-and-concurrent-requests), then restart affected
+runtimes after upgrade. No migration is required. Inbound upload and dependency timeouts remain
+necessary; cooperative cancellation is not provider billing reversal or production capacity certification.
+
+## AI Gateway request-field compatibility: October 14, 2026
+
+Chat adapters now honor caller temperature, nucleus sampling, stop sequences and either output-limit
+name consistently, including streaming. Plan admission recognizes `max_completion_tokens` and retains
+the enforced ceiling. Direct Anthropic keeps system-role instructions; Azure filters gateway control
+fields; Vertex/Bedrock keep the runtime-selected physical model. Known unsupported adapter fields
+return typed `400`/`422` errors instead of silent omission. Only `n: 1` is supported.
+
+Restart AI Gateway replicas after upgrade; no schema migration is required. If you relied on an
+adapter's implicit temperature `0.2`, set it explicitly: absent sampling controls now use model defaults.
+Review client fields and heterogeneous fallbacks using the [field matrix](/api-reference/ai/chat-completions).
+These local regression fixes do not promote Preview providers or certify new model combinations.
+
+## AI Gateway transport, request fidelity and readiness: October 14, 2026
+
+AI outbound HTTP and the default Responses MCP client now ignore ambient JVM proxies. OpenAI
+requests preserve tool conversation IDs/history and `response_format`. Public readiness now checks
+PostgreSQL using the control endpoint's monitor. Restart all AI replicas and provide reviewed direct
+egress reachability if the previous deployment used a proxy. No schema migration is required. These
+fixes do not extend cloud-provider qualification or remove Preview limits. See [AI Gateway](/gateways/ai),
+[chat request boundaries](/api-reference/ai/chat-completions) and [egress](/security/egress#ai-gateway-transport).
+
 ## Event audit transaction isolation: October 14, 2026
 
 Event audit writes now borrow independent database connections. This fixes overlapping SSE

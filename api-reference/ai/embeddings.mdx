@@ -50,11 +50,21 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/embeddings" \
 | Code | Meaning |
 | --- | --- |
 | `401` | Missing or invalid App credential. |
-| `403` | Model not in the subscription's allowed model snapshot, or not qualified for embeddings. |
+| `403` | Backing model violates the subscription's Plan restriction or another governance check denies the call. |
 | `429` | Route quota, rate limit, or cost cap exceeded. |
 
 ## Notes
 
-- Embeddings support is qualification-specific; check the owner's capability matrix before
-  selecting a model.
+- OpenAI embedding parsing is covered by the pinned SDK against a deterministic upstream.
+  Live embeddings and Gemini embeddings remain separately unqualified. Check the owner's
+  [provider evidence](/gateways/ai#sdk-and-provider-qualification) before selecting a model.
+  Listing an entitled alias does not certify the provider/model's embedding behavior.
 - See [AI governance](/governance/ai-governance) for the evidence and lifecycle model.
+
+## Execution budget and overload
+
+The [shared AI deadline and admission limits](/gateways/ai#deadlines-and-concurrent-requests)
+apply to this endpoint. Deadline expiry before commitment returns `504` with
+`error.code: request_deadline_exceeded`. Capacity saturation returns `429`, `Retry-After: 1`, and
+`gateway_concurrency_limit`, `tenant_concurrency_limit`, or `provider_concurrency_limit`.
+Tenant limits span App credentials and routes on the same replica; they are independent of quotas.
