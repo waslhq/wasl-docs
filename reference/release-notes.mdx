@@ -8,6 +8,14 @@ icon: "clock-rotate-left"
 
 This documentation set describes the current Wasl development implementation. It is not a numbered supported-release archive. Record your installed build and runtime versions, and use [version compatibility](/reference/versioning) before following new behavior.
 
+## Event audit transaction isolation: October 14, 2026
+
+Event audit writes now borrow independent database connections. This fixes overlapping SSE
+open/close audits leaving an idle transaction that could block another replica's audit write and
+cause a request timeout after reconnect. The existing Event database pool also serves these audit
+transactions. See [diagnosis](/gateways/event#request-timeout-after-reconnect) and
+[rollout requirements](/operations/deployment-upgrades#event-audit-transaction-isolation).
+
 ## Event proxy HA and reload: October 14, 2026
 
 A new scoped HAProxy configuration keeps every proxy on one persisted Event consume owner,

@@ -2,9 +2,9 @@
   "version": 1,
   "profiles": {
     "platform": {
-      "reviewedCommit": "33973685ee962dcb4f2f2b15ec3ef437a63d3737",
-      "reviewedAt": "2026-10-13T11:37:05.383Z",
-      "reason": "Reviewed the only shared environment change: WASL_EVENT_DB_POOL_SIZE adds the separate Event consume quota reservation pool, default 4 and valid range 1–256. Updated environment reference, database operations, Event guide/reference, upgrade notes, tutorial and release notes. Existing ports, runtime selection, tenant resolution, credentials, TLS/egress and other gateway configuration are unchanged. The Event reservation scope and rollout limits are documented separately.",
+      "reviewedCommit": "8eff65f4b186a45bd232ae7e68a779b4f10bb702",
+      "reviewedAt": "2026-10-14T01:34:02.595Z",
+      "reason": "Reviewed .env.example change: only the WASL_EVENT_DB_POOL_SIZE comment expands its purpose to independent Event audit transactions plus consume quota reservations. The default remains 4 and range 1–256. No runtime ports, schema migration, architecture boundary, or other configuration values changed. Updated the environment and Event rollout guidance.",
       "sources": [
         {
           "path": "pom.xml",
@@ -13,7 +13,7 @@
         },
         {
           "path": ".env.example",
-          "sha256": "d3cd323dd4ece67ed0c903396482e2cb22a247148daaf34e64d4d04fc43d2a63",
+          "sha256": "b40c77a9f473984d8b6a82dd67399d08535eb49f2bf049eb098aa9482dc2c7dc",
           "files": 1
         },
         {
@@ -34,13 +34,13 @@
       ]
     },
     "setup": {
-      "reviewedCommit": "33973685ee962dcb4f2f2b15ec3ef437a63d3737",
-      "reviewedAt": "2026-10-13T11:37:05.392Z",
-      "reason": "Reviewed Event consume pool configuration against installation, prerequisite, verification, production and clustering guidance. Added the setting to the environment reference and database guidance; rollout requires matching Event replicas and retained counters, with no new migration or runtime/port. Existing setup commands, Redis cluster contract and safety gates remain unchanged.",
+      "reviewedCommit": "8eff65f4b186a45bd232ae7e68a779b4f10bb702",
+      "reviewedAt": "2026-10-14T01:34:02.607Z",
+      "reason": "Reviewed the .env.example comment for WASL_EVENT_DB_POOL_SIZE and Event startup/shutdown wiring. This existing pool now also supplies Event audit connections; default and range are unchanged, no new secret or migration is required. Existing setup workflows remain valid; all Event replicas require restart to adopt the fix.",
       "sources": [
         {
           "path": ".env.example",
-          "sha256": "d3cd323dd4ece67ed0c903396482e2cb22a247148daaf34e64d4d04fc43d2a63",
+          "sha256": "b40c77a9f473984d8b6a82dd67399d08535eb49f2bf049eb098aa9482dc2c7dc",
           "files": 1
         },
         {
@@ -934,9 +934,9 @@
       ]
     },
     "event": {
-      "reviewedCommit": "24f810f9d466c632e89fc458c1aa0018d8dda316",
-      "reviewedAt": "2026-10-14T00:53:20.569Z",
-      "reason": "Reviewed new haproxy/event-proxy-ha.cfg and the secured two-proxy qualification. The same explicit consume-owner address is persisted on every proxy, without a consume backup; only exact produce POST paths enter the balanced backend. Independent sticky-table baseline reproduced two Event sessions/Kafka members, split partition ownership and commit conflict after second-proxy admission and isolated reload. The final profile passed 87 checks against two Event JVMs and three SASL_SSL Kafka 3.9.2 brokers through verified TLS proxies: same member/all partitions across proxy failures/reloads, cold restart of both proxies, encoded consume paths, asymmetric reachability fail-closed, invalid candidate rejection and coordinated Event-owner change. Deliberately lost response replayed from Kafka commits through quiesced node-wide refresh; all 60 acknowledged offsets observed, 66 quota attempts including six unobserved admissions. Prior recovery gap and an intermediate read timeout are retained as limitations/evidence, not zero-error proof. Updated Event, consume, clustering, upgrades and release notes. No Java runtime/migration changes; configuration consistency, fencing and owner changes remain operator-managed. Template environment changes require process replacement; qualification uses rendered files. Excludes director/VIP/DNS HA, cross-host/zone, peer replication, configuration split brain, automatic owner election, mixed versions and sustained capacity.",
+      "reviewedCommit": "8eff65f4b186a45bd232ae7e68a779b4f10bb702",
+      "reviewedAt": "2026-10-14T01:34:02.571Z",
+      "reason": "Reviewed the secured-Kafka reproduction of the earlier 34-check timeout: replacement SSE connected, then batch produce timed out waiting for headers; PostgreSQL showed an audit_chain_heads write blocked by an idle transaction. EventGatewayApp now passes the independent Event governance DataSource to AuditLogService instead of the shared catalog connection. Each audit transaction owns its borrowed connection; the existing WASL_EVENT_DB_POOL_SIZE pool also serves consume reservations. No shared fallback on pool failure. Reviewed shutdown ordering, best-effort audit/drop metrics, unchanged Kafka/proxy timeouts, no migration and all-replica restart requirements. The actual entry-point factory regression forces concurrent stream audit transactions on distinct PostgreSQL backends and verifies autocommit, receipts, chain integrity and lock release. Sixty Java tests passed. Ten secured reconnect cycles passed with an intact 190-row audit chain; a separate reload checkpoint received a proxy HTTP 503, retained as a qualification limitation rather than hidden or called zero-error success. The final run passed all 226 checks across ten cycles, observed all 141 acknowledged offsets, accounted for 147 quota attempts including deliberate replay, and verified all 190 audit rows; owned fixtures were removed. Updated diagnosis, consume reference, environment, upgrade, audit and release guides. Existing owner placement, replay/quota boundaries and uncertain produce reconciliation remain unchanged.",
       "sources": [
         {
           "path": "engine/src/main/java/com/wasl/integration/engine/eventgateway",
@@ -945,7 +945,7 @@
         },
         {
           "path": "engine/src/main/java/com/wasl/integration/engine/EventGatewayApp.java",
-          "sha256": "b2da7369827db1041d9efbaf8731f0f04a4a2a16e4de769c7711e406631f0598",
+          "sha256": "47e19a779ffd97a01e1f24bd45c868143d160f88766a2d253ee0c88afa7f87c4",
           "files": 1
         },
         {
@@ -1619,9 +1619,9 @@
       ]
     },
     "logs": {
-      "reviewedCommit": "33973685ee962dcb4f2f2b15ec3ef437a63d3737",
-      "reviewedAt": "2026-10-13T11:37:05.395Z",
-      "reason": "Reviewed .env.example change against log export, logs/alerts, missing-observability and runbook pages: only the Event consume DB pool setting was added. Sink names, runtime prefixes, retry/backoff, spool, dead-letter, log settings and recovery remain unchanged; no logging page edit is warranted.",
+      "reviewedCommit": "8eff65f4b186a45bd232ae7e68a779b4f10bb702",
+      "reviewedAt": "2026-10-14T01:34:02.613Z",
+      "reason": "Reviewed the only watched .env.example change: Event governance pool scope. Structured log export sink, retry, dead-letter and logging configuration are unchanged. Event audit database transaction failures retain the existing audit-drop counter; they are distinct from structured log export and Studio journal recovery.",
       "sources": [
         {
           "path": "analytics/src/main/java/com/wasl/integration/analytics/export",
@@ -1635,15 +1635,15 @@
         },
         {
           "path": ".env.example",
-          "sha256": "d3cd323dd4ece67ed0c903396482e2cb22a247148daaf34e64d4d04fc43d2a63",
+          "sha256": "b40c77a9f473984d8b6a82dd67399d08535eb49f2bf049eb098aa9482dc2c7dc",
           "files": 1
         }
       ]
     },
     "audit": {
-      "reviewedCommit": "9e5f79db06bd9e1cedd4890030998433727f0951",
-      "reviewedAt": "2026-10-13T03:15:01.340Z",
-      "reason": "Reviewed timeout outcome fields added to governed Event produce audit details; updated audit-incident guide. EVENT_PRODUCE_FAILED means failed acknowledgement wait, not proven broker rejection. Studio wiring only adds an AsyncAPI lookup; UTC handling, durable journal, retention, receipts, admin retrieval and other security behavior are unchanged.",
+      "reviewedCommit": "8eff65f4b186a45bd232ae7e68a779b4f10bb702",
+      "reviewedAt": "2026-10-14T01:34:02.590Z",
+      "reason": "Reviewed AuditLogService transaction ownership and EventGatewayApp audit wiring. Event borrows independent connections from its existing governance pool and preserves synchronous best-effort writes plus event_gateway_audit_dropped; it does not gain the Studio durable journal. The AuditLogService source edit itself corrects an obsolete comment claiming there is no transaction. Historical missing/divergent rows are not repaired. The customer audit and upgrade pages distinguish the Event behavior and direct operators to verification. Added the Event entry point to this profile so future audit wiring changes trigger review.",
       "sources": [
         {
           "path": "studio-control/src/main/java/com/wasl/integration/studio/control/controllers/security/AuditLogController.java",
@@ -1652,7 +1652,7 @@
         },
         {
           "path": "engine/src/main/java/com/wasl/integration/engine/auth/AuditLogService.java",
-          "sha256": "521d54dddbf43e10a6a06d55b11d665d4e7c5414d4f6972c948445c86c16bcf2",
+          "sha256": "b1dc6a67f96d99ad7dbfe594bbc886953cad57e59e151cc9c6bf6ca901acc6fa",
           "files": 1
         },
         {
@@ -1688,6 +1688,11 @@
         {
           "path": "studio-control/src/main/java/com/wasl/integration/studio/control/services/ReleaseScopeService.java",
           "sha256": "ceec7ba7ca711ebdab982b6f942a6f7748240fd22969c43c29f8d9c3a6da2947",
+          "files": 1
+        },
+        {
+          "path": "engine/src/main/java/com/wasl/integration/engine/EventGatewayApp.java",
+          "sha256": "47e19a779ffd97a01e1f24bd45c868143d160f88766a2d253ee0c88afa7f87c4",
           "files": 1
         }
       ]
@@ -2750,9 +2755,9 @@
       ]
     },
     "gateway-walkthroughs": {
-      "reviewedCommit": "24f810f9d466c632e89fc458c1aa0018d8dda316",
-      "reviewedAt": "2026-10-14T00:53:20.610Z",
-      "reason": "Reviewed Event consume workflows and new proxy profile links. Reads/SSE/warm-up/commits must reach the same Event owner on every proxy. SSE reconnect replaces the stale node-local reader; a transport switch may encounter reader conflict. Lost responses do not establish receipt or automatically rewind a live session. Retain all partition checkpoints; Last-Event-ID is one-partition only, and full-session recovery from Kafka commits requires quiesced authenticated owner-node client refresh affecting all Event sessions/producers. Never commit past missing work; replay spends quota again. Current Studio/Portal UI, authentication, endpoint API shapes, other gateways and deferred Integration Runtime remain unchanged. No new browser or Java behavior qualification claimed.",
+      "reviewedCommit": "8eff65f4b186a45bd232ae7e68a779b4f10bb702",
+      "reviewedAt": "2026-10-14T01:34:02.587Z",
+      "reason": "Reviewed Event request lifecycle and recovery instructions against the pooled audit wiring and secured-Kafka evidence. Distinguish a client socket timeout on batch produce after SSE connects from HTTP 503 reconnect_seek_timeout. Keep all processed partition checkpoints, reconcile uncertain writes, restart every Event replica via quiesced owner procedures, and verify retained audit chains without promising repair. Studio and Portal authoring, authentication, other gateway journeys, and deferred Integration Runtime behavior are unchanged.",
       "sources": [
         {
           "path": "studio-control/src/main/resources/webapp/src/components/APIEditModal.vue",
@@ -2826,7 +2831,7 @@
         },
         {
           "path": "engine/src/main/java/com/wasl/integration/engine/EventGatewayApp.java",
-          "sha256": "b2da7369827db1041d9efbaf8731f0f04a4a2a16e4de769c7711e406631f0598",
+          "sha256": "47e19a779ffd97a01e1f24bd45c868143d160f88766a2d253ee0c88afa7f87c4",
           "files": 1
         },
         {
@@ -2947,7 +2952,7 @@
         "publication",
         "gateway-walkthroughs"
       ],
-      "sha256": "05cfdec2e5b877abddff8cc162b628ee6262d9005996964cf41b4160226944d7"
+      "sha256": "e6d8d660d75e6bb6e6aef89da0879f1b3d64bca2bd42c7c6c190bd575219670f"
     },
     "api-reference/event/produce": {
       "profiles": [
@@ -3239,7 +3244,7 @@
         "publication",
         "gateway-walkthroughs"
       ],
-      "sha256": "d53601fec4e5f8782544994a233c564e545dfa3fe3ee0db3d0a6b9d0473c744e"
+      "sha256": "8f6009a883258c18e7af97a48b70cf48fc412253de5055a56e8a6806c47f550f"
     },
     "gateways/mcp": {
       "profiles": [
@@ -3547,7 +3552,7 @@
         "event",
         "audit"
       ],
-      "sha256": "62d5822fa2b4b0d66d6fc437783331dc2cc424791b459f020e0a3c3125cb0458"
+      "sha256": "954701dd296caa228d2d04e90797acbc25a259a3b5e4456fae956a0fdd9b1d4c"
     },
     "operations/fleets": {
       "profiles": [
@@ -3940,7 +3945,7 @@
         "a2a",
         "audit"
       ],
-      "sha256": "9566abcfd206c5982c5552cf799394c16156fd06b8d59a49a237b866568eefee",
+      "sha256": "3be8fed8cd81b9a6889d4943611ee87e9dc7b5d601b619b8f8fcfe62a08ff30c",
       "contentReviewedCommit": "e0974a8fa853ae9f78d2074463e2b621a81fca6a",
       "contentReviewedAt": "2026-10-12T04:39:59.477Z",
       "contentReviewReason": "Reviewed the merged current-wave contracts and newer main task instructions/captions. Retained role, revision, fleet, consumer, runtime and Preview limits; preserved both sets of valid task/recovery guidance."
@@ -4039,7 +4044,7 @@
         "audit",
         "event"
       ],
-      "sha256": "21a229d4cbe7a07dc586440668e8d149c972300a88d70234caefdd14df8697d5",
+      "sha256": "be9dab5a71204f4ffe96e8c8b082486b4261c8e25ab3682853262a67c8957cc0",
       "contentReviewedCommit": "e0974a8fa853ae9f78d2074463e2b621a81fca6a",
       "contentReviewedAt": "2026-10-12T04:39:59.477Z",
       "contentReviewReason": "Reviewed the merged current-wave contracts and newer main task instructions/captions. Retained role, revision, fleet, consumer, runtime and Preview limits; preserved both sets of valid task/recovery guidance."
@@ -4590,7 +4595,7 @@
         "gateway-walkthroughs",
         "audit"
       ],
-      "sha256": "22d30b034cfcabc5d2b49c8b5461ec75277401600f96c375f6c15c3ac43f52b2",
+      "sha256": "cdf15d0fc0e0ca9d716db5965eead10bd47d1687fbf2ddcfc6d24e914f1d0453",
       "contentReviewedCommit": "e0974a8fa853ae9f78d2074463e2b621a81fca6a",
       "contentReviewedAt": "2026-10-12T04:39:59.477Z",
       "contentReviewReason": "Reviewed the merged current-wave contracts and newer main task instructions/captions. Retained role, revision, fleet, consumer, runtime and Preview limits; preserved both sets of valid task/recovery guidance."

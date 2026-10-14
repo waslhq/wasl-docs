@@ -106,6 +106,12 @@ created by the documented login and tenant-selection flow; a generic bearer/oper
 substitute. The control port should be reachable only from an operator network. Payloads are
 truncated in the trace contract; configure masking/redaction policies before exporting evidence.
 
+Event Gateway audit writes use independent connections from `WASL_EVENT_DB_POOL_SIZE`, shared
+with consume quota reservations. They remain synchronous and best-effort, without Studio's durable
+journal. Older Event binaries could leave an idle transaction holding an audit-chain lock during
+SSE reconnect; see [diagnosis](/gateways/event#request-timeout-after-reconnect). Upgrading releases
+that connection-sharing failure mode but does not repair historical missing or divergent evidence.
+
 ## Failure modes
 
 - No audit row: verify tenant selection and admin scope, then inspect the control-plane database and
