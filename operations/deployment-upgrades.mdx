@@ -231,3 +231,18 @@ Keep produce and consume routing separate, preserve one owner across every subsc
 disable automatic request replay, and retain survivor affinity after a node rejoins. Confirm
 processed commits before removing the old consume route, close the old session, then reconnect.
 Qualify ingress reload/failover separately: loss of the affinity table can change the consume owner.
+
+
+## Event proxy HA and reload
+
+The single-proxy sticky-table example cannot provide ownership across independent proxies or
+loss of their tables. Use the [multi-proxy profile](/gateways/event#multiple-proxies-and-reloads)
+with the same persisted consume-owner address everywhere, one consume server without a backup,
+and all subscription operations routed there. Produce can remain balanced. No Wasl migration or
+new runtime configuration is required for this proxy configuration change.
+
+Validate before master-worker reload, keep the owner unchanged, and verify the same Kafka member
+and Event session after each proxy returns. The example limits old-worker draining to 30 seconds;
+SSE clients must reconnect if cut. Changing owner requires pausing reads across all proxies,
+confirming processed commits, closing/fencing the previous owner, and updating every proxy before
+reads resume. A proxy-local HTTP failure is not authority to select a new Event owner.
