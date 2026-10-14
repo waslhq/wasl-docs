@@ -59,6 +59,45 @@ Explicit request values override provider defaults while plan reservations retai
 bounds. Check that every intended fallback supports the fields your client sends; unsupported
 adapter fields return an explicit client error.
 
+## Deadlines and concurrent requests
+
+AI requests have one execution budget: `WASL_AI_REQUEST_TIMEOUT_MS`, **120000 ms** by default.
+It covers policy/provider work, retries and backoff, fallback, embedding inputs, buffered Responses
+MCP turns, and streamed delivery. Active chunks do not reset it. Before response commitment,
+expiry returns `504` with `error.code: request_deadline_exceeded`; after commitment the response is
+aborted. Treat a stream without its expected terminal event as incomplete.
+
+The gateway cancels work when Jetty observes a client failure or the deadline expires. It interrupts
+execution, closes tracked provider connections, and prevents subsequent attempts. Unwritten stream
+bodies also release their slots and reservations. Observed partial usage remains accounted;
+disconnecting does not prove the provider stopped inference or cancelled its charges.
+
+Each replica also enforces immediate admission ceilings:
+
+| Environment variable | Default | Scope / overload code |
+|---|---:|---|
+| `WASL_AI_MAX_CONCURRENT_REQUESTS` | 256 | Global compatibility executions; `gateway_concurrency_limit` |
+| `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_TENANT` | 32 | Authorized route executions for one tenant across credentials, routes and fleets; `tenant_concurrency_limit` |
+| `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_PROVIDER` | 64 | Active primary chat/embedding calls and streams for one provider vendor type, across tenants; `provider_concurrency_limit` |
+
+Saturation returns `429` and `Retry-After: 1` without queuing. Use bounded backoff with jitter.
+Tenant admission follows authorization and precedes quota reservation. A provider slot lasts for
+one attempt or stream; request/tenant slots remain occupied through stream cleanup or buffered
+HTTP completion. Changing App credentials does not give a tenant a new allowance.
+
+These are node-local ceilings. Replicas multiply capacity; there is no fleet-wide semaphore or
+weighted fairness guarantee. Shared request/token/cost quotas remain separate. Model catalog and
+other compatibility control reads use the global budget but do not acquire route tenant/provider
+slots. Auxiliary guard/RAG calls share the deadline, but are outside the primary-provider ceiling.
+All four settings require positive integers and a restart of every affected AI replica. No schema
+migration is required.
+
+The budget starts after the inbound body has been read and parsed. Keep finite edge/Jetty upload
+and idle limits. Cancellation is cooperative: JDBC/native/custom work that ignores interruption
+can delay completion and cleanup, so dependency timeouts still matter. Preview background work
+gets a fresh admitted budget at execution; queue wait and completion callbacks are outside it.
+This change does not promote Preview features or certify production-ingress capacity.
+
 ## Operator order
 
 <figure>

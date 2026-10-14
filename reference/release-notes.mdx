@@ -8,6 +8,19 @@ icon: "clock-rotate-left"
 
 This documentation set describes the current Wasl development implementation. It is not a numbered supported-release archive. Record your installed build and runtime versions, and use [version compatibility](/reference/versioning) before following new behavior.
 
+## AI Gateway deadlines and admission: October 14, 2026
+
+AI execution now has a shared 120-second default budget across policy/provider work, retries,
+fallback, embedding inputs, Responses MCP turns and streamed delivery. Observed client failures
+cancel active work; abandoned response bodies release their resources. Before commitment, expiry
+returns `504 request_deadline_exceeded`; committed delivery is aborted.
+
+Node-local global, tenant and provider-vendor admission ceilings default to 256, 32 and 64.
+Saturation returns `429` with `Retry-After: 1`; shared quotas remain separate. Review
+[scope and configuration](/gateways/ai#deadlines-and-concurrent-requests), then restart affected
+runtimes after upgrade. No migration is required. Inbound upload and dependency timeouts remain
+necessary; cooperative cancellation is not provider billing reversal or production capacity certification.
+
 ## AI Gateway request-field compatibility: October 14, 2026
 
 Chat adapters now honor caller temperature, nucleus sampling, stop sequences and either output-limit

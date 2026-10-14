@@ -154,3 +154,14 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/chat/completions" \
   audio, realtime, batch/files, and fine-tuning are outside the declared surface.
 - See the [AI Gateway guide](/gateways/ai) and [AI governance](/governance/ai-governance) for the
   operator order (provider profile → AI System → route → evidence → Plan → App).
+
+## Execution budget and overload
+
+The [shared AI deadline and admission limits](/gateways/ai#deadlines-and-concurrent-requests)
+apply to this endpoint. Deadline expiry before commitment returns `504` with
+`error.code: request_deadline_exceeded`. Capacity saturation returns `429`, `Retry-After: 1`, and
+`gateway_concurrency_limit`, `tenant_concurrency_limit`, or `provider_concurrency_limit`.
+Tenant limits span App credentials and routes on the same replica; they are independent of quotas.
+After a streaming response is committed, expiry or an observed disconnect aborts delivery instead
+of changing the HTTP status. A missing terminal event means the stream is incomplete; do not
+silently accept partial output as a complete response.
