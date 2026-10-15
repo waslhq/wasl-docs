@@ -418,3 +418,49 @@ the existing installation, wire, auth and lifecycle contracts remain accurate. C
 updates are explicitly distinguished from unchanged immutable signed Marketplace archives.
 Historical release receipts and screenshots are retained as historical evidence. No review
 acknowledgment substitutes for the fresh Java, connector, runtime or vulnerability checks.
+
+
+## API policy browser qualification — 2026-10-15
+
+Reviewed the policies profile against the local changes based on Wasl `996ba8bc`.
+The 45 associated guides retain their runtime field types, defaults, supported stages,
+identity/placement boundaries and revision lifecycle: this change corrects form presentation
+and normalization, without modifying the backend catalog or policy execution. Reviewed the
+string-list fields against the catalog, object/rules editors, response attachment selection,
+configuration/tutorial steps, and generated policy reference contract. Updated configuration
+and header guides for newline lists and object maps; documented supported-stage fallback.
+Threat protection's SQL/XSS status is 400 in the implementation and fresh deployed browser
+responses; corrected the internal 403 claim and clarified customer threat/schema status guidance.
+
+Browser acceptance uses three synthetic local APIs; this is not qualification of all 26 types,
+HA counters, external identity providers, targets, or production capacity. Validation results
+are recorded in the matching Wasl browser acceptance report.
+
+The live CORS probe also exposed an authoring omission: API method choices omitted OPTIONS,
+while GatewayRequestHandler routes strictly by method before policies. Added OPTIONS to the
+method selector, documented an explicit preflight operation with a static 405 fallback, and
+retained actual-operation authentication. Reviewed api and gateway-walkthroughs associations
+against this selector-only change; existing Flow/proxy/mock, fleet and identity boundaries
+remain unchanged. No automatic method fallback or unauthenticated business dispatch was added.
+
+Final checks: 895 Studio tests, 24 deployed HTTP acceptance cases plus two fallback/cleanup
+checks, 56 documentation tests, 193-page validation/compilation, static-site HTTP checks,
+and implementation fingerprint checks pass. The optional current-source screenshot audit
+still reports ten historical captures with pre-existing drift, including the policy editor;
+those image watches were not reset. See the source acceptance report for the initial-load
+API-form edit-token race, local-only qualification and revoked test credential receipts.
+
+
+## Initial API form loading follow-up — 2026-10-15
+
+Reviewed APIEditModal and the api/gateway-walkthroughs source associations for the initial-load
+form fix. Create API now waits for the first matching revision context without clearing typed
+fields. It does not adopt a token from another bundle/revision or replace a captured token on
+refresh; existing stale-edit recovery and sealed-revision contracts remain in place. Updated
+build/bundles-apis for the loading/readiness behavior and failure recovery. No gateway execution,
+API method, placement, credential, or runtime policy behavior changed in this follow-up.
+
+Follow-up validation passed: 900 Studio tests (143 files), 22 focused tests, production UI build,
+Maven packaging, 56 documentation tests, 193-page validation/compilation and static-site HTTP
+checks. Controlled browser loading reproduced the pre-fix 428, then verified disabled Save,
+preserved fields, automatic readiness, a successful 201 save and persistence after reload.

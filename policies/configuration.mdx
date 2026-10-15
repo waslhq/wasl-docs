@@ -42,6 +42,17 @@ Metadata keys `name`, `description`, `version`, and `enabled` are accepted by th
 contract. Configuration field names are still type-specific. Use Studio's catalog for your installed
 build rather than copying a field from another gateway product.
 
+## Enter structured fields in Studio
+
+String-list fields labeled **one per line**, such as header removal names and masking JSON paths,
+accept one complete value per line. A JSON string array is also accepted. Saved policy files use
+arrays; commas inside a value are preserved. Object fields, including header rename/set maps, use
+JSON objects. Masking rules remain a JSON array of objects.
+
+When attaching from a response section, Studio keeps that section's stage if the selected policy
+supports it. Review the selected stage before saving; a policy restricted to request stages uses
+an allowed request stage instead.
+
 ## Create a protected order API
 
 This example protects `POST /adapter-demo/order-status` from the [JDBC tutorial](/plugins/jdbc).
@@ -207,7 +218,7 @@ is distinct from a script-level breaker or an adapter's internal breaker; review
 ```
 
 Replace the origin with your browser application's actual origin. Select the supported request and
-response attachments so preflight validation and response headers are exercised. Credentials and
+response attachments so preflight validation and response headers are exercised. API Gateway matches the HTTP method before executing policies. Create an explicit **OPTIONS** API at the same path, select **Static response** with status 405 as a fallback, and attach CORS at **Proxy Request** before authentication. Valid preflights terminate at CORS; the fallback prevents non-preflight OPTIONS requests from running business logic. Keep App authentication on the actual operation. Credentials and
 wildcard origins cannot be combined. A browser CORS success does not establish API authentication
 or entitlement; test those separately.
 

@@ -57,7 +57,8 @@ operation mapping.
 
 `security.threat-protection` limits JSON depth/key/array count, XML node/attribute/text shape, and
 SQLi/XSS scans. Set limits for the real payload contract and test valid nested data before enabling
-strict blocking.
+strict blocking. SQL injection and XSS matches return HTTP `400`, as do structural threats.
+JSON container depth counts the root as zero; test a container beyond your configured depth.
 
 ```json
 {
@@ -97,10 +98,10 @@ an external sink.
 
 | Status | Meaning |
 | --- | --- |
-| `400` | Malformed request or structural threat |
+| `400` | Malformed request, structural threat, SQL injection or XSS; default JSON Schema rejection |
 | `403` | WAF/bot/IP policy block |
 | `413` | Body size limit |
-| `422` | JSON/OpenAPI contract violation |
+| `422` | Default OpenAPI contract rejection; JSON Schema uses its configured `errorStatus` |
 | `431` | Header size limit |
 
 ## Security boundary
