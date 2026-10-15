@@ -13,6 +13,7 @@ Use a Draft bundle revision, an API operation that invokes its Flow, and authori
 ## Behavior and failure boundaries
 
 - **Purpose:** Add CORS response headers and validate browser preflight requests.
+- **API routing:** Create an explicit OPTIONS operation at the same path; a POST attachment alone does not match browser preflight. Attach CORS at proxy.request before auth on that operation. A static 405 fallback avoids business execution for non-preflight OPTIONS. Keep authentication on the actual operation and configure its request/response CORS stages.
 - **Phase/surface:** `proxy.request` and `proxy.response`; HTTP API or Event browser clients.
 - **Essential fields:** `allowedOrigins` (empty means no origin is allowed; `*` is supported), `allowedMethods` (defaults to `GET,POST,PUT,DELETE,HEAD,OPTIONS,PATCH`), `allowedHeaders` (defaults to `content-type,authorization,x-requested-with,accept,origin`), optional `exposedHeaders`, `allowCredentials` (`false`), and `maxAge` (`86400`). Credentials cannot be combined with wildcard origins.
 - **Minimal example:** `{"type":"cors","allowedOrigins":["https://app.example.invalid"],"allowedMethods":["GET","POST"],"allowCredentials":false}`
