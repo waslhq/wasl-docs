@@ -17,6 +17,18 @@ and stores job state in PostgreSQL.
 5. For consumer submission, obtain an approved Portal App API key and verify bundle/fleet access.
    Operator testing uses the authenticated Studio session; see the [JDBC tutorial](/tutorials/worker-jdbc).
 
+In **Runtimes → your Worker fleet → Applied state**, verify coverage for the current revision.
+Worker confirms applied after checking the artifact bytes, parsing scripts and policies without
+running them, and loading the Flow definitions. Invalid candidates report failure; missing
+confirmation stays pending. The per-runtime detail calls this **Prepared revision**. Studio also
+requires a fresh heartbeat and the required capabilities.
+
+Applied does not prove that a job succeeded, a backend is reachable, or a listener/schedule is
+running. Submit a fresh job and inspect its admitted revision and result. A failed replacement
+does not automatically restore the previous revision for new jobs: roll back explicitly and
+verify again. Already admitted jobs retain their pinned revision when a deployment changes or
+is removed; revision files remain available for those jobs.
+
 A minimal synthetic Flow:
 
 ```javascript
