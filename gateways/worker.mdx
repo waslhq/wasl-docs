@@ -17,6 +17,19 @@ and stores job state in PostgreSQL.
 5. For consumer submission, obtain an approved Portal App API key and verify bundle/fleet access.
    Operator testing uses the authenticated Studio session; see the [JDBC tutorial](/tutorials/worker-jdbc).
 
+In **Runtimes → your Worker fleet → Applied state**, verify coverage for the current revision.
+Worker confirms applied after checking the artifact bytes, parsing scripts and policies without
+running them, and loading the Flow definitions. Invalid candidates report failure; missing
+confirmation stays pending. The per-runtime detail calls this **Prepared revision**. Studio also
+requires a fresh heartbeat and the required capabilities. Preparation replaces any Flow definition
+cached by an earlier test of that editable draft before confirming the sealed revision.
+
+Applied does not prove that a job succeeded, a backend is reachable, or a listener/schedule is
+running. Submit a fresh job and inspect its admitted revision and result. A failed replacement
+does not automatically restore the previous revision for new jobs: roll back explicitly and
+verify again. Already admitted jobs retain their pinned revision when a deployment changes or
+is removed; revision files remain available for those jobs.
+
 A minimal synthetic Flow:
 
 ```javascript
@@ -57,8 +70,11 @@ The target is a nested object. An unpinned target needs an active bundle deploym
 fleet; otherwise submission returns `422 target_not_deployable` without enqueueing. A valid
 credential is checked for access to the target bundle. Managed access uses REST Product **bundle**
 publication and App subscriptions; operation-only publication does not grant pathless Worker access.
-There is no dedicated Worker Product type. Unmanaged bundles retain legacy access for valid tenant
-keys. Check allowed and denied bundle/fleet cases before exposing this path. Prefer deployed targets for normal use;
+There is no dedicated Worker Product type. App API keys require a matching active subscription
+and bundle/fleet publication even when the bundle has no other publications. The legacy unmanaged
+bundle fallback applies only to credentials without an App (or installations without the subscription
+schema); it is not an App access grant. Check allowed and denied bundle/fleet cases before exposing
+this path. Prefer deployed targets for normal use;
 explicit revision pinning has different submit-time checks and is an advanced testing choice.
 
 ## Follow the lifecycle
