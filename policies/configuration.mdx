@@ -46,8 +46,38 @@ build rather than copying a field from another gateway product.
 
 String-list fields labeled **one per line**, such as header removal names and masking JSON paths,
 accept one complete value per line. A JSON string array is also accepted. Saved policy files use
-arrays; commas inside a value are preserved. Object fields, including header rename/set maps, use
-JSON objects. Masking rules remain a JSON array of objects.
+arrays; commas inside a value are preserved.
+
+**Rename headers** and **Set headers** open as guided rows. Add a source/destination pair for a
+rename, or a header name and static value for a set operation. Header names are case-insensitive;
+duplicate names and rename destinations must be corrected before saving. An empty set value is
+allowed. Removing a row removes that configured operation.
+
+**Masking Rules** opens as ordered rules. Choose a built-in pattern or **Custom Java regex**, give
+the rule an optional name, and choose its replacement. **Use default replacement** omits the
+replacement property so the runtime chooses its default. Clear that checkbox to enter a custom
+replacement; an explicitly empty replacement removes the matched text. Use **Move up** and
+**Move down** to change execution order. Enter custom Java regex directly, without JSON escaping;
+the server validates Java syntax when you save.
+
+Both guided controls have a **JSON** view: header maps remain objects and masking rules remain an
+array in the saved policy. Switching views alone does not rewrite input or add absent optional
+fields. Incomplete JSON, duplicate JSON keys, or fields the guided view cannot represent stay in
+JSON view with an explanation; no fields are silently discarded. Resolve exact duplicate header
+rows before switching to JSON, so both values are retained until you choose distinct names.
+Sealed revisions and users without write permission can inspect either view but cannot edit.
+
+Field instructions and catalog examples appear below each control. For JSON object/array fields,
+**Format JSON** reformats valid input on request; incomplete or incorrectly shaped JSON stays
+unchanged. Review the values before saving. The **Review issues before saving** summary links to
+the affected fields. Configurations with editor-detected errors keep their input but cannot be
+previewed or copied; correcting those errors restores both actions. Server-side checks, including
+Java regex syntax, run on Save and may reject input that passes the editor checks. Copied JSON
+excludes the revision edit token.
+
+Expand **Can run at** to see the supported stages and when each runs. The list follows the current
+configuration, including target-scoped concurrency limits. Saving a definition does not attach it;
+choose the stage in the API's policy attachment controls.
 
 When attaching from a response section, Studio keeps that section's stage if the selected policy
 supports it. Review the selected stage before saving; a policy restricted to request stages uses

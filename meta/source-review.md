@@ -464,3 +464,28 @@ Follow-up validation passed: 900 Studio tests (143 files), 22 focused tests, pro
 Maven packaging, 56 documentation tests, 193-page validation/compilation and static-site HTTP
 checks. Controlled browser loading reproduced the pre-fix 428, then verified disabled Save,
 preserved fields, automatic readiness, a successful 201 save and persistence after reload.
+
+
+## Policy editor guidance — 2026-10-15
+
+Reviewed the policy editor against Wasl main `61890a27`. The editor now presents existing catalog
+help inline, adds explicit JSON formatting, links validation issues to their fields, and shows
+configuration-dependent allowed stages from the existing store contract. Configurations with editor-detected errors
+cannot be previewed/copied; drafts remain intact and portable JSON omits `_edit` while save still
+uses the captured token. Reviewed the policies profile: execution, stages, configuration types,
+defaults, identity and attachment boundaries are unchanged. Updated the configuration guide;
+existing per-policy examples and reference pages remain accurate.
+
+
+## Guided policy fields — 2026-10-15
+
+Reviewed guided header set/rename rows and ordered masking rule cards against the current source.
+Updated configuration, header-transform and validation/threat guides for case-insensitive header
+validation, direct Java regex entry, rule order, omitted default versus explicit empty replacement,
+read-only access and lossless JSON fallback. Added watches for the structured component, helper
+and policy store. Runtime types, pattern definitions, stages, attachments and execution are unchanged.
+
+Correctness review before PR creation confirmed header validation and built-in masking defaults
+against their Java policies, checked JSON preservation and read-only/save-token boundaries, and
+clarified that server-only validation (such as Java regex syntax) runs on Save. No blocking code
+issues were found.
