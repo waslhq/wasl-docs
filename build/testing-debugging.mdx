@@ -61,6 +61,30 @@ choose **Open full trace**, then **Return to workspace**
 to continue with the same request. After correcting a read-only upstream failure, run a fresh
 test and compare the new result and correlation ID. Do not replay an uncertain write without reconciliation.
 
+## Keep a test session
+
+For a JavaScript Flow, choose **Dock tests** to edit and test in the same workspace, or keep using
+**Test** for the full tester. **Focus mode** expands the workspace. The dock moves below the editor
+in narrow panes; its divider supports dragging and keyboard resizing. The API Flow dock switches
+between **Request** and **Result**, showing a new result when a run completes. Run controls and
+these two views remain above the scrolling content. Use **Settings** for fleet and execution mode,
+**Requests** for the request library, and **Expand test** for the full tester. **HTTP simulation**
+expands optional dependency-simulation controls.
+
+Save or discard unsaved source and contract edits before **Run** or **Submit job**. These actions
+execute the saved revision. Earlier evidence does not prove unsaved changes.
+
+Within the current bundle session, switching editor tabs or splitting panes retains the request
+body, headers, query, mode, fleet, assertions, response baseline and earlier result. State is scoped
+to tenant, bundle, concrete revision and Flow; another scope never inherits that request or evidence.
+Returning to a retained scope restores its session, including stale-result warnings. Simulation
+real-call permission must be enabled again after remounting.
+
+This is temporary memory, separate from **Saved test cases**. Reloading Studio, changing the bundle
+or authentication session clears it. Studio keeps at most 12 Flow sessions and omits a session
+larger than two million serialized characters. A run in flight is not automatically replayed when
+you return; submit another request only when its effects are understood.
+
 ## Test a Worker Flow
 
 Open a Worker bundle, select a saved revision, open its Flow, and choose **Test**.
@@ -74,7 +98,8 @@ fails, use **Reload Worker fleets**; your edited payload remains available.
 A status lookup failure keeps the latest known job. **Refresh** checks that job
 again without submitting another. Changing the payload or fleet marks the result
 as evidence of the earlier request. Changing tenant, bundle, Flow, or revision
-clears the earlier job display; a revision-only change keeps edited input.
+shows only evidence retained for the selected scope. Returning to the same retained session restores
+the payload and last job, refreshes its status, and resumes polling if needed without resubmitting it.
 **Use example** deliberately replaces the current payload with the chosen
 contract example. Job polling stops when the panel closes or the job reaches a
 terminal state; the durable job continues independently.
@@ -113,6 +138,12 @@ reports a missing/untrusted URL, unhealthy runtime, or missing publication, repa
 before retrying. The consumer-test key is transient; supply it again for another run.
 
 ## Save cases you can trust
+
+**Requests → Sample inputs** holds reusable inputs saved with the Flow revision. Each sample has its
+own JSON editor. Choose **Save sample inputs**, then **Use input** to populate the request without
+executing it. These samples contain input only; expected results and assertions belong in saved test
+cases. Worker and Canvas testers expose samples under **Requests · Sample inputs**. Source and schema
+edits must be saved or discarded before saving samples. Unsaved sample edits prevent execution.
 
 In **Requests → Saved test cases**, save a named request with its fleet, mode, linked API, and
 assertions. Cases are browser-local for the tenant, bundle, Flow, and revision.
