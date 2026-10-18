@@ -50,14 +50,27 @@ SSRF checks must not be treated as governed.
 
     Open **Tool flow** to follow the client, access controls, external upstream and result stages.
     This map describes saved configuration; endpoint readiness does not prove consumer entitlement
-    or upstream availability. **Catalog and approval** lists names from the last recorded inspection.
+    or upstream availability. **Catalog and approval** shows searchable contracts from the last recorded inspection.
 
     The governed egress proxy remains dual-era because the upstream controls its protocol revision. This
     does not change the served Wasl endpoint, which is stateless revision `2026-07-28`.
   </Step>
 
   <Step title="Quarantine and discover the catalog">
-    Open **Catalog and approval** and run **Inspect catalog**. Use **Review tools and drift** to inspect the recorded catalog. Treat the result as untrusted input:
+    Review **Connection status** first. Studio's inspection-service reachability, serving-fleet readiness
+    and the last upstream observation are separate. **Check connection** probes the control service;
+    it does not fetch the upstream catalog or validate credentials. If the inspector is unavailable,
+    check the MCP Gateway and Studio's `MCP_GATEWAY_CONTROL_URL` (local default: port 8194).
+    The fleet's public MCP Gateway URL configures serving traffic separately.
+
+    Run **Inspect catalog**. Search tool names/descriptions and select a tool to read **Input schema**,
+    **Output schema**, required fields and **Complete JSON schema**. **Review tools and drift** includes
+    the same contracts with the catalog differences. Older snapshots may lack recorded output schemas;
+    inspect again. If a fresh snapshot says the upstream does not declare one, Wasl cannot infer it.
+    **Prepare test** selects a tool with empty arguments; it never executes the tool.
+
+    Failed inspection leaves the prior catalog visible and identifies the failed service or upstream
+    connection. Treat the recorded result as untrusted input:
 
     - record the upstream protocol revision and server identity;
     - inspect tool names, descriptions, schemas, and declared side effects;
@@ -73,7 +86,7 @@ SSRF checks must not be treated as governed.
     An operator should record:
 
     1. Why the upstream is needed and which tenant/fleet may reach it.
-    2. Which tool names and argument schemas are approved.
+    2. Which tool names, argument schemas and declared output schemas are approved.
     3. Which DNS names, ports, certificates, and private-network exceptions are allowed.
     4. Who reviewed the catalog and when.
     5. Which drift action applies when the upstream changes.
@@ -176,7 +189,7 @@ SSRF checks must not be treated as governed.
   </Step>
 
   <Step title="Handle drift, freeze, and revoke">
-    - **Drift:** quarantine the changed catalog and require a new review before exposing new or changed
+    - **Drift:** input and declared output schema changes participate in catalog drift. The first captured output contract on an older catalog may require review. Quarantine the changed catalog and require a new review before exposing new or changed
       tools. Existing calls should follow the configured drift policy; verify it rather than assuming
       fail-open or fail-closed.
     - **Freeze:** pause an agent grant when investigation is active. Discovery and calls should stop while
@@ -194,6 +207,10 @@ SSRF checks must not be treated as governed.
 
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
+| Inspector unavailable | Studio cannot reach the MCP control service | Start/check the MCP Gateway and `MCP_GATEWAY_CONTROL_URL`, then **Check connection**. |
+| Control credential rejected | Studio/MCP control authentication mismatch | Check matching `CONTROL_AUTH_TOKEN` configuration; do not place this token in consumer fields. |
+| Inspector reachable; upstream connection fails | Upstream URL, port or network unavailable | Check from the MCP Gateway host; recorded tools do not prove live availability. |
+| Output schema unknown | Snapshot predates output capture | Inspect again; some upstreams do not declare output schemas. |
 | Entry remains quarantined | Catalog or SSRF review incomplete | Finish operator review and verify DNS/TLS policy. |
 | `403` before upstream call | Product/Plan or grant scope | Confirm the external entry and tool are in the active snapshot and grant. |
 | Private/loopback destination rejected | Egress guard working | Use an approved public/edge destination or an explicitly reviewed private exception. |
