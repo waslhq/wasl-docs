@@ -10,10 +10,10 @@ Use a Developer or Admin session and a registered Worker attached to the intende
 ## Create and deploy a schedule
 
 <figure>
-  <a href="/images/studio/worker-schedule.jpg" aria-label="Open screenshot at full size: Worker schedule form with cron, timezone, overlap policy and target revision selection">
-    <img src="/images/studio/worker-schedule.jpg" alt="Worker schedule form with cron, timezone, overlap policy and target revision selection" width="1134" height="747" />
+  <a href="/images/studio/worker-schedule.jpg" aria-label="Open screenshot at full size: Worker schedule form ordered by identity, Flow and timing">
+    <img src="/images/studio/worker-schedule.jpg" alt="Worker schedule form ordered by identity, Flow and timing" width="1507" height="774" />
   </a>
-  <figcaption>Configure cron and timezone, then select the bundle, revision and Flow. Leaving revision blank resolves the deployed revision when a job is admitted. Select the image to view it at full size.</figcaption>
+  <figcaption>Choose the Flow before setting its timing. The form scrolls while footer actions remain available; payload and overlap settings are expandable below. Leaving revision blank resolves the deployed revision when each job is admitted.</figcaption>
 </figure>
 
 1. Create a bundle with a bounded, idempotent Flow. Test it with a synthetic payload.
@@ -21,14 +21,20 @@ Use a Developer or Admin session and a registered Worker attached to the intende
 3. Open **Design → Worker Schedules**, choose **Create schedule**, and enter a schedule with a stable ID, display name,
    bundle/Flow target, cron expression, timezone, overlap policy, and JSON payload.
 4. Use **Preview next executions** to check the intended local date and time. Save the schedule.
-5. Open the schedule row's actions and choose **Deploy** (or **Redeploy**), select the intended Worker fleet, and confirm the Worker is configured
-   with the fleet identity shown by Studio.
+5. Open the schedule row's actions and choose **Deploy** (or **Redeploy**), select the intended Worker fleet,
+   and review any warning about missing runtimes. Confirm placement in **Operate → Worker → Runtimes**.
 6. Confirm the schedule is enabled and has a next-fire time. Inspect the resulting job after it fires.
 
-The form puts identity and timing first, followed by overlap behavior, the Flow target and payload.
-On narrow screens, fields stack vertically and the form scrolls while **Cancel** and **Create** or
-**Update** stay available in the footer. The inventory supports schedule search and row actions;
-**Edit** reopens the same form. Schedule authoring remains separate from **Operate → Worker**.
+The form follows **Identity → Flow → Timing**. **Automatic runs** controls scheduled occurrences.
+Expand **Payload and overlap** to set a JSON payload or change the default Skip policy. Existing
+non-default settings and payload validation errors open that section automatically. On narrow
+screens, fields stack and scroll while **Cancel** and **Create** or **Update** remain in the footer.
+
+The page has one **Create schedule** action and one **Refresh**. Search by name, ID, bundle or Flow;
+open a schedule name to edit, or inspect read-only details as a viewer. The row menu contains
+**Deploy / Redeploy**, **Run now** for deployed schedules, and **Delete**. **Next fire** shows
+**Paused** for disabled schedules; **Last run → Unavailable** means history could not be loaded,
+so use **Refresh** to retry. Schedule authoring remains separate from **Operate → Worker**.
 
 For a first demonstration, use `*/5 * * * *`, timezone `UTC`, overlap **Skip**, and
 `{"demoId":"docs-schedule-1"}`. Expect one job at the next five-minute boundary, not immediately

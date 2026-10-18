@@ -61,14 +61,19 @@ test -n "${MCP_TOKEN}" && test "${MCP_TOKEN}" != "<portal-issued-oauth-access-to
 
     1. Open **Internal tool servers → Expose APIs** and enter a stable slug, name and description.
     2. Select the **API fleet** and actively deployed APIs, then create the server.
-    3. Use **Tools** to review API exposure and **Governance** to set server limits. Save configuration.
-    4. On **Connect**, select the **MCP runtime fleet** and save. Its configured ingress and fresh runtime
+    3. Use **Tools** to review API exposure and **Configuration** to set server limits. Save configuration.
+    4. On **Configuration**, select the **MCP runtime fleet** and save. Its configured ingress and fresh runtime
        heartbeat determine endpoint readiness; the API source fleet remains a separate setting.
-    5. Open **Test** for `tools/list` or `tools/call` after configuring consumer access below. A server
+    5. Open **Test tools**, fill schema-based inputs and provide your consumer token, then choose **Run tool**.
+       Use **Tool discovery → List available tools** for consumer-scoped discovery. A server
        publication does not grant every consumer access.
 
     The gateway filters discovery and calls by identity, Product/Plan, grant scope, deployment, and
     server status. A missing or malformed grant is deny-all.
+    The **Overview** map explains the client, access, delegated API and result stages as saved
+    configuration. On **Tools**, search tool names or bindings and inspect input schemas.
+    **Open tester** selects a tool without running it; review arguments before execution. Use an
+    authenticated `tools/list` to verify the actual catalog for the current deployment and consumer.
   </Step>
 
   <Step title="Select tools in a Product Plan">
@@ -141,11 +146,16 @@ test -n "${MCP_TOKEN}" && test "${MCP_TOKEN}" != "<portal-issued-oauth-access-to
   </Step>
 
   <Step title="Freeze, revoke, restore">
-    In the **Governance → Consumers** tab of **Design → MCP Gateway**, or the consumer App view:
+    In **Design → MCP Gateway → Governance → Consumers**, select the consumer, inspect its
+    subscriptions or grants, then use **Access controls**:
 
-    - **Freeze** an agent when access should stop temporarily while retaining its record.
-    - **Revoke** a credential or grant when compromise or ownership change requires immediate denial.
-    - **Restore** only after the identity, scope, and approval record are reviewed.
+    - **Freeze consumer** temporarily blocks discovery and calls while retaining its record.
+    - **Revoke consumer** freezes the identity and removes its MCP entitlement. Product Apps retain
+      their credentials and unrelated non-MCP subscriptions; direct identities lose their grants.
+    - For a revoked Product App, use **Manage App plans** to reauthorize an MCP Product plan before
+      **Restore after reauthorization**. Unfreezing a revoked direct identity does not restore deleted grants.
+
+    Review the confirmation before applying each action.
 
     Check both discovery and calls after each transition. The catalog should hide unauthorized tools;
     the call path should return a typed denial. Review [audit and incident response](/security/audit-incident)
