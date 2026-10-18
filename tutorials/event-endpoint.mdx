@@ -39,7 +39,7 @@ lists the implemented checks and other limits.
    servers. Choose the correct broker type, security protocol and credential references.
 3. Save and run **Test**. Check the broker/topic result and latency. Correct TLS, SASL, network
    or secret errors before proceeding. Use PLAINTEXT only for an isolated local broker.
-4. Choose **Discover**. Open **Sources**, find `orders.status.demo`, and **Promote** it.
+4. Choose **Discover**. Open **Topics & sources**, find `orders.status.demo`, and choose **Activate source**.
 
 The resource tabs remain visible while the table scrolls. Open **Readiness** for guided publish,
 consume or round-trip setup and to inspect runtime health separately from configuration.
@@ -102,27 +102,29 @@ Expand **Advanced policy configuration** and set **Policies (JSON)**:
 }
 ```
 
-Save, reopen and check the settings. This configuration intentionally uses Portal-backed App
+Save to open the endpoint workspace. Review **Configuration** and use **Edit configuration** to change settings. This configuration intentionally uses Portal-backed App
 authentication. Do not add `auth.required: true` alone: that optional endpoint policy enables a
 separate static-key check and rejects calls with `no_valid_keys_configured` when its key list is
 absent. Omitting that optional policy does **not** remove the Portal credential/subscription gate
-on this managed path. A UI card saying **No auth** is not evidence that anonymous access works.
+on this managed path. A configuration summary does not replace a real credential check.
 
 Schema validation runs on the submitted payload before redaction. Redaction changes the effective
 payload sent through this endpoint; it is not a promise that all previously stored broker data,
-logs or separately configured producers are sanitized. Consume quota settings currently count
-delivery usage without blocking reads at the configured limit.
+logs or separately configured producers are sanitized. In Enforce mode, configured consume quotas reserve records before delivery and deny exhausted
+budgets. Replay and uncertain delivery count again; see [consume quota boundaries](/gateways/event#contract-and-governance-limits).
 
 ## 4. Publish and deploy
 
-1. **Publish** the endpoint.
-2. Open its **Actions → Deployments**, select the intended healthy Event fleet and save placement.
+1. In the endpoint’s **Configuration** section, choose **Publish endpoint**.
+2. Open **Deployments** from its header, select the intended healthy Event fleet and save placement.
 3. Reopen deployments and verify the fleet is listed. Keep its slug with your connection details.
 
 Publication and placement are separate. A published endpoint with no placement returns
 `404 endpoint_not_deployed`. In this managed configuration, a request to the deployed route with
 no key should return `401`, which verifies that routing reaches the protected endpoint.
 
+The endpoint opens on **Event flow**, which shows saved produce/consume configuration.
+**Use endpoint** opens client examples; **App access** shows subscriptions for this endpoint.
 For **Test & evidence**, supply the same contract-valid JSON. Studio preserves its fields and
 matches the broker acknowledgement's topic, partition and offset to the consumed record. Confirm
 **Round-trip test passed** and **Record match: Matched**, then reopen the endpoint to inspect its
@@ -150,7 +152,7 @@ This tutorial uses a named managed Portal for its published catalog. Shared tena
    the one-time **API key secret** privately. The later Key ID cannot authenticate.
 7. In the signed-in Portal, open the Event endpoint's **Producer / consumer** section. Select the
    deployed fleet and your App under **Approved Event subscription**. Its Event subscription ID is
-   filled into consumer examples. Studio operators can also inspect **Event Gateway → Subscriptions**.
+   filled into consumer examples. Studio operators can also inspect **Event Gateway → App subscriptions**.
    The Product ID and Portal Product-subscription ID are not substitutes.
 
 **Check:** both Product access and the materialized Event subscription are approved for the same
