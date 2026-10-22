@@ -489,3 +489,18 @@ Correctness review before PR creation confirmed header validation and built-in m
 against their Java policies, checked JSON preservation and read-only/save-token boundaries, and
 clarified that server-only validation (such as Java regex syntax) runs on Save. No blocking code
 issues were found.
+
+
+## F-17 / F-15 and preceding UI clarifications — 2026-10-23
+
+Reviewed F-17/F-15 changed guide sections against the working-tree implementation based on 33f9bcbe: send-only 502/504 classification, unchanged pre-send/Flow-ceiling handling, unknown-write reconciliation, preserved JS catch names, standard default policy envelope and retained custom bodies. Real Graal/listener regressions and Studio UI 401/502/504 checks pass. Existing broad profiles retain their prior fingerprints; this bounded review does not acknowledge unrelated drift.
+
+Reviewed the 429a78b documentation additions against 33f9bcbe source: sole-target preselection only for new APIs, preserved existing targets and show-on-focus selector, sidebar footer docs assistant, blank/zero REST quota meaning and explicit zero Portal label. Existing broad profile fingerprints are intentionally retained; no general Studio/Portal requalification or unrelated source-drift clearance is claimed.
+
+The six changed page content digests are explicitly reviewed. Broad source profiles still report pre-existing drift across other work; their fingerprints have not been reset. The runtime profile records the qualified source bytes based on Wasl `33f9bcbe`; the user subsequently authorized the commit with the historical audit backlog retained.
+
+Additional API reference review records the default error envelope and send-only status mapping. Five newly drifted source/profile entries were reviewed against HEAD and refreshed; their diffs affect response classification/serialization only. Quota admission, attribution and Portal request diagnostics contracts remain unchanged. The remaining broad drift was already present at source HEAD 33f9bcbe.
+
+The remaining 97 pre-existing source/profile audit entries are tracked individually in the Wasl repository at `docs/plans/DOCUMENTATION_AUDIT_BACKLOG_2026-10-23.md` (80 distinct watched paths, 31 profiles, 192 mapped pages). These are review associations, not 97 proven defects. The user explicitly accepted this separate backlog for the qualified F-17/F-15 commit; the full audit remains nonzero until those reviews are completed.
+
+Qualified runtime source committed as Wasl `3517d9d4`; the bounded runtime review profile references that commit.

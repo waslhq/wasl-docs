@@ -241,6 +241,19 @@ Inspect status explicitly when the business contract distinguishes errors such a
 responses with status 400 or higher throw. A lower status is not a guarantee of business success. `http.expectSuccess(envelope)` provides that status check explicitly.
 Network/TLS/egress failures can throw before any response envelope exists.
 
+An uncaught outbound HTTP send failure at the API Gateway returns **502**; an upstream request or
+buffered-body timeout returns **504**. Public errors omit backend details and include
+`correlationId` plus `detailsCode: UPSTREAM_UNAVAILABLE` or `UPSTREAM_TIMEOUT`. Use the correlation
+ID to find the cause in traces. A failed HTTP write keeps its 502/504 status but uses
+`EXTERNAL_WRITE_OUTCOME_UNKNOWN` and advises reconciliation before retrying; the status does not
+prove that the write was not applied.
+
+This mapping applies to HTTP send failures only. Pre-send configuration/egress rejection, local
+I/O, Flow execution ceilings, and ordinary script faults keep their existing handling. A caught
+error remains under your Flow's control. Completed backend responses retain the method semantics
+above. Unhandled failures bypass normal response policies; API-policy Studio tests retain
+sanitized source diagnostics when available.
+
 The bundle owns the logical target name; the selected fleet supplies its target server and
 credentials. Configure timeouts and TLS there. Keeping endpoints outside source allows the same
 revision to move between fleets.

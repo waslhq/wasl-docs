@@ -36,6 +36,14 @@ the response. There is no universal `status` or `correlationId` JSON field added
 Read the `X-Correlation-ID` response header and use it in **Observability → Trace**.
 A Flow response defaults to HTTP `200` unless the implementation sets another status.
 
+Default authentication/policy errors use string `error`, `message`, numeric `status`, and
+`correlationId`; policy failures retain legacy `statusCode` and policy metadata. Explicit policy
+bodies retain their authored shape. See [authentication error conventions](/api-reference/authentication#error-shape).
+Uncaught Flow HTTP send failures return `502`, or `504` for upstream timeouts. Pre-send
+configuration/egress rejection and ordinary script failures keep their existing handling. Failed
+writes marked `EXTERNAL_WRITE_OUTCOME_UNKNOWN` require reconciliation before retrying; see
+[Flow HTTP behavior](/build/flow-js).
+
 ## Request example
 
 <RequestExample>
@@ -70,7 +78,9 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
 | `503` | Admission storage/function unavailable or captured plan terms invalid; verify migration 113 and dependency health. |
 | `404` | API not deployed to the requested fleet, or hostname resolved no tenant/fleet. |
 | `413` | Body exceeded `GATEWAY_MAX_BODY_BYTES` or a policy size limit. |
-| `5xx` | Backend or policy failure. |
+| `502` | Uncaught Flow HTTP send failure; inspect the correlation ID and reconcile unknown writes before retrying. |
+| `504` | Upstream Flow HTTP request/body timeout; this does not prove a write was not applied. |
+| `5xx` | Other backend, configuration, script or policy failure, according to the execution path. |
 
 ## Notes
 

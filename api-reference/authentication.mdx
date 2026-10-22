@@ -89,6 +89,14 @@ actor-chain compatibility and production deployment remain separate.
 
 ## Error shape
 
+For API Gateway default authentication errors, missing API keys rejected by `auth.apikey` and
+invalid keys rejected by the router share `error` (the HTTP reason string, such as `Unauthorized`),
+`message`, `status`, and `correlationId`. The ID matches the `x-correlation-id` response header.
+Default policy failures also retain `statusCode` as a legacy alias, `policyFailure: true`, and
+`detailsCode` when available. Consumers that previously checked `error === true` should use the
+HTTP status or string error reason. Explicit policy bodies (such as Problem JSON) and authored
+Flow responses retain their own contracts.
+
 Error envelopes vary by runtime and rejection stage. Do not assume every API or policy returns
 the same nested object. An AI compatibility authentication error can use this OpenAI-shaped body:
 
