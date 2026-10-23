@@ -518,3 +518,29 @@ captures, so this closure does not assert current screenshot freshness or new ru
 ## 2026-10-23 screenshot follow-up
 
 Freshly recaptured and visually reviewed all 25 registered Studio screenshots, corrected their captions and dimensions, then recorded image and current UI source fingerprints. This resolves the separate screenshot backlog (initially undercounted as 23). See [capture evidence](screenshot-recapture-2026-10-23.md). Only affected figure-page digests were advanced after caption review; implementation profiles were unchanged by this image refresh.
+
+## 2026-10-23 credential privacy and rollout polling
+
+Reviewed the bounded working changes over application 3517d9d4: new Portal keys omit personal claims while stored metadata and hash-based credential lifecycle remain unchanged. Updated security/credentials. Reviewed single-flight deployment polling and unchanged intent/revision fences; updated build/deployments and added its exact component watch. Existing keys are not rewritten. This is source and automated regression evidence; fresh browser issuance and live redeployment qualification remain separate.
+
+
+### 2026-10-23 — revision save outcome notifications
+
+Reviewed SaveRevisionModal and BundleDetails: the modal owns the final notification; the parent
+only refreshes revisions/bundle data. Revision-only and revision-plus-API success each show one
+message. A pending API failure reports partial completion without a success toast. Updated
+build/deployments. Reviewed affected profile guidance for revision creation and recovery; no
+navigation, revision immutability, deployment, API lifecycle or gateway workflow changes.
+
+
+### 2026-10-23 — final Studio/Portal polish review
+
+Reviewed application commit `372ca69a`: blank new tester bodies, GET/HEAD query-tab defaults,
+retained explicit/saved inputs, styled template-import chooser, compact credential-card layout,
+operation-count grammar and immediate onboarding steps. Updated build/testing-debugging; Portal
+import and credential instructions remain accurate. Affected profile commit references now point
+to the reviewed application commit. Final combined regressions pass 82 Studio and 16 Portal tests;
+193-page implementation coverage matches. Existing production builds and 56 documentation tests
+plus static build/site integration pass. Live Studio checks and isolated synthetic Portal layout
+checks are recorded separately in the application qualification report; unavailable QA login
+credentials still limit live blank-name greeting and authenticated Portal qualification.
