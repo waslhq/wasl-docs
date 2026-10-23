@@ -544,3 +544,28 @@ to the reviewed application commit. Final combined regressions pass 82 Studio an
 plus static build/site integration pass. Live Studio checks and isolated synthetic Portal layout
 checks are recorded separately in the application qualification report; unavailable QA login
 credentials still limit live blank-name greeting and authenticated Portal qualification.
+
+
+### 2026-10-23 — live concurrent API save recovery
+
+Against application 372ca69a, a draft API form left open while another Studio tab deployed its
+revision received POLICY_EDIT_STALE and retained its values. The combined SaveRevisionModal
+path was not reached; its component tests are not live workflow evidence. Corrected
+build/deployments to describe copying pending values, reloading/comparing source, creating a
+new Draft, and saving the API separately. The synthetic recovery API persisted after a full
+browser reload; the rejected API was absent from the sealed source revision. No production
+code or concurrency guard changed. At this checkpoint the qualification report preserved the combined-path gap; the follow-up below closes it.
+
+
+### 2026-10-23 — combined API recovery payload and partial failure
+
+Reviewed application 4bb27ee0: APIEditModal, SaveRevisionModal and BundleDetails recovery path.
+Normal initialization can read editable lifecycle state before a concurrent seal, then read the
+fresh sealed token. Immutable-save recovery is therefore retained. Recovery now carries the
+normalized API payload and original create/update operation. Partial API failure retains the
+pending payload and original new-draft token for retry without allocating another revision;
+only full success closes automatically and emits saved. Updated build/deployments to distinguish
+stale-edit manual recovery from this two-operation dialog and document retry/discard/reload limits.
+Browser qualification and automated results are tracked in the application release report.
+
+Live browser follow-through: a paused synthetic assets read plus deployment in a second tab reached immutable recovery without bypassing concurrency checks. Fixed-build create recovery retained a normalized HTTP-contract header; a blocked API request left revision 6 and retry saved into that same revision. Update recovery renamed the route in revision 7 without duplicating it. Reloads verified persistence. Reviewed the mapped studio, bundles, API, API-lifecycle, walkthrough and release-UI profiles: the shared-file delta is limited to recovery payload handling and removal of pending-data logging. Navigation, ordinary API authoring, runtime/API reference, lifecycle, and tutorial contracts remain unchanged; the linked deployment guide carries the recovery detail.
