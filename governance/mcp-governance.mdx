@@ -67,8 +67,10 @@ blocks discovery and calls while the operational record remains auditable.
 Subscription approval controls whether an App may subscribe. Per-call human approval is a
 separate gate for tools configured as approval-required. With database-backed approval configured,
 the gateway creates a request bound to the agent, server, tool, and exact arguments, then holds
-for up to `MCP_APPROVAL_HOLD_MS` (default 30,000 ms). An administrator reviews it in Studio
-**MCP → Approvals**. Approved calls consume approval once before dispatch.
+for up to `MCP_APPROVAL_HOLD_MS` (default 30,000 ms). An operator with write access opens
+**Design → MCP Gateway → Governance → Approvals → Review**, checks the consumer, server, tool
+and redacted arguments, then selects **Approve once** or **Reject**. Approved calls consume
+approval once before dispatch.
 
 If the decision is still pending, the result has `_meta.status: "approval_pending"` and
 `_meta.waslApprovalId`; this is not a completed business operation even when `isError` is false.
@@ -76,6 +78,10 @@ After approval, retry the same call and arguments. Changed arguments require a d
 Without the approval store wired, an approval-required tool fails closed. For longer-running work,
 use a Worker binding and a separately designed review workflow rather than holding an HTTP call
 indefinitely.
+
+In **Governance → Consumers**, open a consumer to inspect its Product/Plan access or direct grants.
+Use **Access controls** for freeze and revoke. If emergency-control status is **Unavailable**, the
+UI disables the action; unavailable status must not be interpreted as an active or revoked identity.
 
 ## Protocol integrity
 

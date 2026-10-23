@@ -39,7 +39,7 @@ lists the implemented checks and other limits.
    servers. Choose the correct broker type, security protocol and credential references.
 3. Save and run **Test**. Check the broker/topic result and latency. Correct TLS, SASL, network
    or secret errors before proceeding. Use PLAINTEXT only for an isolated local broker.
-4. Choose **Discover**. Open **Sources**, find `orders.status.demo`, and **Promote** it.
+4. Choose **Discover**. Open **Topics & sources**, find `orders.status.demo`, and choose **Activate source** from its row actions.
 
 **Check:** the source is active and refers to your intended cluster/topic. A successful Studio
 cluster test is not proof that the deployed runtime can reach Kafka or that all broker ACLs permit
@@ -107,13 +107,15 @@ on this managed path. A UI card saying **No auth** is not evidence that anonymou
 
 Schema validation runs on the submitted payload before redaction. Redaction changes the effective
 payload sent through this endpoint; it is not a promise that all previously stored broker data,
-logs or separately configured producers are sanitized. Consume quota settings currently count
-delivery usage without blocking reads at the configured limit.
+logs or separately configured producers are sanitized. Consume quotas enforce endpoint and approved Plan budgets in Enforce mode. Long-poll can return
+a partial batch before a quota rejection; SSE reports exhaustion and closes. See
+[consume quotas](/api-reference/event/consume#consume-quotas) before testing limits.
 
 ## 4. Publish and deploy
 
-1. **Publish** the endpoint.
-2. Open its **Actions → Deployments**, select the intended healthy Event fleet and save placement.
+1. Open the saved endpoint and choose **Publish endpoint**.
+2. Choose **Deploy to fleet** (or **Deployments** for an existing placement), select the intended
+   healthy Event fleet and save placement.
 3. Reopen deployments and verify the fleet is listed. Keep its slug with your connection details.
 
 Publication and placement are separate. A published endpoint with no placement returns
@@ -131,6 +133,12 @@ used for an isolated local runtime; browser DNS behavior alone does not prove St
 
 ## 5. Publish a Product and approve the App
 
+From the endpoint, choose **Set up App access** or open **App access**. Choose an Event Product
+or **Create Event Product**. The shared Product page retains the endpoint context and lets you
+review its scope and active Plan. An administrator can **Choose App** or **Create App** to grant
+access directly; this does not create a Portal approval request. For developer self-service,
+use the named Portal path below. Exposure and approval are separate steps.
+
 This tutorial uses a named managed Portal for its published catalog. Shared tenant Portal requests also have an administrator queue:
 
 1. In **Publish → Products**, create an **Event Gateway Product**, choose the same Event fleet,
@@ -147,7 +155,7 @@ This tutorial uses a named managed Portal for its published catalog. Shared tena
    the one-time **API key secret** privately. The later Key ID cannot authenticate.
 7. In the signed-in Portal, open the Event endpoint's **Producer / consumer** section. Select the
    deployed fleet and your App under **Approved Event subscription**. Its Event subscription ID is
-   filled into consumer examples. Studio operators can also inspect **Event Gateway → Subscriptions**.
+   filled into consumer examples. Studio operators can also inspect **Event Gateway → App subscriptions**.
    The Product ID and Portal Product-subscription ID are not substitutes.
 
 **Check:** both Product access and the materialized Event subscription are approved for the same
@@ -187,7 +195,7 @@ committed offset starts at the latest position; producing before its initial ass
 your first demonstration record outside its starting position. Establish the consumer first, then
 send a new event. Do not assume historical replay from the beginning.
 
-Studio **Connect** and Portal **Producer / consumer** now select deployed fleets and include
+Studio **Use endpoint** and Portal **Producer / consumer** now select deployed fleets and include
 `X-Tenant-ID` and `X-Fleet` in each example. Portal can fill your approved Event subscription ID;
 Studio retains that placeholder. For generated Produce examples, save the contract-valid JSON
 below as `payload.json`. Select an operation separately before copying. See

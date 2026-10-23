@@ -504,3 +504,17 @@ Additional API reference review records the default error envelope and send-only
 The remaining 97 pre-existing source/profile audit entries are tracked individually in the Wasl repository at `docs/plans/DOCUMENTATION_AUDIT_BACKLOG_2026-10-23.md` (80 distinct watched paths, 31 profiles, 192 mapped pages). These are review associations, not 97 proven defects. The user explicitly accepted this separate backlog for the qualified F-17/F-15 commit; the full audit remains nonzero until those reviews are completed.
 
 Qualified runtime source committed as Wasl `3517d9d4`; the bounded runtime review profile references that commit.
+
+## Implementation backlog review (2026-10-23)
+
+Closed the 97 outstanding source/profile drift entries across 31 profiles against application
+commit `3517d9d45a23f0d70f50b93ce1154d0b15bc9453`, after source-diff review and updates to 24 customer
+guides. See [the per-profile review record](implementation-backlog-review-2026-10-23.md) for previous
+baselines, exact affected source paths, decisions and verification. Other profile and screenshot
+provenance remains unchanged. The implementation check passes all 193 pages; 56 tests and the
+generated-site test pass. The separate source-aware screenshot audit still identifies 23 older
+captures, so this closure does not assert current screenshot freshness or new runtime qualification.
+
+## 2026-10-23 screenshot follow-up
+
+Freshly recaptured and visually reviewed all 25 registered Studio screenshots, corrected their captions and dimensions, then recorded image and current UI source fingerprints. This resolves the separate screenshot backlog (initially undercounted as 23). See [capture evidence](screenshot-recapture-2026-10-23.md). Only affected figure-page digests were advanced after caption review; implementation profiles were unchanged by this image refresh.

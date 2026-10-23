@@ -1,21 +1,21 @@
 ---
 title: "Publish MCP tools from Wasl"
-description: "Expose a deployed API, Flow, Worker job, or Event publish as a governed MCP tool"
+description: "Expose a deployed API through Studio and verify its governed MCP tool access"
 icon: "plug"
 ---
 
-This tutorial exposes an existing Wasl API, Flow, Worker job, or Event publish as a governed MCP
-tool. The served path is **Enterprise Preview** and stateless at revision `2026-07-28`.
+This tutorial uses Studio **Expose APIs** to expose an existing deployed API as a governed MCP
+tool. The API may execute a Flow or proxy a target. The served path is **Enterprise Preview** and stateless at revision `2026-07-28`.
 
 ```mermaid
 flowchart TB
-  Backing[Deployed API Flow Worker or Event] --> Server[Served MCP server]
+  Backing[Deployed API] --> Server[Served MCP server]
   Server --> Catalog[Live grant-filtered catalog]
   Catalog --> Product[Product and Plan selected tools]
   Product --> Agent[App or agent grant]
   Agent --> List[tools/list]
   List --> Call[tools/call]
-  Call --> Dispatch[API Worker or Event dispatch]
+  Call --> Dispatch[API Gateway dispatch]
   Dispatch --> Audit[Correlation trace and audit]
   Agent --> Status{Identity status}
   Status -->|freeze or revoke| Deny[Discovery and calls denied]
@@ -28,7 +28,8 @@ the served catalog changes when the backing capability, grant, Product, or Plan 
 ## Before you begin
 
 - Start Studio, Portal, and the MCP Gateway on port `8094`; keep control port `8194` private.
-- Confirm the backing API/Flow/Worker/Event capability is deployed to the intended fleet.
+- Confirm the backing API is deployed to the intended API Gateway fleet and accepts the delegated
+  OAuth audience described in the [MCP Gateway guide](/gateways/mcp#cross-plane-dispatch).
 - Create a tenant-scoped Product and Plan or identify one that can publish MCP tools.
 - Use a Portal-issued OAuth bearer or configured App credential. Do not use a real token in a
   document or commit it to a shell history.
@@ -43,26 +44,23 @@ test -n "${MCP_TOKEN}" && test "${MCP_TOKEN}" != "<portal-issued-oauth-access-to
 
 <Steps>
   <Step title="Prepare the backing capability">
-    Choose one backing surface:
+    Choose a deployed API operation and verify its normal request path and delegated OAuth
+    authentication. An API-key-only operation does not accept the MCP delegated bearer.
 
-    - API or Flow: publish a deployed operation through the API Gateway and confirm its App entitlement.
-    - Worker: expose a durable job operation when the action may outlive a request. The MCP result
-      should identify the job rather than pretending work completed synchronously.
-    - Event: expose a governed publish operation through the Event Gateway. Keep topic and contract
-      checks in the event surface, not in the MCP client.
-
-    If the backing capability is undeployed, the live catalog should omit the tool. Verify the original
-    surface first using the [API](/gateways/api), [Worker](/gateways/worker), or [Event](/gateways/event)
-    guide.
+    If the API is undeployed, the live catalog omits the tool. Verify the original surface first
+    using the [API guide](/gateways/api). The runtime also supports Worker and Event bindings,
+    but Studio's **Expose APIs** selector does not author those bindings.
   </Step>
 
   <Step title="Create the served server">
     In Studio **Design → MCP Gateway**:
 
-    1. Create a served server with a stable slug and owner description.
-    2. Bind the deployed Wasl capability and choose the exposed tool name and input schema.
-    3. Keep the server in the tenant and fleet boundary where the backing deployment exists.
-    4. Save and inspect the generated catalog. A server publication does not grant every consumer access.
+    1. Open **Internal tool servers → Expose APIs** and enter a stable server slug.
+    2. Select the API fleet and the actively deployed API operations to expose.
+    3. Save, then inspect the generated tool names and schemas under **Tools**. The exposure form
+       derives the schema; it is not a general binding or schema editor.
+    4. Check the serving MCP fleet and ingress under **Configuration**. A server publication does
+       not grant every consumer access.
 
     The gateway filters discovery and calls by identity, Product/Plan, grant scope, deployment, and
     server status. A missing or malformed grant is deny-all.
@@ -83,9 +81,11 @@ test -n "${MCP_TOKEN}" && test "${MCP_TOKEN}" != "<portal-issued-oauth-access-to
 
   <Step title="Grant the App or agent">
     1. Create or select a Portal App and subscribe it to the MCP Product Plan.
-    2. For an external agent identity, register the verified bearer subject and its grant in the
-       **Governance → Consumer access and emergency controls** section.
-    3. Grant the server and selected tool names. Least privilege is preferred; deny always wins.
+    2. Verify the subscribed Plan selects this server and the intended tools. Normal App access
+       derives from this subscription; it does not require a separate direct grant.
+    3. For a client outside the App lifecycle, use the advanced direct-identity path in
+       **Governance → Consumers** and grant only the intended server and tool names. The identity
+       must match the verified bearer subject; deny always wins.
     4. Issue a bearer credential or App key through Portal and store it outside the bundle.
 
     The gateway evaluates the identity on every request. A friendly agent label is not an authorization
@@ -138,7 +138,7 @@ test -n "${MCP_TOKEN}" && test "${MCP_TOKEN}" != "<portal-issued-oauth-access-to
   </Step>
 
   <Step title="Freeze, revoke, restore">
-    In the **Governance → Consumer access and emergency controls** section of **Design → MCP Gateway**, or the consumer App view:
+    In **Design → MCP Gateway → Governance → Consumers**, open a consumer and its **Access controls**, or use the consumer App view:
 
     - **Freeze** an agent when access should stop temporarily while retaining its record.
     - **Revoke** a credential or grant when compromise or ownership change requires immediate denial.

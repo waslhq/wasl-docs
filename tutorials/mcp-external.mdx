@@ -46,14 +46,14 @@ SSRF checks must not be treated as governed.
        bearer in a bundle, catalog example, or public page.
     3. Set the egress policy for DNS resolution, private/loopback address rejection, and TLS validation.
     4. Leave the entry in its initial `pending` approval state while discovery and review are
-       incomplete. Register the entry, then use **Inspect** to discover its catalog; registration is not approval.
+       incomplete. Register the entry, then use **Test connection** to discover its catalog; registration is not approval.
 
     The governed egress proxy remains dual-era because the upstream controls its protocol revision. This
     does not change the served Wasl endpoint, which is stateless revision `2026-07-28`.
   </Step>
 
   <Step title="Quarantine and discover the catalog">
-    Run the catalog discovery from the operator workflow. Treat the result as untrusted input:
+    Open the connection and select **Test connection**. Inspect its **Tools** tab. Treat the result as untrusted input:
 
     - record the upstream protocol revision and server identity;
     - inspect tool names, descriptions, schemas, and declared side effects;
@@ -61,8 +61,18 @@ SSRF checks must not be treated as governed.
       transports;
     - compare the result with the last approved snapshot.
 
-    Do not expose a quarantined catalog to consumers. A successful HTTP fetch only proves transport
-    reachability; it is not approval.
+    Inspection uses the instance's `MCP_GATEWAY_CONTROL_URL` (default `http://localhost:8194`),
+    independently of the selected serving fleet. A reachable health endpoint does not validate the
+    control token or upstream connectivity. Connection errors distinguish inspection gateway,
+    upstream connection and catalog discovery failures; check the indicated stage before retrying.
+
+    The catalog shows input and output schemas. An older snapshot that did not record an output
+    schema is different from a new observation where the upstream declared none. **Last tool
+    discovery** can remain the timestamp of the stored revision when an unchanged catalog is
+    inspected again; it is not proof of a fresh successful test.
+
+    Do not expose a quarantined catalog to consumers. Discovery is not approval or a governed
+    consumer invocation.
   </Step>
 
   <Step title="Review and approve">
@@ -74,8 +84,9 @@ SSRF checks must not be treated as governed.
     4. Who reviewed the catalog and when.
     5. Which drift action applies when the upstream changes.
 
-    Approve the catalog snapshot and egress posture together. The external path must remain blocked if
-    either review is missing.
+    Open **Catalog actions → Review changes**, compare the observed and approved catalog, then
+    select **Approve reviewed catalog** or **Reject catalog**. Approve the catalog snapshot and
+    egress posture together. The external path must remain blocked if either review is missing.
   </Step>
 
   <Step title="Publish selected tools through Product and Plan">
@@ -83,17 +94,20 @@ SSRF checks must not be treated as governed.
     2. Select tools explicitly in the Plan. Use a narrow allowlist for side-effecting operations.
     3. Set the Product and Plan to **Active**, then subscribe a Portal App. The subscription captures
        the plan selectors used for entitlement checks.
-    4. Create an agent grant that names the external entry and allowed tools.
+    4. Verify the App subscription grants the intended entry and tools. A separate direct identity
+       and grant is an advanced path for clients outside the App lifecycle, not an extra step for
+       every subscribed App.
 
     Product/Plan publication controls consumer access; it does not replace the upstream catalog approval.
     Read [entitlement resolution](/publish/entitlements) for the App/subscription boundary.
   </Step>
 
   <Step title="Call through the authorized decision path">
-    In **Connect and verify**, confirm the selected **MCP runtime fleet**. Use **Open MCP fleet settings**
-    to configure its **MCP Gateway URL** in the fleet Overview, then **Refresh connection**. Saving a
+    In **Configuration**, confirm the selected **MCP runtime fleet**. Use **Open MCP fleet settings**
+    to configure its **MCP Gateway URL** in the fleet Overview, then **Refresh fleet status**. Saving a
     different fleet returns the entry to pending and requires inspection/approval again. A fresh
-    heartbeat and configured ingress are both needed before **Run governed test** is enabled.
+    heartbeat and configured ingress are both needed for runtime readiness. In **Test tools**, select
+    an approved tool, fill its arguments and consumer access token, and select **Run tool**.
 
     The consumer calls the governed egress route with its bearer/App credential. The gateway checks
     identity and tenant, Product/Plan, grant, approved catalog, then egress policy before dispatching.

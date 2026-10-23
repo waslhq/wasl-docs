@@ -10,17 +10,18 @@ Use a Developer or Admin session and a registered Worker attached to the intende
 ## Create and deploy a schedule
 
 <figure>
-  <a href="/images/studio/worker-schedule.jpg" aria-label="Open screenshot at full size: Worker schedule form with cron, timezone, overlap policy and target revision selection">
-    <img src="/images/studio/worker-schedule.jpg" alt="Worker schedule form with cron, timezone, overlap policy and target revision selection" width="1504" height="864" />
+  <a href="/images/studio/worker-schedule.jpg" aria-label="Open screenshot at full size: New Worker schedule form with cron, timezone and target selection">
+    <img src="/images/studio/worker-schedule.jpg" alt="New Worker schedule form with cron, timezone and target selection" width="1432" height="776" />
   </a>
-  <figcaption>Configure cron and timezone, then select the bundle, revision and Flow. Leaving revision blank resolves the deployed revision when a job is admitted. Select the image to view it at full size.</figcaption>
+  <figcaption>Configure cron and timezone, then select the bundle, revision and Flow. Leaving revision blank resolves the deployed revision when a job is admitted. Review Payload and overlap before saving; this example is an unsaved form. Select the image to view it at full size.</figcaption>
 </figure>
 
 1. Create a bundle with a bounded, idempotent Flow. Test it with a synthetic payload.
 2. Deploy the required bundle revision to the Worker fleet.
 3. Open **Design → Worker Schedules** and create a schedule with a stable ID, display name,
    bundle/Flow target, cron expression, timezone, overlap policy, and JSON payload.
-4. Use the next-fire preview to check the intended local date and time. Save the schedule.
+4. Expand **Payload and overlap** to set those options. Use **Preview next executions** to check
+   timing. Enable **Automatic runs** when the deployed schedule should fire automatically, then save.
 5. Choose **Deploy**, select the intended Worker fleet, and confirm the Worker is configured
    with the fleet identity shown by Studio.
 6. Confirm the schedule is enabled and has a next-fire time. Inspect the resulting job after it fires.
@@ -31,6 +32,11 @@ on save. Use **Run now** when you deliberately want an immediate test and confir
 A deployed, disabled schedule can still be run manually; disabled state pauses automatic occurrences.
 Leave Target Revision blank to test admission against the fleet deployment. The
 [JDBC Worker tutorial](/tutorials/worker-jdbc) uses this bounded verification path.
+
+Open a schedule by its name to edit it, or to inspect read-only **Schedule details** as a viewer.
+The row actions contain **Deploy**/**Redeploy**, **Run now** after placement, and **Delete**.
+**Last run: Unavailable** means the job lookup failed; it does not mean no job ran. Refresh and
+inspect the job evidence before submitting another manual run.
 
 ## Cron and timezone
 
@@ -98,7 +104,7 @@ effect. Check the downstream record before deciding to compensate or replay.
 
 ## Recover a dead-lettered job
 
-1. Read the job's safe error metadata, attempt history, target revision, and downstream effects.
+1. In **Operate → Worker → DLQ**, use the job row's **Inspect error** action. Read its safe error metadata, attempt history, target revision, and downstream effects.
 2. Fix the credential, deployment, backend, or input problem. Verify the fix using an isolated case.
 3. Confirm replay is safe for its business idempotency key; arrange compensation if required.
 4. Call `POST /jobs/{jobId}/replay` using the authorized consumer path or the corresponding Studio action.

@@ -27,7 +27,7 @@ Choose unique exercise names if the names below exist. Use the same names throug
 
 ## 1. Create the bundle and target
 
-1. In Studio, select the tenant and open **Design → API Gateway → Bundles**. Create
+1. In Studio, select the tenant and open **Design → Bundles**. Create
    `catalog-proxy`. Leave the bundle base path empty for these examples.
 2. In the bundle explorer, open **Targets → +**, then **Create new target**.
 3. Set **Target alias** to `catalog-backend`, choose the API fleet, and enter
@@ -60,8 +60,11 @@ Choose **Direct proxy** as its execution mode and fill these fields:
 
 Save the API. The target base path is **prepended** to the rewritten path. For example, a target
 base path `/v1` and rewrite `/catalog` call `/v1/catalog`. Keep it empty here to avoid doubling paths.
-Path Rewrite is a literal path, not a template that substitutes `{id}`. Use a Flow when you need
-to construct a path from validated parameters or combine responses.
+Path Rewrite can reference parameters declared by the API path: `/customers/{id}` with a rewrite
+of `/v2/customers/{id}` forwards the matched `id`. Values are percent-encoded as one path segment;
+`{rest+}` preserves slash separators for a catch-all value. Dot-only segments (`.` or `..`) and NUL
+values are rejected. Studio save and deployment preflight reject undeclared placeholders, unmatched
+braces and invalid URL characters. Use a Flow for custom path logic or combining responses.
 
 If you later enable header propagation, explicitly strip `x-api-key`, `authorization`, `cookie`
 and any other caller-only headers unless the upstream contract deliberately requires them.
@@ -168,7 +171,10 @@ Flow execution event from a direct proxy.
 | `403` | App subscription, Product operation selector, selected Plan and fleet. |
 | `503` key validation unavailable | Portal-backed validation/database health; keep authentication enabled. |
 | `502` or target failure | Runtime network, TLS/egress and target binding; a successful Studio probe is insufficient. |
-| Wrong upstream path | Bundle target Base path plus literal Path Rewrite. |
+| Wrong upstream path | Bundle target Base path plus expanded Path Rewrite; match placeholder names to the API path. |
+| `400 PATH_PARAMETER_INVALID` | A matched parameter contains a prohibited dot segment or NUL value. |
+| `500 PROXY_PATH_REWRITE_INVALID` or `PROXY_URL_INVALID` | Inspect the saved rewrite and target base path; correct the configuration before retrying. |
+| `502 EGRESS_BLOCKED` | Inspect the operator trace and runtime egress policy; do not disable the guard to make the request pass. |
 | Policy absent | Saved attachment, canonical stage, effective order and deployed revision. |
 
 For a regression, roll back to the prior known-good revision using [deployment recovery](/build/deployments)
