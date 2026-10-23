@@ -569,3 +569,18 @@ stale-edit manual recovery from this two-operation dialog and document retry/dis
 Browser qualification and automated results are tracked in the application release report.
 
 Live browser follow-through: a paused synthetic assets read plus deployment in a second tab reached immutable recovery without bypassing concurrency checks. Fixed-build create recovery retained a normalized HTTP-contract header; a blocked API request left revision 6 and retry saved into that same revision. Update recovery renamed the route in revision 7 without duplicating it. Reloads verified persistence. Reviewed the mapped studio, bundles, API, API-lifecycle, walkthrough and release-UI profiles: the shared-file delta is limited to recovery payload handling and removal of pending-data logging. Navigation, ordinary API authoring, runtime/API reference, lifecycle, and tutorial contracts remain unchanged; the linked deployment guide carries the recovery detail.
+
+
+### 2026-10-23 — narrow Portal fixture and import count labels
+
+Reviewed application ab29a149 (PortalRequestCollections.vue import-count wording): import preview now says template/variable for one and templates/variables otherwise.
+Reviewed publish/portal saved request import guidance and the mapped operations/database
+and operations/deployment-upgrades migration-117 guidance. No instruction changes are
+needed: file selection, preview/confirm, workspace limits, persistence and migration
+requirements are unchanged. The source fingerprint and review provenance reference that committed label fix.
+
+The application qualification report contains labelled 427 × 952 fixture screenshots for
+credential cards, API/OAuth forms, blank credential-name validation, valid import preview
+and invalid-file feedback. Synthetic reads and blocked writes mean these are visual/client
+validation checks only. Real authenticated issuance, import persistence and blank-name
+account greeting remain unqualified.
