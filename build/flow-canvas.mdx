@@ -39,7 +39,7 @@ See [bundle revisions](/build/bundles-apis).
 | Task | Configure | Output and behavior |
 |---|---|---|
 | **Input** | Caller input and optional authoring contract | Starts an invocation; it does not create an external trigger. |
-| **Call service** | Bundle target, HTTP method, path expression, optional request body | Requires a successful downstream response and parses its body as JSON. Its output is that parsed body, rather than the full HTTP envelope. |
+| **Call service** | Bundle target, HTTP method, typed path, query/header fields, optional mapped body | Requires a successful downstream response and parses its body as JSON. Its output is that parsed body, rather than the full HTTP envelope. |
 | **Call connector** | Connection alias, `query`, `update`, or `invoke`, and operation options | Uses the [adapter helpers](/build/flow-js-adapters). Check the raw result before mapping it to the task output. |
 | **Check** | Boolean expression, rejection status, and code | Rejects the invocation when false; use it for required fields or business rules. |
 | **Data mapping** | Destination fields, source values, and transformations | Produces an object for later tasks or Result. See [field mapping](/build/mappings). |
@@ -60,7 +60,9 @@ parent. A loop is not expanded into one authoring node per runtime item.
 Select a step or branch and choose **Rename** in Properties. Use a business-purpose name such as
 “Normalize customer” or “High-value orders.” Rename opens and focuses the name field; it changes
 only the display name. Step/branch IDs, result variable names and references stay the same.
-Read-only revisions keep the descriptions and navigation but do not offer Rename.
+Read-only revisions keep the descriptions and navigation but do not offer Rename. For a sealed
+Data mapping or Result step choose **View mapping**; for a JavaScript step choose **View JavaScript**.
+The task editor stays read-only. Custom expressions open in its JavaScript view.
 
 The step outline includes nested branches and loop bodies, with a second line describing each
 step. **Find a step** searches names, IDs, configured targets/connectors and visible summaries.
@@ -74,6 +76,57 @@ are labeled **Custom**; the label does not evaluate or rewrite the condition. Se
 inspect its condition. Data mapping and Result summaries show the mapped-field count, first two
 **destination ← source/transformation** pairs and a remaining-field count. Graph cards shorten long
 summaries; use Properties or the mapping editor for the complete configuration.
+
+## Navigate the canvas
+
+Use **Variables** and **Properties** in the Canvas toolbar to show or hide their panels. The
+chevron in each panel header collapses it and returns keyboard focus to its toolbar toggle.
+Selecting a step opens Properties again. At narrow widths, Properties appears below the graph. Drag the dividers to resize Variables,
+Properties or Test. Focus a divider and use arrow keys, Home or End for keyboard resizing.
+The bottom divider at narrow widths uses Up/Down. Sizes stay in this browser; **View → Reset
+panel sizes** restores defaults without changing the Flow.
+
+The graph controls provide **Start**, **Focus step**, zoom out/in and **Fit view**. The zoom
+percentage opens presets from **50%** to **150%** and **Fit all steps**; it updates as the graph
+zooms. Escape closes the menu and returns focus to its percentage control. **Toggle minimap**
+shows a compact overview that supports dragging to pan and scrolling to zoom. It starts hidden;
+use the **Steps** outline when you prefer keyboard navigation. These controls also work on
+read-only revisions and do not change the executable plan or deploy it.
+
+## Find variable usages
+
+Each variable row has a count button. Open it to list the steps and fields that directly reference
+that variable, then select a location to open its step. Counts update with edits and distinguish
+same-named results inside separate branches. Repeated references within one expression count as
+one location. Parent object/array counts include references to children.
+
+These are static plan locations, not execution counts. Shared module internals, aliases and dynamic
+property names are not fully tracked. **About usage counts** explains the limits and reports
+incomplete analysis. A zero count does not prove that a variable is unused.
+
+## Build an HTTP request
+
+Select **Call service** and a bundle target, then choose the method. **Request path** accepts
+literal text or an available variable; **Path expression** retains custom JavaScript. The path is
+relative to the target. Add named **Query parameters** and **Request headers**, choosing a variable,
+literal or custom expression for each value. Query values are encoded by the target client.
+
+Each table supports up to 50 entries. Names must be non-empty and unique; header names are checked
+case-insensitively. Incomplete or duplicate rows block Save and remain available for correction,
+Undo and draft recovery. A retry policy with upstream deduplication owns **Idempotency-Key**;
+remove any custom header with that name before enabling that policy.
+
+For POST, PUT or PATCH, choose **Request body** or **Map request body** to build a JSON object with
+the existing mapping editor. GET and DELETE keep their existing no-body behavior. Authentication
+and servers remain in target/fleet configuration; use governed credentials rather than literal
+secrets. Prepared query values, headers, body and retry key are reused across managed attempts.
+
+Adding query/header rows upgrades the internal Canvas plan to **version 3, structured execution**.
+Upgrade Studio and every API Gateway or Worker that executes it before deployment. Older runtimes
+reject plan version 3; they must not be used to test or deploy these plans. Existing version 1/2
+plans retain their behavior. This change adds no database migration or runtime port; Canvas remains
+Preview. For rollback, retain a compatible earlier revision rather than manually lowering the plan
+version while leaving HTTP fields in place.
 
 ## Use the keyboard
 
@@ -250,7 +303,7 @@ Parallel contexts also share the runtime's admission limit and the invocation de
 
 ## Retry and recover technical errors
 
-Canvas upgrades a plan to version 2 when structured tasks or error handling require it. Configure
+Canvas upgrades a plan to at least version 2 when structured tasks or error handling require it. HTTP query/header field builders require version 3 as described above. Configure
 error handling on the individual executable task, rather than assuming that every failure retries.
 
 | Operation | Automatic retry eligibility |
