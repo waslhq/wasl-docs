@@ -88,7 +88,7 @@ Schedule card to inspect the saved configuration.
 
 | Task | Configure | Output and behavior |
 |---|---|---|
-| **Call service** | Bundle target, HTTP method, typed path, query/header fields, optional mapped body | Requires a successful downstream response and parses its body as JSON. Its output is that parsed body, rather than the full HTTP envelope. |
+| **Call REST API** | Connection, method, path, query/header fields, optional mapped body | Requires a successful downstream response and parses its body as JSON. Its output is that parsed body, rather than the full HTTP envelope. |
 | **Call connector** | Connection alias, `query`, `update`, or `invoke`, and operation options | Uses the [adapter helpers](/build/flow-js-adapters). Check the raw result before mapping it to the task output. |
 | **Check** | Boolean expression, rejection status, and code | Rejects the invocation when false; use it for required fields or business rules. |
 | **Data mapping** | Destination fields, source values, and transformations | Produces an object for later tasks or Result. See [field mapping](/build/mappings). |
@@ -170,13 +170,27 @@ variable groups start collapsed. A zero count does not prove that a variable is 
 
 ## Build an HTTP request
 
-Select **Call service** and a bundle target, then choose the method. **Request path** accepts
-literal text or an available variable. Literal and custom values appear directly in one field;
-the **{}** control opens variable and value-type choices. Custom JavaScript remains editable;
-**Expressions** also exposes the path/body expression fields. The path is
-relative to the target. Open **Target & fleet details** for target-server and execution-fleet
-context, or **Request help** for field guidance. Add named **Query parameters** and **Request headers**, choosing a variable,
-literal or custom expression for each value. Query values are encoded by the target client.
+Select **Call REST API**, choose a **Connection**, then choose the **Method**. Connection selects
+one of the bundle's named targets. **Path** is relative to that connection and accepts plain text,
+for example `/prices`, or text combined with variables:
+
+```text
+/customers/{input.customerId}/orders/{state.order.id}
+```
+
+Use **Insert variable** to search available values and insert one at the cursor. Each placeholder
+is encoded as a single path segment: a customer ID of `C/100` becomes `C%2F100`. Fixed slashes stay
+as written. Put query values in **Query parameters** rather than appending them to Path.
+
+Use the field's **JavaScript** control for a custom expression, such as a variable containing an
+entire path. Existing custom expressions remain intact when opened. **Use path** returns supported
+literal/encoded combinations to the plain field; **Replace with path** explicitly replaces an
+unsupported expression with `/`. Incomplete placeholders block Save and remain in Undo and draft
+recovery. Literal braces must be URL-encoded as `%7B` and `%7D`.
+
+Add named **Query parameters** and **Request headers**. Enter a value directly, or open **Variable**
+to choose an available value, another literal type or a custom expression. Query values are encoded
+by the target client.
 
 Each table supports up to 50 entries. Names must be non-empty and unique; header names are checked
 case-insensitively. Incomplete or duplicate rows block Save and remain available for correction,
@@ -185,8 +199,8 @@ remove any custom header with that name before enabling that policy.
 
 For POST, PUT or PATCH, **Request body** summarizes recognized mappings by destination field. Use
 **Edit mapping** beside it to edit the fields and transformation chain, or **Map fields** to start
-a mapping from another body value. Custom expressions remain editable in place and under
-**Expressions**. Sealed revisions retain **View request body** for inspection. Query/header rows
+a mapping from another body value. Custom expressions remain editable in place. Sealed revisions retain
+**View request body** for inspection. Query/header rows
 show **Name** and **Value** columns, with **Add** beside their heading. GET and DELETE keep their
 existing no-body behavior. Authentication
 and servers remain in target/fleet configuration; use governed credentials rather than literal
@@ -361,7 +375,7 @@ writes need an idempotency strategy before you retry the whole API request or Wo
 ## Parallel reads
 
 Parallel supports two to eight branches with concurrency of 1–4. Branches run in isolated contexts
-and receive snapshots of input and preceding state. Use Call service with **GET**, Data mapping,
+and receive snapshots of input and preceding state. Use Call REST API with **GET**, Data mapping,
 Check, Transform modules, conditions, and bounded loops inside a branch.
 
 Adapters, JavaScript tasks, resource mappings, HTTP writes, and nested Parallel tasks are rejected
