@@ -7,25 +7,33 @@ icon: "calendar-days"
 Schedules create durable Worker jobs. Creating a schedule in Studio does not deploy it to a fleet.
 Use a Developer or Admin session and a registered Worker attached to the intended fleet.
 
-Canvas Worker Flows also offer **Triggers → Schedule trigger**. Save pending source/contract/sample
-edits first. This opens the same schedule editor with the current bundle, Flow and revision selected;
-new schedules start paused. Saving creates schedule configuration only. Use the schedule inventory
-for fleet deployment and automatic-run verification. Existing schedule cards open **Configure schedule**
-and show timing, paused/enabled state, target revision and fleet. Flow saves do not save schedules.
+Canvas Worker Flows offer **Triggers → Schedule trigger**. Save pending source/contract/sample
+edits first. This opens a new schedule directly in **Properties**, with the current bundle, Flow
+and revision selected. New Canvas schedules start paused. Select an existing Schedule card to edit
+its display name, frequency, timezone, automatic runs, payload and overlap inline. **Save schedule**
+is separate from **Save flow**. Use the schedule inventory for fleet deployment and run evidence.
+The editor retains existing placement and explicit or fleet-deployed revision targets. Saved changes
+to an already deployed schedule apply to its next occurrences. Unsaved edits block task navigation
+until saved/discarded; closing/leaving prompts before discarding them. They are not Flow source recovery.
+
+Both Canvas Properties and the Worker schedule form offer **Basic** and **Advanced** frequency.
+Basic supports a specific time, hour/minute repetition, weekday or month-day selection and months.
+Advanced keeps custom cron and aliases intact; switching modes does not rewrite them. Unsupported
+Basic patterns remain Advanced until explicitly replaced. See [inline Schedule Properties](/build/flow-canvas#edit-a-schedule-trigger-inline).
 
 ## Create and deploy a schedule
 
 <figure>
-  <a href="/images/studio/worker-schedule.jpg" aria-label="Open screenshot at full size: Canvas schedule trigger form with its Flow and revision selected and automatic runs paused">
-    <img src="/images/studio/worker-schedule.jpg" alt="Canvas schedule trigger form with its Flow and revision selected and automatic runs paused" width="1432" height="735" />
+  <a href="/images/studio/worker-schedule.jpg" aria-label="Open screenshot at full size: Worker schedule form with a Basic frequency picker and target selection">
+    <img src="/images/studio/worker-schedule.jpg" alt="Worker schedule form with a Basic frequency picker and target selection" width="1432" height="735" />
   </a>
-  <figcaption>Canvas opens the shared schedule editor with the current bundle, Flow and revision selected. New Canvas schedules start paused; this synthetic example is an unsaved form. Saving and fleet deployment are separate. Leaving revision blank resolves the deployed revision when a job is admitted. Review Payload and overlap before saving. Select the image to view it at full size.</figcaption>
+  <figcaption>Worker Schedules uses the same Basic/Advanced frequency picker as Canvas Properties. This synthetic form is unsaved. Select the bundle, revision and Flow, then review Automatic runs, payload and overlap before saving. Leaving revision blank resolves the deployed revision at admission. Saving and fleet deployment are separate. Select the image to view it at full size.</figcaption>
 </figure>
 
 1. Create a bundle with a bounded, idempotent Flow. Test it with a synthetic payload.
 2. Deploy the required bundle revision to the Worker fleet.
 3. Open **Design → Worker Schedules** and create a schedule with a stable ID, display name,
-   bundle/Flow target, cron expression, timezone, overlap policy, and JSON payload.
+   bundle/Flow target, Basic frequency or Advanced cron expression, timezone, overlap policy, and JSON payload.
 4. Expand **Payload and overlap** to set those options. Use **Preview next executions** to check
    timing. Enable **Automatic runs** when the deployed schedule should fire automatically, then save.
 5. Choose **Deploy**, select the intended Worker fleet, and confirm the Worker is configured
@@ -58,6 +66,17 @@ Repair the dependency before **Replay**. Verify the replacement job succeeds wit
 payload and revision, and that the original dead letter retains its replacement link. Replay repeats
 the whole Flow; it neither advances cron nor repairs an external side effect. A fresh **Run now**
 can separately verify the current schedule configuration after repair.
+
+## Basic frequency and Advanced cron
+
+In **Basic**, choose **Run at a specific time**, **Repeat by the hour**, or **Repeat by the minute**.
+Choose every day, specific weekdays or one day of the month, then every month or selected months.
+Supported repetition intervals divide the clock hour/day evenly. Other intervals and complex cron
+remain available in **Advanced**. Month days absent from a selected month are skipped. A restricted
+day of month together with a restricted weekday uses cron OR semantics and stays Advanced.
+
+The configured timezone applies to both modes. Preview dates around timezone transitions. Switching
+modes does not rewrite a saved expression; **Replace with a basic schedule** is an explicit draft change.
 
 ## Cron and timezone
 
