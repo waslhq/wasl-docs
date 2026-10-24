@@ -270,3 +270,11 @@ before any reset. Read [Worker source admission](/gateways/worker#source-acknowl
 ## Worker metric snapshot upgrade
 
 Apply fragment **120_worker_runtime_metrics.sql** explicitly before upgrading Worker or Studio. It adds nullable metric snapshots and sample timestamps to the Worker registry; old Workers remain live but do not publish counters. Take a backup, review the migration runner plan, apply pending fragments, and run `VERIFY_SCHEMA.sql`. Downgrade retains the telemetry columns. See [Worker runtime counters](/gateways/worker#retention-and-runtime-counters).
+
+## Event endpoint fan-out upgrade
+
+Apply **121_event_worker_fanout_schema.sql** before upgrading Studio or Event Gateway. It supplies
+the existing fan-out fields independently of runtime startup, so Studio can configure endpoints on
+a fresh database. Consolidated installs include the fields. Run `VERIFY_SCHEMA.sql` after migration.
+Repeated application preserves existing settings; downgrade retains the columns and configured
+values while removing only the version marker. See [rollout details](/operations/deployment-upgrades#event-endpoint-fan-out-schema-migration-121).

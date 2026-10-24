@@ -38,6 +38,21 @@ The row actions contain **Deploy**/**Redeploy**, **Run now** after placement, an
 **Last run: Unavailable** means the job lookup failed; it does not mean no job ran. Refresh and
 inspect the job evidence before submitting another manual run.
 
+## Verify automatic execution and recovery
+
+**Run now** verifies a manual schedule job. It does not prove that cron fired. To verify automatic
+execution, use an isolated schedule, leave **Target Revision** blank, deploy it to the Worker fleet,
+and wait past the next-fire time. Confirm the recorded job has `source: schedule`, the expected
+`sourceRef` schedule ID, fleet, concrete admitted revision and expected result. Check the schedule's
+last automatic job as well as the job inventory; previewing a time or seeing a deployed row is insufficient.
+
+For a controlled failure test, use a read-only synthetic dependency. Pause automatic runs after the
+failed occurrence so additional jobs do not accumulate, then inspect its terminal state and trace.
+Repair the dependency before **Replay**. Verify the replacement job succeeds with the original
+payload and revision, and that the original dead letter retains its replacement link. Replay repeats
+the whole Flow; it neither advances cron nor repairs an external side effect. A fresh **Run now**
+can separately verify the current schedule configuration after repair.
+
 ## Cron and timezone
 
 Cron has five fields: `minute hour day-of-month month day-of-week`. There is no seconds field.
@@ -109,6 +124,12 @@ effect. Check the downstream record before deciding to compensate or replay.
 3. Confirm replay is safe for its business idempotency key; arrange compensation if required.
 4. Call `POST /jobs/{jobId}/replay` using the authorized consumer path or the corresponding Studio action.
 5. Track the returned replay job to completion and verify exactly the intended backend effect.
+
+Replay keeps the original payload and concrete admitted revision. If you fixed Flow code, deploy
+the corrected revision and create a fresh job; for a schedule, leave **Target Revision** blank and
+use a fresh **Run now** to resolve the current deployment. A pinned schedule still targets its
+specified revision. Corrected payloads also require a new submission or updated schedule payload,
+rather than replaying the old job.
 
 Replay is for a dead-lettered job. Invalid state or a repeated replay can return a conflict;
 do not loop replay requests. Worker DLQ, broker dead-letter queues, and log-export dead letters

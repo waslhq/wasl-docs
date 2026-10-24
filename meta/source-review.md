@@ -584,3 +584,30 @@ credential cards, API/OAuth forms, blank credential-name validation, valid impor
 and invalid-file feedback. Synthetic reads and blocked writes mean these are visual/client
 validation checks only. Real authenticated issuance, import persistence and blank-name
 account greeting remain unqualified.
+
+
+### 2026-10-24 — live connector setup and Canvas recovery
+
+Reviewed live JDBC/Canvas setup findings AE7-U41/U42 against mapped Canvas and plugin guides. Documented names-only tenant/fleet metadata and preserved administrator config/history/test gates, readable schema titles/password masking, credential correction and Studio-vs-runtime test boundary. Other mapped runtime/signing/adapter contract pages need no wording changes. Exact packaged evidence: WASL docs/testing/INTEGRATION_SETUP_LIVE_2026-10-24.md.
+
+Reviewed names-only endpoint/service isolation and the Canvas client, plus schema normalization.
+Changed guides: build/flow-canvas, plugins/marketplace, plugins/jdbc, plugins/adapter-sdk.
+The remaining mapped pages retain their runtime helper, setup, trust, lifecycle and support contracts;
+none grants developers configuration read access. Explicit global-scope metadata remains
+platform-admin-only. Live evidence uses shipped signed JDBC 0.1.0 and local PostgreSQL, with 3
+browser tests and 23 harness assertions; it does not promote production/GA or deployed runtime support.
+Added source watches for schema normalization and the plugin API client. Only reviewed source
+entries were refreshed; prior unrelated fingerprints were preserved.
+
+
+### 2026-10-24 — deployed JDBC and Canvas recovery
+
+Reviewed real deployed JDBC/condition-loop qualification: one signed-JDBC API Gateway and Worker, UI credential correction and revision-2 deployment, unchanged active revision before deployment, fresh admitted revision and replay pinned to original source. Added Return to flow release handoff and explicit fresh-job versus replay instructions; documented per-runtime credential refresh. No product semantics or support-maturity changes. Evidence: WASL docs/testing/INTEGRATION_SETUP_DEPLOYED_2026-10-24.md.
+
+Reviewed build/flow-canvas, tutorials/worker-jdbc, operations/worker-schedules and plugins/jdbc
+against the existing header/Canvas actions, Worker admission/replay and connector refresh contracts.
+Three browser tests and 26 harness assertions pass; trace events identify separate iterations and
+revision 2 on both runtimes. Raw array versus Worker result.value is preserved. The original Worker
+replay deliberately fails again on revision 1; it is not claimed as a recovered job. Shared local files,
+loopback PostgreSQL, read-only SQL and explicit runtime restart bound the evidence. No runtime source
+changed and no implementation fingerprints were reset for this documentation follow-up.

@@ -55,6 +55,37 @@ Repositioning a node changes the layout. Use the task ordering controls to chang
 Open a condition, loop, branch, or error handler to edit its nested body; breadcrumbs return to its
 parent. A loop is not expanded into one authoring node per runtime item.
 
+## Read and name a plan
+
+Select a step or branch and choose **Rename** in Properties. Use a business-purpose name such as
+“Normalize customer” or “High-value orders.” Rename opens and focuses the name field; it changes
+only the display name. Step/branch IDs, result variable names and references stay the same.
+Read-only revisions keep the descriptions and navigation but do not offer Rename.
+
+The step outline includes nested branches and loop bodies, with a second line describing each
+step. **Find a step** searches names, IDs, configured targets/connectors and visible summaries.
+For example, search `Uppercase` to find a mapping that uses that transformation. Focus a result
+and use **Up/Down** to select the previous/next visible result, or **Home/End** for the first/last.
+**Enter** or **Space** selects a focused result. Selection does not change execution order.
+
+Branch summaries describe supported comparisons with field names and grouped **AND/OR** clauses.
+The default branch says **Otherwise · no case matched**. Expressions outside these supported forms
+are labeled **Custom**; the label does not evaluate or rewrite the condition. Select the branch to
+inspect its condition. Data mapping and Result summaries show the mapped-field count, first two
+**destination ← source/transformation** pairs and a remaining-field count. Graph cards shorten long
+summaries; use Properties or the mapping editor for the complete configuration.
+
+## Use the keyboard
+
+Tab reaches the selected tab in **Canvas navigation** and **Canvas editors**. Use Left/Right to
+switch tabs, or Home/End to choose the first/last. In **Steps**, search and use Up/Down to select
+nested steps without dragging the graph. Opening a mapping or JavaScript task focuses its heading;
+**Back to canvas** returns focus to the opening control. Tab and Shift+Tab move through its fields.
+The task's **Field mapping / JavaScript** tabs use the same arrow-key navigation.
+
+After **Restore draft** or **Discard recovery copy**, focus stays on the Flow save status so you
+can review the outcome before continuing. These actions do not save or deploy source.
+
 ## A complete first plan
 
 This canonical JSON definition illustrates a Canvas Flow that normalizes a customer. The Canvas
@@ -119,7 +150,13 @@ if your contract requires a non-empty name or customer ID.
 
 For expression-based mapping preview, provide context such as
 `{"input":{"customerId":"C-42","name":" Sara ","country":"sa"},"state":{}}`, rather than a bare
-customer object. Preview evaluates mapping; it does not run a JDBC or HTTP connector.
+customer object. Preview evaluates supported visual mapping; it does not run a JDBC or HTTP connector.
+Source choices show declared types, producing steps and sample values. Each mapping row summarizes
+its source, transformation and destination, with inline feedback for missing samples, explicit nulls,
+type mismatches and incomplete expressions. Expected output types come from the task output schema
+or the Result contract; these hints do not replace runtime validation. See the
+[typed mapping guide](/build/mappings#choose-fields-with-type-and-sample-guidance) for sample context
+and JavaScript boundaries.
 
 The canonical expression also defaults a null/absent name or country to an empty string. An absent
 customer ID is not automatically rejected: add an explicit **Check** such as
@@ -153,6 +190,21 @@ where the caller's contract requires them.
 Task result/output schemas help the editor describe selectable fields. They do not independently
 validate a connector response at runtime. Review a schema inferred from a sample before relying on
 it, and test missing fields as well as the successful sample.
+
+## Set up a saved connector connection
+
+Select a connector and its execution fleet. For SQL tasks, **Open SQL editor** exposes the
+**Connection fleet** and saved **Connection name** picker. If the list is empty, choose
+**Open plugin settings (new tab)**. A tenant administrator can add and test the connection in
+that fleet. The settings page lists connections across fleets: explicitly choose the fleet
+named in Canvas when adding the connection. Return to the original Canvas tab and choose
+**Refresh** before selecting its saved name. Opening settings keeps your current draft in place;
+it does not save the Flow. Manual entry is for an existing saved name and does not create a connection.
+
+Developers can select saved connection names for the active tenant and selected fleet without
+reading the connection configuration or credentials. Viewers can inspect names but cannot save or
+execute a Flow. Connection creation, configuration/history access and connection testing require
+an administrator. An available name does not prove that the connection is healthy.
 
 ## Validate a connector result
 
@@ -231,12 +283,26 @@ Worker job or prove a deployed gateway policy path. Use disposable data and conn
 input and output. These bounded, redacted inspection captures belong to the test session; ordinary
 runtime tracing does not persist an unrestricted per-task payload history.
 
+To correct a failed step, select it in **Steps** in the test results and choose **Step properties**.
+Change the configuration and **Save flow**, then reopen **Test** to run the retained input.
+Editing the plan clears the previous test result; the next run supplies fresh evidence. For repeated
+steps, use **Execution occurrence** to compare each iteration's captured values. Selecting another
+occurrence inspects the recording and does not rerun the connector. To change only the request,
+choose **Edit input variables**, then test again.
+
+For a Worker bundle, **Test → Open Worker job test** copies the current JSON object into the
+durable tester without executing it. You can also open the Flow’s **Worker job** tab. Save or
+discard authoring edits, select an online Worker fleet with the required dependencies, then choose
+**Submit job**. This pins the saved revision and does not prove deployment. Follow its status,
+**Open trace**, and **Review recovery in Worker**. See [Worker testing and recovery](/build/testing-debugging#test-a-worker-flow).
+
 When a named HTTP target fails, the failure explanation can show its recorded upstream status
 alongside the Flow response status. An ordinary call does not imply a retry.
 
 After a partial failure, select an earlier recorded successful step to inspect its captured
 values. A missing capture is not an empty result. **View execution trace** opens the full trace;
-**Return to workspace** continues the request in the bundle. Correct the cause and run fresh
+the trace shows the direct-test launch Flow, revision and fleet as navigation context, separately
+from recorded execution evidence. **Return to workspace** continues the request in the bundle. Correct the cause and run fresh
 evidence; completed external writes still require a reconciliation decision before replay.
 
 For a recorded Canvas event, **Open Canvas step** verifies the saved plan against the recorded
@@ -248,11 +314,23 @@ check**. Confirm the HTTP status and body match your intended business contract.
 remain failures, and all execution evidence remains available. Native Canvas checks return `code`
 and `stepId`; a hand-written JS error body must adopt those fields if callers require matching envelopes.
 
-If a save reports a concurrent revision change, the Canvas keeps the draft. Before reloading,
-use **Definition read only → Export** to retain the plan, and copy any unsaved module code
-separately. The plan export does not include resource files. Reload, compare the current
-revision, and reapply the intended changes with fresh context. Unsaved drafts are not
-automatically restored after a page reload.
+The save status distinguishes unsaved edits, a tab-local recovery copy, a save in progress,
+**Saved to server**, and a failed save. Deployment is separate. After reloading or signing in again,
+reopen the same Flow and choose **Restore draft**, **Download draft**, or **Discard recovery copy**.
+The Canvas copy includes the edited definition, edited module source and incomplete mapping rows;
+restoring does not save or run them. Correct incomplete mappings before saving.
+
+An expired session can reject Canvas's validation request before its save reaches the server.
+The same **Sign in again → reopen Flow → Restore draft → Save flow** sequence applies. Confirm
+**Saved to server** and reopen to verify the definition; neither sign-in nor restoration runs the Flow.
+
+If a save reports a concurrent revision change, download the draft before reloading. Automatic
+restore is blocked when the saved revision has changed: compare the downloaded recovery JSON with
+current source and reapply deliberately. **Definition read only → Export** remains a plan-only
+export and does not include module resource files. Recovery is scoped to the account, tenant,
+bundle, concrete revision and editor in this browser tab. Keep the tab open through recovery;
+signing out or explicitly discarding the edits removes the copy. Review [recovery limits](/build/flow-js#recover-unsaved-flow-edits),
+including storage failures and the exclusion of test requests/results and module fixtures.
 
 Save module edits before running. Save and export test cases for normal, absent, null, malformed,
 oversized, and rejected inputs. Mapping preview validates the supported mapping expressions without
@@ -271,6 +349,32 @@ Keep the test schedule disabled and account for jobs before undeploying the bund
 For an API bundle, attach the Flow to an API and test through the API Gateway with the intended credential and fleet.
 Confirm the revision, response, backend effect, and correlation ID. Follow [testing and debugging](/build/testing-debugging)
 for the distinction between Studio tests and deployed policy execution.
+
+## Retest a deployed correction
+
+A direct Canvas test does not update an active deployment. To verify a correction through the runtime:
+
+1. Inspect the failed Gateway request or Worker job and its correlation ID. Confirm the fleet and
+   recorded source revision before changing the Flow.
+2. For a sealed revision, leave expanded Canvas with **Return to flow**, then choose
+   **Actions → Save as new revision**. Open the copied Flow and correct the failing configuration,
+   such as a loop's **Maximum items**. Review the bound against the intended workload.
+3. Choose **Save flow**, then **Return to flow → Deploy to Fleets** and deploy the corrected revision
+   to the same execution fleet. Saving the draft alone leaves the old deployment active.
+4. Send the same request to the deployed API Gateway, or submit a fresh Worker job without a pinned
+   revision. Confirm the new response/result and the saved revision recorded in its trace or job.
+   For a loop, inspect the separate iteration events; ordinary deployed traces do not necessarily
+   contain every value captured by the direct-test inspector.
+
+Worker **Replay** preserves the original job's payload and admitted revision. Redeployment does not
+make that replay use the corrected code. Submit a fresh job to verify a newly deployed revision;
+corrected input also needs a new submission. Keep the original failure for diagnosis.
+
+For a credential correction, an administrator saves and tests the connection in the executing fleet.
+Arrange the affected runtime's supported refresh or graceful restart, then verify an actual connector
+operation there. A successful Studio connection test does not establish Gateway or Worker connectivity.
+Follow the [credential rotation procedure](/plugins/adapters#tls-and-credential-rotation) when retiring
+an already-used credential or changing secret-provider values.
 
 ## Shared retry allowance
 

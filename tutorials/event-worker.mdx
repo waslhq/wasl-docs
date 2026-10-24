@@ -28,7 +28,7 @@ This page extends that working feed with a separate Worker listener.
 
 ## Before you begin
 
-- Start Studio, Event Gateway, and Worker with a database-backed tenant. Apply migrations 118 and 119 explicitly before upgrading Worker; see [database upgrades](/operations/database).
+- Start Studio, Event Gateway, and Worker with a database-backed tenant. Apply migrations 118 and 119 explicitly before upgrading Worker, and migration 121 before Studio/Event Gateway; see [database upgrades](/operations/database).
 - Register a Kafka-compatible broker or cluster and decide which fleet can reach it.
 - Create a worker fleet with a healthy Worker runtime.
 - Decide the event schema and retry/DLQ policy before enabling the listener.
@@ -161,6 +161,31 @@ Kafka record. Ordered Worker fan-out is unsupported; jobs can execute concurrent
 
 For a successful queued job, use its job ID to verify completion. `queued` is not proof of a completed
 business side effect. Both broker-consumer and job retry paths require idempotent processing.
+
+## Verify ingestion and failure recovery
+
+Keep Kafka listener admission, Event endpoint fan-out and Flow execution as separate outcomes.
+Use a disposable topic and read-only dependency for deliberate failures.
+
+For an async listener, record the topic, partition, offset and admitted Worker job. A storage
+admission failure must leave the record unacknowledged; after storage recovery, verify durable
+admission and acknowledgment without duplicate admitted jobs for that source scope. A later Flow
+failure does not undo the broker acknowledgment. Inspect its dead letter and trace, repair the
+business dependency and replay the Worker job. Do not reset Kafka offsets to recover a failed Flow;
+retained admission watermarks and business effects have separate lifecycles.
+
+For direct endpoint fan-out, retain the complete HTTP 207 response, including broker coordinates,
+when Kafka accepted but Worker enqueue failed. Check that no job was admitted before choosing a
+recovery action. After storage is repaired, an operator can reconcile the known accepted record and
+submit the missing work through the authorized Worker consumer path, using a stable scoped
+`Idempotency-Key`. Verify that admission and its terminal result, and retain the association with
+the original broker coordinates in your incident record. This is a new operator-created job, not
+an automatic fan-out repair. Wasl does not verify the operator's reconciliation or make external
+effects exactly once. Republish only when duplicate Kafka delivery is intended and safely handled.
+
+After a queued fan-out job fails, use Worker DLQ recovery rather than resending the produce request.
+The replacement should retain the failed job's payload and revision, and the original should retain
+its replacement link. Verify a distinct new event separately to confirm the repaired intake path.
 
 ## Failure modes
 

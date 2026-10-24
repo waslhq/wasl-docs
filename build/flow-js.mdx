@@ -73,6 +73,47 @@ pane remounts in the current bundle session. Split Flow panes retain their own s
 identity; selecting one pane does not replace the other Flow. See [test session limits](/build/testing-debugging#keep-a-test-session)
 for retention, isolation and Worker behavior.
 
+The **Source / Validation / Test** tabs support Left/Right and Home/End; Tab continues into the
+selected workspace. Monaco uses Tab for indentation by default. Press **Control+Shift+M** on macOS
+or **Control+M** on Windows/Linux to toggle whether Tab moves focus out of the editor. The command
+is also available as **Toggle Tab Key Moves Focus** in Monaco's command palette.
+
+## Recover unsaved Flow edits
+
+The **Flow save status** distinguishes **Unsaved changes**, **Saving…**, **Saved to server**, and
+**Save failed — unsaved changes**. A recovery-copy timestamp means the changes are retained in this
+browser tab; it does not mean they are saved to Wasl or deployed. Edits typed while a save is in flight
+remain unsaved until a later save succeeds.
+
+After a reload or expired-session sign-in, reopen the same tenant, bundle, revision and Flow in the
+same tab and account. Choose **Restore draft** to restore your source/helper files, Flow validation
+contract and authored sample inputs locally, then review and save. **Download draft** exports the
+recovery data as JSON; **Discard recovery copy** removes that copy without writing to the server.
+If the saved revision changed, automatic restore is blocked: download the copy, compare it with
+current source, and reapply the intended changes. Existing write permissions and sealed-revision
+restrictions still apply.
+
+If a save reports **Session expired**, keep the tab open and choose **Sign in again** in the
+save-status message. Sign in with the same account, select the original tenant if prompted,
+then reopen the original bundle, revision and Flow. Sign-in may return you to the welcome page;
+it does not itself reopen or restore the editor. A failed password attempt does not discard the
+copy. Choose **Restore draft**, check your edits, and save explicitly. Verify **Saved to server**
+and reopen the Flow to confirm persistence. If another editor saved while you were signed out,
+use **Download draft** and compare; do not overwrite their changes blindly.
+
+The recovery UI does not expose one account's draft when another account signs in. Returning to
+the original account in the same tab can make its retained copy available again. This account
+scope is a UI boundary, not encryption against someone with access to the browser's storage.
+
+Recovery uses tab-local browser session storage, with a maximum of one million serialized
+characters per editor copy. Keep the browser tab open; do not rely on recovery after closing it.
+Explicit Wasl sign-out or **Discard & close** removes the corresponding copy. It is not shared
+across devices, and browser storage is not a secret
+vault. Use secret references instead of literal credentials in source. If storage is disabled, full,
+or the draft exceeds the limit, Studio reports **Recovery copy unavailable**; download or copy your
+work before leaving. Keep the tab open through sign-in. Test requests, headers, results, and unsaved
+module fixtures are outside this recovery copy; see [test session limits](/build/testing-debugging#keep-a-test-session).
+
 ## Input, output and supporting tools
 
 The main Flow tabs are **Source**, **Validation**, and **Test**. Canvas keeps its tester

@@ -32,7 +32,16 @@ The credential form depends on the surface:
 The packaged Studio server serves the login form at `/login` and supports direct links
 into workspaces; a Vite development server is not required. An expired session returns
 through the UI sign-in flow. Management APIs still require their documented session
-and role, including when the caller reaches Studio through a workspace deep link.
+and role, including when the caller reaches Studio through a workspace deep link. Flow source/Canvas
+edits may have a [tab-local recovery copy](/build/flow-js#recover-unsaved-flow-edits): keep the same tab
+open through sign-in and reopen the same account, tenant, bundle and revision. Explicit Wasl sign-out
+clears those recovery copies; recovery does not grant access or bypass source edit checks.
+
+For a failed Flow save, use **Sign in again** in the save-status message while keeping the tab
+open. After password sign-in and tenant selection, reopen the original Flow and explicitly restore,
+review and save its draft. Expiry does not clear the copy; explicit **Sign out** does. Another
+account does not receive the draft in its recovery UI. A concurrent server edit blocks restoration
+until you download and compare the local copy. See the [recovery sequence](/build/flow-js#recover-unsaved-flow-edits).
 
 Studio login lists accessible tenants; tenant selection establishes an `HttpOnly`, `Secure`,
 `SameSite=Strict` session cookie. Management requests use that cookie; the session identifier is

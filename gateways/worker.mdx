@@ -8,6 +8,12 @@ Use Worker when work should outlive a client request: a synchronization, schedul
 handler, or retryable integration. Worker executes FlowJS separately from request-serving gateways
 and stores job state in PostgreSQL.
 
+Worker bundles expose **First-use guide** in the header. It connects target/adapter setup, Flow
+creation, durable testing, fleet deployment and runtime verification. Its **Test** action opens
+the durable Worker tester for JavaScript and Canvas; its **Verification** action opens Worker jobs
+for inspection. Verify a fresh deployed-path job's admitted revision and terminal result separately
+from a pinned Draft test. The guide remembers a step position, not job completion.
+
 ## Prepare and deploy a Flow
 
 1. Create a `worker` fleet and enroll a healthy runtime.
@@ -48,6 +54,40 @@ independent of API Gateway observations. A target pool does not retry a failed H
 retries retain their own write-safety contract. Local qualification uses two real Worker processes for guarded target health, Portal-key admission,
 lease renewal, graceful drain, forced stop and crash recovery. Separate-host production rollout,
 sustained capacity and multi-broker operation remain deployment-specific qualification.
+
+## Verify the deployed execution path
+
+Use a small synthetic input and retain the job ID, source, fleet, admitted revision, terminal result
+and correlation trace for the path you intend to operate:
+
+| Entry path | What proves admission | What proves execution |
+| --- | --- | --- |
+| Consumer `POST /jobs` | Approved App credential, bundle/fleet subscription and a returned job ID. Omit `target.revisionNumber` to resolve the deployed revision. | The job records a concrete revision and reaches `SUCCEEDED` with the expected result. |
+| Automatic schedule | An actual cron occurrence creates a job with the schedule ID as `sourceRef`. | Inspect the resulting job; **Run now** and time previews are separate checks. |
+| Async Kafka listener | The deployed listener commits the durable job before acknowledging the record. | Inspect the listener job and broker topic/offset context; broker acknowledgment does not mean the Flow succeeded. |
+| Event endpoint fan-out | A produce response reports `fanout.status: queued` and a job ID. Fan-out configuration requires an explicit target revision. | Inspect the job result. HTTP 207 means Kafka accepted the record but Worker enqueue failed and requires reconciliation. |
+
+Use [schedule recovery](/operations/worker-schedules#verify-automatic-execution-and-recovery) and
+[Event-to-Worker recovery](/tutorials/event-worker#verify-ingestion-and-failure-recovery) to verify
+failure paths. Operator pinned-revision tests alone do not qualify these deployed entry paths.
+
+## Test from Studio
+
+Open the saved Flow in a Worker bundle. JavaScript uses **Test**; Canvas uses **Worker job** or
+**Test → Open Worker job test**. Canvas’s direct **Run** executes in Studio and does not create a
+durable job. Select an online Worker fleet with its targets, adapters and secrets configured,
+then choose **Submit job**. This operator action pins the saved revision and uses Studio RBAC;
+verify consumer publication and deployed admission separately.
+
+The payload field exposes invalid JSON guidance before submission. The tester announces changes
+to the recorded job status and its recovery guidance without moving keyboard focus. Use **Refresh**
+for a fresh lookup; an announcement is not independent evidence that the runtime or upstream is healthy.
+
+The result preserves its admitted Flow, revision, fleet and job ID. **Open trace** carries that
+context and **Open Worker job** returns to the same job. State-specific guidance distinguishes
+queued/running work, dead-letter failures, uncertain upstream outcomes and completed recovery.
+Correct the cause before replay; replay creates a new job and repeats the entire Flow. Inspect
+the replacement result. See [test and recovery steps](/build/testing-debugging#test-a-worker-flow).
 
 ## Submit a job
 
