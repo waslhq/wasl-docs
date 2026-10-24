@@ -20,13 +20,14 @@ continue to run.
 
 1. Open **Design → Bundles**, select a bundle, and select an editable Draft revision.
 2. Add a Flow and choose **Canvas (Preview)** as its implementation.
-3. Start with **Input** and **Result**. Input comes from the caller; adding a Canvas Flow does not
-   automatically create an API, schedule, or event listener.
-4. Add a task between Input and Result. Give connector tasks a named target or adapter connection
+3. Start with **Add trigger** and **Result**. Adding a Canvas Flow does not automatically create
+   an API, schedule, or event listener. Existing API and schedule bindings appear as trigger cards.
+4. Add a task before Result using **Steps / Connectors**. Give connector tasks a named target or adapter connection
    that exists in the fleet where you will test and deploy.
 5. Set task outputs and map Result to the value you want the caller to receive.
 6. Save the Flow, select a test fleet, and run a synthetic input through **Test**.
-7. Attach the Flow to an API using its Flow reference, or configure a Worker invocation. Run
+7. Use **Triggers → API trigger** in an API Gateway bundle, or **Schedule trigger** in a Worker
+   bundle, to configure the entry point. Run
    [preflight and deployment](/build/deployments), then verify through that actual entry point.
 
 An undeployed **Sealed** revision is still immutable. Create an editable revision before changing
@@ -34,11 +35,29 @@ its tasks; undeploying does not unlock source. Viewers inspect the plan and perm
 without editing or executing it. The bundle header shows **Draft · view only** for that role.
 See [bundle revisions](/build/bundles-apis).
 
+## Entry triggers and inputs
+
+API and Schedule triggers connect directly to the first task. Canvas does not put a separate Input
+card between them. Select a trigger for its Properties: API method/path or schedule timing,
+paused/enabled state, target revision and fleet. **Input variables → Edit flow inputs** opens the
+shared contract editor; **Variables** also lists those inputs and their usage counts.
+
+Save pending Flow, contract and sample edits before adding or configuring triggers. **API trigger**
+opens the API editor with this Flow selected. **Schedule trigger** opens the schedule editor with
+the current bundle, Flow and revision selected; new schedules start paused. Save the API or schedule
+separately from **Save flow**, then deploy through its existing lifecycle. An API reference or a
+schedule targeting the fleet's deployed revision is not proof that the inspected Flow revision is deployed.
+Studio **Test** invokes the saved Flow directly and does not test API policies or schedule admission.
+
+Unbound Flows remain directly callable and show **Add trigger**. Existing executable plans retain
+their initial `trigger` step and IDs for compatibility and recorded trace navigation; the visible
+entry cards are references to existing API/schedule resources. Event listener authoring remains in
+its existing configuration workflow and is not offered by this first trigger menu.
+
 ## Tasks and returned values
 
 | Task | Configure | Output and behavior |
 |---|---|---|
-| **Input** | Caller input and optional authoring contract | Starts an invocation; it does not create an external trigger. |
 | **Call service** | Bundle target, HTTP method, typed path, query/header fields, optional mapped body | Requires a successful downstream response and parses its body as JSON. Its output is that parsed body, rather than the full HTTP envelope. |
 | **Call connector** | Connection alias, `query`, `update`, or `invoke`, and operation options | Uses the [adapter helpers](/build/flow-js-adapters). Check the raw result before mapping it to the task output. |
 | **Check** | Boolean expression, rejection status, and code | Rejects the invocation when false; use it for required fields or business rules. |
@@ -57,7 +76,7 @@ parent. A loop is not expanded into one authoring node per runtime item.
 
 ## Read and name a plan
 
-Select a step or branch and choose **Rename** in Properties. Use a business-purpose name such as
+Select a step or branch and use the pencil (**Rename step** or **Rename branch**) in Properties. Use a business-purpose name such as
 “Normalize customer” or “High-value orders.” Rename opens and focuses the name field; it changes
 only the display name. Step/branch IDs, result variable names and references stay the same.
 Read-only revisions keep the descriptions and navigation but do not offer Rename. For a sealed
@@ -73,11 +92,17 @@ and use **Up/Down** to select the previous/next visible result, or **Home/End** 
 Branch summaries describe supported comparisons with field names and grouped **AND/OR** clauses.
 The default branch says **Otherwise · no case matched**. Expressions outside these supported forms
 are labeled **Custom**; the label does not evaluate or rewrite the condition. Select the branch to
-inspect its condition. Data mapping and Result summaries show the mapped-field count, first two
-**destination ← source/transformation** pairs and a remaining-field count. Graph cards shorten long
-summaries; use Properties or the mapping editor for the complete configuration.
+inspect its condition. Data mapping and Result summaries in the step outline show the mapped-field count, first two
+**destination ← source/transformation** pairs and a remaining-field count. Graph cards show a task
+icon, business name and short task-type caption. Hover for the full summary, or select the task
+for its configuration in Properties. Branches and joins use compact junctions; select a named
+branch arrow to configure its condition. Arrowheads show connection direction.
 
 ## Navigate the canvas
+
+The header shows the revision and **Saved to server** status. Unsaved changes, save failures and
+recovery actions expand that status with the details you need to recover or save. Deployment is
+a separate action.
 
 Use **Variables** and **Properties** in the Canvas toolbar to show or hide their panels. The
 chevron in each panel header collapses it and returns keyboard focus to its toolbar toggle.
@@ -102,13 +127,17 @@ one location. Parent object/array counts include references to children.
 
 These are static plan locations, not execution counts. Shared module internals, aliases and dynamic
 property names are not fully tracked. **About usage counts** explains the limits and reports
-incomplete analysis. A zero count does not prove that a variable is unused.
+incomplete analysis. Open the information control beside variable search to read it. Empty
+variable groups start collapsed. A zero count does not prove that a variable is unused.
 
 ## Build an HTTP request
 
 Select **Call service** and a bundle target, then choose the method. **Request path** accepts
-literal text or an available variable; **Path expression** retains custom JavaScript. The path is
-relative to the target. Add named **Query parameters** and **Request headers**, choosing a variable,
+literal text or an available variable. Literal and custom values appear directly in one field;
+the **{}** control opens variable and value-type choices. Custom JavaScript remains editable;
+**Expressions** also exposes the path/body expression fields. The path is
+relative to the target. Open **Target & fleet details** for target-server and execution-fleet
+context, or **Request help** for field guidance. Add named **Query parameters** and **Request headers**, choosing a variable,
 literal or custom expression for each value. Query values are encoded by the target client.
 
 Each table supports up to 50 entries. Names must be non-empty and unique; header names are checked
@@ -175,13 +204,13 @@ if your contract requires a non-empty name or customer ID.
 ## Build that customer mapping visually
 
 <figure>
-  <a href="/images/studio/flow-canvas.jpg" aria-label="Open screenshot at full size: Read-only Canvas showing input, JDBC connector and response steps">
-    <img src="/images/studio/flow-canvas.jpg" alt="Read-only Canvas showing input, JDBC connector and response steps" width="1432" height="776" />
+  <a href="/images/studio/flow-canvas.jpg" aria-label="Open screenshot at full size: Canvas draft with an API trigger, connected tasks, variable usage counts and shared input properties">
+    <img src="/images/studio/flow-canvas.jpg" alt="Canvas draft with an API trigger, connected tasks, variable usage counts and shared input properties" width="1432" height="735" />
   </a>
-  <figcaption>Canvas displays the saved plan, variables and connected steps. This sealed revision is read-only; create an editable revision to change the Flow. Canvas retains its Preview limits. Select the image to view it at full size.</figcaption>
+  <figcaption>Synthetic order Flow in an editable Draft, showing an API trigger connected directly to tasks, variables and shared input properties. Saving source is separate from deployment. Canvas retains its Preview limits. Select the image to view it at full size.</figcaption>
 </figure>
 
-1. Create the Canvas Flow in an editable Draft. Choose **Insert after Input**, add **Data mapping**,
+1. Create the Canvas Flow in an editable Draft. Use **Steps / Connectors** to add **Data mapping** before Result,
    and open its mapping editor.
 2. Add three fields. When the value picker has no input fields because no input contract is defined,
    choose **Custom expression…** and enter the expressions below.
@@ -219,7 +248,7 @@ do not infer validation from an authoring schema or from the normal preview alon
 
 ## Values, variables, and schemas
 
-Open **Input → Input variables → Modify**, or **Add variable** in the Variables explorer.
+Open a trigger’s **Input variables → Edit flow inputs**, or **Add variable** in the Variables explorer.
 Use **Add field**, enter its name, then press Tab or Enter to commit the name before setting
 its type and Required flag. Renaming preserves the schema constraints and required-field reference;
 it does not rewrite existing expressions. Use **Advanced schema** for a shared schema or advanced shapes.
