@@ -7,6 +7,13 @@ icon: "flask"
 Use the smallest test that answers your current question, then verify the complete deployed path.
 A passing isolated Flow test does not prove API authentication, fleet placement, or consumer access.
 
+Open the intended Flow or API first; the guide names its Flow and linked operation.
+
+From a bundle's **First-use guide → Test**, choose **Open test** to open the Flow tester without
+executing it. Save or discard authoring edits, select the intended fleet and run deliberately.
+The guide's remembered position is separate from execution evidence. Use **Verification** after
+deployment to check the runtime boundary; a passing Studio test does not finish that step.
+
 ## Choose a test
 
 | Test | Proves | Does not prove |
@@ -40,6 +47,11 @@ permitted evidence; **Run** is disabled with role guidance.
 The fleet selector shows current deployment context and updates when Studio refreshes deployment
 state after deploy, rollback, or undeploy. The open tester keeps your selected fleet and request;
 you do not need to reopen it to see the updated deployed revision.
+
+For JavaScript Flow tests that reference HTTP targets, Studio reloads the selected revision’s
+bundle targets before each run. A target added while the editor stays open is available on the
+next run. If that lookup fails, the test stops with a session/connection hint; it does not treat an
+unavailable lookup as proof that the target is missing. Fleet endpoint checks remain separate.
 
 New test sessions start with an empty body. GET and HEAD initially open **Query params**; other
 methods initially open **Body**. Choosing a tab keeps that choice as you change methods. An empty
@@ -95,13 +107,25 @@ or authentication session clears it. Studio keeps at most 12 Flow sessions and o
 larger than two million serialized characters. A run in flight is not automatically replayed when
 you return; submit another request only when its effects are understood.
 
+Flow authoring recovery is separate from this test-session cache. Source, Canvas, validation and
+authored sample-input edits can have a tab-local recovery copy; test requests, headers and prior
+results do not. **Saved to server** describes authoring state, not a successful test or deployed
+runtime. See [recover unsaved Flow edits](/build/flow-js#recover-unsaved-flow-edits).
+
 ## Test a Worker Flow
 
-Open a Worker bundle, select a saved revision, open its Flow, and choose **Test**.
+Open a Worker bundle and select a saved revision. For a JavaScript Flow, choose **Test**.
+For a Canvas Flow, choose **Worker job** in the Flow tabs, or **Test → Open Worker job test**.
+The latter copies the current JSON object into Job payload without saving or submitting it.
+Canvas **Run** remains a direct Studio execution even when a Worker fleet is selected.
 Select an online **Worker fleet**, enter a JSON object in **Job payload**, then
 choose **Submit job**. This creates a durable job; leaving the panel does not
 cancel it. Inspect the submitted fleet/revision, job ID, status, and correlation,
 then use **Open in Worker** or **Open trace** for diagnosis.
+
+Save or discard source, validation and sample-input edits first. The selected Worker fleet needs
+an online runtime and its own target, adapter and secret bindings. Use **Review fleets and runtimes** to inspect
+that configuration; **Reload Worker fleets** refreshes readiness while retaining your payload.
 
 Invalid JSON or a non-object payload prevents submission. If fleet discovery
 fails, use **Reload Worker fleets**; your edited payload remains available.
@@ -113,6 +137,18 @@ the payload and last job, refreshes its status, and resumes polling if needed wi
 **Use example** deliberately replaces the current payload with the chosen
 contract example. Job polling stops when the panel closes or the job reaches a
 terminal state; the durable job continues independently.
+
+If submission reports **Job admission not confirmed**, inspect the Worker job inventory before
+submitting again: the request may have arrived. The panel preserves any prior job as earlier
+evidence. It blocks another submission while its tracked job is active. A failed lookup is not
+a confirmed failed execution.
+
+For a dead-letter job, use **Review recovery in Worker**. Correct the input or fleet dependency
+identified by the error and trace before replay. Replay creates a new job with the original
+payload and target and repeats the whole Flow; completed side effects are not rolled back.
+Unknown upstream outcomes require the recorded reconciliation workflow. Follow the replacement
+job to its final status and result. **Open trace** retains the job, Flow, saved revision and fleet;
+**Open Worker job** returns to that job for inspection and recovery.
 
 This Studio action requires a developer or administrator role. Viewers can inspect
 permitted evidence, but **Submit job** is disabled with role guidance. Verify published consumer access

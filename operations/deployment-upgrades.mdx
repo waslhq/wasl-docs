@@ -300,3 +300,16 @@ the user's own session, including final submission after permission revocation. 
 requires removing all authoritative AI fleet deployments first. Generic deployed AI placement
 requires an exact positive revision and the same provider/evaluation prerequisites as route release.
 See [AI release permissions](/security/tenant-rbac#ai-route-release-access-bounded-preview).
+
+## Event endpoint fan-out schema (migration 121)
+
+Apply `121_event_worker_fanout_schema.sql` explicitly before upgrading Studio or Event Gateway.
+Fresh consolidated installs include it. It supplies the existing Worker fan-out fields before any
+Event runtime starts; otherwise Studio endpoint creation/update can fail with a missing
+`fanout_kind` column on a fresh database. Review the migration runner plan, apply pending fragments,
+and run `VERIFY_SCHEMA.sql` before starting the services.
+
+The fragment is idempotent for databases where an older Event Gateway already created the fields.
+Existing fleet, bundle, Flow, revision and ordering settings are preserved. Its downgrade removes
+only the schema-version marker and retains configuration; it does not remove columns or undo
+endpoint settings. Existing fan-out authorization and the separate Kafka/Worker writes are unchanged.
