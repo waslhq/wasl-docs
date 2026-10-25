@@ -22,7 +22,7 @@ continue to run.
 2. Add a Flow and choose **Canvas (Preview)** as its implementation.
 3. Start with **Add trigger** and **Result**. Adding a Canvas Flow does not automatically create
    an API, schedule, or event listener. Existing API and schedule bindings appear as trigger cards.
-4. Add a task before Result using **Steps / Connectors**. Give connector tasks a named target or adapter connection
+4. Add a task before Result using **Steps / Connectors**. Give connector tasks a named target or connector connection
    that exists in the fleet where you will test and deploy.
 5. Set task outputs and map Result to the value you want the caller to receive.
 6. Save the Flow, select a test fleet, and run a synthetic input through **Test**.
@@ -89,7 +89,7 @@ Schedule card to inspect the saved configuration.
 | Task | Configure | Output and behavior |
 |---|---|---|
 | **Call REST API** | Connection, method, path, query/header fields, optional mapped body | Requires a successful downstream response and parses its body as JSON. Its output is that parsed body, rather than the full HTTP envelope. |
-| **Call connector** | Connection alias, `query`, `update`, or `invoke`, and operation options | Uses the [adapter helpers](/build/flow-js-adapters). Check the raw result before mapping it to the task output. |
+| **Call connector** | Connector, Fleet, Connection and the selected operation fields | Uses the [adapter helpers](/build/flow-js-adapters). Check the raw result before mapping it to the task output. |
 | **Check** | Boolean expression, rejection status, and code | Rejects the invocation when false; use it for required fields or business rules. |
 | **Data mapping** | Destination fields, source values, and transformations | Produces an object for later tasks or Result. See [field mapping](/build/mappings). |
 | **Transform** | Script resource and named export | Calls a synchronous [Flow module](/build/flow-modules) with JSON input. |
@@ -331,18 +331,58 @@ it, and test missing fields as well as the successful sample.
 
 ## Set up a saved connector connection
 
-Select a connector and its execution fleet. For SQL tasks, **Open SQL editor** exposes the
-**Connection fleet** and saved **Connection name** picker. If the list is empty, choose
-**Open plugin settings (new tab)**. A tenant administrator can add and test the connection in
-that fleet. The settings page lists connections across fleets: explicitly choose the fleet
-named in Canvas when adding the connection. Return to the original Canvas tab and choose
-**Refresh** before selecting its saved name. Opening settings keeps your current draft in place;
-it does not save the Flow. Manual entry is for an existing saved name and does not create a connection.
+Choose **Connector** by name, such as **JDBC**, **Kafka** or **Redis**, then select **Fleet** and
+**Connection**. Opening the connection list refreshes its saved names. You can enter an existing
+saved name if it is not listed; this does not create a connection. A tenant administrator creates
+and tests connections under **Design → Plugins**, in the fleet that Canvas will use.
+
+JDBC **Query** and **Update** show SQL and parameter fields. **Open SQL editor** provides the full
+SQL workspace and **Browse tables**; applying a table starter explicitly replaces SQL and parameters.
+Redis, Kafka, MongoDB, RabbitMQ, MQTT, OpenSearch, object storage, pgvector and AWS messaging show
+fields for their supported operations, with **Optional settings** grouped separately. Changing an
+operation retains shared argument values. The installed connector still determines actual backend
+support. Custom operations, third-party connectors and existing custom expressions remain editable
+as **Options · JavaScript**; opening a task never converts them automatically.
+
+Step Properties show the relevant configuration and output. Module inputs, loop collections,
+conditions and return values use the same **Variable** picker. Full mapping, JavaScript and SQL
+editors hold detailed logic. **Advanced → Input options** retains additional binding controls.
 
 Developers can select saved connection names for the active tenant and selected fleet without
 reading the connection configuration or credentials. Viewers can inspect names but cannot save or
 execute a Flow. Connection creation, configuration/history access and connection testing require
 an administrator. An available name does not prove that the connection is healthy.
+
+## Quickly test JDBC SQL
+
+<figure>
+  <a href="/images/studio/canvas-sql-test.jpg" aria-label="Open screenshot at full size: Canvas SQL editor with a parameterized query and Studio quick-test result">
+    <img src="/images/studio/canvas-sql-test.jpg" alt="Canvas SQL editor with a parameterized query and Studio quick-test result" width="1432" height="735" />
+  </a>
+  <figcaption>Synthetic JDBC query with parameter 42 and a real Studio quick-test result. The statement and result are shown side by side on a wide screen. This does not execute other Flow steps or establish deployed Gateway or Worker connectivity. Select the image to view it at full size.</figcaption>
+</figure>
+
+In **Open SQL editor**, choose the fleet and connection, then use **Run query** or **Run update**
+in **Quick test**. This executes the current SQL, including unsaved SQL edits, from Studio. It does
+not save the Flow, execute other tasks, apply the Flow's input/result contract or run API policies.
+SQL changes affect real data; a quick test is not a rollback or dry-run mode.
+
+Parameter samples start from supported literal/binding expressions and the current test input/local
+values. Earlier tasks are not executed to produce sample values. Enter unavailable or custom
+parameters explicitly as a **Test parameters (JSON)** array, in SQL placeholder order. Test values
+and results are temporary; they are not saved into the Flow.
+
+Query rows appear in a table; update results and errors appear below the controls. The table displays
+at most 100 rows and 30 columns. This is a display limit, not a database query limit: use suitable SQL
+limits and the connector's existing timeout controls. Changing SQL, parameters, connection or fleet
+clears the displayed evidence; an older in-flight result cannot replace evidence for the new scope.
+There are no automatic retries. After an uncertain write, reconcile before running it again.
+
+Quick tests use the write-protected `POST /api/flow/sql-test` endpoint and the session's tenant,
+selected bundle revision, saved Flow identity and connector bindings. Upgrade Studio frontend and
+backend together. An older backend rejects this endpoint; it must not fall back to whole-Flow
+execution. A Studio result does not establish Gateway or Worker connectivity. Save the Flow and
+verify its deployed entry point separately.
 
 ## Validate a connector result
 
