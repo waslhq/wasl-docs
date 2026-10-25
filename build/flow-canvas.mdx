@@ -22,7 +22,7 @@ continue to run.
 2. Add a Flow and choose **Canvas (Preview)** as its implementation.
 3. Start with **Add trigger** and **Result**. Adding a Canvas Flow does not automatically create
    an API, schedule, or event listener. Existing API and schedule bindings appear as trigger cards.
-4. Add a task before Result using **Steps / Connectors**. Give connector tasks a named target or adapter connection
+4. Add a task before Result using **Steps / Connectors**. Give connector tasks a named target or connector connection
    that exists in the fleet where you will test and deploy.
 5. Set task outputs and map Result to the value you want the caller to receive.
 6. Save the Flow, select a test fleet, and run a synthetic input through **Test**.
@@ -89,7 +89,7 @@ Schedule card to inspect the saved configuration.
 | Task | Configure | Output and behavior |
 |---|---|---|
 | **Call REST API** | Connection, method, path, query/header fields, optional mapped body | Requires a successful downstream response and parses its body as JSON. Its output is that parsed body, rather than the full HTTP envelope. |
-| **Call connector** | Connection alias, `query`, `update`, or `invoke`, and operation options | Uses the [adapter helpers](/build/flow-js-adapters). Check the raw result before mapping it to the task output. |
+| **Call connector** | Connector, Fleet, Connection and the selected operation fields | Uses the [adapter helpers](/build/flow-js-adapters). Check the raw result before mapping it to the task output. |
 | **Check** | Boolean expression, rejection status, and code | Rejects the invocation when false; use it for required fields or business rules. |
 | **Data mapping** | Destination fields, source values, and transformations | Produces an object for later tasks or Result. See [field mapping](/build/mappings). |
 | **Transform** | Script resource and named export | Calls a synchronous [Flow module](/build/flow-modules) with JSON input. |
@@ -226,31 +226,45 @@ can review the outcome before continuing. These actions do not save or deploy so
 
 ## A complete first plan
 
-This canonical JSON definition illustrates a Canvas Flow that normalizes a customer. The Canvas
+This YAML definition illustrates a Canvas Flow that normalizes a customer. The Canvas
 **Definition** tab is read-only. Build the plan with the visual controls below, or import a bundle
 archive through the bundle workflow. Do not paste a Flow definition into a JavaScript task.
 
-```json
-{
-  "id": "normalize-customer",
-  "name": "Normalize customer",
-  "version": "3.1",
-  "plan": {
-    "version": 1,
-    "execution": "sequential",
-    "steps": [
-      {"id": "input", "type": "trigger", "name": "Input"},
-      {
-        "id": "customer",
-        "type": "transform",
-        "name": "Data mapping",
-        "output": "customer",
-        "expression": "({externalId: input.customerId, displayName: String(input.name ?? '').trim(), countryCode: String(input.country ?? '').toUpperCase()})"
-      },
-      {"id": "result", "type": "response", "name": "Result", "expression": "state.customer", "status": 200}
-    ]
-  }
-}
+**Definition read only** displays YAML. **Export** downloads `<flow>.flow.yaml`; **Import** accepts
+a single `.yaml`, `.yml` or legacy `.json` Flow file under 2 MB. Import updates the local draft;
+review it and use **Save flow** to persist. Existing JSON imports remain supported. Duplicate keys,
+custom tags, aliases and non-finite numbers are rejected. Test inputs, response samples, JavaScript
+expressions and browser recovery copies keep their existing formats. Opening Definition does not
+rename or rewrite saved source.
+
+<figure>
+  <a href="/images/studio/canvas-definition-yaml.jpg" aria-label="Open screenshot at full size: Read-only Canvas Flow definition rendered as YAML">
+    <img src="/images/studio/canvas-definition-yaml.jpg" alt="Read-only Canvas Flow definition rendered as YAML" width="1432" height="735" />
+  </a>
+  <figcaption>Canvas generates a YAML view with YAML import and export. This synthetic saved Flow does not establish connector or deployed runtime connectivity. Select the image to view it at full size.</figcaption>
+</figure>
+
+```yaml
+id: normalize-customer
+name: Normalize customer
+version: "3.1"
+plan:
+  version: 1
+  execution: sequential
+  steps:
+    - id: input
+      type: trigger
+      name: Input
+    - id: customer
+      type: transform
+      name: Data mapping
+      output: customer
+      expression: "({externalId: input.customerId, displayName: String(input.name ?? '').trim(), countryCode: String(input.country ?? '').toUpperCase()})"
+    - id: result
+      type: response
+      name: Result
+      expression: state.customer
+      status: 200
 ```
 
 Test with `{"customerId":"C-42","name":" Sara ","country":"sa"}`. Expect
@@ -260,10 +274,10 @@ if your contract requires a non-empty name or customer ID.
 ## Build that customer mapping visually
 
 <figure>
-  <a href="/images/studio/flow-canvas.jpg" aria-label="Open screenshot at full size: Canvas draft overview with an API trigger, variable counts and HTTP request properties">
-    <img src="/images/studio/flow-canvas.jpg" alt="Canvas draft overview with an API trigger, variable counts and HTTP request properties" width="1432" height="735" />
+  <a href="/images/studio/flow-canvas.jpg" aria-label="Open screenshot at full size: Canvas draft with variable counts and REST request properties">
+    <img src="/images/studio/flow-canvas.jpg" alt="Canvas draft with variable counts and REST request properties" width="1432" height="735" />
   </a>
-  <figcaption>Synthetic order Flow in an editable Draft, showing the fitted workflow, variable counts and HTTP request Properties with named request fields. Saving source is separate from deployment. Canvas retains its Preview limits. Select the image to view it at full size.</figcaption>
+  <figcaption>Synthetic order Flow in an editable Draft, showing a selected REST task, variable counts and HTTP request Properties with named request fields. Saving source is separate from deployment. Canvas retains its Preview limits. Select the image to view it at full size.</figcaption>
 </figure>
 
 1. Create the Canvas Flow in an editable Draft. Use **Steps / Connectors** to add **Data mapping** before Result,
@@ -331,18 +345,84 @@ it, and test missing fields as well as the successful sample.
 
 ## Set up a saved connector connection
 
-Select a connector and its execution fleet. For SQL tasks, **Open SQL editor** exposes the
-**Connection fleet** and saved **Connection name** picker. If the list is empty, choose
-**Open plugin settings (new tab)**. A tenant administrator can add and test the connection in
-that fleet. The settings page lists connections across fleets: explicitly choose the fleet
-named in Canvas when adding the connection. Return to the original Canvas tab and choose
-**Refresh** before selecting its saved name. Opening settings keeps your current draft in place;
-it does not save the Flow. Manual entry is for an existing saved name and does not create a connection.
+In **Steps / Connectors → Connectors**, choose an **Installed** connector to add its step
+immediately. A missing connection does not block adding the step. Recognizable connector marks are shared with Marketplace and step cards; JDBC, SOAP, generic storage
+and unknown connectors use neutral symbols. Grey entries keep their marks muted. Maturity labels distinguish
+**Production**, **Beta**, **Preview** and **Unspecified**; installation alone is not production qualification.
+
+**Available to install** entries are grey. Selecting one opens a small setup guide without adding
+or selecting a canvas step. **Install and configure** opens its Marketplace review in a new tab.
+An administrator chooses the scope and completes the existing trust, compatibility and maturity
+review, then configures the connector. Source templates and roadmap entries are collapsed under
+**Not yet installable**, rather than presented as ready connectors. A catalog listing does not
+bypass artifact verification or guarantee a successful installation.
+
+<figure>
+  <a href="/images/studio/canvas-connector-discovery.jpg" aria-label="Open screenshot at full size: Canvas installed and grey available connectors with a small setup guide">
+    <img src="/images/studio/canvas-connector-discovery.jpg" alt="Canvas installed and grey available connectors with a small setup guide" width="1432" height="735" />
+  </a>
+  <figcaption>Installed connectors add a step immediately. Grey catalog entries show maturity and setup guidance without changing the Flow. This synthetic draft has no deployed entry point. Select the image to view it at full size.</figcaption>
+</figure>
+
+In step Properties, **Connector** lists installed connectors and retained existing aliases; unavailable
+current values remain visible without rewriting saved source. Select **Fleet**, then a saved
+**Connection**. Unconfigured names are not offered or created by this dropdown. If no connections
+exist, the small **Configure connection** link opens the administrator page in a new tab with the
+fleet selected when it is available to that tenant. Custom connector Properties provide
+**Configure connector** for their configuration schema.
+
+Returning to Canvas refreshes the installed inventory and visible connection list. Reopening the
+connection dropdown also refreshes its saved names. Refreshing metadata does not save the Flow,
+select a connection or deploy anything. Save and reopen the Flow to retain the chosen connector,
+SQL/operation fields and connection. The test fleet remains a temporary authoring selection.
+
+JDBC **Query** and **Update** show SQL and parameter fields. **Open SQL editor** provides the full
+SQL workspace and **Browse tables**; applying a table starter explicitly replaces SQL and parameters.
+Redis, Kafka, MongoDB, RabbitMQ, MQTT, OpenSearch, object storage, pgvector and AWS messaging show
+fields for their supported operations, with **Optional settings** grouped separately. Changing an
+operation retains shared argument values. The installed connector still determines actual backend
+support. Custom operations, third-party connectors and existing custom expressions remain editable
+as **Options · JavaScript**; opening a task never converts them automatically.
+
+Step Properties show the relevant configuration and output. Module inputs, loop collections,
+conditions and return values use the same **Variable** picker. Full mapping, JavaScript and SQL
+editors hold detailed logic. **Advanced → Input options** retains additional binding controls.
 
 Developers can select saved connection names for the active tenant and selected fleet without
 reading the connection configuration or credentials. Viewers can inspect names but cannot save or
 execute a Flow. Connection creation, configuration/history access and connection testing require
 an administrator. An available name does not prove that the connection is healthy.
+
+## Quickly test JDBC SQL
+
+<figure>
+  <a href="/images/studio/canvas-sql-test.jpg" aria-label="Open screenshot at full size: Canvas SQL editor with a parameterized query and Studio quick-test result">
+    <img src="/images/studio/canvas-sql-test.jpg" alt="Canvas SQL editor with a parameterized query and Studio quick-test result" width="1432" height="735" />
+  </a>
+  <figcaption>Synthetic JDBC query with parameter 42 and a real Studio quick-test result. The statement and result are shown side by side on a wide screen. This does not execute other Flow steps or establish deployed Gateway or Worker connectivity. Select the image to view it at full size.</figcaption>
+</figure>
+
+In **Open SQL editor**, choose the fleet and connection, then use **Run query** or **Run update**
+in **Quick test**. This executes the current SQL, including unsaved SQL edits, from Studio. It does
+not save the Flow, execute other tasks, apply the Flow's input/result contract or run API policies.
+SQL changes affect real data; a quick test is not a rollback or dry-run mode.
+
+Parameter samples start from supported literal/binding expressions and the current test input/local
+values. Earlier tasks are not executed to produce sample values. Enter unavailable or custom
+parameters explicitly as a **Test parameters (JSON)** array, in SQL placeholder order. Test values
+and results are temporary; they are not saved into the Flow.
+
+Query rows appear in a table; update results and errors appear below the controls. The table displays
+at most 100 rows and 30 columns. This is a display limit, not a database query limit: use suitable SQL
+limits and the connector's existing timeout controls. Changing SQL, parameters, connection or fleet
+clears the displayed evidence; an older in-flight result cannot replace evidence for the new scope.
+There are no automatic retries. After an uncertain write, reconcile before running it again.
+
+Quick tests use the write-protected `POST /api/flow/sql-test` endpoint and the session's tenant,
+selected bundle revision, saved Flow identity and connector bindings. Upgrade Studio frontend and
+backend together. An older backend rejects this endpoint; it must not fall back to whole-Flow
+execution. A Studio result does not establish Gateway or Worker connectivity. Save the Flow and
+verify its deployed entry point separately.
 
 ## Validate a connector result
 
