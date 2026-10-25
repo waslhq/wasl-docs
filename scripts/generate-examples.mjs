@@ -1,6 +1,6 @@
 import {readFile, writeFile, mkdir, realpath} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
-import {stringify} from 'yaml';
+import {parse, stringify} from 'yaml';
 import {createHash} from 'node:crypto';
 
 const root = new URL('../', import.meta.url);
@@ -25,7 +25,7 @@ export function firstCode(source, heading, language) {
 }
 export async function exampleFiles(definition) {
   const source = await text(`${definition.page}.mdx`);
-  const flow = definition.id.startsWith('canvas') ? JSON.parse(firstCode(source,null,'json')) : {
+  const flow = definition.id.startsWith('canvas') ? parse(firstCode(source,'A complete first plan','yaml')) : {
     name:definition.id, version:'3.0', trigger:'api', scriptRef:`scripts/${definition.id}.js`,
     ...(definition.plugin ? {adapters:{[definition.plugin]:{id:definition.plugin}}} : {})
   };

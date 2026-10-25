@@ -226,31 +226,45 @@ can review the outcome before continuing. These actions do not save or deploy so
 
 ## A complete first plan
 
-This canonical JSON definition illustrates a Canvas Flow that normalizes a customer. The Canvas
+This YAML definition illustrates a Canvas Flow that normalizes a customer. The Canvas
 **Definition** tab is read-only. Build the plan with the visual controls below, or import a bundle
 archive through the bundle workflow. Do not paste a Flow definition into a JavaScript task.
 
-```json
-{
-  "id": "normalize-customer",
-  "name": "Normalize customer",
-  "version": "3.1",
-  "plan": {
-    "version": 1,
-    "execution": "sequential",
-    "steps": [
-      {"id": "input", "type": "trigger", "name": "Input"},
-      {
-        "id": "customer",
-        "type": "transform",
-        "name": "Data mapping",
-        "output": "customer",
-        "expression": "({externalId: input.customerId, displayName: String(input.name ?? '').trim(), countryCode: String(input.country ?? '').toUpperCase()})"
-      },
-      {"id": "result", "type": "response", "name": "Result", "expression": "state.customer", "status": 200}
-    ]
-  }
-}
+**Definition read only** displays YAML. **Export** downloads `<flow>.flow.yaml`; **Import** accepts
+a single `.yaml`, `.yml` or legacy `.json` Flow file under 2 MB. Import updates the local draft;
+review it and use **Save flow** to persist. Existing JSON imports remain supported. Duplicate keys,
+custom tags, aliases and non-finite numbers are rejected. Test inputs, response samples, JavaScript
+expressions and browser recovery copies keep their existing formats. Opening Definition does not
+rename or rewrite saved source.
+
+<figure>
+  <a href="/images/studio/canvas-definition-yaml.jpg" aria-label="Open screenshot at full size: Read-only Canvas Flow definition rendered as YAML">
+    <img src="/images/studio/canvas-definition-yaml.jpg" alt="Read-only Canvas Flow definition rendered as YAML" width="1432" height="735" />
+  </a>
+  <figcaption>Canvas generates a YAML view with YAML import and export. This synthetic saved Flow does not establish connector or deployed runtime connectivity. Select the image to view it at full size.</figcaption>
+</figure>
+
+```yaml
+id: normalize-customer
+name: Normalize customer
+version: "3.1"
+plan:
+  version: 1
+  execution: sequential
+  steps:
+    - id: input
+      type: trigger
+      name: Input
+    - id: customer
+      type: transform
+      name: Data mapping
+      output: customer
+      expression: "({externalId: input.customerId, displayName: String(input.name ?? '').trim(), countryCode: String(input.country ?? '').toUpperCase()})"
+    - id: result
+      type: response
+      name: Result
+      expression: state.customer
+      status: 200
 ```
 
 Test with `{"customerId":"C-42","name":" Sara ","country":"sa"}`. Expect
@@ -260,10 +274,10 @@ if your contract requires a non-empty name or customer ID.
 ## Build that customer mapping visually
 
 <figure>
-  <a href="/images/studio/flow-canvas.jpg" aria-label="Open screenshot at full size: Canvas draft overview with an API trigger, variable counts and HTTP request properties">
-    <img src="/images/studio/flow-canvas.jpg" alt="Canvas draft overview with an API trigger, variable counts and HTTP request properties" width="1432" height="735" />
+  <a href="/images/studio/flow-canvas.jpg" aria-label="Open screenshot at full size: Canvas draft with variable counts and REST request properties">
+    <img src="/images/studio/flow-canvas.jpg" alt="Canvas draft with variable counts and REST request properties" width="1432" height="735" />
   </a>
-  <figcaption>Synthetic order Flow in an editable Draft, showing the fitted workflow, variable counts and HTTP request Properties with named request fields. Saving source is separate from deployment. Canvas retains its Preview limits. Select the image to view it at full size.</figcaption>
+  <figcaption>Synthetic order Flow in an editable Draft, showing a selected REST task, variable counts and HTTP request Properties with named request fields. Saving source is separate from deployment. Canvas retains its Preview limits. Select the image to view it at full size.</figcaption>
 </figure>
 
 1. Create the Canvas Flow in an editable Draft. Use **Steps / Connectors** to add **Data mapping** before Result,
@@ -332,7 +346,8 @@ it, and test missing fields as well as the successful sample.
 ## Set up a saved connector connection
 
 In **Steps / Connectors → Connectors**, choose an **Installed** connector to add its step
-immediately. A missing connection does not block adding the step. Maturity labels distinguish
+immediately. A missing connection does not block adding the step. Recognizable connector marks are shared with Marketplace and step cards; JDBC, SOAP, generic storage
+and unknown connectors use neutral symbols. Grey entries keep their marks muted. Maturity labels distinguish
 **Production**, **Beta**, **Preview** and **Unspecified**; installation alone is not production qualification.
 
 **Available to install** entries are grey. Selecting one opens a small setup guide without adding

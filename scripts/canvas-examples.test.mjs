@@ -1,3 +1,4 @@
+import {parse} from 'yaml';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -8,7 +9,7 @@ const moduleGuide = await readFile(new URL('../build/flow-modules.mdx', import.m
 const json = value => JSON.parse(JSON.stringify(value));
 
 test('published Canvas mapping and Result expressions produce the documented customer', () => {
-  const flow = JSON.parse(guide.match(/```json\n([\s\S]*?)```/)[1]);
+  const flow = parse(guide.match(/```yaml\n([\s\S]*?)```/)[1]);
   const mapping = flow.plan.steps.find(step => step.type === 'transform');
   const result = flow.plan.steps.at(-1);
   const input = {customerId: 'C-42', name: ' Sara ', country: 'sa'};
@@ -29,7 +30,7 @@ test('published module returns normalized JSON and rejects its documented invali
 });
 
 test('canonical Canvas expression defaults null fields but does not imply required-ID validation', () => {
-  const flow = JSON.parse(guide.match(/```json\n([\s\S]*?)```/)[1]);
+  const flow = parse(guide.match(/```yaml\n([\s\S]*?)```/)[1]);
   const mapping = flow.plan.steps.find(step => step.type === 'transform');
   for (const input of [{}, {name: null, country: null}]) {
     const output = json(new vm.Script(mapping.expression).runInNewContext({input, state: {}}, {timeout: 1000}));
