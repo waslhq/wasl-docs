@@ -183,6 +183,39 @@ management deployment response alone does not prove this consumer request passed
 reports a missing/untrusted URL, unhealthy runtime, or missing publication, repair that prerequisite
 before retrying. The consumer-test key is transient; supply it again for another run.
 
+## Run selected API cases
+
+Inside **Run deployed API**, open **Reusable test cases**. Name the current request and choose
+**Add current request**, or paste an existing version-1 portable API case and choose **Add imported
+case**. Each entry captures its request and response checks; later edits to the main form do not
+change that snapshot. Use **View snapshot** to inspect a queued request and its checks. Use unique names and select up to
+10 cases for this API method and path.
+The existing **Build case JSON**, **Download case** and **Load case into test** actions still work.
+Portable API cases remain separate from Flow `.flow-tests.json` fixtures below.
+
+Supply an App key, choose **Review selected cases**, review the fleet, deployed revision, requests
+and possible write effects, then acknowledge and choose **Run selected cases**. Studio sends one
+request at a time through the existing consumer-test endpoint, with no automatic retry or rollback.
+Expected 4xx responses can pass response checks. An assertion failure continues to the next case;
+a blocked or uncertain request stops remaining cases. **Stop remaining cases** stays in the dialog
+footer while a batch runs. It prevents additional requests; the active request may finish and may
+already have changed data.
+
+Before each dispatch, Studio checks that the current deployment intent still matches the reviewed
+revision, method and path. A mismatch rejects that request before contacting the runtime. This is
+an admission check, not atomic runtime revision pinning: a rollout can still change runtime state
+while a request executes. Verify runtime application first and inspect the recorded revision and
+trace. API deployment/authorization checks remain server-side; cases do not grant access.
+
+The summary shows each case's outcome, status/check counts, fleet, revision, runtime ID and trace
+link. It does not retain response bodies. Queued cases and summaries stay in memory only while the
+dialog is open. Closing it, leaving the API workspace, changing account/tenant/API/source revision,
+or reloading clears them; changing fleet or deployment clears the run summary and requires a new
+review. Editing queue selection also clears the old summary. Download individual portable cases
+before closing if you want to reuse them. The App key is cleared from its field when the batch
+starts and discarded after completion or stopping; supply it again for another run. Existing
+payload-free consumer proof records remain separate from this temporary case summary.
+
 ## Save cases you can trust
 
 **Requests → Sample inputs** holds reusable inputs saved with the Flow revision. Each sample has its
