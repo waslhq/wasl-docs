@@ -36,15 +36,42 @@ fleet:
 http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>
 ```
 
+## Editing a published endpoint
+
+The Event endpoint is a mutable definition. Its fleet deployments select placement, not an immutable
+revision. Saving traffic-affecting source, contract, access, governance, policy or Worker-handoff
+changes opens a review showing the changes and affected fleets. Applying updates the published
+definition after runtime refresh across those placements; this is not a separate draft deployment,
+automatic rollback or independent release per fleet. Reopen after a stale-edit rejection and review
+again. Keep a copy of required configuration before making a live change.
+
+Common policy controls cover record limits, redacted field paths and maximum payload size when a
+contract or inline schema is present. **Advanced policy JSON** preserves uncommon settings. Clearing
+one simple control keeps unrelated keys; clearing the whole JSON explicitly removes all endpoint
+policy overrides. Managed App authorization still applies. The public path and Kafka topic are
+shown as derived values; change the source selection to change the binding.
+
 ## Secure Kafka connectivity
 
-Broker credentials are separate from the App API key used by HTTP consumers. Configure the
-cluster through the tenant-admin Studio API, `POST /api/event-gateway/clusters` or
-`PUT /api/event-gateway/clusters/{clusterId}`. The basic cluster dialog does not expose the
-security metadata fields below. Merge changes into the existing `metadata` object before updating;
-the API replaces that object when supplied.
+Broker credentials are separate from the App API key used by HTTP consumers. In Studio, open
+**Events → Clusters → Register Cluster** (or a cluster's **Edit** action). **Authentication** reveals
+only the settings for the selected protocol:
 
-For SCRAM over TLS, a cluster configuration includes:
+- **SASL over TLS:** choose SCRAM-SHA-256/512, enter the Kafka username and an existing password reference.
+- **TLS** or **SASL over TLS:** configure the server truststore path/type and its password reference.
+  Open **Client certificate (mTLS)** for the client keystore and private-key password references.
+- **Advanced connection settings:** retains status, existing JAAS/password overrides and raw Kafka
+  client properties. These properties apply last and can override the simple controls. Review
+  existing overrides before rotating credentials; switching a protocol does not erase advanced metadata.
+
+Save, reopen and inspect the settings, then run the cluster's **Test** action. The probe runs from
+Studio; verify a deployed endpoint to establish runtime connectivity. Secret references must resolve
+in every consuming process, and referenced files must be mounted at the shown paths on Studio and
+each Event runtime. These controls do not provision broker credentials, files or a secret provider.
+
+The tenant-admin APIs remain available: `POST /api/event-gateway/clusters` and
+`PUT /api/event-gateway/clusters/{clusterId}`. Merge changes into existing `metadata` before API
+updates; that object is replaced when supplied. The equivalent configuration for SCRAM over TLS is:
 
 ```json
 {
@@ -428,7 +455,7 @@ sharing race; it does not establish a zero-error reconnect or latency guarantee.
 
 ## Generated clients
 
-Studio **Connect** and Portal **Producer / consumer** offer a deployed-fleet selector. The examples
+Studio **Client examples / Use endpoint** and Portal **Producer / consumer** offer a deployed-fleet selector. The examples
 use its registered Event Gateway URL when configured, with explicit tenant and fleet headers.
 With several placements, choose the intended fleet before copying. No deployment means the
 endpoint is not ready to serve. Portal selects the originating App's approved Event subscription
@@ -483,3 +510,33 @@ operator configuration. A `412` test prerequisite failure is not a passed data-p
 
 Follow the [complete Event tutorial](/tutorials/event-endpoint), then read [fleets and tenancy](/concepts/fleets-tenancy) for endpoint placement and
 [Worker](/gateways/worker) for async fan-out after a successful produce.
+
+## Repeatable checks in Studio
+
+Use the existing **Test & evidence** dialog after publication, placement and App authorization.
+Choose a healthy placed fleet and provide an App key for this run or batch. Use a dedicated test
+subscription: round-trip checks initialize and read its consumer group, and accepted records can
+trigger Worker fan-out. Studio never commits offsets in this test.
+
+**Expected HTTP status** and optional JSON Pointer checks evaluate the observed test stage and
+bounded evidence, not the event payload. Examples are `/produce/kafkaAccepted`,
+`/consume/recordMatched` and `/prepare/ok`. A consumer-initialization rejection is distinct from a
+produce rejection. Expected 4xx responses can pass the checks; an uncertain write, partial fan-out
+or incomplete successful delivery blocks further batch dispatch instead of becoming a green delivery result.
+
+Portable Event cases use JSON object payloads; single runs retain the existing array/scalar support. Expand **Reusable test cases** to add the current request or import a portable case. Review up to
+ten selected snapshots, acknowledge real requests and run them sequentially. One key applies to the
+batch. The key is not exported or stored; cases contain synthetic request data and expectations,
+without fleet, subscription identity or runtime evidence. Download a case to reuse it later.
+**Stop remaining cases** stops future dispatch; an active request can still complete. There is no
+rollback or automatic retry. Closing the dialog or changing its account, tenant, endpoint or test
+context clears session results. Studio checks the reviewed endpoint timestamp before each dispatch;
+this is not immutable release isolation during a running request.
+
+Manual subscriptions generate an ID; ID and consumer-group overrides are under **Advanced subscription settings**. Resource row actions provide **Copy ID** without using machine identities as the primary name.
+
+The endpoint flow shows placement, a runtime heartbeat snapshot and dated passing evidence with a
+trace link. Historical evidence does not establish current delivery after configuration, subscription,
+cluster or contract changes. Refresh and rerun. SSE/reconnect and explicit commit remain separate
+client checks described in the [consume reference](/api-reference/event/consume); batch tests do not
+claim streaming failover, checkpoint correctness or Worker completion.
