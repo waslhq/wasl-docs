@@ -131,11 +131,22 @@ a connection and press Enter or Space for keyboard navigation. Rounded routes an
 direction. Routes beside the selected node are emphasized; recorded execution success/failure
 colors take precedence. These interactions do not change execution order.
 
+The dedicated mapping and JDBC SQL workspaces keep **Variables** available on the left, using
+the same desktop divider and variable popups. **Back to canvas** restores the existing graph
+view. Mapping outputs use clickable field chips with Apply/Cancel. Custom values in mapping,
+connector operation fields, HTTP headers/query parameters and SQL parameter bindings use the
+same focused value popup; Cancel preserves the current value. Literal values stay editable
+inline. Connector optional settings stay collapsed until opened. **Save flow** persists the
+applied fields, mappings and SQL as before.
+
 ## Navigate the canvas
 
-The header shows the revision and **Saved to server** status. Unsaved changes, save failures and
-recovery actions expand that status with the details you need to recover or save. Deployment is
-a separate action.
+The header shows the revision and **Saved to server** status. Routine edits keep **Unsaved
+changes** inline, so editing Properties or Variables does not resize or move the graph. Open
+**Unsaved change details** beside the status for recovery-copy information and **Download draft**;
+this opens over the workspace. Save failures, recovery conflicts and unavailable recovery storage
+still show their full guidance. Successful saves use the header status without an extra success
+banner. Deployment is a separate action.
 
 Use **Variables** and **Properties** in the Canvas toolbar to show or hide their panels.
 Their desktop default widths are **320px** and **400px**, with room for variable names and
@@ -302,9 +313,9 @@ if your contract requires a non-empty name or customer ID.
 | `displayName` | `input.name` | Trim whitespace |
 | `countryCode` | `input.country` | Uppercase |
 
-3. Return to Canvas. In the mapping task's properties, expand **Output** and set **Result variable**
-   to `customer`.
-4. Select **Result** and set **Response value** to **Result → customer · JSON**. It references
+3. Return to Canvas. In the mapping task's properties, expand **Task output**, click its variable chip, and set **Name**
+   to `customer`, then choose **Apply**.
+4. Select **Result** and set **Return value** to **Variable → customer · JSON**. It references
    `state.customer`; otherwise Result can still return the original input.
 5. Save the Flow. Use **Test**, select a fleet, and run the normal synthetic payload shown above.
    Expect status `200` and the three normalized fields.
@@ -329,16 +340,45 @@ do not infer validation from an authoring schema or from the normal preview alon
 
 ## Values, variables, and schemas
 
-Open a trigger’s **Input variables → Edit flow inputs**, or **Add variable** in the Variables explorer.
-Use **Add field**, enter its name, then press Tab or Enter to commit the name before setting
-its type and Required flag. Renaming preserves the schema constraints and required-field reference;
-it does not rewrite existing expressions. Use **Advanced schema** for a shared schema or advanced shapes.
-The save controls appear when there are edits. Save the contract before editing the graph. After that save, new inputs are available in connector
-parameter and mapping pickers, and **Save flow** can continue in the same editor without reloading.
+Use **Add variable** in the Variables explorer to create an Input, Output or Local variable.
+Click an existing variable or its Properties chip to edit it in a focused popup. Set its name,
+data type and other fields, then choose **Apply** or **Cancel**. **Save flow** persists applied
+edits with the Canvas plan. Renaming preserves the schema constraints and required-field reference;
+it does not rewrite existing expressions. The full flow schema editor remains available for
+shared resources and advanced schema shapes.
 
 In the tester, open **Requests · Sample inputs** to edit reusable inputs individually. Save the samples,
 then choose **Use input**; it loads the request without running it. Existing error-code metadata is
 preserved, but Business errors has no editor. Implement rejections with the Check step or Flow code.
+
+**Task outputs** in Variables lists values produced by steps, with their producer and branch
+scope. Expand a variable to see its declared fields. Click the variable, or its chip under
+**Task output** in Properties, to open **Edit output variable** over the canvas. Edit its name,
+data type and fields, then choose **Apply** or **Cancel**. Save flow persists applied edits.
+The popup keeps the canvas position, zoom and selected step. Renaming does not rewrite expressions. **Local variables** lists initialized values; **Outputs** describes the final Flow
+response. The Result task shows that contract under **Flow output**. The mapping editor
+header identifies the destination: **Request body**, **Task output** or **Flow response**.
+
+**Inputs**, **Outputs** and **Local variables** use the same focused popup. Click a variable to
+edit it, or choose **Add variable** to create one and select its variable type. Inputs and flow
+outputs edit one contract field, including nested fields, Required and Description. Locals edit
+their data type and initial value; existing local names are read only to preserve references.
+Choose **Apply** to update the Canvas draft, then **Save flow** to persist variable and step changes
+together. **Cancel** drops only the popup draft and keeps your earlier applied edits. Opening and
+editing the popup preserves the canvas position, zoom and selected step.
+
+Variables from shared schema resources remain read only in the popup. **Open flow schema** opens
+the full schema editor. That advanced editor retains **Save contract**; save or discard its edits
+before using the individual-variable popup.
+
+A task's output is available without extra setup. Properties shows the produced value and a
+clickable variable chip. The popup edits its data type and optional fields for mapping. Under
+**Advanced → Variable options**, you can initialize a local or publish a visible result into a
+simple final response mapping. REST tasks
+currently produce the parsed JSON body; they do not create separate response-header or status
+variables. Connector **Add output mapping** optionally maps its raw result before storing it, so
+its connector-result fields and stored output fields are distinct. These field definitions do
+not add runtime validation.
 
 Use the value picker for `input`, outputs of preceding tasks under `state.<outputName>`, initialized
 local variables, and read-only Flow metadata. Inside a loop, `item` and `index` describe the current
@@ -410,7 +450,7 @@ an administrator. An available name does not prove that the connection is health
   <a href="/images/studio/canvas-sql-test.jpg" aria-label="Open screenshot at full size: Canvas SQL editor with a parameterized query and Studio quick-test result">
     <img src="/images/studio/canvas-sql-test.jpg" alt="Canvas SQL editor with a parameterized query and Studio quick-test result" width="1432" height="735" />
   </a>
-  <figcaption>Synthetic JDBC query with parameter 42 and a real Studio quick-test result. The statement and result are shown side by side on a wide screen. This does not execute other Flow steps or establish deployed Gateway or Worker connectivity. Select the image to view it at full size.</figcaption>
+  <figcaption>Synthetic JDBC query with parameter 42 and a real Studio quick-test result. Results are temporary and do not save the Flow. This does not execute other Flow steps or establish deployed Gateway or Worker connectivity. Select the image to view it at full size.</figcaption>
 </figure>
 
 In **Open SQL editor**, choose the fleet and connection, then use **Run query** or **Run update**
@@ -418,14 +458,25 @@ in **Quick test**. This executes the current SQL, including unsaved SQL edits, f
 not save the Flow, execute other tasks, apply the Flow's input/result contract or run API policies.
 SQL changes affect real data; a quick test is not a rollback or dry-run mode.
 
+The SQL workspace uses searchable **Fleet** and **Connection** selectors. The **Database** sidebar
+contains table discovery; the statement, parameters and results share the main authoring area.
+Hide the Variables panel to give SQL more space. Use **Variables** beside Fleet to restore it
+without leaving the editor or clearing the current quick-test result.
+
 Parameter samples start from supported literal/binding expressions and the current test input/local
 values. Earlier tasks are not executed to produce sample values. Enter unavailable or custom
 parameters explicitly as a **Test parameters (JSON)** array, in SQL placeholder order. Test values
 and results are temporary; they are not saved into the Flow.
 
-Query rows appear in a table; update results and errors appear below the controls. The table displays
-at most 100 rows and 30 columns. This is a display limit, not a database query limit: use suitable SQL
-limits and the connector's existing timeout controls. Changing SQL, parameters, connection or fleet
+Query results appear below the SQL statement across the authoring area. **Table** keeps column
+headers readable and supports horizontal scrolling, with row numbers and column headers retained
+while scrolling. Long or structured cells open a read-only value popup. **JSON** shows the returned
+payload, including driver-specific representations; the viewer does not convert their types. A query
+with no rows explicitly says **No rows returned**. Update results and errors appear below the controls.
+
+The table displays at most 100 rows and 30 columns. JSON and individual value viewers display up to
+64,000 characters and label any truncation. These are display limits, not database query limits:
+use suitable SQL limits and the connector's existing timeout controls. Changing SQL, parameters, connection or fleet
 clears the displayed evidence; an older in-flight result cannot replace evidence for the new scope.
 There are no automatic retries. After an uncertain write, reconcile before running it again.
 
