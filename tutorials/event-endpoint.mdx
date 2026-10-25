@@ -36,7 +36,7 @@ lists the implemented checks and other limits.
 
 1. In Studio, select the tenant and open **Design → Event Gateway** (the Events workbench).
 2. Select **Clusters**, create a cluster such as `orders-demo-kafka`, and enter its bootstrap
-   servers. Choose the correct broker type, security protocol and credential references.
+   servers. Choose the broker type and **Authentication**. For SASL/TLS, complete the conditional username, secret-reference and trust/client-certificate fields; see [secure Kafka setup](/gateways/event#secure-kafka-connectivity).
 3. Save and run **Test**. Check the broker/topic result and latency. Correct TLS, SASL, network
    or secret errors before proceeding. Use PLAINTEXT only for an isolated local broker.
 4. Choose **Discover**. Open **Topics & sources**, find `orders.status.demo`, and choose **Activate source** from its row actions.
@@ -47,8 +47,8 @@ production and consumption.
 
 ## 2. Create and activate the contract
 
-In **Contracts**, create `orders-status-v1`, select **JSON Schema**, set **Schema version** to
-`1.0.0`, optionally associate the source, and paste this schema:
+In **Contracts**, create `orders-status-v1`, set **Schema version** to `1.0.0` and choose
+**Edit message schema → JSON Schema**. Paste this schema:
 
 ```json
 {
@@ -64,7 +64,10 @@ In **Contracts**, create `orders-status-v1`, select **JSON Schema**, set **Schem
 }
 ```
 
-Save and **Activate** the contract. The optional email field lets you verify redaction with
+Choose **Validate schema & sample**, then **Apply**, save and **Activate** the contract.
+The popup's **Fields** view supports simple object editing; **JSON Schema** retains advanced
+constraints and references. A sample-derived starter does not infer required fields. Optional source
+and compatibility metadata are under **Advanced contract metadata**. The optional email field lets you verify redaction with
 synthetic data. `additionalProperties: false` rejects undeclared fields. Use `const: 2` on a
 version property if a fixed payload version is required; the separate Schema version field is
 metadata. A schema error keeps the editor open: correct the indicated definition and save again.
@@ -89,7 +92,9 @@ In **Endpoints**, create an endpoint with:
 | Worker fanout | Disabled for this tutorial |
 
 The public path is derived as `/events/orders-status-demo`; the source supplies the backend topic.
-Expand **Advanced policy configuration** and set **Policies (JSON)**:
+Set **Records per minute** to `100`, **Redacted fields** to `customerEmail` and **Maximum payload
+(bytes)** to `2048`. The contract selection enables payload validation. For an explicit mask or
+other advanced settings, open **Advanced policy JSON**; this advanced example also chooses an explicit mask:
 
 ```json
 {
@@ -103,7 +108,7 @@ Save, reopen and check the settings. This configuration intentionally uses Porta
 authentication. Do not add `auth.required: true` alone: that optional endpoint policy enables a
 separate static-key check and rejects calls with `no_valid_keys_configured` when its key list is
 absent. Omitting that optional policy does **not** remove the Portal credential/subscription gate
-on this managed path. A UI card saying **No auth** is not evidence that anonymous access works.
+on this managed path.
 
 Schema validation runs on the submitted payload before redaction. Redaction changes the effective
 payload sent through this endpoint; it is not a promise that all previously stored broker data,
@@ -118,14 +123,14 @@ a partial batch before a quota rejection; SSE reports exhaustion and closes. See
    healthy Event fleet and save placement.
 3. Reopen deployments and verify the fleet is listed. Keep its slug with your connection details.
 
-Publication and placement are separate. A published endpoint with no placement returns
+Publication and placement are separate. Later edits to this published definition affect every current placement after refresh; review the affected fleets before applying a traffic change. There is no pinned Event revision or automatic rollback. A published endpoint with no placement returns
 `404 endpoint_not_deployed`. In this managed configuration, a request to the deployed route with
 no key should return `401`, which verifies that routing reaches the protected endpoint.
 
-For **Test & evidence**, supply the same contract-valid JSON. Studio preserves its fields and
+After completing the Product/App authorization in step 5, open **Test & evidence**, select the approved test subscription and supply its App key and the same contract-valid JSON. Studio preserves its fields and
 matches the broker acknowledgement's topic, partition and offset to the consumed record. Confirm
 **Round-trip test passed** and **Record match: Matched**, then reopen the endpoint to inspect its
-saved latest evidence. If Studio reports an unknown delivery outcome, reconcile the application
+dated passing evidence and its trace link. Add positive and expected-rejection snapshots under **Reusable test cases**; see [repeatable checks](/gateways/event#repeatable-checks-in-studio). If Studio reports an unknown delivery outcome, reconcile the application
 `eventId` before retrying; a failed acknowledgement is not proof that Kafka rejected the write.
 On hosts where `*.localhost` does not resolve in Java, the supported exact
 `localhost` allowance described in the [Event guide](/gateways/event#studio-round-trip-setup) can be
