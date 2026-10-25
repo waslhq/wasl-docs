@@ -124,12 +124,21 @@ visual editor does not silently rewrite it. Existing one-operation mappings rema
 | Uppercase / Lowercase | Converts to text and changes case. | `"sa"` → `"SA"`. |
 | Convert to text | Uses text conversion; missing/null becomes `""`. | `42` → `"42"`. |
 | Convert to number | Uses JavaScript `Number` conversion. | `"42"` → `42`. |
+| Add text prefix | Converts both values to text, treating missing/null as empty text, and prepends the configured prefix. | `"1001"` with `"customer:"` → `"customer:1001"`. |
+| JSON → text | Serializes a JSON value for a text destination such as a Redis value. | `{ "id": "1001" }` → JSON text. |
+| Parse JSON text | Parses stored JSON text back into a value. Malformed JSON fails the step. | Cached customer text → customer object. |
 | Default when missing | Replaces null or absent values; preserves `0`, `false`, and `""`. | Missing country → `"SA"`. |
 | Add / Subtract / Multiply (decimal) | Uses exact decimal utilities and returns decimal text. | `"0.10" + "0.20"` → `"0.30"`. |
 | Date → UTC timestamp | Parses a calendar date with `uuuu-MM-dd` in UTC. | `"2026-10-05"` → UTC date timestamp. |
 | Map array to field | Projects a selected field from each array entry. | Items → SKU array. |
 | Filter array by field | Keeps entries whose field strictly equals the configured value. | Keep items with `status === "active"`. |
 | Sum array (decimal) | Totals decimal strings/numbers and returns decimal text; an empty array returns `"0"`. | `["0.10", "0.20"]` → `"0.30"`. |
+
+For a cache handoff, map a customer ID with **Add text prefix**, serialize a selected JDBC row
+with **JSON → text**, and bind those mapped fields to Redis **Set**. Use **Parse JSON text**
+on the Redis **Get** output value when building the response. Check for a missing cache value
+before parsing. These functions use normal JavaScript JSON conversion; they do not validate
+the resulting value against a business schema.
 
 Number conversion is not strict input validation: empty text and null can become zero. Add a Check
 for your business contract before converting. Use decimal strings for money and decide explicitly
