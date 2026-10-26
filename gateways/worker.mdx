@@ -74,20 +74,65 @@ failure paths. Operator pinned-revision tests alone do not qualify these deploye
 ## Test from Studio
 
 Open the saved Flow in a Worker bundle. JavaScript uses **Test**; Canvas uses **Worker job** or
-**Test → Open Worker job test**. Canvas’s direct **Run** executes in Studio and does not create a
-durable job. Select an online Worker fleet with its targets, adapters and secrets configured,
-then choose **Submit job**. This operator action pins the saved revision and uses Studio RBAC;
-verify consumer publication and deployed admission separately.
+**Test → Open Worker job test**. Canvas's direct **Run** executes in Studio and does not create a
+durable job. The durable tester offers two explicit modes:
 
-The payload field exposes invalid JSON guidance before submission. The tester announces changes
-to the recorded job status and its recovery guidance without moving keyboard focus. Use **Refresh**
-for a fresh lookup; an announcement is not independent evidence that the runtime or upstream is healthy.
+- **Operator test · saved revision** uses Studio RBAC and pins the selected saved revision.
+  Save or discard source edits first. Configure targets, connectors and secrets in the selected fleet.
+- **Deployed request · App API key** sends a real public `POST /jobs` to the selected fleet, without
+  pinning the draft revision. It requires an existing App key in the selected tenant, an active
+  deployment and REST Product bundle/fleet access. Status polling uses the public API with that
+  key; it never falls back to operator admission or inspection.
 
-The result preserves its admitted Flow, revision, fleet and job ID. **Open trace** carries that
-context and **Open Worker job** returns to the same job. State-specific guidance distinguishes
-queued/running work, dead-letter failures, uncertain upstream outcomes and completed recovery.
-Correct the cause before replay; replay creates a new job and repeats the entire Flow. Inspect
-the replacement result. See [test and recovery steps](/build/testing-debugging#test-a-worker-flow).
+Choose an online Worker fleet and enter a JSON object in **Job payload**. In deployed mode, expand
+**Request options** for an optional idempotency key, maximum failed attempts and shared extra retry
+allowance. A repeat idempotency key identifies the same logical request only within its documented
+principal/fleet/target scope; changed request content can conflict. **Expected result** optionally
+checks a terminal state and an exact JSON result. Admission is not completion: retain the returned
+job ID, follow its status and inspect its actual admitted revision and result. The deployment
+revision shown beside the request is a pre-dispatch snapshot, not proof that an upstream operation succeeded.
+
+An administrator opens **Runtimes → Worker fleet → Overview → Worker URL** to save the trusted public origin (no path/query). This uses `labels.workerGatewayUrl` for configuration-as-code.
+The default allowed hostname is `<tenant-slug>.<fleet-slug>.localhost`. Other destinations require
+an exact host in Studio's `WASL_STUDIO_WORKER_TEST_ALLOWED_HOSTS`; this does not accept browser-supplied
+URLs. `WASL_STUDIO_WORKER_TEST_ALLOW_LOCALHOST=true` enables the explicit local URL resolver on port
+8093 when a fleet URL is absent. Both settings default off/empty. Edge TLS remains the deployment
+transport boundary. Requests do not follow redirects or use ambient JVM proxies.
+
+Readiness uses the tenant-visible native Worker queue heartbeat. Management-agent health and applied-state reporting are separate signals; a heartbeat or deployment snapshot is not proof of execution.
+
+Deployed expected-result checks evaluate the actual public response before display redaction; only pass/fail messages are returned for checks. The inline preview is bounded. A larger preview retains job identity/status and explains how to inspect the full operator-visible job. Expected JSON is limited to 16 KiB.
+
+The App key stays in memory and is excluded from retained test state. Enter it again after closing and reopening the test panel
+or changing resource scope to follow a public job. Inspection masks the provided key and common secret
+fields and is bounded; no claim is made that every possible business secret can be recognized.
+A status lookup failure preserves the latest known state. Uncertain admission blocks another
+submission, including after reopening the panel, until you inspect inventory and explicitly allow a new request. A verified setup failure before dispatch says that no public request was sent; transport failures include a safe diagnostic reference. No resubmission happens
+from **Refresh**, reopening a panel or checking an expected result.
+
+**Open trace** carries job context and returns to the same job. Correct a failure's cause before
+replay; replay repeats the entire Flow. Neither mode verifies cron, listener admission, HA or
+exactly-once external writes. See [test and recovery steps](/build/testing-debugging#test-a-worker-flow).
+
+## Monitor jobs in Studio
+
+**Operate → Worker** keeps Jobs, Dead Letter Queue and Runtimes together. Select a Worker fleet
+or **All visible Worker fleets**; the URL retains that scope across tabs and trace return.
+**Review readiness** separates current placement/heartbeat from dated execution evidence.
+Recovery evidence is optional and historical success does not establish current health.
+
+Jobs and dead letters search retained database history. Filter by status/source, or expand
+**More filters** for an exact bundle and creation-time range. **Load older jobs** continues from a
+stable cursor; retention can remove settled records. **Open job** supports exact-ID lookup.
+Live refresh preserves the open inspector; opening older history pauses inventory replacement.
+The queue snapshot is tenant/fleet-scoped database evidence, separate from per-process runtime
+counters. Waiting retry is included in queued; oldest queued age includes future scheduled work.
+Sample/refresh times remain visible and failed reads do not become zero-count health claims.
+
+The inspector puts outcome, target, friendly fleet/source, duration and result before optional
+**Execution and recovery details**. Every replay uses a review of target/revision, retry settings and
+whole-Flow effects. Bulk results retain per-job errors and replacement links. Unknown writes still
+require individual reconciliation and remain excluded from bulk replay.
 
 ## Submit a job
 
