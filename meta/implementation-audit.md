@@ -83,3 +83,16 @@ recovery. Human OIDC SSO and concurrent federated/group/grant/tenant qualificati
 The content-drift guard initially detected the five edited guides before acknowledgement. After
 semantic review and actual digest recording, all 30 documentation tests and the built-site test
 passed. Source commit provenance is recorded in the JSON manifest after the implementation commit.
+
+## October 26 AI/MCP candidate review
+
+Reviewed the uncommitted AI/MCP usability candidate against the current source checkout. Updated
+AI/MCP gateway, native endpoint, provider setup, quickstart, testing, publication and governance
+guides. Native Responses/Decisions are bounded Preview with deterministic fixture evidence, not
+live-provider qualification. Source revisions, serving revisions, provider checks, consumer proof,
+catalog approval, per-call approval and actual dispatch remain distinct. The touched tenancy/build
+watch is dependency deduplication only; API/Event case queues retain their existing default flow.
+Publication changes carry safe resource context without granting access. No authentication-policy,
+permission, secret-storage, deployment-migration or supported runtime port changes are introduced.
+The manifest now explicitly watches shared AI composers, gateway test controls, MCP result/catalog
+controls and native core contracts so future edits trigger these customer-guide reviews.

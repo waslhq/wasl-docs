@@ -1,10 +1,61 @@
 ---
-title: "Responses compatibility (Preview)"
+title: "Responses and Decisions (Preview)"
 description: "POST /v1/responses for stateless text generation and GET /v1/responses/{id} for background results."
 icon: "message"
 ---
 
-The AI Gateway implements a **Preview** subset of the Responses API over its governed chat path.
+The AI Gateway supports two explicit **Preview** route operations. A **Responses** route sends
+native OpenAI requests directly to `/v1/responses`, preserves typed output and native SSE, and uses
+an approved OpenAI profile. A **chat** route retains the earlier Responses translation described
+under [Legacy chat translation](#legacy-chat-translation). Both use Product aliases and current App/Plan access.
+
+## Native Responses
+
+Use the text example below with a Product alias backed by a deployed **Responses** route.
+Supported fields include `input`, `instructions`, `max_output_tokens`, `reasoning`, `text.format`,
+function-only `tools`, `tool_choice`, `parallel_tool_calls`, `temperature`, `top_p`, metadata and
+supported cache/safety controls. Native function definitions use top-level `name` and `parameters`,
+not Chat Completions’ nested `function` shape. Wasl returns function requests; it does not execute them.
+
+Input supports text, text/JSON messages and text function-call evidence. Provider storage is forced
+off. `store:true`, previous-response IDs, background execution, hosted tools, images/audio/files,
+opaque stored-item references and unknown fields fail before dispatch. This is a bounded implementation,
+not full OpenAI API parity or real-provider/SDK qualification.
+
+Native streaming retains `response.*` events. Treat `response.completed` as completion; there is no
+chat `[DONE]` terminator. Incomplete, malformed or unsupported streams must not be treated as success.
+Output delivery follows the route’s selected safety mode. Strict buffering withholds output until
+post checks pass; audit after release cannot retract content. Buffered native output requiring
+redaction is withheld, while provider usage remains accounted.
+
+## Decisions
+
+Create a **Decisions** route, select an approved OpenAI profile and physical model `gpt-6-luna`,
+then deploy and publish its public alias. This is a native buffered operation, separate from chat.
+
+```json
+{
+  "model": "<public-decisions-alias>",
+  "input": "Synthetic ticket: export fails in Safari but works in Chrome.",
+  "questions": [{
+    "type": "predicate",
+    "name": "needs_review",
+    "instructions": "Does this issue need human review?"
+  }]
+}
+```
+
+Send this JSON to `POST ${AI_BASE_URL}/decisions` with the same App authentication headers.
+`input` can also be a user message containing `{ "type":"input_json", "data":{...} }`.
+Provide 1–400 uniquely named questions. A `predicate` returns a probability; a `choice` uses named
+`choices` (`value`, `description`); a `score` uses 2–10 ordered `levels` (`label`, `description`).
+The response preserves `answers[]` and provider `usage`, including cache details when reported.
+The model result does not authorize a tool call or override a Wasl policy. This Preview excludes
+images, hosted actions, streaming, provider state and background execution.
+
+## Legacy chat translation
+
+The earlier **chat** route implements a subset of Responses over its governed chat path.
 This is a compatibility translation, with explicit errors for unsupported items, tools, and stateful
 parameters. Use the same published public model alias and App credential as a chat request.
 
@@ -49,6 +100,7 @@ this endpoint as `chat.completion.chunk`; that format belongs to `/chat/completi
 
 ## Background execution and retrieval
 
+This section applies to legacy chat translation only. Native routes reject background execution.
 An operator must enable `WASL_AI_ASYNC_JOBS_ENABLED=true`. A request with `background: true` returns
 `202` with a `resp_…` ID and `status: "queued"`. Poll:
 

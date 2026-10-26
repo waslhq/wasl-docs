@@ -13,12 +13,13 @@ Plan, and the consumer's App credential.
 - `POST /v1/chat/completions` — buffered or SSE streaming chat responses.
 - `POST /v1/embeddings` — buffered embeddings for qualified providers/models.
 - `GET /v1/models` — subscription- and plan-filtered model catalog.
-- `POST /v1/responses` — [stateless Responses compatibility](/api-reference/ai/responses), Preview.
+- `POST /v1/responses` — [native Responses or retained chat translation](/api-reference/ai/responses), Preview.
+- `POST /v1/decisions` — [native typed Decisions](/api-reference/ai/responses#decisions), Preview.
 - `GET /v1/responses/{id}` — background Responses retrieval, Preview.
 - `GET /v1/jobs/{jobId}` — [database-backed async job state](/api-reference/ai/jobs), Preview and disabled by default.
 - `POST /v1/feedback` — [online feedback](/api-reference/ai/feedback), Preview with App ownership and current route entitlement checks.
 
-Responses is a constrained translation, not the full hosted-tool or conversation API. Images,
+Choose **Responses** or **Decisions** as the route operation for native OpenAI requests. Native routes are a bounded Preview; chat routes retain the earlier Responses translation. Neither provides a general hosted-tool or conversation API. Images,
 audio, realtime, batch/files, and fine-tuning are outside the current surface. Provider and model support is qualification-specific: OpenAI, Anthropic, and Gemini have
 qualification evidence for specific tested provider/model combinations; Azure OpenAI, Vertex, and Bedrock remain Preview until
 their contracts are qualified. Confirm the installed build and provider/model capability before selecting a model.
@@ -42,6 +43,23 @@ Discovery and a successful Studio provider test do not replace deployed consumer
 See [provider evidence](/governance/ai-providers#qualification-evidence) and
 [the pinned Python example](/api-reference/ai/chat-completions#python-client).
 
+## Native operations (Preview)
+
+**Decisions** sends named predicate, choice or ordered-score questions directly to OpenAI’s
+`/v1/decisions`. The current physical model is `gpt-6-luna`. The public Product alias remains what
+consumers send as `model`. Answers are model judgments, not Wasl authorization grants.
+
+**Responses** sends `/v1/responses` payloads directly and preserves typed output items, reasoning,
+caller-executed function requests and native `response.*` SSE. These routes accept stateless
+text/JSON. Storage, previous-response IDs, background execution, hosted tools and multimodal input
+are rejected. Prompt management, RAG and semantic cache are chat-only policies in this Preview.
+Provider-specific reasoning/output controls still depend on the selected physical model.
+
+A native response needing buffered redaction is withheld; provider usage is still recorded.
+For streams, **Output delivery** determines whether post checks occur before release. The default
+post-stream audit cannot retract output. Deterministic local contracts establish implementation,
+not live-provider or pinned SDK qualification. See [native requests and limits](/api-reference/ai/responses).
+
 ## Choose models consumers can list and use
 
 This configuration is under **Publish → Products**, rather than the route's provider picker. The
@@ -58,7 +76,7 @@ This configuration is under **Publish → Products**, rather than the route's pr
 4. Save and activate the Product/Plan, then approve the App subscription. Existing subscriptions
    retain their frozen Plan terms; use the supported subscription renewal/access workflow to adopt
    changed terms and verify the result with that App's credential.
-5. Call `GET /v1/models` with the credential. Send an entitled ID as `model` to chat or embeddings.
+5. Call `GET /v1/models` with the credential. Send an entitled ID as `model` to the endpoint matching its deployed route operation.
    Unknown and non-entitled IDs both return `404 model_not_found`. Listing an entitled alias does
    not guarantee provider readiness or that every backing-model restriction will pass.
 
@@ -78,7 +96,20 @@ Use **Models & routing** to manage providers and **Edit model routing** to choos
 fallback order and optional routing policy. Selecting a provider for editing does not make it the
 default. **Save routing** persists routing edits; cancelling restores saved settings. **Policies**
 contains the individual controls; **Use route** supplies connection examples and publication context.
-Verify the saved revision through a deployed consumer request after changing configuration.
+Saving models, policies or route settings creates a new source revision. Existing fleet deployments
+stay pinned until an explicit reviewed release. Studio sends the editor’s source version and rejects
+stale saves with `409`; refresh and review before applying your edits again. Check **Source vN**
+against the deployed revision. Editing does not preserve evaluation proof for a different revision.
+
+Guardrails and PII show **Output delivery** beside their settings. Use its edit link to choose
+pre-only, post-stream audit or buffering before release; attaching a policy alone does not imply
+preventive output blocking. Verify the released revision through a deployed consumer request.
+
+The consumer tester blocks unavailable fleets and clears the one-time App key after each request.
+Under **Response checks & reusable case**, add expected HTTP/JSON checks or load/download one
+synthetic case. Cases exclude keys, fleet placement, responses and runtime proof; nothing is saved
+automatically. Checks are separate from readiness and protocol success. Streaming tests do not
+create readiness proof. Decisions questions use a focused Apply/Cancel editor.
 
 ## Operator release permissions
 
