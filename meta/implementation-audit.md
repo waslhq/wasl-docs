@@ -96,3 +96,13 @@ Publication changes carry safe resource context without granting access. No auth
 permission, secret-storage, deployment-migration or supported runtime port changes are introduced.
 The manifest now explicitly watches shared AI composers, gateway test controls, MCP result/catalog
 controls and native core contracts so future edits trigger these customer-guide reviews.
+
+
+### TypeSafe Jev Decisions Preview review (2026-10-26)
+
+Reviewed AI, AI qualification and egress guide scope against the current source checkout. Updated
+provider setup, Decisions/API behavior, quickstart, surface and release notes. Added watched source
+coverage for provider administration, Studio provider adapters and route creation. The TypeSafe
+adapter reuses approved-profile, model, question and result flows, with actual approval state,
+explicit unsupported operations and deterministic-only qualification. Local save/reopen/provider
+checks do not establish real-provider or authenticated deployed-consumer qualification.

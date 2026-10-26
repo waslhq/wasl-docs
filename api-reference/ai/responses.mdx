@@ -30,8 +30,7 @@ redaction is withheld, while provider usage remains accounted.
 
 ## Decisions
 
-Create a **Decisions** route, select an approved OpenAI profile and physical model `gpt-6-luna`,
-then deploy and publish its public alias. This is a native buffered operation, separate from chat.
+Create a **Decisions** route and select either an approved OpenAI profile with `gpt-6-luna` or an approved **TypeSafe · Jev · Preview** profile with an exact Jev model ID. Deploy and publish its public alias. This is a buffered operation, separate from chat.
 
 ```json
 {
@@ -52,6 +51,24 @@ Provide 1–400 uniquely named questions. A `predicate` returns a probability; a
 The response preserves `answers[]` and provider `usage`, including cache details when reported.
 The model result does not authorize a tool call or override a Wasl policy. This Preview excludes
 images, hosted actions, streaming, provider state and background execution.
+
+### TypeSafe Jev (Preview)
+
+Use the same public endpoint, input and question editor. Wasl translates predicates to TypeSafe
+Noul questions, choices to named criteria and score levels to ordered criteria, then returns
+normalized `answers[]`. Choice/score probabilities and reported confidence are retained; a predicate
+probability is not a separate confidence. TypeSafe input/output tokens are required and Wasl
+computes total tokens. Configure a reviewed TypeSafe rate card; discovery does not supply prices.
+
+The upstream is `POST https://api.typesafe.ai/v1/systemone`. This Preview accepts text or one user
+message containing one text/JSON part. Conversation/function evidence, metadata, cache/safety/
+service-tier controls, images/box, long-context opt-in and streaming are rejected. TypeSafe cannot
+back chat, Responses or embeddings routes. Credentials, egress checks, App/Plan authorization,
+pre/post policies, quotas and retry/circuit behavior use the existing gateway path.
+
+Pin a Jev version for repeatable testing. Explicitly configured cross-provider fallbacks require
+separate threshold/quality evaluation. Initial coverage uses deterministic fixtures; it does not
+establish live-provider or native TypeSafe SDK compatibility. See [provider setup](/governance/ai-providers#typesafe-jev-preview).
 
 ## Legacy chat translation
 
