@@ -15,7 +15,7 @@ installed build includes it.
 </Note>
 
 Selecting an existing policy set remains available for inspection on a Sealed revision
-or with viewer access. **Inspect Policy Set** preserves attachment order, conditions and
+or with viewer access. **Inspect policy set** preserves attachment order, conditions and
 source information while hiding add, reorder, remove and save actions. Use an editable
 Draft and a developer or administrator role before authoring. API policy execution and
 backend authorization remain independent of these UI controls.
@@ -29,7 +29,17 @@ Decide the expected allow/deny behavior before selecting a policy type.
 
 ## 1. Create the definition
 
-In the bundle explorer, open **Policies → +**, choose a type, name it, and configure its fields.
+<figure>
+  <a href="/images/studio/policies-workspace.jpg" aria-label="Open screenshot at full size: Policies workspace scoped to a draft bundle revision">
+    <img src="/images/studio/policies-workspace.jpg" alt="Policies workspace scoped to a draft bundle revision with a header policy and three configured references" width="1453" height="765" />
+  </a>
+  <figcaption>The Policies workspace keeps bundle and revision explicit. This undeployed synthetic example has API, Flow and policy-set references; the count does not prove runtime enforcement. Select the image to view it at full size.</figcaption>
+</figure>
+
+Open **Design → Policies**, select the **Bundle** and **Revision**, then choose **Create policy**
+on the **Policies** tab. Search the type picker, choose a type, name it, and configure its fields.
+Bundle Overview and explorer policy links open this same scoped workspace. Definitions remain
+owned by that bundle revision; this is not a tenant-wide reusable policy registry.
 For a request body limit, save a definition such as `request-size`:
 
 ```yaml
@@ -40,7 +50,7 @@ maxRequestSizeBytes: 1048576
 The resource is stored as `policies/request-size.yaml` in the selected revision. Use a descriptive
 name that remains useful across APIs. Keep secrets in supported references rather than policy values.
 
-**Check:** save succeeds and the policy appears in the explorer. Unknown types or invalid
+**Check:** save succeeds and the policy appears in the workspace. Reload and reopen it to check the saved values. Unknown types or invalid
 configuration should be fixed before attachment; an editor simulation is not runtime proof.
 
 ## 2. Attach it at the right stage
@@ -70,7 +80,7 @@ matches no call does not prove protection. Verify a matching call and, when rele
 
 ## 3. Reuse a Policy Set
 
-In **Policy Sets**, create `request-baseline` and add the authentication and size attachments. Apply
+In the workspace’s **Policy sets** tab, choose **Create policy set** and create `request-baseline`. Add the authentication and size attachments. Apply
 it as a bundle default for all APIs, or select it on particular APIs. A set can call another set:
 
 ```yaml
@@ -86,6 +96,18 @@ Both referenced policy files must exist. Nested `flow.callout` references are re
 missing sets, cycles, excessive nesting, and invalid attachments are rejected. Use nesting for a
 clear shared baseline, not to hide exceptions several levels away.
 
+### Outbound Flow policies
+
+Choose **Flow policies** in the workspace, or **Flow tools → Flow policies** in a Flow editor. Select
+the Flow, choose policy sets, and attach ordered policies at **Target Request** or **Target Response**.
+An attachment can cover **All outbound calls**, an **Exact alias**, an **Alias pattern**, or a
+**Connector type**. **Advanced · condition** adds a supported policy expression. Edit, reorder or
+remove the row, then **Save Flow policies**. The Advanced JSON view retains configurations that the
+guided controls cannot represent. Saving does not deploy or run the Flow.
+
+Worker jobs use these outbound attachments; they do not inherit API authentication or API bundle
+defaults. Review [Worker authoring](/gateways/worker#configure-outbound-flow-policies) before using them.
+
 ## 4. Inspect the effective chain
 
 The API **Policies** view shows direct and inherited policies grouped by stage and target alias.
@@ -100,6 +122,11 @@ Expand **Effective execution order** to review the resolved result. Check:
 
 Studio's view uses the same resolved graph as validation. Read [merge and stage rules](/policies/model)
 when combining sets and direct attachments.
+
+The workspace’s **Configured references** lists consuming APIs, Flows and policy sets, including
+nested set references. It counts consumers rather than execution occurrences. A configured reference
+is not evidence that a branch ran, that an alias matched, or that deletion is safe. Server validation
+remains authoritative; failed reads do not appear as an “unused” zero.
 
 ## 5. Test allow and deny cases
 
@@ -137,6 +164,15 @@ resource. Deletion is blocked while APIs or Policy Sets reference it—even if a
 a bundle default. Remove or replace every reference in the editable revision, save, then delete.
 Deploy the revised bundle if the live chain must change. Deleting a draft resource does not update
 an already deployed revision.
+
+## Inspect and protect a draft
+
+Sealed revisions and viewers open **Inspect policy** or **Inspect policy set**. Saved facts remain readable without edit controls; policy definitions also expose **Configuration JSON**. Create an editable revision before
+changing them. Identity names are fixed when editing an existing resource.
+
+Closing a changed definition, set or Flow policy editor asks before discarding. A pending save blocks
+closing/navigation; a rejected save retains the draft and its error. Changing bundle, revision or
+tenant clears the previous workspace snapshot. Reopen the intended scope after switching tenant.
 
 ## Resolve edit conflicts
 
