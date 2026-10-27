@@ -45,29 +45,28 @@ are resolved on the server before catalog and credential operations run.
 
 ## Find your way around
 
-Use **Catalog** to search published interfaces and filter by type, tenant (in the shared portal),
-or saved items. Open an interface to review its reference, authentication, and testing options.
+Use **Discover → Interfaces** to search published interfaces and filter by type, tenant (in the shared
+portal), or saved items. Open an interface to review its reference, authentication, and testing options.
 **Back to catalog** restores the search and type/saved filters used to open the reference.
-When signed out, the Home discovery cards open filtered API, AI, Event, and MCP catalog views; they do not imply
-that a particular interface is published or accessible in your portal.
+**Discover → Access plans** shows Products: the resources, limits and approval terms your App can
+subscribe to. Interfaces answer “what can I call?”; access plans answer “what can my App use?”.
 
-The top navigation contains **Home**, **Catalog**, **Products**, and **My apps**. **Resources**
-opens Documentation, Service status, Updates, and configured Support; documentation opens in a new
-tab when enabled. Search, theme, and the sign-in or account/tenant menu remain in the header.
-On narrow screens, primary navigation moves below the header. Resource links do not repeat in a footer.
-Home is available only when the dashboard feature is enabled. Private portals still require
-sign-in before protected catalog or workspace content is available.
+The header contains **Discover**, signed-in **Workspace**, and **Guides** when documentation is enabled.
+Guides opens the configured documentation in a new tab. **Resources** contains Service status,
+Updates and configured Support. Search, theme, and the sign-in or account/tenant menu remain in the
+header. On narrow screens, primary navigation moves below the header.
 
-Signed-in **Home** greets the developer and offers distinct API, AI, Event and MCP discovery cards,
-product discovery, recent applications, and
-saved/recent resources. Open an App directly or choose its **Usage** shortcut for detailed analytics
-in **My apps → Usage**. A create-first-App prompt appears after the application list loads
-successfully with no Apps. Home does not display an analytics dashboard.
+**Workspace** opens signed-in Home, prioritizing recent applications and their Usage shortcuts.
+Recent/saved interfaces appear beside them only when present, followed by service discovery.
+A create-first-App prompt appears after the App list loads successfully with no Apps. The App badge
+**App enabled** describes its lifecycle; it does not verify subscriptions or credentials.
+If Home is disabled, Workspace opens **My apps** directly. Signed-out users reach public Home
+through the brand; private portals still require sign-in before protected content is available.
+Home does not display an analytics dashboard or a required onboarding walkthrough.
 
-**Catalog** exposes interface types as visible filter tabs above search and Saved. **My apps** uses
-a table of application names, update dates and status, with **Create App** in the page header.
-Technical slugs and API-key management are available in the App workspace; the Updated column is
-hidden on narrow screens. Select an application name to open its workspace.
+**Interfaces** exposes type filters above search and Saved. **My apps** uses a table of application
+names, update dates and status, with **Create App** in the page header. Technical identifiers and
+credentials remain inside the App workspace. Select an application name to open it.
 
 The default header uses the current Wasl mark and **WASL Developer Portal** identity. Tenant branding files and managed-portal
 branding can override the name and logo explicitly. The account menu retains your tenant context.
@@ -90,7 +89,7 @@ Revision, provider and bundle labels no longer repeat in every row. Products use
 supplied descriptions and types, without repeating slugs, counts or generic description text.
 On narrow screens, scroll the Catalog table horizontally to reach all columns. Interfaces without
 a description still show their name and endpoint.
-The Products catalog begins with type filters and search. Open a Product to inspect its included
+The **Access plans** list begins with type filters and search. Open a Product to inspect its included
 resources and access plans in the main column, with an App-access panel beside them. The panel
 moves below the resources and plans on smaller screens. Expand **Limits and scope** to read every
 published quota, rate and selector term as labeled rows, including its window. Empty or absent
@@ -100,9 +99,15 @@ stays in the URL for reopening. No access is activated by choosing an App. Subsc
 
 When an API asks you to **Choose an App** to arrange access, selecting an App
 keeps the requested **Products** section and the API return context. Review or
-edit its subscription there, then choose **Return to API Test request**. The
+edit its subscription there, then choose **Return to API**. The
 request retains the selected tenant, portal, and App. Pending approval still
 blocks the call; choosing an App does not itself grant access.
+
+When following an API's Product link, **Continue testing** returns to that API with the selected
+owned App. App management keeps the return path through **Products** or **Credentials**. Tenant,
+portal and discovery filters are preserved; conflicting tenant/portal returns are rejected.
+AI/MCP/Event access-management links also retain the originating reference. Return URLs contain
+navigation metadata only, not request values or secrets.
 
 ## Consumer onboarding
 
@@ -113,9 +118,9 @@ a valid App credential, approved product access and the published operation/flee
 
 1. Open the Portal base URL supplied by the operator.
 2. Sign in and select the tenant you are allowed to use.
-3. Browse the API/AI/Event/MCP catalog and open a published Product.
-4. Choose an available Plan and submit/complete subscription approval if required.
-5. Create an App or use an assigned App.
+3. Open **Discover → Interfaces**, select an interface, and review authentication and its fleet.
+4. For protected resources, create or select an owned App and choose a matching Product/Plan under **Access plans** or the reference’s Product link.
+5. Request access and wait for approval when required. Return to the reference to continue testing.
 6. Generate an API key or OAuth client credential. Copy secret values once into a private secret
    store; Portal should not be treated as a password vault.
 7. Use the interactive tester or a local shell with the correct tenant/fleet hostname.
@@ -178,6 +183,21 @@ fleet, and bundle. The **Reference** shows the HTTP request, declared parameters
 and response contracts. The renderer resolves local OpenAPI references only; external references
 remain references and are never fetched. A missing type or response contract is identified explicitly.
 Loading or failed OpenAPI reads have their own status and retry action.
+
+The REST tester shows its fleet, selected App and one contextual next action. It distinguishes
+unavailable runtimes, App status, checking/failed access reads, pending or rejected approval,
+authentication setup and the last response. A selected App's unverified access does not become
+ready merely because a key was entered. Existing externally supplied credentials can still be
+entered directly; the gateway makes the authorization decision. APIs declaring no authentication
+do not require an App subscription to send a public request. Browser mTLS requires an external client.
+
+Select a credential or enter its value in **Authentication**. App selection stays in the URL;
+values stay in page memory and clear when changing Apps or leaving. A late response for the
+previous App cannot restore its credentials. Reloading restores only the owned App context,
+rechecks access and requires credential values again. **Last response: HTTP …** describes the last
+sent request, not a readiness guarantee for edited inputs. Only HTTP 2xx records a successful
+first call; redirects do not. Local recent-resource hints are scoped separately by tenant, portal
+and account. Older hints are not migrated and are never authorization evidence.
 
 **Code samples** and **OpenAPI** change the central content while the request composer remains
 available. Legacy `section=try` links still open the reference and tester. On narrower screens the
@@ -306,8 +326,10 @@ See [Bundles and APIs](/build/bundles-apis#api-lifecycle-notices) for the editin
 **My apps → App → Overview → Access and testing** checks saved active product access, an active unexpired credential,
 and whether an HTTP 2xx response was recorded in the last 30 days. Each check has its own action.
 Use **Refresh checks** after an access decision or a test call. Pending access is not active access;
-loading or unavailable evidence is not treated as an incomplete configuration. A ready credential
-must still match the API's authentication scheme. One active subscription does not grant every API.
+loading shows **Checking** and failed reads show **Unknown**. **Access active** describes current
+subscriptions, **Available** describes active unexpired credentials, and **Observed** describes
+historical HTTP 2xx evidence in the last 30 days. A disabled App can still have an observed historical
+response. No check is a combined “Ready” guarantee. An available credential must still match the API's authentication scheme. One active subscription does not grant every API.
 
 **Diagnostics** shows the latest 50 recorded App outcomes in the last 30 days. Enter an exact
 request/correlation ID to find matching records. The ID can be copied from your client's gateway
@@ -323,7 +345,7 @@ Only method, timestamp, status, latency and correlation ID are presented.
 These are best-effort outcome records. Requests rejected before App identification, recording
 failures, retention and uninstrumented runtime paths can leave gaps. **No matching recorded
 requests** does not prove no calls occurred, and an HTTP success does not verify business completion.
-The readiness success check covers the full scoped 30-day window independently of the search.
+The historical response check covers the full scoped 30-day window independently of the search.
 
 Operators must explicitly apply migration **116** before upgrading Portal and API Gateway, after
 earlier required fragments. It adds a nullable correlation-ID field and App lookup indexes. API
