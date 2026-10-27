@@ -55,8 +55,9 @@ that a particular interface is published or accessible in your portal.
 workspace, including credentials and product access. **Docs** opens the configured documentation
 in a new tab when documentation is enabled. On desktop, the left sidebar separates primary
 navigation from **Resources**: Documentation, Service status, Updates, and configured Support.
-Search sits above navigation; the account/tenant menu and theme control sit at the bottom.
-On mobile, primary destinations stay in the top header and resource links appear in the footer.
+The top header contains the Portal identity, **Search Portal**, theme control and sign-in or
+account/tenant menu. On narrow screens, primary navigation and resource links form scrollable
+rows below the header. Resource links no longer repeat in a footer.
 Home is available only when the dashboard feature is enabled. Private portals still require
 sign-in before protected catalog or workspace content is available.
 
@@ -66,17 +67,34 @@ in **My apps → Usage**. A create-first-App prompt appears after the applicatio
 successfully with no Apps. Home does not display an analytics dashboard.
 
 **Catalog** exposes interface types as visible filter tabs above search and Saved. **My apps** uses
-a table of application names, update dates, API-key counts, and status; the Updated column is
+a table of application names, update dates and status, with **Create App** in the page header.
+Technical slugs and API-key management are available in the App workspace; the Updated column is
 hidden on narrow screens. Select an application name to open its workspace.
 
-The default logo text is **WASL · Developer Portal**. Tenant branding files and managed-portal
+The default header uses the current Wasl mark and **WASL Developer Portal** identity. Tenant branding files and managed-portal
 branding can override the name and logo explicitly. The account menu retains your tenant context.
 
+Portal shares Studio's Google Sans Flex typography, readable 14px controls, 18px page/section
+titles, neutral light/dark surfaces and restrained action colors. Metadata stays at least 12px;
+code and technical identifiers remain monospace. Fonts are served locally. Signed-out **Home** and sign-in
+use a quiet connection illustration; the signed-out Home omits the repeated first-integration
+checklist. Tenant-provided names, logos, hero text, documentation/support links and feature flags
+remain in effect. Generic list subtitles and repeated inventory counts are omitted, while resource,
+access, usage, credential and recovery information remain beside the relevant action.
+
 App details provide **Overview**, **Products**, **Credentials**, **Usage**, and **Diagnostics** sections. Use the section navigation to move within the selected App. **Edit Settings** remains in the
-header; **Delete App** is beneath Overview. Catalog cards use three columns on wide screens and
-a single column on mobile. Interfaces without a description still show their name, path, and source.
-The Products catalog begins with search and type filters. Open a Product to compare plans, connect
-an App, and inspect its included resources. Subscription and credential requirements still apply.
+header; **Delete App** is beneath Overview. Catalog uses rows with interface names, endpoints and
+Products; select a name to open its reference. Saved controls and search/type filters remain available.
+Revision, provider and bundle labels no longer repeat in every row. Products uses rows with names,
+supplied descriptions and types, without repeating slugs, counts or generic description text.
+On narrow screens, scroll the Catalog table horizontally to reach all columns. Interfaces without
+a description still show their name and endpoint.
+The Products catalog begins with type filters and search. Open a Product to inspect its included
+resources, review an access plan and choose an App. Expand **Limits and scope** to read every
+published quota, rate and selector term as labeled rows, including its window. Empty or absent
+terms do not imply unrestricted access. A single available plan needs no selection toggle. The
+App chooser starts empty unless an owned App is provided by the link; your explicit selection
+stays in the URL for reopening. No access is activated by choosing an App. Subscription and credential requirements still apply.
 
 When an API asks you to **Choose an App** to arrange access, selecting an App
 keeps the requested **Products** section and the API return context. Review or
@@ -125,7 +143,7 @@ and Plan before approving or rejecting. This queue is scoped to the selected ten
 requests stay under the corresponding Portal's **Product Requests**. Event approval materializes
 the Event subscription atomically with the Product approval.
 
-Event resource cards identify **API Key** authentication. On an Event endpoint's
+Event resources identify **API Key** authentication. On an Event endpoint's
 **Producer / consumer** section, choose its deployed fleet, an owned approved Event subscription
 and an operation. The App context from Product detail selects its matching subscription when
 available. The ID is not an API-key secret; a valid key for that App is still required. Generate
@@ -169,13 +187,15 @@ the last loaded status; the Gateway checks current authorization on every call. 
 is no longer active, refreshing disables **Send** while retaining your request and credential input.
 
 
-AI route details separate **Access & route**, **Playground**, and **Code samples**. The response
-panel appears in Playground. MCP details separate **Overview**, **Tool contract**, **Test a tool**,
+AI route details separate **Overview**, **Playground**, and **Code samples**. Overview explains
+the endpoint, operation, public models and Product access. App credentials and the response panel
+appear beside the request in Playground; choosing a credential does not verify its live access. MCP details separate **Overview**, **Tool contract**, **Test a tool**,
 and **Code samples**; the credential, tool and argument controls live in Test a tool. Event endpoint
 context appears in Overview, leaving examples full width. A2A remains discovery-only in the Portal: its
 preview accompanies Overview and Skills, with code examples in their own section.
 
-Product details use compact resource/plan counts above the access plans. Service status displays `—`
+Detail pages use a shared back/title header, plain section tabs and connection facts before
+Product access. Repeated status links, badges and reference CTAs are omitted. Service status displays `—`
 when an uptime or latency measurement is absent.
 
 The Portal tester uses the published OpenAPI spec and a CORS proxy where configured. It is useful for
@@ -186,6 +206,12 @@ backend performance.
   Do not paste real production secrets into a browser form unless the operator's security policy
   explicitly permits it.
 </Warning>
+
+App **Credentials** shows each credential’s current health, dates and management actions. Expand
+**Credential details** for masked IDs and any retained secret controls. An expired credential is
+labeled **Expired** even if its stored administrative status is active; expired OAuth clients
+cannot mint from this view. No-expiry warnings remain visible. The App ID is in Overview and
+**Application management** contains Delete App. Expanding a section does not issue or revoke access.
 
 ## Creating Apps and credentials
 
@@ -260,7 +286,7 @@ See [Bundles and APIs](/build/bundles-apis#api-lifecycle-notices) for the editin
 
 ## App readiness and request diagnostics
 
-**My apps → App → Overview** checks saved active product access, an active unexpired credential,
+**My apps → App → Overview → Access and testing** checks saved active product access, an active unexpired credential,
 and whether an HTTP 2xx response was recorded in the last 30 days. Each check has its own action.
 Use **Refresh checks** after an access decision or a test call. Pending access is not active access;
 loading or unavailable evidence is not treated as an incomplete configuration. A ready credential
@@ -329,7 +355,9 @@ Choose **Exported OpenAPI JSON file** under **Baseline source** to compare an ex
 
 Open a published MCP server and choose **Test a tool**. The embedded client uses the existing Portal backend proxy and MCP Gateway; it does not connect to arbitrary external server URLs. Choose an active, unexpired App OAuth credential, or select an API key and enter its saved one-time secret. Entered key secrets stay in page memory and clear when changing credential or context. No credentials are issued or rotated by the explorer.
 
-**Refresh from gateway** retrieves the tools available to that credential. The view distinguishes a catalog snapshot from live discovery; calling is enabled only after live discovery succeeds. Discovery follows pagination up to 500 tools or 10 pages and reports truncation. **Tool contract** search filters the loaded tool names and descriptions.
+**Refresh from gateway** retrieves the tools available to that credential. The view distinguishes retained tool definitions from live discovery; calling is enabled only after live discovery succeeds. Discovery follows pagination up to 500 tools or 10 pages and reports truncation. **Tool contract** search filters the loaded tool names and descriptions; expand **Input schema**
+for a tool’s raw schema. Failed live discovery keeps published definitions clearly labeled as a
+snapshot and does not verify live tool access.
 
 Plain object schemas provide typed argument fields. Include optional fields explicitly; nested objects and arrays use JSON inputs. Advanced schemas fall back to the full JSON editor. Basic required/type/enum/range/length checks help catch mistakes; the gateway validates the complete schema. Arguments are limited to 32 KiB in the explorer, with bounded local validation. A catalog entry without a schema asks you to refresh its live contract.
 
