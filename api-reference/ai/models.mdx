@@ -6,8 +6,7 @@ icon: "list"
 
 <Info>`GET http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/models`</Info>
 
-Lists the model catalog filtered by the caller's subscription and Plan snapshot. Only models the
-credential may use are returned.
+Lists the model catalog filtered by the caller's subscription and Plan snapshot. It returns explicitly published provider-native IDs and retained aliases permitted by active Product subscriptions and captured Plan terms. Native IDs preserve provider spelling and case; discovery does not automatically expose models.
 
 ## Headers
 
@@ -47,9 +46,23 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/models" \
 | Code | Meaning |
 | --- | --- |
 | `401` | Missing or invalid App credential. |
-| `403` | Subscription is inactive, frozen, or revoked. |
+| `503` | Catalog lookup is unavailable. |
 
 ## Notes
 
 - The catalog is Plan-filtered: an empty or reduced list usually means the Plan grants no models
   to this App — see [Entitlement resolution](/publish/entitlements).
+
+## Native IDs and compatibility
+
+Send a returned native ID unchanged as `model` to the matching operation endpoint. New Plan
+`allowedModelIds` selects these IDs; an empty list allows all published IDs. Captured legacy
+`allowedModelAliases` continues to restrict access to its aliases. The catalog combines permitted
+publications across the App's active subscriptions, within the current tenant and fleet. A listed
+model does not establish provider health, approval or compatibility with every endpoint.
+
+Unknown or unauthorized requested model IDs share `404 model_not_found`. Same-model connections
+can fail over; native requests never silently substitute another model. See
+[Product model access](/gateways/ai#choose-models-consumers-can-list-and-use).
+
+A model may be published for multiple operations (for example Chat and Responses). The endpoint and exact model ID select its route; the catalog deduplicates IDs. Same-operation route ambiguity returns 409.

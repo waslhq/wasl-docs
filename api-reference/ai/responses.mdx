@@ -7,11 +7,11 @@ icon: "message"
 The AI Gateway supports two explicit **Preview** route operations. A **Responses** route sends
 native OpenAI requests directly to `/v1/responses`, preserves typed output and native SSE, and uses
 an approved OpenAI profile. A **chat** route retains the earlier Responses translation described
-under [Legacy chat translation](#legacy-chat-translation). Both use Product aliases and current App/Plan access.
+under [Legacy chat translation](#legacy-chat-translation). Both use published provider model IDs or retained aliases and current App/Plan access.
 
 ## Native Responses
 
-Use the text example below with a Product alias backed by a deployed **Responses** route.
+Use the text example below with a published provider model ID backed by a deployed **Responses** route.
 Supported fields include `input`, `instructions`, `max_output_tokens`, `reasoning`, `text.format`,
 function-only `tools`, `tool_choice`, `parallel_tool_calls`, `temperature`, `top_p`, metadata and
 supported cache/safety controls. Native function definitions use top-level `name` and `parameters`,
@@ -30,7 +30,7 @@ redaction is withheld, while provider usage remains accounted.
 
 ## Decisions
 
-Create a **Decisions** route and select either an approved OpenAI profile with `gpt-6-luna` or an approved **TypeSafe · Jev · Preview** profile with an exact Jev model ID. Deploy and publish its public alias. This is a buffered operation, separate from chat.
+Create a **Decisions** route and select either an approved OpenAI profile with `gpt-6-luna` or an approved **TypeSafe · Jev · Preview** profile with an exact Jev model ID. Deploy and publish its exact provider model ID. This is a buffered operation, separate from chat.
 
 ```json
 {
@@ -74,7 +74,7 @@ establish live-provider or native TypeSafe SDK compatibility. See [provider setu
 
 The earlier **chat** route implements a subset of Responses over its governed chat path.
 This is a compatibility translation, with explicit errors for unsupported items, tools, and stateful
-parameters. Use the same published public model alias and App credential as a chat request.
+parameters. Use the published model ID and App credential as a chat request.
 
 ## Generate text
 
@@ -99,7 +99,7 @@ provider governance stages.
 
 | Field | Current behavior |
 |---|---|
-| `model` | Required public alias allowed by the App's subscription. |
+| `model` | Required published provider-native model ID or retained alias allowed by the App’s captured Plan. |
 | `input` | Text or supported message/input items; multimodal content is not supported by this translation. |
 | `instructions` | Becomes a system instruction on the governed chat request. |
 | `max_output_tokens` | Translates to the chat completion token ceiling. |
@@ -165,3 +165,8 @@ Tenant limits span App credentials and routes on the same replica; they are inde
 After a streaming response is committed, expiry or an observed disconnect aborts delivery instead
 of changing the HTTP status. A missing terminal event means the stream is incomplete; do not
 silently accept partial output as a complete response.
+
+For new integrations send the provider-native model ID published by your Product, preserving case.
+Existing alias examples remain supported. `GET /v1/models` returns permitted IDs for this App and
+fleet. Native model selection permits same-model connection failover only; it does not substitute
+another model. See [model access](/gateways/ai#choose-models-consumers-can-list-and-use).

@@ -1,18 +1,18 @@
 ---
 title: "Connect an AI application"
-description: "Go from an approved provider to a deployed route, public model alias, App credential, and investigated request."
+description: "Go from an approved provider to a deployed route, provider model ID, App credential, and investigated request."
 icon: "brain"
 ---
 
-Build a synthetic support summarizer. Your application sends the public model alias `support-chat`;
-Wasl selects the backing provider/model and applies the configured controls.
+Build a synthetic support summarizer. Your application sends the original provider model ID selected below;
+Wasl selects an approved connection serving that model and applies the configured controls.
 
 ```mermaid
 flowchart TB
   Provider[Approved provider profile] --> Route[AI route and policies]
   System[AI System and required evidence] --> Route
   Route --> Release[Review and deploy to AI fleet]
-  Release --> Product[Product publishes support-chat]
+  Release --> Product[Product publishes provider model ID]
   Product --> App[App subscribes to Plan]
   App --> Call[Authenticated consumer request]
   Call --> Evidence[Investigate usage and provider attempts]
@@ -45,12 +45,12 @@ or model. Provider discovery is not evidence that every model supports every req
 | Provider profile | `support-provider` | Approved connection and provider secret reference |
 | Backing model | Discovered chat-compatible model | Physical model selected by the route |
 | AI route | `support-summary` | Provider selection and route policies |
-| Public Model ID | `support-chat` | The consumer's `model` value and Plan alias entitlement |
+| Provider model ID | Exact model configured in the deployed route | The consumer's `model` value and Plan model entitlement |
 | App key secret | Issued once to the consumer | Gateway authentication; never use the provider key |
 | Fleet | Your AI fleet slug | Route placement, public URL and Product scope |
 
 Choose unique profile/route/Product names if these exist. Keep a record of the selected route
-revision and fleet. Authoring a route does not deploy it; deploying does not publish an alias;
+revision and fleet. Authoring a route does not deploy it; deploying does not publish a model;
 publishing does not approve an App subscription.
 
 ## 1. Approve a provider profile
@@ -70,7 +70,7 @@ from Studio, not runtime egress, route placement, or consumer access.
 
 In **AI Routes**, create a Chat route named `support-summary`. Open **Configuration**, add a provider, and select
 the approved profile and an endpoint-compatible discovered model. The provider model is different
-from the public alias you will publish later. Manual model IDs remain visibly unqualified.
+from the provider model ID you will publish later. Manual model IDs remain visibly unqualified.
 
 Start with one provider and one model. Save the route, open **Policies** and configure:
 
@@ -78,7 +78,8 @@ Start with one provider and one model. Save the route, open **Policies** and con
   and use `x-api-key` as **Header Name**. This App-based mode also accepts the issued App key in
   `Authorization: Bearer`. It does not require obtaining an OAuth token and does not store literal
   keys on the route.
-- **Quota & Cost:** bounded usage and a daily cap, with a usable rate card or configured token rate.
+- **Quota & cost:** traffic quotas, reviewed model pricing and a bounded spend limit. Manage price books
+  and shared budgets under **Design → AI pricing & budgets**.
 - **Guardrails and PII:** the controls needed for this application's data and output.
 - **Retry/fallback:** only the provider behavior you intend to allow; keep attempts bounded.
   In **Configuration → Model routing → Edit routing**, enable **Use a routing policy** to configure
@@ -94,7 +95,7 @@ For a first request, avoid adding RAG, semantic cache or fallback until the sing
 works. Add each optional plugin with its own verification case; see [AI policy configuration](/policies/ai).
 Route plugins are separate from API Gateway bundle policy files and Event Policies JSON.
 
-Run **Provider configuration test** with a small maximum output, such as 64 tokens:
+Run **Test → Test provider** with a small maximum output, such as 64 tokens:
 
 > Summarize this synthetic ticket in one sentence: A sample parcel arrived one day late and the customer requests a tracking update.
 
@@ -113,17 +114,17 @@ request against the serving runtime. Promotion and rollback repeat the release c
 revision. The provider/plugin editor may require undeploying the selected fleet before an edit;
 plan for that interruption rather than assuming an in-place zero-downtime edit.
 
-## 4. Publish a public alias and authorize an App
+## 4. Publish a provider model ID and authorize an App
 
 In **Publish → Products**, create an **AI Gateway Product** for the same fleet, or open an existing one and choose **Edit**. The AI Routes page links to this configuration:
 
 1. Add the deployed `support-summary` route.
-2. Set **Public Model ID** to `support-chat`.
-3. In the Plan, grant `support-chat` under **Consumer model access**.
+2. Select the exact deployed model under **Provider model IDs**.
+3. In the Plan, grant that model ID under **Consumer model access**.
 4. Set bounded token/cost terms appropriate for your test and activate the Product when ready.
 
 **Backing provider models (advanced)** separately restricts physical provider models. It does not
-set the public alias. A provider change may violate this restriction even when the public alias
+set the provider model ID. A provider change may violate this restriction even when the provider model ID
 stays the same.
 
 Create a developer if needed, then an App in **Publish → Apps**. Subscribe it to this Product and
@@ -141,14 +142,14 @@ differ by issuance path, so use the exact issued secret without converting it or
 3. Select the AI Product and its intended active Plan. Submit the request; wait for operator
    approval if required. Issuing a credential alone does not approve subscription access.
 4. Open the App's credentials, create a temporary API key and save the one-time secret securely.
-5. Confirm the App's model catalog includes `support-chat` before invoking it.
+5. Confirm the App's model catalog includes `<published-provider-model-id>` before invoking it.
 
 Follow [consumer onboarding](/publish/consumer-onboarding) for account and approval details.
 
 ## 5. Prove the consumer path
 
 Return to the route and select the intended fleet. Open **Run consumer test**, supply the temporary
-App key, choose `support-chat`, and use the same bounded synthetic prompt. Run the test.
+App key, choose `<published-provider-model-id>`, and use the same bounded synthetic prompt. Run the test.
 
 **Check:** success, fleet, serving revision, runtime, token usage, and configured cost. Open
 **Investigate request** for attempts, policy decisions, accounting, and trace/provenance links.
@@ -156,7 +157,7 @@ Provider-only evidence cannot satisfy this check. Each **Investigate request** n
 the previous request filters and results, even when the investigation workspace is already open.
 
 Use **Quick Start** to obtain the server-generated connection details. It supplies the public URL,
-headers, alias, endpoint, and authentication mode. Resolve missing publication or URL settings
+headers, model ID, endpoint, and authentication mode. Resolve missing publication or URL settings
 instead of guessing a different gateway address.
 
 A cURL request has this shape. Set values from those connection details:
@@ -189,13 +190,13 @@ Run these cases on the same serving revision, with small prompts and output boun
 
 | Case | Expected result and evidence |
 |---|---|
-| Approved App, `support-chat`, buffered request | `200`, usable `choices`, usage when supplied by the provider, and an investigation record |
+| Approved App, `<published-provider-model-id>`, buffered request | `200`, usable `choices`, usage when supplied by the provider, and an investigation record |
 | Same request without App credentials | Authentication rejection, normally `401`, before a provider call |
-| Same App, unpublished or unauthorized alias | `404 model_not_found`; those aliases intentionally share one response |
+| Same App, unpublished or unauthorized model ID | `404 model_not_found`; those IDs intentionally share one response |
 | Streaming request | OpenAI-shaped SSE; process usage-only frames and the completion marker |
 | Disposable key revoked, then fresh request | `401`; use another approved temporary key only if further tests are needed |
 
-After a negative alias test, restore `support-chat` and confirm success. If you add fallback,
+After a negative model-ID test, restore `<published-provider-model-id>` and confirm success. If you add fallback,
 exercise an approved isolated failure and inspect the provider-attempt timeline; a successful
 response alone does not prove which provider served it. Do not intentionally exhaust a shared
 billing cap to test denial.
@@ -206,7 +207,7 @@ billing cap to test denial.
 | Provider evidence is stale | Retest the final revision/profile. |
 | Release blocked | Exact fleet, evaluation, authentication, or pricing remediation. |
 | `401` | Active App key value, expiry, and authentication mode. |
-| `404 model_not_found` | Public alias, Product publication, Plan alias entitlement, and fleet. |
+| `404 model_not_found` | Published model ID, Product publication, Plan model entitlement, and fleet. |
 | `403 model_not_in_plan` | Backing provider/model violates the Plan restriction. |
 | Quota/cost denial | Remaining subscription terms, price availability, and requested output bound. |
 | `503 plan_usage_unavailable` | Accounting availability or price required to reserve a dollar cap. |
@@ -248,10 +249,15 @@ only the tutorial route from the intended fleet if it is no longer needed. Keep 
 evaluation and request evidence. Do not disable a provider profile used by another route. Unset
 `WASL_APP_API_KEY` from each test shell and remove it from any temporary client environment.
 
-For embeddings, create an embeddings-compatible route/model and publish its own alias, then follow
+For embeddings, create an embeddings-compatible route/model and publish its exact provider ID, then follow
 [the embeddings reference](/api-reference/ai/embeddings). A chat model is not automatically an
 embedding model. Use [models](/api-reference/ai/models) to inspect the App-visible catalog.
 [Responses](/api-reference/ai/responses), [async jobs](/api-reference/ai/jobs) and
 [feedback](/api-reference/ai/feedback) have separate Preview boundaries; do not assume the entire
 OpenAI API is implemented. Continue with [AI Systems](/governance/ai-systems) or
 [MCP tools](/tutorials/mcp-served) when those capabilities fit your application.
+
+Existing alias examples remain compatible. For a new integration use the original model ID in
+`model`, preserving case. Native requests fail over only between connections serving that same
+model. [Model access](/gateways/ai#choose-models-consumers-can-list-and-use) explains captured
+legacy Plan terms and the explicit migration 123 upgrade.

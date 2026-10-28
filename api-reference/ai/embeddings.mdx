@@ -68,3 +68,17 @@ apply to this endpoint. Deadline expiry before commitment returns `504` with
 `error.code: request_deadline_exceeded`. Capacity saturation returns `429`, `Retry-After: 1`, and
 `gateway_concurrency_limit`, `tenant_concurrency_limit`, or `provider_concurrency_limit`.
 Tenant limits span App credentials and routes on the same replica; they are independent of quotas.
+
+## Metered usage
+
+OpenAI embedding usage is retained when the provider reports it; absent usage remains partial,
+not a fabricated exact charge. Each physical embedding call reserves its own reviewed price and
+budget exposure, including RAG/semantic-cache embeddings. An in-process vector-cache hit makes no
+new provider call; its scope includes tenant, fleet, endpoint and credential generation. Gemini
+embedding usage may be unavailable and therefore retain uncertain exposure. Exact provider/model
+qualification remains separate. See [metered pricing](/governance/ai-governance#metered-pricing-and-budgets).
+
+For new integrations send the provider-native model ID published by your Product, preserving case.
+Existing alias examples remain supported. `GET /v1/models` returns permitted IDs for this App and
+fleet. Native model selection permits same-model connection failover only; it does not substitute
+another model. See [model access](/gateways/ai#choose-models-consumers-can-list-and-use).

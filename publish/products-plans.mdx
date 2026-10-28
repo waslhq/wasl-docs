@@ -19,8 +19,8 @@ request values and credential secrets are not stored in the navigation context.
 
 Studio Product detail separates **Configuration**, **Default plan limits** and **Published scope**.
 Configuration retains both the technical name and optional display name. Published API scope lists
-bundle, path, method, operation and fleet; public AI model aliases are plain values. Use **Edit product**
-to change the selection or alias. Read-only scope tables do not offer removal controls. For API/Event request
+bundle, path, method, operation and fleet; published AI provider model IDs are plain values. Use **Edit product**
+to choose deployed provider models; existing aliases remain visible for compatibility. Read-only scope tables do not offer removal controls. For API/Event request
 limits, a saved blank or zero displays **Unlimited**; it does not disable other policies or access
 checks. Editing the Product still stores the authored value and preserves existing App snapshots.
 
@@ -148,7 +148,7 @@ Revoke credentials separately when a secret is compromised, then investigate the
 </figure>
 
 - **API:** bundle, API operation, method/path, and optionally fleet/environment placement. REST Products also publish Worker bundles: the fleet picker includes Worker fleets. Worker job access requires bundle publication for that fleet; HTTP-operation-only publication does not grant pathless job access. No separate Worker Product type is required.
-- **AI:** published route and public model aliases, with the Plan’s allowed models and applicable limits. A subscription snapshot does not freeze the serving route revision or provider configuration.
+- **AI:** published route and explicit provider-native model IDs (plus retained legacy aliases), with the Plan’s model selection and applicable limits. A subscription snapshot does not freeze the serving route revision or provider configuration.
 - **Event:** endpoint, produce/consume operation, subscription, and contract.
 - **MCP served:** server slug and explicit tool names/wildcard scope.
 - **MCP external:** approved entry ID, catalog snapshot, and tool allowlist.
@@ -156,11 +156,16 @@ Revoke credentials separately when a secret is compromised, then investigate the
 Keep selectors narrow. A Product can publish a route while the Plan hides an individual model or
 tool.
 
-For AI, open **Publish → Products → your Product → Edit Product**. Configure **Published AI
-models** and their **Public model IDs**, then select aliases under **Default Plan Limits → Consumer
-model access**. Empty selection permits every alias published by the Product. See the
-[model-access walkthrough](/gateways/ai#choose-models-consumers-can-list-and-use). **Cancel** restores
-the saved publications and Plan controls; it does not change existing subscription snapshots.
+For AI, open **Publish → Products → your Product → Edit Product**. Choose **Provider model IDs**
+under **Published AI models**, then select permitted IDs under **Consumer model access**. The Product
+only offers models configured in deployed revisions. New Plans store `allowedModelIds`; an explicit
+empty list allows all IDs published by this Product. Native IDs are exact and case-sensitive.
+
+Existing aliases remain callable. A captured `allowedModelAliases` allowlist remains alias-only until
+its terms are explicitly refreshed; editing the live Plan does not widen existing subscriptions.
+Legacy unrestricted terms retain their broad published-model behavior. See the
+[model-access walkthrough](/gateways/ai#choose-models-consumers-can-list-and-use) for migration 123,
+same-model routing and compatibility. **Cancel** restores saved publications and Plan controls.
 
 ## Credential lifecycle
 
@@ -224,3 +229,40 @@ changes, credential verification, and revocation.
 AI/MCP gateway setup links preserve the resource and a return action in Products and Apps. Choose
 an existing Product first; creation alone grants no access. Review the published AI operation/public
 alias or MCP server/tool filter, the Plan, and the App subscription before issuing a credential.
+
+## Metered AI Plan caps
+
+For an **AI Gateway Product**, configure consumer model access, total/input/output token quotas
+with a day/month period, and daily/monthly consumer USD caps in its Plan limits. These are
+allowances, not per-token model prices. For AI accounting, the scope is **tenant + App + selected
+Plan**, shared across the App's API keys and entitled models/routes. Another App on the same Plan
+has its own allowance; a shared financial budget can impose an additional aggregate ceiling.
+
+For example, an App subscribed to a Plan granting 1,000,000 tokens/month and USD 50/month has
+one combined allowance for all its keys under that Plan. Rotating a key does not reset it. Both
+token and cost dimensions apply; either may stop admission before the other is exhausted.
+Blank/zero in existing Plan caps means unlimited for that dimension. New shared financial budgets
+instead treat an explicit zero as zero added spend. Existing subscription snapshots retain their
+captured terms until intentionally refreshed. A Plan snapshot does not pin the serving route or
+its future price-book versions; each financial attempt pins its own eligible prices.
+
+Model rates are selected through the route's provider and optional consumer price books under
+**Design → AI pricing & budgets**. Different models can cost different amounts for the same token
+count, and caching can change the amount. Two Plans using the same route use its route-selected
+consumer rates today; the Plans can still have different allowances. Read
+[the model pricing calculation and example](/governance/ai-governance#how-different-models-are-priced).
+
+For routes using [metered pricing](/governance/ai-governance#metered-pricing-and-budgets), daily/monthly
+Plan consumer caps are checked with precise attempt exposure in addition to matching shared budgets.
+Existing captured Plan terms, prior spend and active legacy reservations remain effective; rounded
+compatibility ledger mirrors are excluded from duplicate financial counting. Each retry/fallback
+needs another reservation. Provider and consumer books are separate; without an explicit consumer
+book, the provider cost is an internal zero-margin allocation and is not exported as a contract
+rate to Portal or public headers. Product-to-price-book binding and commercial chargeback remain
+later work; creating a price book does not modify App entitlement or captured Plan terms.
+
+
+**View AI Manifest** previews saved consumer model IDs and their operation endpoint, alongside Plan
+limits. `modelIds` carries the published native IDs and retained aliases permitted by this Plan;
+`endpoint` gives the canonical `/v1/*` operation. The legacy manifest `path` field is retained for
+existing clients. Unsaved edits are not included in the preview.
