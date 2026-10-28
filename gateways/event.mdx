@@ -93,39 +93,38 @@ Studio; verify a deployed endpoint to establish runtime connectivity. Secret ref
 in every consuming process, and referenced files must be mounted at the shown paths on Studio and
 each Event runtime. These controls do not provision broker credentials, files or a secret provider.
 
-The tenant-admin APIs remain available: `POST /api/event-gateway/clusters` and
-`PUT /api/event-gateway/clusters/{clusterId}`. Merge changes into existing `metadata` before API
-updates; that object is replaced when supplied. The equivalent configuration for SCRAM over TLS is:
+Tenant administrators use `POST /api/event-gateway/clusters` and
+`PUT /api/event-gateway/clusters/{clusterId}` with `expectedGeneration` (0 for a new cluster,
+the saved generation for an edit). SCRAM over TLS uses this reference-only connection:
 
 ```json
 {
-  "clusterId": "secured-kafka",
-  "displayName": "Secured Kafka",
-  "providerType": "kafka",
-  "bootstrapServers": "kafka.example.net:9093",
-  "securityProtocol": "SASL_SSL",
-  "saslMechanism": "SCRAM-SHA-512",
-  "credentialRef": "vault:secret/kafka#password",
-  "metadata": {
-    "saslUsername": "wasl-events",
-    "sslTruststoreLocation": "/etc/wasl/kafka/truststore.p12",
-    "sslTruststoreType": "PKCS12",
-    "sslTruststorePassword": "vault:secret/kafka#truststorePassword"
+  "clusterId": "secured-kafka", "displayName": "Secured Kafka",
+  "fleetId": "<event-fleet-id>", "providerType": "kafka", "expectedGeneration": 0,
+  "securityProtocol": "SASL_SSL", "saslMechanism": "SCRAM-SHA-512",
+  "connection": {
+    "bootstrapServers": {"config":"events.bootstrapServers"},
+    "timeoutMs": {"value":10000},
+    "saslUsername": {"value":"wasl-events"},
+    "saslPassword": {"secret":"events.password"},
+    "sslTruststoreLocation": {"value":"/etc/wasl/kafka/truststore.p12"},
+    "sslTruststoreType": {"value":"PKCS12"},
+    "sslTruststorePassword": {"secret":"events.truststorePassword"}
   }
 }
 ```
 
-`SCRAM-SHA-256` is also supported. `metadata.saslPassword` overrides the `credentialRef` password
-fallback. `metadata.saslJaasConfig` supplies a complete JAAS configuration and takes precedence
-over generated username/password JAAS. Prefer secret references over literal values in metadata.
-The referenced provider must be configured in each consuming process; a Studio secret save alone
-does not distribute Kafka credentials.
+Create the Values/Secrets in the executing fleet and allow the exact
+`event-cluster:secured-kafka` consumer. `SCRAM-SHA-256` is also supported. A complete
+`saslJaasConfig: {secret: name}` is an alternative to username/password; the two forms cannot be
+combined. Raw metadata credentials, `credentialRef` and direct provider references are rejected.
+Client tuning is limited to the typed `clientProperties` whitelist; it cannot replace broker,
+authentication or TLS settings.
 
-For certificate authentication, use `securityProtocol: "SSL"` and add
-`sslKeystoreLocation`, `sslKeystoreType: "PKCS12"`, `sslKeystorePassword` and `sslKeyPassword`
-to metadata. Configure the broker to require and trust the client certificate. Keep the server
-truststore fields as well. Kafka `SSL` means TLS transport with optional client authentication;
-only the broker's required-client-certificate setting makes it mandatory.
+For client certificates, use `securityProtocol: "SSL"` and connection bindings for
+`sslKeystoreLocation`, `sslKeystoreType`, `sslKeystorePassword` and `sslKeyPassword`, with the
+server truststore. Broker policy determines whether client authentication is required. Certificate
+files remain operator-provisioned and must be available to every consuming runtime.
 
 Hostname verification defaults to `https`: every advertised broker address must match its
 certificate and be reachable from the client. Keep this enabled. `tlsProfileId` alone does not
@@ -146,14 +145,14 @@ Schema Registry credentials are a separate concern and do not authenticate Kafka
 2. Quiesce new operations on the selected Event node and retain processed consumer checkpoints.
    From the private control network, send authenticated
    `POST /control/events/invalidate?refreshClients=true` to that node's control port (`8191` by
-   default), using its `CONTROL_AUTH_TOKEN` bearer token. This clears process-wide secret-provider
-   caches, retires all pooled Event producers and closes all Event consumer sessions on that node.
+   default), using its `CONTROL_AUTH_TOKEN` bearer token. This retires all pooled Event producers
+   and closes all Event consumer sessions on that node. Fresh clients recheck logical bindings and permissions.
    A request without `refreshClients=true` only clears endpoint/authorization caches.
 3. In-flight producer borrowers may finish with their old client. Reconnect SSE/long-poll readers
    with bounded backoff and resume from committed checkpoints; expect possible duplicates.
    Verify produce, long-poll, SSE and a next-offset commit on the refreshed node, then repeat on
    every affected replica. This action does not broadcast to a fleet or refresh Studio/Worker.
-4. Gracefully restart Studio when its cached secret value changes at the same reference, then
+4. Verify the saved binding generation from Studio separately where needed, then
    repeat connection testing and discovery. A newly mounted same-path store is read by a new
    probe, but an already-running probe can retain its previous material.
 5. Remove old broker credentials/trust only after replacement clients work. Prove rejection using

@@ -1,6 +1,6 @@
 ---
 title: "Policy configuration reference"
-description: "Fields, Studio defaults, stages, dependencies, and JSON templates for all 26 built-in policy types."
+description: "Fields, Studio defaults, stages, dependencies, and JSON templates for all 25 built-in policy types."
 icon: "book-open"
 ---
 
@@ -20,7 +20,6 @@ Each example is a starting configuration, not proof of connectivity or a complet
 | [`auth.oauth2`](#authoauth2) | Provider-ref based OAuth2/OIDC token validation |
 | [`auth.mtls`](#authmtls) | Mutual TLS certificate authentication with optional app binding for product/plan authorization |
 | [`security.jsonschema`](#securityjsonschema) | Validate request payloads against a JSON schema |
-| [`config.kvm`](#configkvm) | Resolve fleet-scoped secret aliases and inject them into flow.kvm before the flow executes |
 | [`rate.limit`](#ratelimit) | Smooth rate limiting using a token bucket — allows controlled bursts while enforcing an average rate. Redis-backed in cluster mode. |
 | [`rate.limit.fixed`](#ratelimitfixed) | Fixed time window rate limiting (e.g., 100 requests per minute) |
 | [`rate.limit.sliding`](#ratelimitsliding) | Sliding time window rate limiting for smoother traffic control |
@@ -272,33 +271,6 @@ Validate request payloads against a JSON schema
   "allowEmpty": false,
   "maxPayloadBytes": 262144,
   "errorStatus": 400
-}
-```
-
-## `config.kvm`
-
-Resolve fleet-scoped secret aliases and inject them into flow.kvm before the flow executes
-
-**Category:** Security. **Stages:** `proxy.request`, `target.request`.
-
-**Dependencies:** `secret-store`. **Counter/state scope:** none.
-
-**Failure/lifecycle behavior:** Fails the request when a required secret lookup is unavailable or missing; early rejection bypasses normal response policies.
-
-**Template inputs to supply:** `mappings`.
-
-| Field | Value type | Studio default | Requirement and use |
-|---|---|---|---|
-| `mappings` | `string` | Not set | Form required. One alias=contextKey mapping per line. The context key is available as flow.kvm[contextKey]. |
-| `attributePrefix` | `string` | `kvm.` | Optional or defaulted. Advanced: prefix used for context.getVariable(...). Most flows should keep kvm. |
-| `required` | `boolean` | `true` | Optional or defaulted. Recommended. The API fails closed instead of running with missing configuration. |
-
-**Starting definition**
-
-```json
-{
-  "type": "config.kvm",
-  "mappings": "orders.baseUrl=target.baseUrl"
 }
 ```
 

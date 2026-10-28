@@ -4,6 +4,12 @@ description: "Configure producer and consumer connections, publish keyed JSON re
 icon: "tower-broadcast"
 ---
 
+<Note>
+Connection examples use the unified configuration candidate. Create their logical Secrets in the
+executing fleet and allow the exact connector/connection consumer before testing. Retired inline
+credentials and raw bindable scalars need migration. See [Configuration and its cutover limits](/security/secrets).
+</Note>
+
 Use `wasl-kafka` to publish records from a Flow. A producer result reports the broker acknowledgement,
 topic, partition, and offset. Continuous background consumption belongs on a Worker listener;
 a synchronous `consume` operation performs a bounded poll inside the Flow call.
@@ -21,23 +27,38 @@ Configure the plugin for the fleet that executes the Flow:
 {
   "producers": {
     "ordersProducer": {
-      "bootstrapServers": "<broker-host>:9092",
+      "bootstrapServers": {
+        "value": "<broker-host>:9092"
+      },
       "defaultTopic": "wasl.docs.orders",
-      "allowedTopics": ["wasl.docs.orders"],
-      "connectTimeoutMs": 5000,
-      "properties": {"security.protocol":"PLAINTEXT","acks":"all"}
+      "allowedTopics": [
+        "wasl.docs.orders"
+      ],
+      "connectTimeoutMs": {
+        "value": 5000
+      },
+      "properties": {
+        "security.protocol": "PLAINTEXT",
+        "acks": "all"
+      }
     }
   },
   "consumers": {
     "ordersReader": {
-      "bootstrapServers": "<broker-host>:9092",
+      "bootstrapServers": {
+        "value": "<broker-host>:9092"
+      },
       "groupId": "wasl-docs-reader",
-      "topics": ["wasl.docs.orders"],
+      "topics": [
+        "wasl.docs.orders"
+      ],
       "autoOffsetReset": "earliest",
       "pollIntervalMs": 500,
       "sessionTimeoutMs": 45000,
       "heartbeatIntervalMs": 3000,
-      "properties": {"security.protocol":"PLAINTEXT"}
+      "properties": {
+        "security.protocol": "PLAINTEXT"
+      }
     }
   },
   "clientPool": {
@@ -46,7 +67,11 @@ Configure the plugin for the fleet that executes the Flow:
     "acquireTimeoutMs": 1000,
     "idleTimeoutMs": 300000
   },
-  "circuitBreaker": {"enabled":true,"failureThreshold":5,"openDurationMs":30000}
+  "circuitBreaker": {
+    "enabled": true,
+    "failureThreshold": 5,
+    "openDurationMs": 30000
+  }
 }
 ```
 
@@ -58,15 +83,15 @@ SASL/SSL connection can contain this `properties` object:
 {
   "security.protocol": "SASL_SSL",
   "sasl.mechanism": "PLAIN",
-  "sasl.jaas.config": "env:DEMO_KAFKA_JAAS",
+  "sasl.jaas.config": {"secret":"orders.kafkaJaas"},
   "ssl.endpoint.identification.algorithm": "https"
 }
 ```
 
-The environment reference must resolve to the full broker-appropriate JAAS value on the executing
-process. Use your broker's required mechanism, CA trust, and access controls. Keep credentials in
-private environment/secret configuration and verify they are available to both connection tests
-and runtime calls.
+The logical Secret must contain the full broker-appropriate JAAS value, with an exact
+`connector:wasl-kafka/<connection-name>` grant in the executing fleet. Use the broker's required
+mechanism, CA trust and access controls. Review the installed plugin schema: declared settings
+use typed Value/Configuration bindings and sensitive leaves use Secret bindings.
 
 | Setting | Purpose |
 |---|---|

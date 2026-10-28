@@ -192,7 +192,8 @@ test('generated policy reference includes every current snapshot field and templ
   const snapshot = JSON.parse(await readFile(new URL('../meta/policy-catalog.snapshot.json', import.meta.url), 'utf8'));
   const document = await readFile(new URL('../policies/configuration-reference.mdx', import.meta.url), 'utf8');
   assert.equal(document, generatePolicyReference(snapshot), 'Run npm run generate:policies after changing the snapshot/generator');
-  assert.equal(Object.keys(snapshot.policyTypes).length, 26);
+  assert.equal(Object.keys(snapshot.policyTypes).length, 25);
+  assert.equal(snapshot.policyTypes['config.kvm'], undefined);
   for (const [type, policy] of Object.entries(snapshot.policyTypes)) {
     assert.ok(document.includes(`## \`${type}\``), `Missing ${type}`);
     for (const field of policy.fields) assert.ok(document.includes(`| \`${field.name}\` |`), `Missing ${type}.${field.name}`);

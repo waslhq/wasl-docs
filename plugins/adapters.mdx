@@ -59,7 +59,8 @@ runtime connectivity.
 </figure>
 
 1. Install the plugin at global or tenant scope.
-2. Configure connection profiles per fleet/environment using secret references.
+2. Configure named connections in an explicit fleet using typed bindings and logical Secrets. An
+   administrator permits each `connector:<plugin-id>/<connection-name>` consumer.
 3. Test connection from Studio.
 4. Call the adapter through `adapters.query`, `adapters.update`, or `adapters.invoke` from Flow.
 5. Create a new revision and deploy to the intended runtime/fleet.
@@ -79,11 +80,10 @@ privately to each executing process. Wrong passwords, missing passwords, unrelat
 certificate hostname mismatches must fail on fresh connections. Keep JDBC driver read/connect
 limits, pool borrow limits and Kafka delivery limits finite.
 
-After updating a referenced provider value, invalidate its cached reference in each affected
-process, or use that consumer's supported reload or graceful restart. API Gateway provides the
-private authenticated `/control/secrets/invalidate` action; it affects that process only. Worker,
-Studio, other replicas and bootstrapped listeners require their own refresh/restart. Environment
-variable changes normally require a process restart. See [secret loading and rotation](/security/secrets#loading-and-rotation).
+Save a new [Configuration binding generation](/security/secrets#loading-and-rotation), then use the
+consumer's supported refresh or graceful restart where required. Verify every affected process and
+listener. An explicitly mapped deployment-variable change normally requires a process restart.
+The retired provider-registry invalidation action is not a unified configuration rollout.
 
 On the next adapter configuration load, a changed resolved credential selects a new reusable pool
 generation in the executing tenant/fleet. In-flight calls retain their old pool until they finish;
@@ -146,7 +146,7 @@ exhaustion fail explicitly instead of returning partial success. Relative links 
 the previous request. Page/offset mode needs an empty terminal page within the bound.
 
 OAuth client-credentials tokens are tied to the resolved endpoint/client/secret/scope and cleared
-on reinitialization/close. Refresh provider caches per process before expecting a new secret.
+on reinitialization/close. Verify the current logical binding generation and each consuming process after rotation.
 Inline endpoints use process trust; fleet target-server connections use their configured TLS/trust.
 The live client applies the ordinary egress guard and response bounds. Local TLS qualification
 covers all three protocols, wrong CA/hostname/credentials, token refresh, partial pagination and

@@ -4,6 +4,12 @@ description: "Configure a bounded Redis connection, store and read JSON, delete 
 icon: "memory"
 ---
 
+<Note>
+Connection examples use the unified configuration candidate. Create their logical Secrets in the
+executing fleet and allow the exact connector/connection consumer before testing. Retired inline
+credentials and raw bindable scalars need migration. See [Configuration and its cutover limits](/security/secrets).
+</Note>
+
 Use `wasl-redis` for `get`, `set`, `delete`, `incr`, and `publish` operations. This guide stores
 small JSON documents under a dedicated key prefix, reads them back, and removes an individual test
 key. Redis plugin connections are separate from the Redis service used by gateway rate-limit
@@ -18,24 +24,46 @@ configure a named connection:
 {
   "connections": {
     "ordersCache": {
-      "host": "<redis-host>",
-      "port": 6379,
-      "database": 0,
-      "password": "env:DEMO_REDIS_PASSWORD",
-      "tls": false,
+      "host": {
+        "value": "<redis-host>"
+      },
+      "port": {
+        "value": 6379
+      },
+      "database": {
+        "value": 0
+      },
+      "password": {
+        "secret": "orders.redisPassword"
+      },
+      "tls": {
+        "value": false
+      },
       "keyPrefix": "wasl-docs:<tenant-slug>:<fleet-slug>:",
       "defaultTtlSeconds": 60,
-      "connectTimeoutMs": 5000,
-      "pool": {"maxTotal":8,"maxIdle":8,"minIdle":0,"maxWaitMs":5000},
-      "circuitBreaker": {"failureThreshold":5,"openDurationMs":30000}
+      "connectTimeoutMs": {
+        "value": 5000
+      },
+      "pool": {
+        "maxTotal": 8,
+        "maxIdle": 8,
+        "minIdle": {
+          "value": 0
+        },
+        "maxWaitMs": 5000
+      },
+      "circuitBreaker": {
+        "failureThreshold": 5,
+        "openDurationMs": 30000
+      }
     }
   }
 }
 ```
 
-Replace the host and prefix placeholders, and make the password environment reference available
-privately to the process performing the call. `tls:false` is suitable only for an isolated local
-test. Use TLS and the server's authentication requirements for a production connection. A
+Replace the host and prefix placeholders. Create the fleet Secret `orders.redisPassword` and
+allow `connector:wasl-redis/ordersCache` to consume it. A literal `tls` value of false is suitable
+only for an isolated local test. Use TLS and the server's authentication requirements for a production connection. A
 `rediss://` URI is another supported TLS configuration form; keep credentials out of shared URLs.
 
 | Setting | Behavior |
@@ -43,7 +71,7 @@ test. Use TLS and the server's authentication requirements for a production conn
 | `connections.ordersCache` | Named connection selected by the Flow's `connection` field. |
 | `host`, `port`, `database` | Server and logical database. Port defaults to 6379 and database to 0. |
 | `uri` | Alternative Redis URI configuration; `rediss://` enables TLS. |
-| `password` | Resolved secret value; an `env:` or configured vault reference keeps it out of Flow source. |
+| `password` | Logical Secret binding; source and exact consumer permission are managed in Configuration. |
 | `keyPrefix` | Prepended to keys and channels. Include a tenant/fleet-specific namespace for isolation. |
 | `defaultTtlSeconds` | Used by `set` when its operation does not supply `ttlSeconds`. |
 | `connectTimeoutMs` | Connection/socket timeout; default 5000 ms. |

@@ -43,8 +43,8 @@ execution boundaries. Continue to verify the deployed Gateway or Worker separate
 
 A tenant administrator opens **Design → Installed plugins**, selects the installed JDBC plugin, and adds or
 edits a connection in the intended fleet. Forms use the plugin's readable field titles, including
-**JDBC URL**, **Username** and **Password**; sensitive fields use masked inputs. Continue to prefer
-secret references: input masking does not change how configuration is stored or who can read it.
+**JDBC URL**, **Username** and **Password**. URL/username/timeouts use typed Value or Configuration
+fields; Password selects a logical Secret. The host resolves it; management history contains references.
 
 If the connection test rejects credentials, edit the same saved connection, correct its credential
 or secret reference, save, then run **Test Connection** again in that fleet. Developers can open the Canvas **Connection** dropdown to refresh
@@ -60,11 +60,11 @@ Save this configuration, replacing the host, database, username, and secret refe
 {
   "connections": {
     "ordersDb": {
-      "jdbcUrl": "jdbc:postgresql://<database-host>:5432/<database-name>",
-      "username": "<database-user>",
-      "password": "env:DEMO_DB_PASSWORD",
+      "jdbcUrl": {"value":"jdbc:postgresql://<database-host>:5432/<database-name>"},
+      "username": {"config":"orders.databaseUser"},
+      "password": {"secret":"orders.databasePassword"},
       "driverClass": "org.postgresql.Driver",
-      "connectTimeoutMs": 5000,
+      "connectTimeoutMs": {"value":5000},
       "poolEnabled": true,
       "poolMinSize": 0,
       "poolMaxSize": 5,
@@ -79,10 +79,10 @@ Save this configuration, replacing the host, database, username, and secret refe
 }
 ```
 
-`env:DEMO_DB_PASSWORD` resolves an environment variable in the process executing the operation.
-Set it privately on both Studio, if Studio performs the connection test, and the executing runtime.
-You can use a configured vault reference instead. A successful Studio test does not establish that
-an independently deployed runtime has the same secret or network access.
+Create `orders.databaseUser` as a string Value and `orders.databasePassword` as a Secret in the
+executing fleet. Allow only `connector:wasl-jdbc/ordersDb` to use that secret. The Secret may have a
+managed, external or explicitly permitted deployment-variable source. A Studio test does not
+establish that a deployed runtime has applied the generation or has network access.
 
 | Setting | Meaning and default |
 |---|---|

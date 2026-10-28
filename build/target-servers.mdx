@@ -20,7 +20,7 @@ remain on the name's hover text and in Manage; an identical display name and ali
 
 Target creation, fleet endpoint editing and target inspection share the Studio dialog frame.
 After saving, reload the catalog or fleet Targets view and reopen the record to verify its alias,
-host/port and enablement. **Configure** on a catalog target opens the selected fleet's Targets view;
+endpoint bindings and enablement. **Configure** on a catalog target opens the selected fleet's Targets view;
 **New target** opens its centered endpoint form. A successful configuration save does not establish
 runtime reachability; run the supported probe and deployed proof separately.
 
@@ -31,8 +31,26 @@ choice: **Keep editing** retains the form; **Discard changes** leaves without sa
 close and navigation away from a dirty endpoint also ask before discarding. Save before leaving
 if you need to retain the changes; returning does not restore a discarded draft.
 
-Legacy target-server and KVM navigation opens **Fleets & runtimes** so you can choose the fleet.
+Configuration authoring is under **Operate → Configuration** with an explicit fleet.
 The tenant target catalog remains under **Design → Targets**.
+
+## Typed fleet connection
+
+Fleet endpoint, authentication, headers and timeout use [typed bindings](/security/secrets).
+Password/API-key fields accept logical Secrets only. Allow `target:<alias>` in the executing fleet;
+Basic/Bearer/API-key formatting happens inside the host, after guest request policies. Guest Flow
+code cannot read the credential or redirect a secret-bearing request to another origin. TLS
+certificates retain their dedicated store and rotation lifecycle.
+
+```yaml
+endpoint: {config: orders.baseUrl}
+timeoutMs: {value: 15000}
+authentication:
+  type: bearer
+  token: {secret: orders.apiKey}
+headers:
+  X-Integration: {value: orders}
+```
 
 ## Two layers
 
@@ -54,7 +72,7 @@ editing JavaScript. The target name must exist in the bundle and its fleet bindi
 </figure>
 
 1. Open **Design → Targets** and create a tenant catalog alias.
-2. Select **Manage → Edit binding** for a fleet, then bind the alias to a host, port and protocol.
+2. Select **Manage → Edit binding** for a fleet, then bind the alias to a typed endpoint Value or Configuration reference; set timeout and host authentication.
 3. For HTTPS, configure trust anchors and a client certificate under **SSL/TLS Configuration**.
 4. Leave **Upstream pool** off for a single endpoint, or enable it and add the other backend endpoints.
 5. Run **Test** to check saved endpoints from Studio. This is a control-plane reachability check.
@@ -79,7 +97,8 @@ backend instances and verify their authorization and write semantics.
 
 ```json
 {
-  "alias": "crm-api", "protocol": "https", "host": "crm-a.example.com", "port": 443,
+  "alias": "crm-api", "endpoint": {"value":"https://crm-a.example.com"},
+  "timeoutMs": {"value":15000}, "authentication": {"type":"none"},
   "enabled": true,
   "pool": {
     "primaryWeight": 3, "primaryEnabled": true, "failureThreshold": 3, "cooldownMs": 30000,

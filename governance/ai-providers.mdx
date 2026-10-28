@@ -17,31 +17,32 @@ Metadata is readable and status labels retain their original meanings.
 
 1. Open **Design → AI providers** in Studio and add a recognizable profile ID.
 2. Choose the provider adapter and its approved base URL.
-3. Select a stored credential reference, for example `env:OPENAI_API_KEY` when that environment
-   reference is configured for the process that uses it.
+3. Select a logical **Secret** for Credential, such as `openai.apiKey`. An administrator allows
+   `ai-profile:<profile-id>` to consume it in each executing fleet. Bind Base URL and Timeout to
+   typed literals or Configuration values.
 4. Restrict allowed fleets as appropriate.
 5. Save and obtain approval. Confirm the profile is active and approved before using it on a route.
 
 **Add provider** opens **Create provider profile** in the shared centered dialog. Profile identity,
-provider type, URL, **Credential reference** and fleet scope remain the primary configuration.
+provider type, URL, **Credential** and fleet scope remain the primary configuration.
 **Advanced · region and lifecycle** holds secondary metadata/status. Save, reload the provider list
 and reopen the profile to verify persisted values. Pending saves disable dismissal; errors retain
 the form. Profile creation and connection testing remain separate from approval and runtime proof.
 
-A profile reference is not a copy of the secret. Make the reference available to both Studio's
-provider-test context and the target runtime where needed. A successful Studio test cannot prove
+A profile stores only logical bindings. Studio tests require an explicit configuration fleet; the
+same exact profile/fleet grant applies to the serving operation. A successful Studio test cannot prove
 that a remote runtime has the same environment or egress access. Buffered and streaming chat
 resolve the approved profile credential for each provider attempt. If that credential is missing
 or unavailable, the attempt fails before contacting the provider; it does not substitute the
 process-wide vendor API key. Bedrock and Vertex also reject malformed configured credential
 content instead of switching to ambient AWS/GCP credentials. Their Preview qualification limits
-remain unchanged. Secret-provider caching still follows that provider’s refresh policy.
+remain unchanged. Binding/provider generation and permission checks apply before each new attempt.
 
 ## TypeSafe Jev (Preview)
 
 Choose **TypeSafe · Jev · Preview** in the existing provider form. Use base URL
-`https://api.typesafe.ai/v1` and a stored reference such as `env:TYPESAFE_API_KEY`, made available
-in Studio and the serving AI runtime. Save, obtain approval, and use **Test connection** to discover
+`https://api.typesafe.ai/v1` and a logical Secret such as `typesafe.apiKey`, permitted for the
+profile in its executing fleet. Save, obtain approval, and use **Test connection** to discover
 Jev models. No additional configuration fields are needed.
 
 Create a **Decisions** route. Under **Configuration → Add model**, select the approved profile
@@ -62,9 +63,8 @@ See [the API boundary](/api-reference/ai/responses#typesafe-jev-preview).
 
 ## Test the stored configuration
 
-Choose **Test connection**. Use the stored reference for the normal check. A one-time override is
-useful for diagnosis only when explicitly selected; it must not be mistaken for proof that the
-saved credential works.
+Choose **Test connection**, select its configuration fleet, and test the saved profile bindings.
+There is no raw one-time credential override. A missing/revoked grant fails before the provider call.
 
 Inspect the outcome, discovery timestamp, and model list. Select an endpoint-compatible discovered
 model when configuring the route. Manual model IDs remain unqualified until independently verified.
@@ -135,7 +135,7 @@ with consumer owners if the replacement model is outside their subscription term
 
 | Failure | Check |
 |---|---|
-| Secret not found | Reference syntax, process environment/vault access, and fleet scope. |
+| Secret not found | Logical name/type/state, exact profile grant, source availability and fleet scope. |
 | Egress rejected | HTTPS, destination allowlist, DNS/private-address controls, and runtime context. |
 | Model discovered but unavailable in picker | Endpoint compatibility and qualification metadata. |
 | Profile test passes but consumer fails | Route release, public alias, App subscription, and serving fleet. |
@@ -149,8 +149,8 @@ Continue with [the AI application tutorial](/tutorials/ai-application), or
 Provider selection labels OpenAI, Anthropic and Gemini **GA candidate**, and Azure, Vertex and Bedrock
 **Preview**. These adapter labels do not qualify every model or native operation. Native Responses
 and Decisions remain Preview even with an approved profile. Credential references must resolve in
-Studio and each serving runtime; use an existing `env:NAME` or `secret:name` reference, never a raw
-credential. Optional region/lifecycle controls are under Advanced. See [native operations](/gateways/ai#native-operations-preview).
+Studio and each serving runtime through the same logical `{secret: name}` binding and exact
+profile/fleet permission, never a raw credential or direct environment reference. Optional region/lifecycle controls are under Advanced. See [native operations](/gateways/ai#native-operations-preview).
 
 ## Native consumer model IDs
 
