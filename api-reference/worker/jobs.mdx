@@ -169,14 +169,15 @@ Flow YAML revision with:
 
 ```yaml
 webhook:
-  secretRef: env:ORDERS_WEBHOOK_SECRET
+  signingKey:
+    secret: orders.webhookSigningKey
 ```
 
-Only secretRef is accepted. Use a supported external reference resolving to an unpredictable UTF-8
-secret of at least 32 bytes; use a different key per source. Plaintext, unresolved references and
-provider failures fail closed. Secret-provider permissions/cache are those of the executing Worker;
-this does not add a tenant secret catalog or per-webhook provider ACL. Use Flow YAML source; no
-separate Studio webhook editor is added. Connector YAML trigger declarations remain unsupported.
+Only `signingKey: {secret: name}` is accepted. Create a logical Secret containing an unpredictable
+UTF-8 value of at least 32 bytes, with a different key per source. An administrator allows the exact
+`worker-source:<bundle>/<flow>` consumer in the executing fleet. Missing/revoked grants, unavailable
+sources, raw values and retired references fail closed before new job/idempotency admission.
+Use Flow YAML source; no separate webhook editor is added. Connector YAML triggers remain unsupported.
 
 This is a Wasl HMAC profile plus a Portal API key. It does not claim native GitHub/Stripe/vendor
 signature compatibility. An approved sender/proxy must supply both credential types. Use edge HTTPS.

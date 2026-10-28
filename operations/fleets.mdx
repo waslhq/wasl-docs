@@ -184,13 +184,13 @@ it does not create an ingress, configure DNS, open a firewall, or start a proces
 |---|---|---|
 | HTTP backend | Fleet target server plus logical bundle target | Real named target call, credentials, TLS, and egress. |
 | JDBC/Kafka/Redis | Installed plugin and fleet-specific named connections | Plugin health followed by a real allowed operation. |
-| Secrets/KVM | Authorized secret provider/reference and selected scope | Resolution by Studio test context and by the runtime. |
+| Configuration | Typed fleet Values/Secrets with exact consumer grants | Current generation applied and a real operation by each serving process. |
 | Identity Provider | Tenant provider plus required fleet/runtime configuration | Issuer/audience/scopes and actual auth-policy request. |
 | Native TLS/mTLS | Required trust/certificate references | Valid and invalid certificate cases from the intended transport boundary. |
 | Gateway shared state | Redis and clustering configuration | All replicas share the intended state and fail as documented during outage. |
 
-Use the Workbench's **Target Servers**, **Adapters**, and **KVM** tabs where available. Secrets and
-Identity Providers also have their Security workspaces. Avoid placing passwords in Flow source or
+Use the Workbench's **Target Servers** and **Adapters** tabs and its shared **Configuration** link.
+Identity Providers retain their Security workspace. Avoid placing passwords in Flow source or
 copying development connection values into production.
 
 For JDBC, configure `ordersDb` in both sandbox and production with their appropriate endpoints and
@@ -236,26 +236,13 @@ internal control port private. A recent heartbeat proves a non-revoked member is
 not supply the ingress URL. Studio distinguishes missing endpoint configuration from absent runtime
 capacity. Verify a governed request after configuring the URL.
 
-### Fleet variables and Flow variables
+### Configuration values and secrets
 
-The Fleet Variables editor stores a map of non-secret settings on the fleet record. Its management
-API replaces the whole map:
-
-```bash
-curl --fail-with-body -b "${STUDIO_COOKIE_JAR}" \
-  -X PUT "${STUDIO_URL}/api/fleets/${FLEET_ID}/variables" \
-  -H 'content-type: application/json' \
-  --data '{"region":"eu-west","supportTier":"standard"}'
-```
-
-Read the existing map and include keys you intend to retain before replacing it. A blank map clears
-those stored values. Use secret storage for sensitive values.
-
-The current Flow runtime reads `flow.env` from the bundle's fleet-variable configuration. Changing
-Fleet Workbench Variables alone does not automatically populate that binding. Verify the value in
-a selected-fleet Flow test and deployed call. Configure backend endpoints/credentials through their
-supported target/plugin profiles. Generic `flowOverrides`, `policyOverrides`, or `targetOverrides`
-fields do not rewrite a deployed revision.
+Open the fleet's **Configuration** link to **Operate → Configuration** with that fleet selected.
+Create typed non-sensitive Values and write-only Secrets, then bind logical names in supported
+component fields. The retired fleet Variables editor/API does not populate Flow settings.
+`flow.config.get(name)` reads non-sensitive values; credentials stay inside supported host operations.
+See [binding grammar, permissions, rotation and the candidate cutover limits](/security/secrets).
 
 ## Deploy and verify a revision
 
@@ -349,7 +336,7 @@ state. Review those dependencies explicitly rather than treating deletion as a r
 | Deployment pending/failed | Per-runtime artifact application, capabilities, plugin/secret availability, and error evidence. |
 | Wrong fleet serves requests | Hostname/ingress preservation, selected fleet slug, default placement and entitlement. |
 | Studio connection test passes, runtime fails | Separate network, secret environment, installed driver/plugin and fleet config. |
-| Variables not visible to Flow | Bundle fleet-variable configuration and selected test/runtime context. |
+| Configuration unavailable to Flow | Logical Value name/type/state and the trusted execution fleet; `flow.config.get` does not read Secrets. |
 | Fleet deletion returns 409 | Existing memberships and deployments; plan retirement first. |
 
 ## Next steps

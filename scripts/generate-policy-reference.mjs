@@ -10,7 +10,7 @@ export function generatePolicyReference(catalog) {
   const list = values => values?.length ? values.map(code).join(', ') : 'None';
   const sections = [
     '---', 'title: "Policy configuration reference"',
-    'description: "Fields, Studio defaults, stages, dependencies, and JSON templates for all 26 built-in policy types."',
+    `description: "Fields, Studio defaults, stages, dependencies, and JSON templates for all ${Object.keys(catalog.policyTypes).length} built-in policy types."`,
     'icon: "book-open"', '---', '',
     'Use this reference while creating a policy definition. Start with the [configuration walkthrough](/policies/configuration) for a complete protected API, and the [catalog](/policies/catalog) for failure codes and operational guidance.', '',
     'Fields belong at the root of the definition beside `type`. Shared metadata fields are `name`, `description`, `version`, and `enabled`. The field tables show the installed catalog\'s **Studio/template defaults**; runtime validation and dependency readiness still apply. A form-required field can have a default, and conditional requirements may depend on another field. Replace template placeholders with tenant-owned references before deployment.', '',
@@ -197,8 +197,34 @@ const verificationCases = {
 export function generatePolicyPages(catalog, catalogSource) {
   const reference = generatePolicyReference(catalog);
   const pages = new Map();
-  const icons = ['key','lock','id-card','fingerprint','certificate','brackets-curly','database','gauge','clock','chart-line','calendar','globe','network-wired','file-shield','ruler','shield','eye-slash','wall-brick','robot','ban','users','sliders','bolt','wave-square','memory','brain'];
-  let iconIndex = 0;
+  const icons = {
+  "auth.basic": "key",
+  "auth.apikey": "lock",
+  "auth.jwt": "id-card",
+  "auth.oauth2": "fingerprint",
+  "auth.mtls": "certificate",
+  "security.jsonschema": "brackets-curly",
+  "config.kvm": "database",
+  "rate.limit": "gauge",
+  "rate.limit.fixed": "clock",
+  "rate.limit.sliding": "chart-line",
+  "quota": "calendar",
+  "cors": "globe",
+  "ip.filter": "network-wired",
+  "security.request-validation": "file-shield",
+  "security.sizelimit": "ruler",
+  "security.threat-protection": "shield",
+  "security.data-masking": "eye-slash",
+  "security.waf": "wall-brick",
+  "security.bot-detection": "robot",
+  "security.ip-reputation": "ban",
+  "traffic.concurrency-limit": "users",
+  "traffic.header-transform": "sliders",
+  "traffic.circuitbreaker": "bolt",
+  "traffic.spike-arrest": "wave-square",
+  "traffic.response-cache": "memory",
+  "ai.guardrail": "brain"
+};
   for (const [type, policy] of Object.entries(catalog.policyTypes)) {
     const marker = `## \`${type}\``;
     const start = reference.indexOf(marker + '\n');
@@ -212,7 +238,7 @@ export function generatePolicyPages(catalog, catalogSource) {
     const behavior = (boundary < 0 ? rest : rest.slice(0, boundary)).trim();
     const aliases = Object.entries(catalog.aliases).filter(([, canonical]) => canonical === type).map(([alias]) => `\`${alias}\``);
     pages.set(policyRoute(type), [
-      '---', `title: "${type} policy"`, `description: ${JSON.stringify(policy.description)}`, `icon: "${icons[iconIndex++]}"`, '---', '',
+      '---', `title: "${type} policy"`, `description: ${JSON.stringify(policy.description)}`, `icon: "${icons[type]}"`, '---', '',
       `Use this page to configure and verify \`${type}\`. Start with [policy attachment and ordering](/policies/model) when choosing scope.`, '',
       '## Before you begin', '',
       'Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.', '',

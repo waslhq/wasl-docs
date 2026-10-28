@@ -46,11 +46,18 @@ API source fleet and MCP runtime fleet remain distinct scopes. Basic name/descri
 read failures offer **Retry APIs** instead of looking like an empty catalog.
 
 On an external connection, use **Edit connection** to change its URL, owner, fleet, transport,
-authentication header, credential reference or rate limit. The connection ID stays fixed.
+typed endpoint/timeout bindings, host authentication or rate limit. The connection ID stays fixed.
 Transport, authentication and limits are secondary settings and expand for saved non-default
 values. Existing tags and other governance fields are retained. **Save connection** returns the
 entry to Pending even for metadata edits; testing and catalog approval remain separate steps.
 Save errors retain the draft. Editing does not grant consumer access.
+External connection credentials use [logical Secret bindings](/security/secrets), with an exact
+`mcp-connection:<entry-id>` grant in the serving MCP fleet. The connection document has `endpoint`,
+`timeoutMs` and `authentication` fields. Endpoint/timeout accept typed Value or Configuration;
+Basic, Bearer and API-key authentication resolve secret leaves inside the host request builder.
+Literal `authToken` and direct provider/environment references require migration. A Studio
+inspection uses the selected explicit fleet; it does not prove serving-runtime readiness.
+
 External connections expose **MCP runtime fleet** and **Save MCP fleet** in **Configuration**.
 Saving placement returns the entry to pending; inspect and approve its catalog again before running
 a governed test. Approval and endpoint readiness are prerequisites, and the test still requires an
