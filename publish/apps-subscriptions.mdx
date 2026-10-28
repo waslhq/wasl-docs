@@ -26,7 +26,7 @@ profile without refreshing Plan terms.
    requests with no Portal assigned to either the request or Product under
    **Publish → Portals → Shared portal product requests**. Verify the recorded decision.
 
-REST, AI, Event, and MCP selectors differ. Review API operations, fleet scope, public model aliases,
+REST, AI, Event, and MCP selectors differ. Review API operations, fleet scope, published provider model IDs and retained aliases,
 Event endpoints, or tool grants as appropriate. A permitted Product name alone is not a complete
 runtime contract.
 
@@ -50,6 +50,20 @@ Call the deployed consumer endpoint using its required header/bearer format. Ver
 
 Use [surface authentication](/authentication); different gateways can require different request
 contracts. App credentials do not authorize Studio management APIs.
+
+## AI allowances are shared across App keys
+
+For entitled AI traffic, Wasl uses the App key to resolve the App, active Product subscription and
+effective Plan. Token quotas and consumer spending caps are accounted by **tenant + App + Plan**,
+not separately for each key. Two keys for the same App share that Plan allowance; creating or
+rotating a key does not reset it. A different subscribed Plan has its own Plan-scoped allowance,
+and a shared operator budget may additionally restrict several Apps or Plans together.
+
+The [AI Product Plan](/publish/products-plans#metered-ai-plan-caps) defines limits. Model prices come
+from the route-selected books, so equal token usage on different models need not have equal cost.
+See [prices, Plan allowances and App keys](/governance/ai-governance#prices-plan-allowances-and-app-keys).
+Internal provider allocation without an explicit consumer price book is not exported as a consumer
+tariff. Usage governance does not issue an invoice or collect payment.
 
 ## Change access deliberately
 
@@ -93,3 +107,11 @@ Plan tool scope. Use this as a configuration review, then verify live discovery 
 credential. It does not establish that the credential is active, the consumer is unfrozen, the
 endpoint is healthy or a delegated API call will authenticate. AI/MCP setup links preserve their
 resource and return context without copying credentials or granting access automatically.
+
+
+For AI, the App's active Product/Plan subscriptions define which provider-native IDs and retained
+aliases it can list through `GET /v1/models`. New `allowedModelIds` selects those IDs; `[]` means
+all IDs published by that Product. Existing captured `allowedModelAliases` restrictions do not
+silently grant newly published native IDs. Review the live Plan, use **Use current plan terms on
+save** only when intentionally adopting the change, and verify the resulting subscription. App
+keys share the selected Plan's token/cost allowance; adding or rotating a key does not reset it.

@@ -278,3 +278,20 @@ the existing fan-out fields independently of runtime startup, so Studio can conf
 a fresh database. Consolidated installs include the fields. Run `VERIFY_SCHEMA.sql` after migration.
 Repeated application preserves existing settings; downgrade retains the columns and configured
 values while removing only the version marker. See [rollout details](/operations/deployment-upgrades#event-endpoint-fan-out-schema-migration-121).
+
+
+## AI native model publication upgrade
+
+Apply `123_ai_native_model_publications.sql` explicitly before upgrading Studio, Portal and AI
+Gateway together. It adds an explicit `ai_model_ids` publication list; existing aliases default to
+an empty native list and captured subscriptions are not rewritten. Fresh Core-then-Portal bootstrap
+includes it. Review Product **Provider model IDs** and Plan **Consumer model access** after upgrade.
+
+New Plans use `allowedModelIds`; an explicit empty array permits all Product-published IDs.
+Legacy captured `allowedModelAliases` restrictions remain alias-only. Review and explicitly refresh
+subscription terms to adopt native grants. Native model calls keep routing/fallback on that exact
+model. This upgrade does not publish provider discovery automatically or change existing App access.
+
+Older binaries do not understand native grants. Before downgrade, withdraw native publications
+and reconcile new selectors in both live Plans and captured subscriptions. The paired down fragment
+refuses unsafe downgrade and retains publication data. See [AI model access](/gateways/ai#choose-models-consumers-can-list-and-use).

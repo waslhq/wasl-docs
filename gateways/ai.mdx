@@ -8,6 +8,29 @@ The AI Gateway is a dedicated data plane on port `8092` with an internal control
 routes an OpenAI-shaped request through an approved provider profile, an AI route, a Product and
 Plan, and the consumer's App credential.
 
+For reviewed model/cache prices and shared spending caps, use
+[AI metered pricing and budgets](/governance/ai-governance#metered-pricing-and-budgets).
+Migration 122 is explicit. Metered accounting separates provider contracts from consumer allocation,
+keeps unknown usage partial/unpriced and reserves before every billable attempt. Legacy blended
+rate cards remain labeled estimates; no default price is fabricated.
+
+## Understand AI costs and allowances
+
+The **Product Plan** defines the consumer's allowed models, token quotas and daily/monthly
+spending caps. An App API key identifies the App; the allowance is shared by **tenant + App +
+Plan** across its keys. A new key does not create a fresh allowance.
+
+**Design → AI pricing & budgets** holds model-specific provider prices, optional consumer prices
+and shared operator budgets. Rates are matched to the physical provider model and operation,
+with separate input, output and cache meters. The route selects the price books; Plan caps do not
+set model rates, and Product/Plan-specific price-book binding is not yet provided.
+
+Follow [prices, Plan allowances and App keys](/governance/ai-governance#prices-plan-allowances-and-app-keys)
+and the [two-model pricing example](/governance/ai-governance#worked-example-two-models-and-cached-input).
+Use **Observability → Usage & cost → AI spend** for provider costs/exposure and **App usage** for
+recorded consumer charges and traffic. Internal provider-cost allocation without a consumer book
+is not a published consumer tariff or an invoice.
+
 ## Current HTTP surface
 
 - `POST /v1/chat/completions` — buffered or SSE streaming chat responses.
@@ -46,8 +69,7 @@ See [provider evidence](/governance/ai-providers#qualification-evidence) and
 ## Native operations (Preview)
 
 **Decisions** sends named predicate, choice or ordered-score questions to OpenAI’s
-`/v1/decisions` with `gpt-6-luna`, or to TypeSafe Jev’s `/v1/systemone` through a Preview adapter. The public Product alias remains what
-consumers send as `model`. Answers are model judgments, not Wasl authorization grants.
+`/v1/decisions` with `gpt-6-luna`, or to TypeSafe Jev’s `/v1/systemone` through a Preview adapter. Consumers send the provider-native ID published by the Product as `model`; existing aliases remain compatible. Answers are model judgments, not Wasl authorization grants.
 
 **Responses** sends `/v1/responses` payloads directly and preserves typed output items, reasoning,
 caller-executed function requests and native `response.*` SSE. These routes accept stateless
@@ -66,25 +88,46 @@ This configuration is under **Publish → Products**, rather than the route's pr
 **AI Routes** page has a **Model access** popover with **Configure model access in Products** as a shortcut.
 
 1. Open an **AI Gateway Product** and choose **Edit Product**. Under **Published AI models**, use **Add Model**
-   to add a deployed route on the intended fleet and assign its **Public model ID**, such as `support-chat`.
-2. In each Plan, use **Consumer model access** to select the public IDs that its subscribers may list
-   and use. Empty selection means every alias published by that Product; it does not deny all access.
-3. Use **Backing provider models (advanced)** when the route must also be restricted to particular
-   physical provider/profile models. This does not publish a model or change its public ID. If this
-   picker is empty, refresh model discovery under **Design → AI providers**.
+   to add a deployed route on the intended fleet. Select its **Provider model IDs**, using the original,
+   exact IDs configured in that deployed revision. Discovery and draft changes do not publish models.
+2. In **Consumer model access**, select the published IDs that the Plan permits. Empty selection allows
+   all IDs published by this Product. The saved selector is `allowedModelIds`; it does not publish other
+   provider models or grant access to another Product.
+3. **Backing provider models (advanced)** optionally restricts provider connections/profile models.
+   These restrictions and route governance still apply in addition to consumer model access.
+4. Save and reopen the Product. Subscribe an App to the intended active Plan through the existing
+   approval workflow. Existing captured Plan terms remain unchanged until explicitly refreshed in Studio.
+5. Call `GET /v1/models` with that App credential and send a returned ID in the OpenAI-compatible
+   `model` field to the endpoint matching its route operation. IDs are case-sensitive. Unknown and
+   non-entitled models return the same `404 model_not_found`.
 
-4. Save and activate the Product/Plan, then approve the App subscription. Existing subscriptions
-   retain their frozen Plan terms; use the supported subscription renewal/access workflow to adopt
-   changed terms and verify the result with that App's credential.
-5. Call `GET /v1/models` with the credential. Send an entitled ID as `model` to the endpoint matching its deployed route operation.
-   Unknown and non-entitled IDs both return `404 model_not_found`. Listing an entitled alias does
-   not guarantee provider readiness or that every backing-model restriction will pass.
+A native ID pins routing to approved connections configured for **that same model**. Same-model
+connection failover is allowed; another model is not substituted through fallback, canary or shadow
+execution. If several Products publish the same route, admission selects a subscription permitting
+this model and applies that Plan's limits. The endpoint selects the operation. The same model can be published for both Chat and Responses; ambiguous mappings within one operation return `409`. Retained Responses-to-chat translation applies when no entitled native Responses route exists.
+Listing a model establishes entitlement, not provider readiness or live-provider qualification.
 
-Cancelling Product edits restores the saved model publications and Plan controls.
+### Existing aliases and subscription terms
 
-Provider discovery lists upstream capabilities for operators; it does not expose those models to
-end users. Use App authentication for the consumer governance described here. An explicitly public,
-auth-disabled route is outside the App/Plan entitlement boundary.
+Existing publications keep their alias and remain callable. The Product shows **Legacy alias** beside
+its native model selection; alias calls retain their configured routing/fallback behavior. New native
+publications do not invent a route-name alias. An alias is optional compatibility metadata, rather
+than a required identifier for a new integration.
+
+Old captured `allowedModelAliases` restrictions continue to permit those aliases only; they do not
+implicitly grant newly published native IDs. New Plans use `allowedModelIds` (including an explicit
+empty list for all published IDs). Review the Plan and explicitly refresh subscription terms to adopt
+new model grants. Legacy unrestricted terms still allow all published models. No existing publication
+or subscription is automatically rewritten by the upgrade.
+
+Cancelling edits restores saved publications and Plan controls. Provider discovery remains an operator
+capability list. App credentials, Product publication, captured Plan access, tenant/fleet placement and
+provider approval are separate checks. Explicitly public, auth-disabled routes remain outside this
+App/Plan entitlement boundary.
+
+Apply migration **123** before upgrading Studio, Portal and AI Gateway. Upgrade these together;
+older binaries do not understand native grants. Withdraw native publications and reconcile affected
+Plans/subscriptions before downgrading. The migration refuses an unsafe downgrade and retains data.
 
 ## Inspect and edit a route in Studio
 
@@ -258,7 +301,7 @@ Follow [Connect an AI application](/tutorials/ai-application) for the complete w
 3. Create a route with the profile/model, App authentication, plugins and bounded limits.
 4. Record required evaluation evidence for the exact revision/model and run the provider test.
 5. Review release and deploy that revision to the selected AI fleet.
-6. Publish a public model alias through an active Product and Plan on the same fleet.
+6. Publish the deployed provider model ID through an active Product and Plan on the same fleet.
 7. Subscribe/approve an App, issue its credential, then run the deployed consumer test and investigate it.
 
 Deployment or promotion can be rejected when required evaluation evidence is missing, stale, revoked,

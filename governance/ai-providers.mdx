@@ -5,7 +5,7 @@ icon: "cloud-check"
 ---
 
 A provider profile is an approved reusable connection to a model service. A route chooses a profile
-and model; a Product publishes a consumer-facing alias. Keeping these separate lets you govern
+and model; a Product explicitly publishes deployed provider-native model IDs and may retain existing aliases. Keeping these separate lets you govern
 credentials centrally without exposing physical provider details as the consumer contract.
 
 The provider inventory uses the shared Studio heading, Search and row-action menu. Status, approval/
@@ -48,7 +48,7 @@ Create a **Decisions** route. Under **Configuration → Add model**, select the 
 and a pinned discovered Jev version. The picker suggests `jev-1.14.0` when returned by discovery;
 manual exact Jev IDs/aliases remain possible. Aliases move upstream, so prefer pinned IDs when
 thresholds or release evidence depend on a particular model. Save and reopen the connection,
-then run a synthetic **Provider configuration test** with text or JSON and the existing question editor.
+then run a synthetic **Test → Test provider** with text or JSON and the existing question editor.
 If approval is later revoked, the saved binding remains visible but the model dialog shows its actual
 status and disables saving until an active, approved profile is selected.
 
@@ -74,7 +74,7 @@ model when configuring the route. Manual model IDs remain unqualified until inde
 | Profile discovery | Studio can use this profile to perform the provider check. |
 | Provider configuration test | A bounded route/provider request worked for the recorded configuration. |
 | Release review | Current deployment prerequisites and governance checks passed. |
-| Consumer test | A published alias worked with an App through the deployed fleet. |
+| Consumer test | A published model ID worked with an App through the deployed fleet. |
 
 Keep all four distinct. Discovery does not certify every model, streaming feature, tool-call shape,
 or provider endpoint. Check [AI compatibility](/gateways/ai).
@@ -83,6 +83,21 @@ Built-in OpenAI, Anthropic, Gemini and TypeSafe model discovery connects directl
 redirects. JVM proxy settings do not carry discovery credentials; provide direct reachability from
 Studio. This says nothing about a separate AI serving/provider transport. Review the exact
 [egress scope and DNS limits](/security/egress) when moving a profile to another network.
+
+## Price each model and operation
+
+Provider connection/model discovery does not synchronize pricing. Review the official source or
+your contract, then publish matching versions under **Design → AI pricing & budgets** for every
+physical model/operation that the route may select. Hosting channel, region, service tier, context
+band, cache rates and effective dates are part of that match. A consumer's public alias does not
+supply a universal rate for its backing models.
+
+A route can select a book containing multiple model prices. Price fallback candidates as well as
+the default model; each physical attempt is admitted and accounted separately. Select a separate
+consumer book on the route when consumer accounting needs different rates. The Product Plan sets
+consumer allowances rather than those rates. See
+[how different models are priced](/governance/ai-governance#how-different-models-are-priced), including
+the [worked cache example](/governance/ai-governance#worked-example-two-models-and-cached-input).
 
 ## Qualification evidence
 
@@ -99,7 +114,7 @@ coverage is deterministic; live embeddings and Gemini embeddings need separate q
 
 For a model or credential change, run an authenticated consumer check through the target fleet with
 synthetic prompts, explicit output limits and a small spending allowance. Stop on missing usage or
-an uncertain response before making more calls. Estimated cost is not a provider invoice guarantee.
+an uncertain response before making more calls. Reviewed gateway cost is not a provider invoice guarantee. Keep exact operation, hosting channel, region, service tier and cache/TTL rates in an active [price version](/governance/ai-governance#metered-pricing-and-budgets); price books do not follow provider model discovery automatically.
 Retain sanitized evidence without credentials or customer prompts. A full release also needs its
 security review and deployment-topology evidence.
 
@@ -136,3 +151,12 @@ Provider selection labels OpenAI, Anthropic and Gemini **GA candidate**, and Azu
 and Decisions remain Preview even with an approved profile. Credential references must resolve in
 Studio and each serving runtime; use an existing `env:NAME` or `secret:name` reference, never a raw
 credential. Optional region/lifecycle controls are under Advanced. See [native operations](/gateways/ai#native-operations-preview).
+
+## Native consumer model IDs
+
+Use the provider's exact model ID in the deployed route and publish it through an AI Product.
+New consumers use that original ID in the OpenAI-compatible `model` field. Provider discovery
+only assists operator configuration; it does not publish its whole catalog. Product selection and
+captured Plan `allowedModelIds` define consumer access. Native requests keep the requested model
+through same-model connection failover; different-model fallback remains a legacy alias behavior.
+Existing alias grants are preserved; see [model access](/gateways/ai#choose-models-consumers-can-list-and-use).
