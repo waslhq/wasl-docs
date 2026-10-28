@@ -86,6 +86,72 @@ Schedule card to inspect the saved configuration.
   <figcaption>Synthetic Worker draft with a paused, undeployed Schedule trigger. Basic frequency is edited directly in Properties and saved separately from the Flow. This view does not prove scheduled execution. Select the image to view it at full size.</figcaption>
 </figure>
 
+## Configuration values
+
+Select the test fleet, then open a source-value picker in mapping, conditions, HTTP fields,
+connector parameters or branch/iteration results. The **Configuration** group lists non-sensitive
+Values by logical name and JSON type. Object fields and array items use the declared schema.
+Secrets are not listed. Configure credentials on the selected target or connector connection.
+
+A selection saves a reference such as `flow.config.get("orders.region")`, without copying its
+current value into the Flow. The same saved plan resolves the binding in its executing tenant/fleet.
+Changing fleets refreshes the choices. Inactive entries cannot be newly selected; missing/inactive
+saved references remain visible so that changing fleets cannot silently rewrite a plan.
+If metadata loading fails, use **Retry** in Variables. Runtime admission still checks the current
+binding and type; picker availability and a successful save are not runtime readiness evidence.
+
+HTTP Path inserts a readable token such as `/regions/{config:orders.region}/orders/{input.id}`.
+The compiled request URL-encodes each substituted segment. This syntax belongs to Canvas Path;
+it is not global configuration interpolation. Other fields use the selected reference expression.
+
+Browser mapping previews do not resolve fleet values or execute configuration getters. They show
+**Resolved at runtime**; run the saved Flow in the selected fleet to verify its output. The standalone
+SQL quick-test preview also cannot substitute Configuration references; use the Flow test for those
+parameters. Save, refresh and reopen to confirm the plan retains references and the selected sources.
+See [Configuration](/security/secrets) and [named HTTP targets](/build/target-servers#flow-http-resolution).
+
+### Example: route to a billing system
+
+Create a string Configuration Value named `billing_system` in the fleet where the Flow runs.
+Use `sap` or `oracle` as its value. Configure a named target for each system and add both targets
+to the bundle before selecting them in Canvas.
+
+| Fleet target field | SAP example | Oracle example |
+|---|---|---|
+| URL | Configuration `billing.sap.url` | Configuration `billing.oracle.url` |
+| Basic username | Configuration `billing.sap.username` | Configuration `billing.oracle.username` |
+| Basic password | Secret `billing.sap.password` | Secret `billing.oracle.password` |
+| Allowed password consumer | `target:billing-sap-demo` | `target:billing-oracle-demo` |
+
+Use the actual alias in each Secret permission. A username may also be a Secret when sensitive.
+Each URL must resolve to an origin such as `https://sap.example.com`, without a path or query.
+Set request paths on the REST tasks or bundle target defaults. Each target retains its own timeout
+and authentication settings; passwords stay inside host authentication handling.
+
+1. Add a **Condition** named **Route billing system** and set its task output to `billingResult`.
+2. Name the first case **SAP**. In **Execution condition**, choose **Configuration → billing_system**,
+   **equals**, and the text `sap`. The saved expression is
+   `flow.config.get("billing_system") === "sap"`.
+3. Add a **Call REST API** task inside SAP and select the SAP bundle target. Set its method/path.
+   Under the branch's **Output**, select this task's output as the collected result.
+4. Add an **Oracle** case with the same comparison against `oracle`, its own REST target and its
+   own yielded task output. Case body outputs stay local; only the yielded value becomes `billingResult`.
+5. In **Default**, add a **Check** whose custom condition is `false`, status is `422`, and rejection
+   code is `BILLING_SYSTEM_UNSUPPORTED`. An unknown configured value must not select an arbitrary target.
+6. Set **Result → Return value** to `billingResult`, then **Save flow**.
+
+Run the saved Flow with `billing_system` set to `sap`, then change only that Value to `oracle`
+and run again. Check the selected system's response and that the other branch is skipped. An
+unsupported value should stop at the configured Check without calling either target. Restore
+the intended Value, close/reopen the Flow and target editors, and repeat the checks. Missing or
+disabled configuration fails resolution; it does not become the Default branch's text value.
+
+For a synthetic localhost fixture, the operator must explicitly permit the test destination under
+the [outbound egress controls](/security/egress). A passing Studio test checks the saved
+Flow and selected fleet dependencies; production release still needs preflight, deployment and a
+request through its actual API or Worker entry point. The same plan supports different endpoint
+and Secret bindings in each fleet without putting credential material in the Canvas definition.
+
 ## Tasks and returned values
 
 | Task | Configure | Output and behavior |
