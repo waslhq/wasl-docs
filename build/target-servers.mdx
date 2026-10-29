@@ -42,6 +42,12 @@ Basic/Bearer/API-key formatting happens inside the host, after guest request pol
 code cannot read the credential or redirect a secret-bearing request to another origin. TLS
 certificates retain their dedicated store and rotation lifecycle.
 
+The endpoint binding resolves to an **origin** such as `https://billing.example.com:8443`.
+Do not include a path or query in this field. Put the base path in the bundle target's request
+defaults and the operation path/query on the REST call. Configuration references retain this same
+origin constraint when their values resolve at execution time. For a conditional SAP/Oracle
+example, see [billing-system routing in Canvas](/build/flow-canvas#example-route-to-a-billing-system).
+
 ```yaml
 endpoint: {config: orders.baseUrl}
 timeoutMs: {value: 15000}
@@ -51,6 +57,31 @@ authentication:
 headers:
   X-Integration: {value: orders}
 ```
+
+## Flow HTTP resolution
+
+Keep using the bundle target name in Flow JS:
+
+```javascript
+const region = flow.config.get('orders.region');
+const reply = http.get('orders-target', {
+  path: '/orders/' + encodeURIComponent(input.orderId),
+  query: { region }
+});
+response.json(reply.body);
+```
+
+The chain is **Flow/Canvas → bundle target → fleet target server → resolved connection → upstream**.
+For example, `targets/orders-target.yaml` names `targetServer: orders-backend` and an optional
+base path. The executing tenant/fleet selects the `orders-backend` binding. That binding's typed
+endpoint, authentication, headers and timeout resolve named Values/Secrets, then the host formats
+and attaches permitted credentials before dispatch. No raw credential enters JavaScript or Canvas
+variables. A missing binding or required permission fails instead of borrowing a different fleet.
+
+Request path/query/body remain per-call business data. The bundle target, fleet timeout and any
+per-call timeout constrain the request together; a call can shorten the effective timeout but
+cannot increase its configured ceiling. A new credential/config generation is checked on the next
+outbound attempt; it does not rewrite the bundle target name or grant access automatically.
 
 ## Two layers
 
