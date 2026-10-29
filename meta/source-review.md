@@ -624,3 +624,27 @@ Apps/Plans, Preview and one-replica Helm limits are unchanged. New origin enforc
 latency boundaries are explicit. No real provider or production SLO claim is added.
 
 P2 documentation follow-up: reviewed setup/install and command-line MCP quickstart, environment settings, and log/alert boundaries. Added the browser-origin setup note and a link to per-fleet MCP phase metrics. General install, port, identity and structured log-export contracts are unchanged.
+
+
+## 2026-10-29 API/integration audit code closure
+
+Reviewed the AGI-01–10 implementation deltas and tests: trusted API-key transport provenance,
+query telemetry redaction, scoped adapter/inline breakers and diagnostic metrics, metadata denial,
+terminal/uncertain adapter failures, server-resolved public REST endpoints and approved Portal
+forwarding, compilable SDK samples, trace/catalog/bootstrap request races, and current draft/sealed
+revision and registered-policy guidance. Updated six customer guides in this change.
+
+Reviewed the new validating DNS transports and their affected call sites: API/Worker target pools,
+OAuth/JWKS/introspection/OIDC/discovery, AI provider/callback, MCP registry/metadata/Responses/A2A,
+internal MCP delegation/token exchange, built-in secret-provider HTTP and Portal tester. Documented
+original TLS identity, direct connections, no redirects/automatic retries, streaming/cancellation,
+32 MiB buffered bridge request limit, pool bounds, internal virtual Host routing, and approved
+private-network semantics. Preserved typed configuration grants/cutover and trusted extension limits.
+
+The changed watched profiles are acknowledged for these deltas only. Mapped setup/identity,
+publication/contracts, consumer attribution, deployment and worker-authoring pages retain their
+existing behavior beyond the changes described above. No runtime port, migration, inbound grant,
+provider feature, release approval, exact-once guarantee or production support label is added.
+The source audit retains 396 passing Java regressions, 90 Portal JS checks and a mounted Studio
+trace race test. Production Java 25, customer IdP, capacity/recovery and external assessment remain
+separate evidence. No blanket fingerprint reset or unrelated profile acknowledgement is used.

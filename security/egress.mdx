@@ -63,10 +63,30 @@ URL (`PROXY_URL_INVALID`, configuration error) from a policy rejection (`EGRESS_
 Studio preflight warnings about HTTP or literal private addresses are advisory and do not resolve
 DNS or establish the target runtime's effective environment.
 
-DNS validation still precedes the HTTP client's own resolution/connect step. Direct transport
-closes an ambient-proxy detour but does not pin an address or fully close DNS rebinding. Enforce
-reviewed network egress controls too. Other connector/SDK and MCP data-plane transports
-need their own qualification; this transport scope does not cover every outbound connection.
+Guarded API/Worker Flow and direct-proxy targets, declarative REST targets using the shipped TLS
+factory, runtime/Studio target probes, shared OAuth/JWKS/introspection, Studio OAuth/OIDC and built-in
+model discovery now validate all DNS answers at connection time and pass those exact address bytes
+to the socket connector. Host, TLS SNI and certificate checks retain the original hostname. Existing
+validated connections may be reused; every new connection resolves and validates again. HTTP/1.1
+and negotiated HTTP/2 are supported. Redirects and transport-level retries stay disabled.
+
+Cancellation prevents dispatch after a blocked DNS lookup returns; an uninterruptible resolver may
+retain work until it drains. Streaming remains demand-driven with bounded transport buffers, and
+certificate rotation drains active responses. Pools allow 256 connections total and 64 per route;
+these bounds are not tenant quotas or capacity qualification. Shared buffered OAuth calls retain
+at most 32 policy-separated pools and fail closed when all are leased.
+
+Built-in AI provider/callback and secret-provider HTTP calls, Portal tester and internal MCP API
+delegation also validate DNS at connect time using a direct HTTP/1.1 bridge. It closes its single
+connection on response close/disconnect, keeps connection/read timeouts and caps buffered requests
+at 32 MiB. Response limits remain those of the consumer. MCP registry/metadata, Responses MCP, token
+exchange and A2A use the pinned pooled client. Trusted internal routing may stamp a virtual Host;
+the socket and TLS identity remain the configured URL.
+
+Portal, internal delegation and secret providers retain their operator/grant approval contracts:
+approved private/loopback services are allowed, but metadata/link-local/multicast/unspecified addresses
+are blocked. Pinning does not imply a public-only policy. Arbitrary plugins, injected clients and the
+explicit gateway guard-disabled profile remain excluded; use independent network controls too.
 
 ## AI Gateway transport
 
@@ -75,15 +95,15 @@ service-account token exchange connect directly and do not automatically follow 
 default AI Responses MCP client does the same. JVM proxy properties and the default proxy selector
 are ignored. Existing AI/MCP allowlists, HTTPS requirements and private-address restrictions still
 apply. Provide reviewed direct reachability before upgrading if you used an ambient proxy, then
-restart every AI Gateway replica. No managed outbound proxy or DNS-to-socket pinning is included;
-custom injected clients and other MCP transports need separate review.
+restart every AI Gateway replica. Validated DNS results are now pinned at connection time.
+No managed outbound proxy is included; custom injected clients need separate review.
 
 ## Studio sign-in provider transport
 
 The separate [Studio OIDC Preview](/security/studio-sso) restricts discovery endpoints to the
 configured issuer origin. Calls require HTTPS/public addresses in production, ignore ambient
 proxies, refuse redirects and bound JSON/time. Private-network and cross-origin provider layouts
-are not yet supported by this profile. It shares the remaining DNS validation/connect window.
+are not yet supported by this profile. Its shipped client now uses the connection-time validating DNS transport.
 
 ## Built-in secret-provider transport
 
@@ -117,3 +137,5 @@ response size, timeout, and data classification as well.
 
 Follow [the external MCP tutorial](/tutorials/mcp-external) and then review [incident response](/security/audit-incident)
 for freezing and restoring a destination or identity.
+
+Provider metadata denial includes Alibaba ECS `100.100.100.200` and IPv4-mapped forms, plus AWS IPv6 `fd00:ec2::254`. HTTP, private-network and host-allowlist exceptions do not override this denial. Other shared-address destinations are not automatically classified as metadata. The guarded paths listed above additionally validate and pin DNS results at connection time.

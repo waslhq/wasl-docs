@@ -19,13 +19,13 @@ response.json(result);
 an explicit terminal Worker signal, and execution interruption/cancellation. It cannot prove that
 a write was rolled back. An `Idempotency-Key` header alone does not authorize replay. Successful
 writes followed by a later callback error and adapter writes still need their own deduplication or
-reconciliation contract. Permanent declarative REST/GraphQL/SOAP validation/configuration errors also stop retry. Other thrown failures retain the existing retry behavior.
+reconciliation contract. Every terminal `AdapterException` (`retryable=false`) and typed unknown-write failure stops inline retry. Retryable adapter errors remain subject to the shared retry budget; plugin authors must not label an uncertain write as safely retryable. Other thrown failures retain the existing retry behavior.
 
 A non-2xx envelope returned by `http.get` is a normal callback return and will not trigger retry. Use a status check deliberately. Retry a read only when failure is recoverable; a write can have completed before an error is seen. Keep attempts/delays within the Flow deadline. Callbacks remain synchronous and do not create durable step checkpoints or apply Canvas's narrower retry eligibility contract.
 
 ## Circuit breaker
 
-`blocks.circuitBreaker(name, options, function)` returns the callback result or throws. The `(name, function)` form uses defaults. `failureThreshold` defaults to 3 (minimum 1); `resetMs` defaults to 60000 (minimum 1000). State is process-local and keyed by the supplied name. Use a distinct tenant/bundle/operation name to avoid unintentionally sharing a breaker. It is not the Redis-aware target policy.
+`blocks.circuitBreaker(name, options, function)` returns the callback result or throws. The `(name, function)` form uses defaults. `failureThreshold` defaults to 3 (minimum 1); `resetMs` defaults to 60000 (minimum 1000). State is process-local and scoped by host tenant, fleet, bundle revision path and the supplied name. Identical names in different scopes do not share failures. Use distinct names for independent operations within one scope. It is not the Redis-aware target policy.
 
 ## Header check
 

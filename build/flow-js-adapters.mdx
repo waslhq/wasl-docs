@@ -199,7 +199,7 @@ configuration/input corrections. A network outage or pool capacity limit may be 
 write timeout can mean the operation succeeded before the caller stopped waiting.
 
 `blocks.retry` stops on typed unknown HTTP writes and explicit terminal/control signals; it does
-not supply a general retry classifier for third-party adapter operations. Permanent failures from the shared declarative REST/GraphQL/SOAP interpreter do stop automatic retries.
+not supply a general retry classifier for third-party adapter operations. Explicit terminal adapter failures stop inline and Worker retries across all adapter families.
 Do not wrap writes, Kafka publishes, increments, or synchronous consume in an unconditional retry.
 Choose recovery at the operation boundary and use a bounded execution budget. Worker job retry is
 another layer: multiplying caller, Flow, adapter, and Worker retries can repeat side effects.
@@ -231,3 +231,7 @@ uses the private Flow allowance. Permanent declarative/protocol errors stop Bloc
 Worker retries; writes with lost responses raise typed uncertainty. This bounded classification does
 not change arbitrary third-party adapter semantics. Inspect GraphQL partial errors and SOAP Fault
 attributes even at HTTP 200. See [protocol outcomes and SOAP template](/plugins/adapters#declarative-connectors).
+
+Automatic adapter circuit breakers isolate failures by host tenant, fleet, bundle, plugin and binding alias within a process. Identical plugin/alias names in another tenant do not share breaker state. Breaker state remains process-local. Binding metrics are also isolated by host tenant, fleet, bundle, adapter identity and alias. Their process-local store retains at most 10,000 scopes, evicting the least recently accessed scope; evicted counters restart from zero. Use these counters for diagnosis, not durable accounting.
+
+Host-enforced timeouts/interruption after adapter dispatch are conservatively marked `EXTERNAL_WRITE_OUTCOME_UNKNOWN`, including operations named query: a name alone cannot prove absence of effects. Kafka publish failure/interruption codes from the supported signed plugin are converted to that marker too. Worker replay follows existing reconciliation controls. A genuine read can therefore require reconciliation after a deadline; no automatic whole-Flow replay is inferred safe. Unclassified exceptions after adapter dispatch also become typed uncertainty. Explicit AdapterException flags remain the plugin safety contract; a retryable wrapper cannot hide an inner unknown-write marker. Successful effects followed by a later Flow error and hard-crash recovery still require downstream deduplication and an operation-specific safety contract.
