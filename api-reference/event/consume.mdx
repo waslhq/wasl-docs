@@ -39,10 +39,21 @@ An SSE stream of records as they are produced. Its `id` has the form
 only after successfully processing that record. A single ID resumes one partition and is not a
 complete checkpoint for a multi-partition topic.
 
-For long-poll, the response has a `records` array. Each record contains `id`, `topic`, `partition`,
-`offset`, `timestampMs` and a `value` string for UTF-8 payloads (`valueBase64` for binary data).
-A JSON event is serialized inside that `value` string; parse it in your application. A Kafka key
-can appear when the broker record has one, but the HTTP produce endpoint does not accept a key parameter.
+SSE and long-poll share the same record envelope; long-poll places records in a `records` array.
+Each record contains `id`, `topic`, `partition`, `offset` and `timestampMs`, plus these payload fields:
+
+| Field | Meaning |
+| --- | --- |
+| `value` / `valueBase64` | Valid UTF-8 text or standard Base64 bytes. A tombstone is `value: null`; empty bytes are `value: ""`. |
+| `key` / `keyBase64` | The broker key as text or Base64, when present; a null key is omitted. |
+| `headerEntries` | Ordered entries preserving duplicate names and bytes: each has `key` and either `value` (text or null) or `valueBase64`. |
+| `headers` | Compatibility projection containing the last text/null value per name. A last binary value removes that name; use `headerEntries` for lossless handling. |
+
+Malformed or truncated UTF-8, NUL-containing data and data larger than 1 MiB use Base64 rather
+than replacement characters. Decode the Base64 field to recover its bytes. A JSON event is
+serialized inside its `value` string; parse it in your application. Configured value transforms and
+redaction apply before envelope encoding. The HTTP produce endpoint does not accept a business
+partition-key parameter.
 
 Start a new consumer before producing the demonstration record. With no committed offset its
 group starts at latest; an empty first result does not prove the producer lost data.
@@ -113,6 +124,15 @@ Behind a load balancer, use the same sticky route for SSE, long-poll, warm-up an
 the survivor after failover. See the [single-proxy profile](/gateways/event#load-balancer-failover).
 With multiple proxies, use a [persisted common owner](/gateways/event#multiple-proxies-and-reloads);
 independent stick tables do not coordinate ownership, and commits can otherwise return `409`.
+
+## Process session capacity
+
+`EVENT_GATEWAY_MAX_CONSUMER_SESSIONS` bounds admitted consumer sessions per Event process
+(default 500; `0` disables this cap). Slots include sessions being constructed, so concurrent opens
+cannot bypass the configured limit. Capacity rejection returns `503`; use bounded backoff and
+inspect the owning runtime. The private session snapshot distinguishes `reservedSessions` from
+active sessions. This is a process count limit, not a byte-memory bound, tenant fairness policy or
+fleet-wide quota.
 
 ## Consume quotas
 

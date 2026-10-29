@@ -4,6 +4,26 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Event and Worker correctness follow-up — October 29, 2026
+
+Version-guarded Event edits reject concurrent overwrites, and Portal Event contract exports follow
+catalog publication/exposure rules. Worker preserves acknowledged cancellation through concurrent
+failures, including observed unknown-write evidence, and improves concurrent keyed job/webhook
+admission while retaining current validation and atomic job/receipt persistence. Failed schedule admission now
+retains the due occurrence, shows its reason and defers retry eligibility by 60 seconds so other
+work can progress. The Event Helm chart enforces one replica without HPA and uses `Recreate`, with
+upgrade downtime. These changes add no schema migration, distributed Event fencing or production
+HA qualification. See [upgrade and verification guidance](/operations/deployment-upgrades#event-and-worker-concurrency-fixes).
+
+The follow-up also rejects malformed Worker scheduling timestamps before admission and drains
+eligible retention backlog in bounded batches with freshness-aware backlog metrics. Event records
+preserve binary values, keys and duplicate headers; concurrent session opens respect the process
+cap, and stream closures have metrics separate from HTTP admission. Generated Node/Python consumers
+handle terminal quota events and save processed checkpoints for a separate commit step. Portal
+loading failures offer retry, and Studio treats missing App access evidence as unknown. Webhook
+setup uses typed fleet Secret bindings and exact consumer grants; managed key rotation is rechecked
+on new requests. Existing recovery, topology and Preview limits continue to apply.
+
 ## AI and MCP correctness follow-up — October 29, 2026
 
 Portal MCP examples now use the serving fleet's public endpoint and safely quote request arguments.

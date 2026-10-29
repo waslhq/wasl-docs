@@ -80,10 +80,16 @@ merely because one record failed.
 | `405` | Endpoint does not allow produce. |
 | `409` | Endpoint is not published. |
 | `429` | Produce endpoint or subscription Plan quota exceeded. |
-| `503` | A required governance dependency is unavailable. |
+| `503` | A required governance dependency or connection configuration is unavailable; inspect `reasonCode`. |
 | `504` | Broker send timed out; acceptance may still occur later. |
 
 ## Unknown write outcome
+
+Unavailable or revoked connection bindings/grants return HTTP `503` with
+`reasonCode: "configuration_unavailable"` for single produce before Kafka send. Batch produce
+retains HTTP `207`, with `status: 503` on each affected result; earlier acknowledged results remain
+in the response and are not rolled back. Restore the intended fleet binding/grant and verify a
+fresh operation without retrying acknowledged records or bypassing the configured Secret scope.
 
 An acknowledgement timeout returns `504`, `reasonCode: "timeout"`, `outcome: "unknown"`,
 `retrySafe: false` and reconciliation guidance. The same fields appear on timed-out batch records

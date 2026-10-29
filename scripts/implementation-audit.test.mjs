@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, mkdir, readFile, rm, symlink, writeFile} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {checkCoverage, checkImplementation, checkPolicySnapshot, digest, fingerprint} from './implementation-audit.mjs';
+import {checkCoverage, checkImplementation, checkPolicySnapshot, digest, fingerprint, reviewProfileNames} from './implementation-audit.mjs';
 
 const provenance = {reviewedCommit: 'a'.repeat(40), reviewedAt: '2026-10-05T00:00:00Z', reason: 'Reviewed source and guide'};
 function manifestFor(source, sha256 = digest('guide')) {
@@ -68,5 +69,57 @@ test('policy snapshot drift cannot be acknowledged as current implementation', a
     await checkPolicySnapshot(root, root);
     await writeFile(join(root, 'meta/policy-catalog.snapshot.json'), '{"version":0}');
     await assert.rejects(checkPolicySnapshot(root, root), /differs from the current runtime catalog/);
+  } finally {await rm(root, {recursive: true, force: true});}
+});
+
+test('multiple explicit review profiles stay bounded and reject unknown selections', () => {
+  const profiles = {event: {}, worker: {}, unchanged: {}};
+  assert.deepEqual(reviewProfileNames(['--profile', 'event', '--profile', 'worker', '--profile', 'event'], profiles),
+    ['event', 'worker']);
+  assert.throws(() => reviewProfileNames(['--profile', 'event', '--profile', 'missing'], profiles), /Select existing/);
+  assert.throws(() => reviewProfileNames(['--profile', 'toString'], profiles), /Select existing/);
+  assert.throws(() => reviewProfileNames([], profiles), /Select existing/);
+  assert.throws(() => reviewProfileNames(['--all', '--profile', 'event'], profiles), /Choose --all or explicit/);
+  assert.deepEqual(reviewProfileNames(['--all'], profiles), ['event', 'worker', 'unchanged']);
+});
+
+test('CLI records a multi-profile content edit atomically without refreshing other profiles', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'wasl-docs-review-')));
+  try {
+    await mkdir(join(root, 'scripts'));
+    await mkdir(join(root, 'meta'));
+    await mkdir(join(root, 'policies/src/main/resources'), {recursive: true});
+    await mkdir(join(root, 'src'));
+    const script = join(root, 'scripts/implementation-audit.mjs');
+    await writeFile(script, await readFile(new URL('./implementation-audit.mjs', import.meta.url)));
+    await writeFile(join(root, 'meta/policy-catalog.snapshot.json'), '{}');
+    await writeFile(join(root, 'policies/src/main/resources/policy-catalog.json'), '{}');
+    await writeFile(join(root, 'src/Source.java'), 'reviewed source');
+    execFileSync('git', ['init', '-q', root]);
+    execFileSync('git', ['-C', root, '-c', 'user.name=Documentation test', '-c', 'user.email=test@example.invalid',
+      '-c', 'commit.gpgSign=false', 'commit', '-q', '--allow-empty', '-m', 'Fixture']);
+    const source = {path: 'src', ...await fingerprint(root, 'src')};
+    const profiles = Object.fromEntries(['event', 'worker', 'unchanged'].map(name => [name,
+      {...provenance, sources: [{...source}]}]));
+    const pages = {};
+    for (const name of Object.keys(profiles)) {
+      pages[name] = {profiles: [name], sha256: digest('old guide')};
+      await writeFile(join(root, `${name}.mdx`), name === 'unchanged' ? 'old guide' : 'reviewed guide');
+    }
+    const manifest = {version: 1, profiles, pages};
+    const path = join(root, 'meta/implementation-audit.json');
+    await writeFile(path, JSON.stringify(manifest));
+    await writeFile(join(root, 'docs.json'), JSON.stringify({navigation: {pages: Object.keys(pages)}}));
+    const invoke = names => execFileSync(process.execPath, [script, '--record-review', '--wasl-root', root,
+      '--reason', 'Reviewed both changed guides', ...names.flatMap(name => ['--profile', name])], {stdio: 'pipe'});
+    const original = await readFile(path, 'utf8');
+    assert.throws(() => invoke(['event']));
+    assert.equal(await readFile(path, 'utf8'), original, 'incomplete review must not write a partial manifest');
+    invoke(['event', 'worker']);
+    const recorded = JSON.parse(await readFile(path, 'utf8'));
+    assert.equal(recorded.pages.event.sha256, digest('reviewed guide'));
+    assert.equal(recorded.pages.worker.sha256, digest('reviewed guide'));
+    assert.deepEqual(recorded.profiles.unchanged, manifest.profiles.unchanged);
+    assert.deepEqual(recorded.pages.unchanged, manifest.pages.unchanged);
   } finally {await rm(root, {recursive: true, force: true});}
 });

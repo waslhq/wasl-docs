@@ -186,9 +186,21 @@ and approved provider/target access.
 | `mcpGateway.enabled` | Governed MCP tools | Bearer/credential posture and `WASL_MCP_EGRESS_ALLOWLIST` |
 
 Set each enabled runtime's `envFromSecret` and tested image tag. The A2A Preview is outside this
-chart's listed components. For multiple data-plane replicas, provision Redis and set
-`cluster.clusterMode:true` and `cluster.redisHost`; do not only raise replica counts.
-See [clustering](/operations/clustering) and check the installed chart's supported HPA settings.
+chart's listed components. Event Gateway is restricted to `eventGateway.replicaCount:1` and
+`eventGateway.autoscaling.enabled:false` in every profile. The chart rejects other counts and
+enabled HPA, including an HPA initially bounded to one. Its `Recreate` Deployment strategy causes
+upgrade downtime while the old process exits and its replacement becomes ready. Plan a maintenance
+window, retain processed-record checkpoints, then verify consume and explicit commit after reconnect.
+
+This is a chart placement limit, not distributed subscription ownership or automatic failover.
+`Recreate` governs Deployment upgrades; it does not establish fencing during manual Pod replacement
+or a network partition. Do not add an external HPA or another Event release/process serving the same
+subscriptions behind a shared load balancer. A separate explicit-owner topology needs its own
+[handoff qualification](/gateways/event#replicas-backpressure-and-rolling-restarts).
+
+For runtimes whose chart supports multiple replicas, provision Redis and set
+`cluster.clusterMode:true` and `cluster.redisHost`; do not only raise replica counts. MCP also retains
+its one-replica/no-HPA chart limit. See [clustering](/operations/clustering).
 
 ## Diagnose and upgrade
 

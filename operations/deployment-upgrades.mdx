@@ -70,6 +70,40 @@ additive evidence fields and indexes. See [database upgrade details](/operations
 
 Apply **117_portal_developer_workspace.sql** explicitly before upgrading Portal. It adds personal request templates, notification preferences and read receipts in a tenant/developer/managed-portal scoped table. The consolidated fresh-install schema includes it. Restart Portal after the upgrade. Variable values and secret credential values are not stored in these documents. The down fragment retains the table and its personal data for re-upgrade; older binaries simply do not use it. See [Portal workspace features](/publish/portal#saved-request-collections).
 
+## Event and Worker concurrency fixes
+
+Upgrade every Studio, Portal, Event Gateway and Worker process before relying on these fixes. Event edits carrying
+the saved version reject concurrent configuration/lifecycle changes with `409 event_endpoint_changed`;
+legacy programmatic edits without `expectedUpdatedAt` remain unguarded. Portal Event AsyncAPI
+exports apply the same Product publication and managed-Portal exposure as the catalog. Verify an
+exposed endpoint, an intentionally hidden endpoint, and the intended anonymous/sign-in behavior.
+
+Worker preserves acknowledged cancellation when a failing attempt finishes and retains observed
+unknown-write evidence on cancelled jobs. Keyed job and webhook admission continue to validate
+current access/targets without a partial receipt/job. Failed automatic schedule admission retains
+the due occurrence and delays its next eligibility by 60 seconds, with **Admission delayed** evidence.
+Verify cancellation/failure, safe duplicate admission and [schedule recovery](/operations/worker-schedules#verify-automatic-execution-and-recovery)
+with disposable work. These fixes add no schema migration; existing retry, source and unified
+configuration migration requirements still apply. Older processes retain the previous behavior.
+
+The bundled Event Helm chart now rejects multiple replicas and HPA in all profiles and uses
+`Recreate` upgrades. Plan downtime, confirm the old owner has stopped, reconnect from retained
+checkpoints and verify consumption/commit. This is not automatic HA or distributed owner fencing.
+Review [Kubernetes placement limits](/operations/kubernetes#add-runtimes-and-replicas-deliberately)
+before applying the chart to an existing installation.
+
+The follow-up requires clients to read `valueBase64`, `keyBase64` and ordered `headerEntries` when
+present; malformed/binary Event data is no longer converted to replacement text. Monitor the
+process session cap, separate SSE close metrics and Worker retention sample freshness. Verify
+strict `scheduledAt` rejection, bounded retention catch-up and a consumer's processed checkpoint
+before using its separate Commit example. Regenerate copied Event clients from the upgraded
+Studio or Portal. Treat missing App evidence as unknown and retry failed Portal loads explicitly.
+
+For webhook intake, use [typed Secret bindings and exact consumer grants](/api-reference/worker/jobs#signed-webhook-intake-preview).
+After a managed binding rotation, verify fresh new-key acceptance and old-key rejection on every
+serving Worker; no restart is required for that binding change. Existing configuration migrations
+and cutover are still prerequisites. No additional schema migration is introduced by this follow-up.
+
 ## Worker retry and recovery upgrade
 
 Apply fragment **118_worker_retry_recovery.sql** explicitly before upgrading Worker or Studio.

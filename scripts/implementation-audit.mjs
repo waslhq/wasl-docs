@@ -104,6 +104,17 @@ export async function checkPolicySnapshot(waslRoot, docsRoot) {
   if (!isDeepStrictEqual(catalog, snapshot)) throw new Error('Policy snapshot differs from the current runtime catalog. Review/update the snapshot and regenerate the reference before recording alignment.');
 }
 
+// A guide change can span several profiles; prepare their review in one atomic write.
+export function reviewProfileNames(args, profiles) {
+  const selected = args.flatMap((arg, index) => arg === '--profile' ? [args[index + 1]] : []);
+  if (args.includes('--all') && selected.length) throw new Error('Choose --all or explicit --profile values, not both');
+  const names = args.includes('--all') ? Object.keys(profiles) : [...new Set(selected)];
+  if (!names.length || names.some(name => !Object.hasOwn(profiles, name))) {
+    throw new Error('Select existing --profile values or --all');
+  }
+  return names;
+}
+
 async function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const manifestPath = join(root, 'meta/implementation-audit.json');
@@ -123,8 +134,7 @@ async function main() {
   if (args.includes('--record-review')) {
     const waslRoot = option('--wasl-root') ?? process.env.WASL_SOURCE_ROOT;
     if (!waslRoot || !option('--reason')?.trim()) throw new Error('Recording review requires --wasl-root and --reason');
-    const names = args.includes('--all') ? Object.keys(manifest.profiles) : [option('--profile')];
-    if (!names.length || names.some(name => !manifest.profiles[name])) throw new Error('Select an existing --profile or --all');
+    const names = reviewProfileNames(args, manifest.profiles);
     await checkPolicySnapshot(waslRoot, root);
     const commit = execFileSync('git', ['-C', waslRoot, 'rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
     // Prepare the entire change before writing: a missing source cannot leave a partial acknowledgement.

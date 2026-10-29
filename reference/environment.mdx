@@ -32,6 +32,22 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 | `WASL_EVENT_DB_POOL_SIZE` | Event governance pool for independent audit transactions and consume quota reservations; default `4`, range 1–256. Configured quotas fail closed when reservations are unavailable; audit failures remain best-effort and increment the audit-drop counter. |
 
 Cluster mode is an honesty switch: every replica must set it and reach Redis or startup fails.
+It does not remove the bundled Helm chart's one-replica/no-HPA limits for Event Gateway and MCP.
+Event upgrades use `Recreate` with downtime; see [Kubernetes placement limits](/operations/kubernetes#add-runtimes-and-replicas-deliberately).
+
+## Event consumer and Worker retention bounds
+
+| Variable | Purpose |
+| --- | --- |
+| `EVENT_GATEWAY_MAX_CONSUMER_SESSIONS` | Per-process session cap, including construction; default 500, `0` disables the cap. Full capacity returns `503`. |
+| `WORKER_DLQ_RETENTION_DAYS` | Dead-letter retention age; default 30 days, `0` disables deletion. |
+| `WORKER_COMPLETED_RETENTION_DAYS` | Successful-job retention age; default 7 days, `0` disables deletion. |
+| `WORKER_DLQ_CLEANUP_BATCH` | Positive per-category batch, default 500, effective maximum 10,000. Backlog continues on the next scheduler tick; drained categories idle for 60 seconds. |
+
+Worker retention requires the scheduler and preserves unknown writes, receipts and reconciliation
+chains. Observe [retention sample freshness and capped backlog metrics](/gateways/worker#retention-and-runtime-counters)
+before changing capacity settings. These process limits do not establish cluster-wide fairness or
+production throughput.
 
 ## Worker shutdown
 
