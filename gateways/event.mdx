@@ -66,8 +66,16 @@ Choose **Apply published changes** to confirm. Editing the form or a change to t
 set requires another review. Failed saves keep the form open with the error and entered values
 available for retry. Applying updates the published
 definition after runtime refresh across those placements; this is not a separate draft deployment,
-automatic rollback or independent release per fleet. Reopen after a stale-edit rejection and review
-again. Keep a copy of required configuration before making a live change.
+automatic rollback or independent release per fleet. Keep a copy of required configuration before
+making a live change.
+
+Studio submits the saved endpoint version with an edit. If another editor saves, publishes or
+archives the endpoint first, the stale edit returns `409 event_endpoint_changed`; it cannot
+silently replace that saved configuration. Copy any draft values you need, reopen the latest
+endpoint, compare the changes and review again. The check applies across Studio replicas.
+Programmatic configuration edits should send the latest response's `updatedAt` value as
+`expectedUpdatedAt` (epoch milliseconds); omitting it retains legacy unguarded editing. A configuration
+save does not restore an older publication status or recreate a deleted endpoint.
 
 Common policy controls cover record limits, redacted field paths and maximum payload size when a
 contract or inline schema is present. **Advanced policy JSON** preserves uncommon settings. Clearing
@@ -81,12 +89,13 @@ Broker credentials are separate from the App API key used by HTTP consumers. In 
 **Events → Clusters → Register Cluster** (or a cluster's **Edit** action). **Authentication** reveals
 only the settings for the selected protocol:
 
-- **SASL over TLS:** choose SCRAM-SHA-256/512, enter the Kafka username and an existing password reference.
-- **TLS** or **SASL over TLS:** configure the server truststore path/type and its password reference.
-  Open **Client certificate (mTLS)** for the client keystore and private-key password references.
-- **Advanced connection settings:** retains status, existing JAAS/password overrides and raw Kafka
-  client properties. These properties apply last and can override the simple controls. Review
-  existing overrides before rotating credentials; switching a protocol does not erase advanced metadata.
+- **SASL over TLS:** choose SCRAM-SHA-256/512. Under **Credentials**, select **Username and password**
+  with a Secret for the password, or select **JAAS configuration** with one complete Secret binding.
+- **TLS** or **SASL over TLS:** open **Certificates and trust** for truststore and client-keystore
+  paths/types, and Secret bindings for store/private-key passwords.
+- **Advanced → Kafka client settings:** choose from the supported typed properties. They cannot
+  override broker, authentication or TLS bindings. Switching protocols removes fields that no
+  longer apply; review the complete connection before saving.
 
 Save, reopen and inspect the settings, then run the cluster's **Test** action. The probe runs from
 Studio; verify a deployed endpoint to establish runtime connectivity. Secret references must resolve
@@ -133,9 +142,9 @@ and on **Studio** for connection testing and discovery. Protect private material
 mount permissions. Studio probes, discovery, produce and consume share the same security fields.
 Studio success establishes connectivity from Studio; verify a deployed endpoint from each Event node.
 
-`metadata.clientProperties` is an advanced map of raw Kafka properties applied last, with secret
-resolution. It can override the structured fields, including security settings; review it carefully.
-Schema Registry credentials are a separate concern and do not authenticate Kafka connections.
+Only the supported typed `connection.clientProperties` settings are accepted. Retired
+`metadata.clientProperties` overrides are not a configuration bypass. Schema Registry credentials
+are a separate concern and do not authenticate Kafka connections.
 
 ## Kafka credential rotation
 
@@ -246,7 +255,15 @@ Long-poll uses `/events/<endpoint-id>/subscriptions/<subscription-id>/records`; 
 
 ## Replicas, backpressure and rolling restarts
 
-Produce can use multiple active Event nodes. Consume buffers and HTTP readers are local to a node;
+The bundled Helm chart supports exactly one Event Gateway replica with autoscaling disabled in
+every profile. Redis does not remove this limit. Deployment upgrades use `Recreate`, so plan for
+an availability gap while the old process terminates and the replacement becomes ready. Retain
+processed-record checkpoints and verify consume and explicit commit after reconnecting. The chart
+does not elect or fence subscription owners; manual Pod replacement and network partitions need
+separate operating controls. Do not add an external HPA or another Event process behind its Service.
+See [Kubernetes placement limits](/operations/kubernetes#add-runtimes-and-replicas-deliberately).
+
+In separately operated, qualified topologies, produce can use multiple active Event nodes. Consume buffers and HTTP readers are local to a node;
 keep one active HTTP node per subscription consumer group and route its SSE, long-poll and commit
 requests there. Kafka partition assignment does not forward HTTP requests between Wasl nodes.
 An ordinary round-robin pool can split ownership or send a commit to a node that does not own its
@@ -277,7 +294,11 @@ A slow consumer pauses Kafka fetching while continuing polls for membership, reb
 and commits. The local delivery queue holds at most 1,000 records; the remainder of one fetched
 poll batch can wait beside it. The private authenticated
 `GET /control/events/consumer-sessions` snapshot reports `bufferSize`, `pendingPollRecords` and
-`paused`. These are record counts, not a total JVM byte-memory bound. Kafka fetch buffers and
+`paused`. The snapshot also separates `reservedSessions` (including construction) from
+`activeSessions`. `EVENT_GATEWAY_MAX_CONSUMER_SESSIONS` defaults to 500 per process; concurrent
+opens reserve slots before construction, and a full process returns `503`. A value of `0` disables
+that cap. This does not add tenant fairness or a fleet-wide session budget. These are record/session
+counts, not a total JVM byte-memory bound. Kafka fetch buffers and
 payload sizes still affect memory. Advanced `max.poll.records` overrides affect the pending batch;
 keep them consistent with the workload and monitor Kafka lag.
 
@@ -476,18 +497,48 @@ A pool/write failure increments `event_gateway_audit_dropped_total{reason="write
 turn audit persistence into a prerequisite for business success. The fix removes this connection
 sharing race; it does not establish a zero-error reconnect or latency guarantee.
 
+## Request and stream metrics
+
+On the private control metrics endpoint, `event_gateway_requests_total{operation,status}` records
+one HTTP admission outcome for SSE and commit: `success` below 400, `denied` for 4xx, and `error`
+for 5xx. An SSE `200` means stream admission, not delivered records or business completion. Later
+stream termination increments `event_gateway_sse_closed_total{reason}` once instead of adding a
+second request outcome. Use the bounded reason labels to distinguish quota exhaustion/unavailability,
+subscription revocation, replacement, consumer failure and disconnects. Commit `200` requires
+broker acknowledgement; it still does not prove application-side processing. Keep these counters
+separate from record-delivery and business-outcome measures.
+
 ## Generated clients
 
 Studio **Client examples / Use endpoint** and Portal **Producer / consumer** offer a deployed-fleet selector. The examples
 use its registered Event Gateway URL when configured, with explicit tenant and fleet headers.
 With several placements, choose the intended fleet before copying. No deployment means the
 endpoint is not ready to serve. Portal selects the originating App's approved Event subscription
-when available; Studio retains a subscription placeholder for the operator to supply.
+when available. In Studio's **App access**, choose the intended **App to check**; **Use endpoint**
+carries that App and its approved subscription into the client examples. Ready access requires an
+approved subscription, an active App and a known active credential. Missing or failed App evidence
+is shown as unknown; choose **Retry App access**, **Review App credential** or **Review App access**
+as appropriate. An explicitly selected unavailable App stays unknown even if another App is usable.
 
 Each operation is a separate example. Before running Produce, save a JSON value satisfying the
 attached contract as `payload.json`; no generic business payload is assumed to satisfy arbitrary
-schemas. Supply the approved App API key privately. Node uses built-in fetch (18+) for raw SSE;
-reconnect/checkpoint handling remains the client's responsibility.
+schemas. Supply the approved App API key privately. Node 18+ and Python 3.9+ standard-library examples
+check HTTP status and content type, distinguish named terminal quota events from records, and handle
+Base64 values and tombstones. Node uses a 60-second total request limit; Python uses a 60-second
+socket timeout. Neither reconnects automatically. Replace example printing with your durable,
+idempotent processing before using the examples for business work. The cURL example is raw inspection only and does not create checkpoints.
+
+Node and Python SSE/long-poll examples save `processed-offsets.json` only after successful processing, with
+next offsets equal to processed offsets plus one. The file is scoped to the endpoint URL, tenant,
+fleet and subscription. The separate Commit example requires an existing matching checkpoint and checks broker
+acknowledgement (`ok: true`); it does not discard the checkpoint file. Node examples refuse offsets outside JavaScript's safe
+integer range. An explicit `WASL_LAST_EVENT_ID` can resume one successfully processed partition;
+it is not a complete checkpoint for a multi-partition topic. Lost responses or a multi-partition
+recovery may require operator reconciliation/reset. See [consume and commit semantics](/api-reference/event/consume).
+
+Portal contract-loading failures show a stage-specific error and **Retry**; an endpoint-not-found
+result is distinct. Retry after correcting access or connectivity while retaining the selected
+endpoint context.
 
 ## Studio round-trip setup
 

@@ -7,7 +7,8 @@ icon: "diagram-project"
 Wasl can run one data-plane process without Redis. When multiple replicas share traffic, set
 `GATEWAY_CLUSTER_MODE=true` on every node and provide reachable Redis. Cluster mode is an explicit
 claim that shared rate-limit, quota, circuit-breaker, and cache state is available; a node that
-cannot reach Redis refuses to start.
+cannot reach Redis refuses to start. This does not override component-specific placement limits:
+the bundled Event and MCP Helm deployments each require one replica with autoscaling disabled.
 
 ## Rollout checklist
 
@@ -54,7 +55,12 @@ profile and workload before production rollout.
 
 ## Event Gateway handoff
 
-Event produce supports active/active nodes. Consume remains active/passive per subscription
+The bundled Event Helm chart uses one replica and `Recreate` upgrades, with an availability gap.
+It rejects additional replicas and HPA even when Redis is configured. Recreate does not provide
+distributed fencing or guarantee safe ownership during manual Pod replacement or network partitions.
+Retain checkpoints and verify consume/commit after an upgrade; see [Kubernetes placement](/operations/kubernetes#add-runtimes-and-replicas-deliberately).
+
+Separately operated, qualified Event produce topologies support active/active nodes. Consume remains active/passive per subscription
 consumer group: a node-local buffer and HTTP reader are not shared through Redis. Keep a
 subscription's SSE, long-poll and commits on its intended owner, and close that owner's session
 before routing to a replacement. Warming a passive consumer can join the Kafka group and change

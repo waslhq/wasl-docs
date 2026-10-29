@@ -86,6 +86,22 @@ and wait past the next-fire time. Confirm the recorded job has `source: schedule
 `sourceRef` schedule ID, fleet, concrete admitted revision and expected result. Check the schedule's
 last automatic job as well as the job inventory; previewing a time or seeing a deployed row is insufficient.
 
+An admission failure, such as an unavailable bundle target, shows **Admission delayed** under
+**Next fire**, a bounded reason and **Retry from** time. No job has been admitted for that failed
+occurrence. The original due occurrence is retained, and automatic admission waits 60 seconds
+before becoming eligible again; another failure starts another 60-second delay. This lets other
+due work progress instead of repeatedly filling the batch with the same invalid targets. The retry
+time is eligibility, not a promised start time or a tenant fairness guarantee. A successful retry
+admits one retained occurrence, then computes the next cron time from the current scheduler time;
+it does not backfill every boundary missed while admission was failing.
+
+Repair the target or invalid schedule, then refresh and verify the admitted job. Saving configuration
+or changing fleet placement clears the delay; a successful automatic fire or overlap skip also
+clears it. A stale failure result cannot overwrite a newer edit, placement or successful fire.
+The schedule API exposes `admissionFailureCode` (`target_unavailable`, `invalid_schedule` or
+`admission_failed`) and `admissionRetryAt` when this state is present. **Run now** remains a separate
+manual submission and does not prove automatic recovery.
+
 For a controlled failure test, use a read-only synthetic dependency. Pause automatic runs after the
 failed occurrence so additional jobs do not accumulate, then inspect its terminal state and trace.
 Repair the dependency before **Replay**. Verify the replacement job succeeds with the original
@@ -165,8 +181,10 @@ does not bypass this requirement. Keyed public jobs remain scoped to the admitti
 
 Use Studio job inspection or authenticated `GET /jobs/{jobId}` on the Worker consumer endpoint.
 `POST /jobs/{jobId}/cancel` requests cancellation. Poll to a terminal state rather than treating
-HTTP acceptance as completion. Running work cooperates; cancellation cannot reverse a backend side
-effect. Check the downstream record before deciding to compensate or replay.
+HTTP acceptance as completion. An acknowledged cancellation cannot be undone by a concurrently
+failing attempt scheduling a retry. Running work cooperates; cancellation cannot reverse a backend
+side effect. An observed typed unknown write remains visible on a cancelled job. Reconcile the
+downstream record before deciding on replacement work; cancelled jobs are not eligible for DLQ replay.
 
 ## Recover a dead-lettered job
 

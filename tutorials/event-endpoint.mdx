@@ -123,7 +123,11 @@ a partial batch before a quota rejection; SSE reports exhaustion and closes. See
    healthy Event fleet and save placement.
 3. Reopen deployments and verify the fleet is listed. Keep its slug with your connection details.
 
-Publication and placement are separate. Later edits to this published definition affect every current placement after refresh; review the affected fleets before applying a traffic change. There is no pinned Event revision or automatic rollback. A published endpoint with no placement returns
+Publication and placement are separate. Later edits to this published definition affect every
+current placement after refresh; review the affected fleets before applying a traffic change.
+There is no pinned Event revision or automatic rollback. A concurrent save or publication change
+can reject your edit with `409 event_endpoint_changed`: preserve your intended values, reopen the
+latest configuration and compare before applying again. A published endpoint with no placement returns
 `404 endpoint_not_deployed`. In this managed configuration, a request to the deployed route with
 no key should return `401`, which verifies that routing reaches the protected endpoint.
 
@@ -201,10 +205,12 @@ your first demonstration record outside its starting position. Establish the con
 send a new event. Do not assume historical replay from the beginning.
 
 Studio **Use endpoint** and Portal **Producer / consumer** now select deployed fleets and include
-`X-Tenant-ID` and `X-Fleet` in each example. Portal can fill your approved Event subscription ID;
-Studio retains that placeholder. For generated Produce examples, save the contract-valid JSON
-below as `payload.json`. Select an operation separately before copying. See
-[routing](/concepts/fleets-tenancy) if local hostnames fail.
+`X-Tenant-ID` and `X-Fleet` in each example. Portal can fill your owned approved Event subscription
+ID. In Studio **App access**, select the intended **App to check**, then choose **Use endpoint**
+after its access is ready; the client examples carry that App's approved subscription. Missing App
+or credential evidence is unknown, not ready: use **Retry App access** or review the App.
+For generated Produce examples, save the contract-valid JSON below as `payload.json`. Select an
+operation separately before copying. See [routing](/concepts/fleets-tenancy) if local hostnames fail.
 
 ## 7. Produce and read a record
 
@@ -248,9 +254,15 @@ curl --silent --show-error --include \
 ```
 
 Expect `ok: true`. Do not copy offset 43 blindly or commit unprocessed records. Keep partition
-checkpoints independently. SSE emits an `id`; on reconnect send that last successfully processed
-ID in `Last-Event-ID`. It is not a complete multi-partition checkpoint. See the
-[consume reference](/api-reference/event/consume) for the format and commit failures.
+checkpoints independently. The generated Node/Python consumers save processed next offsets in
+`processed-offsets.json`; their separate Commit example requires that matching file and checks
+broker acknowledgement. The cURL inspection examples do not create it. Replace sample printing
+with durable processing before using these examples for business work.
+
+SSE emits an `id`; on reconnect send that last successfully processed ID in `Last-Event-ID`. It is
+not a complete multi-partition checkpoint. See the [consume reference](/api-reference/event/consume)
+for the format and commit failures, and [generated-client limits](/gateways/event#generated-clients)
+for timeouts, terminal quota events and explicit reconnect behavior.
 
 On the same runtime node, a new SSE request replaces the old reader before seeking to your
 checkpoint; the old stream may emit `:replaced` and close. Overlapping long-polls return

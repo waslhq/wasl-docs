@@ -91,7 +91,9 @@ For a product change or a public-doc correction:
    runtime catalog, review its defaults against implementation, and run `npm run generate:policies`.
 4. After semantic review, explicitly record it with
    `npm run check:implementation -- --record-review --profile canvas --reason "Describe the reviewed change" --wasl-root /path/to/wasl`.
-   Use the relevant profile from the manifest; `--all` is for a complete section audit.
+   Use the relevant profile from the manifest. Repeat `--profile` for a change spanning several
+   reviewed profiles so their page digests and fingerprints are recorded atomically; `--all` is
+   for a complete section audit.
 5. Run `npm test`, `npm run check:implementation -- --wasl-root /path/to/wasl`, and
    `npm run test:site`. Verify the changed journeys in a browser. Use a prefixed build when routing
    or search changed. Add every new public page to the manifest with its source profiles before

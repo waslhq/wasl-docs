@@ -20,6 +20,14 @@ schedules, listener fan-out, and dead-letter queue (DLQ) handling.
   The job input passed to the Flow's `input` binding.
 </ParamField>
 
+<ParamField body="scheduledAt" type="string | integer | null">
+  Omit or use `null` for immediate eligibility. Otherwise supply an ISO timestamp with an explicit
+  UTC offset, or an integral epoch-millisecond number. The normalized instant must be between
+  `0001-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z`. A valid past timestamp is immediately
+  eligible. Invalid dates, fractional numbers, unsupported types and out-of-range values return
+  `400` before creating a job or idempotency receipt; an invalid request does not consume its key.
+</ParamField>
+
 ## Headers
 
 <ParamField header="Authorization" type="string" required>
@@ -73,6 +81,7 @@ curl -s -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8093/jobs" \
 
 | Code | Meaning |
 | --- | --- |
+| `400` | Malformed input, including an invalid `scheduledAt`; no job or receipt is created. |
 | `401` | Missing or invalid App credential. |
 | `403` | Missing tenant identity or denied managed bundle/fleet entitlement. |
 | `409` | Replay is unavailable for the current job state. |
@@ -90,9 +99,12 @@ status or proof of upstream rollback. Reconcile before replay; see
   wait for the work.
 - See the [Worker guide](/gateways/worker) and [JDBC Worker tutorial](/tutorials/worker-jdbc).
 
-Cancellation is cooperative for work already running. A cancellation request does not roll back
-HTTP calls, database writes, or published events that completed before cancellation. Reconcile
-those effects before replaying a job.
+Cancellation is cooperative for work already running. Once cancellation is acknowledged for an
+active job, a concurrent attempt failure cannot schedule another automatic attempt. Poll for the
+terminal state. Cancellation does not roll back HTTP calls, database writes or published events.
+Observed typed unknown writes remain recorded even when the job finishes `CANCELLED`; inspect
+`outcomeUnknown` and `reconciliationRequired` and reconcile upstream. Cancelled jobs cannot be
+replayed through the DLQ endpoint. Review the outcome before submitting new business work.
 
 
 A graceful Worker drain returns unstarted leases without charging an attempt and preserves running
@@ -126,7 +138,12 @@ valid target. Keyed jobs and replacements are restricted to the submitting App/c
 public get/cancel/replay surface (another principal receives `404`). Unkeyed/legacy jobs retain
 existing target authorization. Studio retains tenant/RBAC operator access.
 
-Receipt and job are committed atomically. Receipts have no automatic expiry; routine job cleanup
+Receipt and job are committed atomically. New keyed admissions retain current target validation;
+unavailable validation fails closed without a partial job/receipt. If an admission response is lost,
+retry the same key and request content to resolve the retained result rather than allocating a new
+key. This does not remove database capacity limits or make external effects exactly once.
+
+Receipts have no automatic expiry; routine job cleanup
 preserves receipt/reconciliation chains. At 50,000 receipts per tenant, new keys receive `429`;
 existing keys remain usable. Retention changes require an operator procedure and end the retained
 key guarantee. Wasl stores hashes, not the raw key or a second payload copy. This protects job
@@ -231,10 +248,22 @@ Execution uses revision-pinned integration policies and the existing Worker retr
 Configure business schema validation explicitly. Admission deduplication does not guarantee
 exactly-once downstream effects after crashes or later Flow failures.
 
-After signing-key rotation, invalidate the provider cache where supported or reload/restart each
-affected Worker; environment changes require restart. Local qualification covers controlled
-rotation and rejection of old signatures after restart. External vault HA/TTL, multiple active
-keys, vendor signature adapters and production edge TLS remain separately qualified profiles.
+To set up the signing key, open **Operate → Configuration**, create a Secret, bind its value in the
+executing Worker fleet, and allow the exact `worker-source:<bundle>/<flow>` consumer. Deploy the
+Flow revision containing the `signingKey` binding. The inbound Portal App key is a separate
+credential; it does not grant access to the signing Secret. Existing installations must complete
+the reviewed configuration upgrade before serving these bindings; see [unified configuration](/security/secrets).
+
+For a managed Secret, update its fleet binding to rotate the key, then verify a fresh new-key
+signature succeeds and an old-key signature fails on every serving Worker. Managed binding
+rotation and exact grant revocation are rechecked on new requests without restarting Workers,
+including requests for retained event IDs. Coordinate sender cutover: this Preview does not offer
+a multi-key overlap window. Revoking the exact Secret grant blocks intake; restoring it can allow
+a retained receipt to be returned without executing its job again.
+
+External provider caching, availability and rotation behavior still require qualification for the
+selected provider profile. Environment-backed deployment configuration changes require restart.
+Vendor signature adapters and production edge TLS remain separate qualification boundaries.
 
 
 ## Verify from Studio

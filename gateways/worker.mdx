@@ -169,6 +169,10 @@ curl --silent --show-error --include "${WASL_WORKER_URL}/jobs" \
 **Expected:** `202` with `jobId` and `QUEUED`. Acceptance is not completion. Keep the ID and poll
 `GET /jobs/{jobId}` with the same credential.
 
+For delayed execution, add a valid `scheduledAt` timestamp. Omitted or `null` means immediate;
+a valid past time also becomes immediately eligible. Malformed dates are rejected before admission.
+See [accepted formats and bounds](/api-reference/worker/jobs#body).
+
 The target is a nested object. An unpinned target needs an active bundle deployment on the Worker
 fleet; otherwise submission returns `422 target_not_deployable` without enqueueing. A valid
 credential is checked for access to the target bundle. Managed access uses REST Product **bundle**
@@ -199,10 +203,18 @@ coordinates pickup; it does not make external writes exactly once. An interrupte
 leave an external side effect even if no successful result was recorded. Design downstream writes
 with a stable business idempotency key or reconciliation strategy.
 
+Cancellation remains cooperative for running work. Once cancellation is acknowledged for an active
+job, a concurrently failing attempt cannot put it back into the automatic retry queue. Poll the job
+for its terminal state. Cancellation does not undo a completed external write, and a typed unknown
+write observed while cancelling is retained for reconciliation even when the final state is
+`CANCELLED`. Cancelled jobs are not eligible for DLQ replay; verify the upstream outcome before
+submitting replacement business work.
+
 ## Recover an unknown HTTP write
 
 For an observed HTTP send IO failure/interruption on a method other than GET/HEAD/OPTIONS,
-`EXTERNAL_WRITE_OUTCOME_UNKNOWN` is terminal: the job enters DLQ without another automatic attempt.
+`EXTERNAL_WRITE_OUTCOME_UNKNOWN` prevents another automatic attempt. Without a pending cancellation,
+the job enters DLQ; with cancellation, it finishes cancelled and retains the observed uncertainty.
 `blocks.retry` also propagates it immediately. The backend may already have committed the operation.
 Inspect `lastError` and reconcile the business operation before a reviewed DLQ replay.
 
@@ -279,14 +291,27 @@ and [operational monitoring](/operations/analytics).
 
 `WORKER_DLQ_RETENTION_DAYS` defaults to **30** days and `WORKER_COMPLETED_RETENTION_DAYS` to **7** days;
 **0 disables** the corresponding cleanup. Negative or malformed retention values fail startup.
-`WORKER_DLQ_CLEANUP_BATCH` must be positive (default 500). Cleanup runs at most once per day
-per process, one bounded batch per job class. Restarting a process resets that daily gate.
+`WORKER_DLQ_CLEANUP_BATCH` must be positive (default 500, effective maximum 10,000). While eligible
+backlog remains, each scheduler tick deletes at most one batch from each enabled job class.
+After a class drains, it is checked again after 60 seconds. Failed cycles retry on the next tick.
+Cleanup depends on the Worker scheduler being enabled; there is no shared cleanup leader.
 
 Each cleanup is constrained to the registered Worker's exact fleet. Tenant-qualified fleets also
 constrain the tenant; a platform-shared fleet can contain jobs from participating tenants. A Worker
-cannot use cleanup to remove jobs from another fleet. Unknown-write dead letters, idempotency
-receipts and reconciliation/replay chains remain protected. Rehearse retention on disposable data
-with a verified backup/restore before enabling it for historical jobs.
+cannot use cleanup to remove jobs from another fleet. Unknown-write rows, idempotency receipts and
+reconciliation/replay chains remain protected. Cleanup selects the oldest eligible rows, skips
+rows another transaction holds, and uses bounded batches and query timeouts. Those limits do not
+establish production deletion throughput. Rehearse retention and recovery with your data volume
+before enabling it for historical jobs.
+
+The private control metrics expose `worker_retention_completed_` and `worker_retention_dlq_`
+series. `eligible_jobs` is exact through 10,000; `eligible_jobs_capped=1` marks a lower bound.
+`oldest_eligible_age_seconds` measures time since the oldest eligible job finished. Protected rows
+are excluded from both measures. Check `sample_available` and `sample_timestamp_seconds` before
+using them: backlog/age gauges are omitted before a successful sample or after a failed cycle.
+The last successful timestamp remains available to identify stale observations. `enabled=0`
+means cleanup is disabled, not that its backlog is empty. `deleted_total` and `cycle_errors_total`
+are process counters; fleet backlog observations overlap across replicas and must not be summed.
 
 Apply migration **120** explicitly before upgrading Worker **or Studio**. The existing Worker
 heartbeat publishes concurrency, in-flight jobs, picked/succeeded/failed counters and uptime.
@@ -322,7 +347,8 @@ See [the full API contract](/api-reference/worker/jobs#scoped-submission-idempot
 
 ## Review unknown writes in Studio
 
-Jobs and Dead Letter Queue offer **Review and replay** for persisted unknown write outcomes.
+Dead-lettered jobs with persisted unknown write outcomes offer **Review and replay** in Jobs and
+Dead Letter Queue. Cancelled jobs retain uncertainty evidence but are not eligible for that action.
 Verify either that the operation was not applied or that upstream deduplication protects replay,
 then provide a non-secret evidence reference. Wasl records your assertion, not its truth.
 Completed upstream work should be retained as evidence without replay. Unknown jobs cannot be
@@ -411,8 +437,8 @@ JavaScript step checkpoint, and it does not make HTTP plus DB plus Kafka a singl
 ## Signed webhook intake (Preview)
 
 Opt-in `POST /webhooks/{bundle}/{flow}` accepts signed JSON on the existing Worker port, using a
-Portal API key, current bundle/fleet entitlement, external HMAC secret reference and a five-minute
-timestamp window. The server selects the active revision and stores a scoped durable admission
+Portal API key, current bundle/fleet entitlement, a typed HMAC Secret binding with an exact
+consumer grant, and a five-minute timestamp window. The server selects the active revision and stores a scoped durable admission
 receipt. Concurrent duplicates reuse one job; changed bytes conflict. Deployed integration policies
 still govern execution before external effects. This Wasl profile requires both bearer and signature
 headers; vendor-native signatures and a separate webhook editor are outside the Preview.
