@@ -109,6 +109,22 @@ portal and discovery filters are preserved; conflicting tenant/portal returns ar
 AI/MCP/Event access-management links also retain the originating reference. Return URLs contain
 navigation metadata only, not request values or secrets.
 
+## Public REST connection setup
+
+The operator configures the selected API fleet's **public API Gateway URL** in Studio
+(`labels.apiGatewayUrl`), including HTTPS and any ingress prefix. References, on-page samples,
+downloaded SDKs, OpenAPI exports and the REST tester use this public connection descriptor.
+Samples send `X-Tenant-ID` and `X-Fleet`; preserve those routing headers through ingress.
+An internal tenant ID is not converted into a hostname. Missing or invalid configuration leaves
+connection unavailable. Explicitly configure a localhost URL only for local development.
+
+To enable the REST tester, the Portal operator must set `PORTAL_API_GATEWAY_ALLOWED_BASE_URLS`
+to the exact approved public bases, comma separated and including any path prefixes. The tester
+rejects an unapproved base before forwarding credentials and does not follow redirects or use an
+ambient proxy. `PORTAL_API_GATEWAY_BASE_URL` is not a public fallback. Verify a real call through
+the chosen ingress after setup. The shipped tester pins validated DNS answers at connection time;
+operator-approved private gateways remain supported. This does not certify network isolation.
+
 ## Consumer onboarding
 
 Use a Portal developer account to sign in. Studio accounts and tenant roles are separate: Studio
