@@ -70,7 +70,11 @@ the gateway creates a request bound to the agent, server, tool, and exact argume
 for up to `MCP_APPROVAL_HOLD_MS` (default 30,000 ms). An operator with write access opens
 **Navigation → Design → MCP governance → Approvals → Review**, checks the consumer, server, tool
 and redacted arguments, then selects **Approve once** or **Reject**. Approved calls consume
-approval once before dispatch.
+approval once before dispatch. After a wait, the gateway rereads stop state without the ordinary
+five-second cache and rechecks current grants, policy access and the tool/egress definition before
+consuming approval and dispatching. Revocation or unavailable stop-state storage denies execution;
+a successful authoritative read may clear a stop. This point-in-time check does not cancel work
+already dispatched.
 
 If the decision is still pending, the result has `_meta.status: "approval_pending"` and
 `_meta.waslApprovalId`; this is not a completed business operation even when `isError` is false.
@@ -79,8 +83,9 @@ Without the approval store wired, an approval-required tool fails closed. For lo
 use a Worker binding and a separately designed review workflow rather than holding an HTTP call
 indefinitely.
 
-Studio labels pending results **Awaiting approval** and links to the existing review without
-automatically approving or retrying. External catalog approval is a separate operation: review the
+Studio and Portal label pending results **Awaiting approval** and state that the tool has not
+executed. Portal displays the approval reference; Studio links to the existing review. Neither
+automatically approves or retries. External catalog approval is a separate operation: review the
 before/after definitions and approve that exact observed version. A newer observation requires a
 new review; legacy records without an approved baseline remain explicitly unknown.
 

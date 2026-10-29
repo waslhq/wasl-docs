@@ -65,7 +65,7 @@ links and the required session-scoped back-channel profile. Required ACR is requ
 ID-token claim and checked against the signed value. Apply migrations 109 and 110 before Studio
 upgrade even when SSO is disabled. The first 110 upgrade invalidates legacy untracked SSO credentials.
 
-## Studio audit journal
+## Studio and MCP audit journals
 
 | Variable | Default and purpose |
 | --- | --- |
@@ -78,6 +78,13 @@ upgrade even when SSO is disabled. The first 110 upgrade invalidates legacy untr
 
 Restart Studio after changing these settings. Replay requires migration 107 and chain-v1; storage
 limits never evict unresolved evidence. Read [audit delivery and recovery](/security/audit-incident).
+
+MCP Gateway uses the same bounds under the `MCP_AUDIT_` prefix: `MCP_AUDIT_SPOOL_DIR`,
+`MCP_AUDIT_SPOOL_MAX_BYTES`, `MCP_AUDIT_SPOOL_MAX_EVENT_BYTES`, `MCP_AUDIT_SPOOL_MAX_FILES`,
+`MCP_AUDIT_REPLAY_INTERVAL_SECONDS` and `MCP_AUDIT_REPLAY_BATCH_SIZE`. Its default directory is
+`$WASL_DATA_ROOT/mcp-audit-spool` (or `data/mcp-audit-spool`). Keep the directory private and unique
+to the process. `WASL_MCP_AUDIT_DB_POOL_SIZE` defaults to `2`. Existing migration 107 and chain-v1
+are required for database replay; this adds no new schema migration.
 
 ## AI, MCP, and transport
 
@@ -97,6 +104,7 @@ limits never evict unresolved evidence. Read [audit delivery and recovery](/secu
 | `WASL_AI_CANARY_MODEL` / `WASL_AI_CANARY_SAMPLE_RATE` | Candidate model and fraction for buffered, tool-free canary traffic; disabled by default. |
 | `WASL_AI_AUTO_PROMOTE_ENABLED` / `WASL_AI_AUTO_PROMOTE_TENANT` | Opt into feedback-driven canary promotion for one tenant; protect feedback and coordinate replicas. |
 | `WASL_AI_AUTO_PROMOTE_*` | Promotion interval, window, minimum samples, step, and maximum fraction. |
+| `MCP_ALLOWED_ORIGINS` | Exact HTTP(S) browser origins, comma-separated, without paths or wildcards. Empty denies every presented Origin with 403 on served and egress MCP. Clients without Origin remain allowed. |
 | `MCP_APPROVAL_HOLD_MS` | Bounded wait for per-call human approval; default 30,000 ms. |
 | `MCP_APPROVAL_STUDIO_URL` | Operator-facing Studio URL used in approval links. |
 | `FLOW_EXECUTION_TIMEOUT_MS` | Invocation wall-clock ceiling for Flow JS, modules, and Canvas plans. |

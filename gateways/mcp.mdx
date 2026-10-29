@@ -216,6 +216,25 @@ Pending approval is not execution success. The shipped MCP Helm chart currently 
 replica and no HPA, despite the stateless served transport; see [clustering](/operations/clustering).
 
 
+## Browser origins and service measurements
+
+Configure `MCP_ALLOWED_ORIGINS` with exact browser origins such as `https://agents.example.com`,
+without paths or wildcards. Empty configuration denies every presented Origin on served and
+controlled-egress MCP endpoints. Clients that omit Origin remain supported; authorization still
+applies. Configure external ingress CORS separately where required.
+
+The private control metrics include `mcp_http_requests_total` by surface, bounded method and HTTP
+status class. Use the served surface for non-5xx availability; tool errors and denials remain
+separate. `mcp_gateway_duration_seconds` histograms exclude downstream dispatch and synchronous
+approval polling sleep. `mcp_downstream_duration_seconds` and `mcp_approval_duration_seconds` expose
+those phases separately. Approval storage and access checks remain gateway work. The handler
+measurement excludes ingress/router queues and socket transfer; asynchronous human time between
+requests is not measured. Legacy egress GET timing ends when its upstream stream is acquired.
+
+Attach a trusted fleet label to scrape targets. The packaged MCP dashboard and alert rules use
+per-fleet availability and per-method p95/p99; the older unlabeled summary cannot calculate these
+quantiles. Metrics enable measurement, and do not constitute a capacity, HA or production SLO qualification.
+
 ## Invoke from Portal
 
 The [Portal MCP tool explorer](/publish/portal#mcp-tool-explorer) provides bounded live discovery, schema-based argument fields, explicit invocation, structured/text result inspection and personal parameterized templates. It uses the existing backend proxy and gateway authorization. Catalog visibility alone does not grant invocation rights. This embedded client targets WASL's served stateless revision; it is not a general external-server client.
