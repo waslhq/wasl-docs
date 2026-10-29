@@ -611,3 +611,16 @@ revision 2 on both runtimes. Raw array versus Worker result.value is preserved. 
 replay deliberately fails again on revision 1; it is not claimed as a recovered job. Shared local files,
 loopback PostgreSQL, read-only SQL and explicit runtime restart bound the evidence. No runtime source
 changed and no implementation fingerprints were reset for this documentation follow-up.
+
+
+### 2026-10-29 — AI/MCP P2 correctness and measurable SLOs
+
+Reviewed the serving-fleet catalog descriptor, safe MCP sample generation, OpenAI Decisions answer
+validation and metered withholding, exact Origin policy, and MCP request/phase instrumentation.
+Updated api-reference/ai/responses, api-reference/mcp/served-tools, gateways/mcp, publish/portal,
+reference/environment and release-notes. Reviewed mapped platform, publication, AI, MCP and Portal
+workflow pages: other runtime ports, authentication credentials, source-fleet execution, Products/
+Apps/Plans, Preview and one-replica Helm limits are unchanged. New origin enforcement and measured
+latency boundaries are explicit. No real provider or production SLO claim is added.
+
+P2 documentation follow-up: reviewed setup/install and command-line MCP quickstart, environment settings, and log/alert boundaries. Added the browser-origin setup note and a link to per-fleet MCP phase metrics. General install, port, identity and structured log-export contracts are unchanged.

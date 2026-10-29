@@ -41,14 +41,14 @@ not confirmed broker rejection. The event may still arrive; reconcile applicatio
 
 ## Audit delivery and recovery
 
-DB-backed Studio journals audit events on a private local persistent volume before database delivery.
+DB-backed Studio and MCP Gateway journal audit events on a private local persistent volume before database delivery.
 The existing per-tenant audit hash chain and a unique event receipt commit together; replay after a
 lost acknowledgement or process restart does not create another row while that receipt is retained.
 Recovered rows preserve actor, tenant, details and the original UTC occurrence time.
 
-Apply migration `107_control_audit_replay.sql` before Studio rollout, using the explicit
+Apply migration `107_control_audit_replay.sql` before Studio or MCP Gateway rollout, using the explicit
 [migration workflow](/operations/database). Chain-v1 is also required. Missing prerequisites leave
-new events pending in the journal. Normal pooled Studio automatically retries bounded batches;
+new events pending in the journal. Normal pooled Studio and MCP Gateway automatically retry bounded batches;
 DB-free development boot retains its no-op writers.
 
 Configure `STUDIO_AUDIT_SPOOL_DIR` on a persistent volume owned by the Studio account. The default is
@@ -58,9 +58,16 @@ Pending, quarantined and incomplete records count against capacity and are never
 space. POSIX journal directories/files are owner-only. Protect the parent path, volume encryption
 and backups; checksums detect corruption but are not signatures.
 
+MCP Gateway uses its own `MCP_AUDIT_SPOOL_DIR` (default `$WASL_DATA_ROOT/mcp-audit-spool` or
+`data/mcp-audit-spool`) and `MCP_AUDIT_SPOOL_*` / `MCP_AUDIT_REPLAY_*` settings with the same bounds.
+Its dedicated audit database pool uses `WASL_MCP_AUDIT_DB_POOL_SIZE` (default two). Give each process
+its own persistent journal directory. Tool, approval, delegation and external catalog/drift events
+use this journal. MCP's internal `/control/metrics` exports the journal series; keep that port internal.
+
 On Studio `/metrics/audit`, monitor pending files, bytes, oldest age and quarantined files under
 `wasl_audit_spool_*`, plus `wasl_audit_database_failures_total`, `wasl_audit_spool_failures_total`,
-`wasl_audit_replayed_total` and `wasl_audit_dropped_total`. This audit-only scrape does not query the DB; the
+`wasl_audit_replayed_total`, `wasl_audit_database_only_total` and `wasl_audit_journal_dropped_total`.
+Studio also exposes the existing process-wide `wasl_audit_dropped_total` for best-effort writers. This audit-only scrape does not query the DB; the
 combined `/metrics` also includes audit signals but may wait for its runtime-inventory DB call. `wasl_audit_spool_readable=0` means backlog gauges are
 unavailable. Restrict metrics to the operator network and alert on any drop, unreadable or
 quarantined evidence, spool failures, backlog growth and nearing limits.
@@ -71,7 +78,7 @@ permanent SQL data errors and incomplete `.tmp` files need controlled manual rev
 or rewrite evidence to silence alerts. There is no repaired-record import command in this increment.
 
 Resolve pending/copy journal evidence before pruning corresponding DB receipts. If disk persistence
-fails, Studio attempts the existing DB-only write; if both fail, the user action retains its current
+fails, the journal service attempts a receipt/hash-chain-backed DB-only write; if both fail, the user action retains its current
 availability behavior and a drop is counted. A process can still die between an action and journal
 publication, and a lost volume requires backup recovery. This is recoverable delivery, not an atomic
 business-action/outbox or zero-loss guarantee. Network-filesystem locking, Windows ACLs, host/disk
