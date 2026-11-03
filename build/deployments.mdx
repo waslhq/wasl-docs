@@ -404,3 +404,19 @@ unknown outcomes and no automatic retries follow the repository client rules abo
 
 Use [testing and debugging](/build/testing-debugging) to qualify the candidate, then complete the
 [HTTP API tutorial](/tutorials/http-api) and [consumer publication](/publish/products-plans).
+
+## Shared Policy Set deployment
+
+In **Design → Policy Sets**, administrators choose **Deploy → fleet → version → Review deployment →
+Deploy**. Selecting an older version rolls back; **Undeploy** is rejected while active calls or deployed
+hooks depend on the set. Publication alone does not change execution. Named calls follow the fleet
+version, while earlier pinned imports keep their own versions and travel with Bundle artifacts.
+
+Dynamic calls/deployed hooks require `api.policy-set-deployments.db.v1`; hooks additionally require
+`api.fleet-hooks.db.v1`, while pinned imports retain `api.shared-policies.v1`. Apply migrations 129–131
+explicitly and upgrade/drain all eligible readers. Review is tied to the candidate and current fleet
+configuration; stale reviews, missing readers and incompatible consumers fail before commit.
+Bundle release scopes do not grant independent shared deployment, which is administrator-only.
+Existing cutover, source immutability and configuration grants remain separate boundaries.
+DB-less dynamic calls, streaming shared calls and instantaneous multi-replica convergence are not claimed.
+See [Policy Sets and hooks](/policies/shared-policies) for runtime consistency and operational limits.

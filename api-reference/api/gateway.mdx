@@ -90,3 +90,44 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
   the tenant/fleet hostname.
 - See the [API Gateway guide](/gateways/api) for API styles (Flow, direct proxy, mock,
   policy-wrapped) and the [verify checklist](/getting-started/verify) for failure classes.
+
+## Policy Set workspace lifecycle
+
+These Studio control-plane endpoints are tenant-session authenticated. They are distinct from
+Bundle-local `/api/policy-sets` resources. Apply migrations 129–131 before using the workspace.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/policy-set-library` | List sets, versions and supported shared policy types |
+| GET | `/api/policy-set-library/detail?name=Common&version=1` | Inspect draft, selected publication, placements, consumers and history |
+| PUT | `/api/policy-set-library?name=Common` | Save draft with tenant intent and edit generation |
+| POST | `/api/policy-set-library/publish?name=Common` | Publish the saved generation as the next immutable version |
+| POST | `/api/policy-set-library/preview?name=Common` | Review a candidate fleet placement |
+| POST | `/api/policy-set-library/deploy?name=Common` | Apply the reviewed placement; earlier version means rollback |
+
+Draft/publish writes require developer or administrator access. Fleet placement is administrator-only.
+Every write/preview body includes the selected `tenantId`. Draft bodies include `generation` and
+`document: {description, steps: [{name, config, when?}]}`. Policy `config` uses canonical policy fields
+and includes its `type`; the shared profile rejects credentials and external configuration references.
+Publish includes the saved draft generation. Published versions never change in place.
+
+Deployment preview includes `fleetId`, a positive published `version` and the last observed deployment
+`generation`. Preview returns `reviewToken`, current generation/version and checked Bundle placements.
+Apply sends these fields plus that token. For explicit removal use `undeploy: true`; active shared
+calls/hooks block removal. A 409 means stale draft, review or placement state; retain user input and
+reload/review current state before retrying. A 400 rejects unsupported or incompatible source; 403
+rejects role/tenant intent; storage/schema unavailability returns 503.
+
+Named calls use a native revision-local reference:
+
+```yaml
+name: shared-Common
+sharedPolicySet:
+  name: Common
+  stages: [proxy.request]
+policies: []
+```
+
+The same flow attachment format (`policy-sets/shared-Common.yaml`) calls the fleet's deployed version.
+Studio's **Save & attach** writes the reference and attachment atomically. Published snapshots and
+older pinned imports keep their previous lifecycle. See [Policy Sets and hooks](/policies/shared-policies).
