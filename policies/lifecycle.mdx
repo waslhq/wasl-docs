@@ -29,17 +29,10 @@ Decide the expected allow/deny behavior before selecting a policy type.
 
 ## 1. Create the definition
 
-<figure>
-  <a href="/images/studio/policies-workspace.jpg" aria-label="Open screenshot at full size: Policies workspace scoped to a draft bundle revision">
-    <img src="/images/studio/policies-workspace.jpg" alt="Policies workspace scoped to a draft bundle revision with a header policy and three configured references" width="1453" height="765" />
-  </a>
-  <figcaption>The Policies workspace keeps bundle and revision explicit. This undeployed synthetic example has API, Flow and policy-set references; the count does not prove runtime enforcement. Select the image to view it at full size.</figcaption>
-</figure>
+Open **Design → Bundles → Bundle → Develop** and select an editable revision. Use **+** beside
+**Policies** in the explorer, choose a type, name it and configure its fields. Local definitions stay
+in this Bundle revision. You can also create and attach a policy directly from a flow's **+** in one save.
 
-Open **Design → Policies**, select the **Bundle** and **Revision**, then choose **Create policy**
-on the **Policies** tab. Search the type picker, choose a type, name it, and configure its fields.
-Bundle Overview and explorer policy links open this same scoped workspace. Definitions remain
-owned by that bundle revision; this is not a tenant-wide reusable policy registry.
 For a request body limit, save a definition such as `request-size`:
 
 ```yaml
@@ -55,32 +48,22 @@ configuration should be fixed before attachment; an editor simulation is not run
 
 ## 2. Attach it at the right stage
 
-Open an API's **Policies** tab and choose **Attach** in the intended stage. Attach `request-size`
-at **Proxy Request** so the limit runs before Flow or backend work:
+Select a Proxy or Target endpoint in the explorer. The diagram shows Request and Response with
+PreFlow, conditional flows and PostFlow. Use **+** on the intended phase and choose an existing policy
+or configure a new one. **Save & attach** writes the definition and attachment together.
 
-```yaml
-policies:
-  - ref: policies/request-size.yaml
-    stage: proxy.request
-```
+Attach `request-size` to **Proxy Request → PreFlow** so the limit runs before backend work. Target
+request and response phases govern the selected Target's outbound exchange. Use the guided **Path and
+Verb** conditional flow when a policy should apply only to a matching resource and method.
 
-Use [the stage model](/policies/model) for the five canonical stages. Target-stage policies can
-select a bundle target/adapter alias:
-
-```yaml
-policies:
-  - ref: policies/backend-headers.yaml
-    stage: target.request
-    scope:
-      alias: orders-target
-```
-
-The alias is the name used by the integration, not a URL, hostname, or fleet name. A selector that
-matches no call does not prove protection. Verify a matching call and, when relevant, a nonmatching one.
+[The stage model](/policies/model) explains execution order and supported conditions. Flow JS and
+retained legacy API attachments keep their existing contracts; the native diagram does not silently
+convert them.
 
 ## 3. Reuse a Policy Set
 
-In the workspace’s **Policy sets** tab, choose **Create policy set** and create `request-baseline`. Add the authentication and size attachments. Apply
+For revision-local reuse, use **+** beside **Policy Sets** in the Bundle explorer and create
+`request-baseline`. Add the authentication and size attachments. Apply
 it as a bundle default for all APIs, or select it on particular APIs. A set can call another set:
 
 ```yaml
@@ -96,10 +79,13 @@ Both referenced policy files must exist. Nested `flow.callout` references are re
 missing sets, cycles, excessive nesting, and invalid attachments are rejected. Use nesting for a
 clear shared baseline, not to hide exceptions several levels away.
 
+For cross-Bundle reuse, open **Design → Policy Sets**, save a draft, publish a version, then deploy it
+to the destination fleet. In a Bundle phase's **+**, choose **Call shared Policy Set → Save & attach**.
+See [shared Policy Sets and hooks](/policies/shared-policies) for dependencies and support boundaries.
+
 ### Outbound Flow policies
 
-Choose **Flow policies** in the workspace, or **Flow tools → Flow policies** in a Flow editor. Select
-the Flow, choose policy sets, and attach ordered policies at **Target Request** or **Target Response**.
+Open the Flow in Bundle Develop, then **Tools → Outbound call policies**. Choose policy sets, and attach ordered policies at **Target Request** or **Target Response**.
 An attachment can cover **All outbound calls**, an **Exact alias**, an **Alias pattern**, or a
 **Connector type**. **Advanced · condition** adds a supported policy expression. Edit, reorder or
 remove the row, then **Save Flow policies**. The Advanced JSON view retains configurations that the
@@ -110,8 +96,8 @@ defaults. Review [Worker authoring](/gateways/worker#configure-outbound-flow-pol
 
 ## 4. Inspect the effective chain
 
-The API **Policies** view shows direct and inherited policies grouped by stage and target alias.
-Expand **Effective execution order** to review the resolved result. Check:
+Use the native endpoint diagram to inspect each phase and its attached policies. Retained API/Flow
+models also expose their resolved effective chains. Check:
 
 - authentication precedes any limit that needs a verified App identity;
 - response cache is listed last for clarity; its lookup is deferred until other request policies pass;
@@ -123,8 +109,8 @@ Expand **Effective execution order** to review the resolved result. Check:
 Studio's view uses the same resolved graph as validation. Read [merge and stage rules](/policies/model)
 when combining sets and direct attachments.
 
-The workspace’s **Configured references** lists consuming APIs, Flows and policy sets, including
-nested set references. It counts consumers rather than execution occurrences. A configured reference
+Configured references and the central Policy Set consumer inventory list source dependencies, including
+nested reuse. These count consumers rather than execution occurrences. A configured reference
 is not evidence that a branch ran, that an alias matched, or that deletion is safe. Server validation
 remains authoritative; failed reads do not appear as an “unused” zero.
 

@@ -1,6 +1,6 @@
 ---
 title: "Policy configuration reference"
-description: "Fields, Studio defaults, stages, dependencies, and JSON templates for all 25 built-in policy types."
+description: "Fields, Studio defaults, stages, dependencies, and JSON templates for all 47 built-in policy types."
 icon: "book-open"
 ---
 
@@ -26,7 +26,7 @@ Each example is a starting configuration, not proof of connectivity or a complet
 | [`quota`](#quota) | Long-term usage quota limits (daily, weekly, monthly) — Redis-backed in cluster mode |
 | [`cors`](#cors) | Configure cross-origin resource sharing policies |
 | [`ip.filter`](#ipfilter) | Whitelist or blacklist access based on client IP addresses |
-| [`security.request-validation`](#securityrequest-validation) | Validate requests against an OpenAPI 3.x spec before the flow executes. Returns RFC 7807 Problem JSON on failure. |
+| [`security.request-validation`](#securityrequest-validation) | Validate request or response messages against a revision-local OpenAPI specification. Response contract failures return a sanitized 502. |
 | [`security.sizelimit`](#securitysizelimit) | Limit the size of request payloads and headers |
 | [`security.threat-protection`](#securitythreat-protection) | Guard against JSON/XML bombs, SQL injection, and XSS attacks |
 | [`security.data-masking`](#securitydata-masking) | Redact sensitive data (credit cards, SSNs, emails) from bodies and traces |
@@ -39,6 +39,28 @@ Each example is a starting configuration, not proof of connectivity or a complet
 | [`traffic.spike-arrest`](#trafficspike-arrest) | Smooth burst traffic over time without using a fixed-window rate limit |
 | [`traffic.response-cache`](#trafficresponse-cache) | Cache complete 200 application responses with deployment isolation, Redis-backed sharing and memory fallback |
 | [`ai.guardrail`](#aiguardrail) | Request-side AI safety checks for prompt injection, secrets, PII, and policy-defined categories. |
+| [`message.extract`](#messageextract) | Read literal JSON keys/indexes, headers, path or query parameters into authored variables. |
+| [`message.assign`](#messageassign) | Set the payload, headers and response status, or modify the path, method and query sent to a target. |
+| [`message.check`](#messagecheck) | Require bounded business conditions; failure enters the API Errors rules. |
+| [`message.transform`](#messagetransform) | Use an existing mapping asset or the existing XML element-tree codec. |
+| [`traffic.cache-invalidate`](#trafficcache-invalidate) | Fence one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization. |
+| [`security.jwt-generate`](#securityjwt-generate) | Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity. |
+| [`security.jwt-decode`](#securityjwt-decode) | Decode compact signed tokens into unverified authored variables; does not establish identity. |
+| [`security.jws-generate`](#securityjws-generate) | Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity. |
+| [`security.jws-decode`](#securityjws-decode) | Decode compact signed tokens into unverified authored variables; does not establish identity. |
+| [`security.jws-verify`](#securityjws-verify) | Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity. |
+| [`security.hmac`](#securityhmac) | Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity. |
+| [`traffic.cache-lookup`](#trafficcache-lookup) | Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate. |
+| [`traffic.cache-populate`](#trafficcache-populate) | Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate. |
+| [`message.log`](#messagelog) | Log a static event with correlation and status through the configured runtime log sinks; no payload, arbitrary variables or credential capture. |
+| [`security.regex-protection`](#securityregex-protection) | Reject prohibited patterns using linear-time RE2/J over a bounded message source. Backreferences and look-around are unsupported. |
+| [`security.soap-validation`](#securitysoap-validation) | Validate a bounded SOAP 1.1/1.2 envelope with one body payload and optional standalone XSD. External DTDs, schema retrieval and WSDL resolution are forbidden. |
+| [`security.graphql`](#securitygraphql) | Validate one JSON GraphQL request against revision SDL. Enforces parser, depth, field count, variables, operation and introspection limits without executing resolvers. |
+| [`message.xslt`](#messagexslt) | Bounded standalone XSLT 1.0 mediation: one root template, no recursion, external resources, extension functions or nested loops. |
+| [`quota.reset`](#quotareset) | Refund 1–1000 units of the current authenticated principal’s referenced user quota after a successful response. Cannot reset global, header, query, IP or another principal’s quota. |
+| [`security.saml-generate`](#securitysaml-generate) | Signed SAML 2.0 bearer assertion mediation with a granted RS256 key, pinned issuer, audience and HTTPS recipient. No browser SSO or trusted principal assignment. |
+| [`security.saml-verify`](#securitysaml-verify) | Signed SAML 2.0 bearer assertion mediation with a granted RS256 key, pinned issuer, audience and HTTPS recipient. No browser SSO or trusted principal assignment. |
+| [`auth.basic-encode`](#authbasic-encode) | Send backend Basic credentials at this native Target Request step. The password stays in Secrets. |
 
 ## Compatibility aliases
 
@@ -60,7 +82,7 @@ Use canonical keys for new definitions. Compatibility wrappers and stages are do
 - `security.data-masking` changes data only where its hook executes. It cannot retract earlier trace events or logs.
 - `auth.mtls.enableRevocationCheck: true` is rejected; CRL/OCSP must be separately configured and tested at the TLS terminator.
 - `ai.guardrail` response behavior requires the AI response pipeline. A request-only hook does not provide post-response inspection.
-- No built-in type is offered at `post.client`. Use only stages declared for the type and verify the runtime supports that hook.
+- Only `message.log` is offered at `post.client`; it logs a static event after the response is committed. Other policies cannot execute there.
 
 ## `auth.basic`
 
@@ -474,24 +496,50 @@ Whitelist or blacklist access based on client IP addresses
 
 ## `security.request-validation`
 
-Validate requests against an OpenAPI 3.x spec before the flow executes. Returns RFC 7807 Problem JSON on failure.
+Validate request or response messages against a revision-local OpenAPI specification. Response contract failures return a sanitized 502.
 
-**Category:** Security. **Stages:** `proxy.request`, `target.request`.
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
 
 **Dependencies:** `bundle-resource`. **Counter/state scope:** none.
 
-**Failure/lifecycle behavior:** Rejects OpenAPI request violations when configured to reject; early rejection bypasses normal response policies.
+**Failure/lifecycle behavior:** Reject configured contract violations; response violations return sanitized 502 without upstream values.
 
 **Template inputs to supply:** `inlineSpec or specRef`.
 
+Additional stage restrictions:
+
+```json
+[
+  {
+    "field": "messageSource",
+    "equals": "response",
+    "allowedStages": [
+      "target.response",
+      "proxy.response"
+    ]
+  },
+  {
+    "field": "messageSource",
+    "notEquals": "response",
+    "allowedStages": [
+      "proxy.request",
+      "target.request"
+    ]
+  }
+]
+```
+
 | Field | Value type | Studio default | Requirement and use |
 |---|---|---|---|
+| `messageSource` | `string` | `request` | Optional or defaulted. Choices: request, response. |
+| `unmatchedOperation` | `string` | `reject` | Optional or defaulted. New policies reject uncovered operations. Existing policies without this option retain pass-through behavior. Choices: reject, allow. |
+| `pathMode` | `string` | `request` | Optional or defaulted. Choose the suffix when specification paths omit the native Proxy base path. Choices: request, proxy-suffix. |
 | `inlineSpec` | `string` | Not set | Optional or defaulted. Inline OpenAPI JSON or YAML text. Use specRef instead when the specification is stored in the bundle. |
 | `specRef` | `string` | Not set | Optional or defaulted. Path to the OpenAPI spec file relative to the bundle revision root (e.g. resources/openapi.yaml). Used when Inline Spec is empty. |
 | `validateQueryParams` | `boolean` | `true` | Optional or defaulted. Check required query params, types, and enum values against the spec. |
 | `validateHeaders` | `boolean` | `true` | Optional or defaulted. Check required headers declared in the spec. |
-| `validateBody` | `boolean` | `true` | Optional or defaulted. Validate the request body against the spec's requestBody schema (type, required fields, enum, format, min/max). |
-| `onValidationFailure` | `string` | `reject` | Optional or defaulted. What to do when the request violates the spec. Use Warn/Log for gradual rollout. Choices: reject, warn, log. |
+| `validateBody` | `boolean` | `true` | Optional or defaulted. Validate the supported JSON schema profile: types, required fields, enums, formats and size/numeric bounds. |
+| `onValidationFailure` | `string` | `reject` | Optional or defaulted. Reject violations, or observe them during a gradual rollout. Response rejection uses HTTP 502. Choices: reject, warn, log. |
 | `failureStatus` | `integer` | `422` | Optional or defaulted. HTTP status code returned when the request is rejected (default: 422 Unprocessable Entity). |
 
 **Starting definition**
@@ -960,6 +1008,7 @@ Cache complete 200 application responses with deployment isolation, Redis-backed
 | `varyBy` | `string-or-array` | Not set | Optional or defaulted. Use header.&lt;name&gt;, query.&lt;name&gt;, body, path or method. Complete wire query identity is always included; configure additional response-changing headers explicitly. |
 | `cacheAuthenticated` | `boolean` | `false` | Optional or defaulted. Disabled by default for credentials or verified identities. Opt-in isolates credentials and principal identity; configure additional application header variation explicitly. |
 | `maxBodyBytes` | `integer` | `1048576` | Optional or defaulted. Responses larger than this are not cached. |
+| `cacheName` | `string` | Not set | Optional or defaulted. Optional tenant/fleet/bundle-scoped invalidation name. Requires an explicit Redis or single-process memory backend. |
 
 **Starting definition**
 
@@ -1018,6 +1067,730 @@ Request-side AI safety checks for prompt injection, secrets, PII, and policy-def
   "blockSecrets": true,
   "redact": true,
   "requireJsonOutput": false
+}
+```
+
+## `message.extract`
+
+Read literal JSON keys/indexes, headers, path or query parameters into authored variables.
+
+**Category:** Message. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Stops the normal chain on failure; API Errors rules may format it without changing status.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `fields` | `array` | `[&#123;"variable":"customerId","source":"query","name":"customerId","duplicates":"error","type":"string","missing":"error"&#125;]` | Form required. Literal path segments are strings or indexes. Defaults apply only to missing values; JSON null is preserved. |
+
+**Starting definition**
+
+```json
+{
+  "type": "message.extract",
+  "fields": [
+    {
+      "variable": "customerId",
+      "source": "query",
+      "name": "customerId",
+      "duplicates": "error",
+      "type": "string",
+      "missing": "error"
+    }
+  ]
+}
+```
+
+## `message.assign`
+
+Set the payload, headers and response status, or modify the path, method and query sent to a target.
+
+**Category:** Message. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Stops the normal chain on failure; API Errors rules may format it without changing status.
+
+**Template inputs to supply:** `operations`.
+
+Additional stage restrictions:
+
+```json
+[
+  {
+    "field": "statusCode",
+    "notEquals": null,
+    "allowedStages": [
+      "target.response",
+      "proxy.response"
+    ]
+  },
+  {
+    "field": "url",
+    "notEquals": null,
+    "allowedStages": [
+      "target.request"
+    ]
+  }
+]
+```
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `contentType` | `select` | `application/json` | Optional or defaulted. Choices: application/json, application/xml, text/xml, text/plain. |
+| `operations` | `array` | `[]` | Optional or defaulted. Replace, merge or edit JSON payload fields. |
+| `statusCode` | `integer` | Not set | Optional or defaulted. Response stages only. Existing error statuses cannot be changed. |
+| `headers` | `object` | Not set | Optional or defaulted. Set or remove request/response headers; values use literal or authored variable bindings. |
+| `url` | `object` | Not set | Optional or defaulted. Direct proxy target request only. Relative path, HTTP method and query changes keep the configured server and credentials. |
+
+**Starting definition**
+
+```json
+{
+  "type": "message.assign",
+  "contentType": "application/json",
+  "operations": [
+    {
+      "op": "merge",
+      "value": {
+        "literal": {
+          "source": "wasl"
+        }
+      }
+    }
+  ]
+}
+```
+
+## `message.check`
+
+Require bounded business conditions; failure enters the API Errors rules.
+
+**Category:** Message. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Stops the normal chain on failure; API Errors rules may format it without changing status.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `match` | `select` | `all` | Optional or defaulted. Choices: all, any. |
+| `conditions` | `array` | `[&#123;"variable":"customerId","operator":"notEmpty"&#125;]` | Form required. Use authored variables and literal comparisons. No expressions or network calls. |
+| `code` | `text` | `BUSINESS_CUSTOMER_REQUIRED` | Form required. Stable business code beginning BUSINESS_. |
+| `message` | `text` | `Customer identifier is required` | Form required. Literal public text; never include secrets. |
+| `statusCode` | `select` | `422` | Form required. Choices: 400, 404, 409, 422. |
+
+**Starting definition**
+
+```json
+{
+  "type": "message.check",
+  "match": "all",
+  "conditions": [
+    {
+      "variable": "customerId",
+      "operator": "notEmpty"
+    }
+  ],
+  "code": "BUSINESS_CUSTOMER_REQUIRED",
+  "message": "Customer identifier is required",
+  "statusCode": 422
+}
+```
+
+## `message.transform`
+
+Use an existing mapping asset or the existing XML element-tree codec.
+
+**Category:** Message. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Stops the normal chain on failure; API Errors rules may format it without changing status.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `operation` | `select` | `xml-to-json` | Form required. Choices: mapping, xml-to-json, json-to-xml. |
+| `mappingRef` | `text` | Not set | Optional or defaulted. For mapping only: resources/mappings/name.mapping.json in this revision. XML uses name/attributes/children trees; not arbitrary JSON. |
+
+**Starting definition**
+
+```json
+{
+  "type": "message.transform",
+  "operation": "xml-to-json"
+}
+```
+
+## `traffic.cache-invalidate`
+
+Fence one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization.
+
+**Category:** Traffic Management. **Stages:** `proxy.request`, `proxy.response`.
+
+**Dependencies:** `redis-optional`. **Counter/state scope:** Trusted tenant/fleet/bundle and exact cache name; no cross-tenant or global flush.
+
+**Failure/lifecycle behavior:** Redis unavailable: 503; no local fallback. Earlier fills are fenced. Requires authorization like any mutating endpoint.
+
+**Template inputs to supply:** `cacheName`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `cacheName` | `string` | Not set | Form required. |
+| `backend` | `string` | `redis` | Optional or defaulted. Choices: redis, memory. |
+| `cacheKind` | `string` | `response` | Optional or defaulted. Choices: response, value. |
+
+**Starting definition**
+
+```json
+{
+  "type": "traffic.cache-invalidate",
+  "cacheName": "orders",
+  "backend": "redis"
+}
+```
+
+## `security.jwt-generate`
+
+Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** `configuration-secret-grant`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** `key`, `issuer`, `audience`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `inputVariable` | `string` | `claims` | Optional or defaulted. |
+| `outputVariable` | `string` | `cryptoResult` | Optional or defaulted. |
+| `algorithm` | `string` | `HS256` | Optional or defaulted. Choices: HS256, RS256. |
+| `key` | `object` | Not set | Form required. Exactly &#123;"secret":"name"&#125;. HS256: base64 key of at least 32 bytes. RS256: PKCS8 private key for signing, X509 public key for verification. Grant the exact policy-key consumer in Configuration; no inline keys. |
+| `issuer` | `string` | Not set | Form required. |
+| `audience` | `string` | Not set | Form required. |
+| `expiresInSeconds` | `integer` | `300` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.jwt-generate",
+  "inputVariable": "claims",
+  "outputVariable": "cryptoResult",
+  "algorithm": "HS256",
+  "key": {
+    "secret": "partner.signing"
+  },
+  "issuer": "https://issuer.example",
+  "audience": "partner-api",
+  "expiresInSeconds": 300
+}
+```
+
+## `security.jwt-decode`
+
+Decode compact signed tokens into unverified authored variables; does not establish identity.
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `inputVariable` | `string` | `token` | Optional or defaulted. |
+| `outputVariable` | `string` | `cryptoResult` | Optional or defaulted. |
+| `tokenHeader` | `string` | `` | Optional or defaulted. Optional HTTP header instead of the input variable; Bearer is stripped. Decoded data is unverified and never authenticates a principal. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.jwt-decode",
+  "inputVariable": "token",
+  "outputVariable": "cryptoResult"
+}
+```
+
+## `security.jws-generate`
+
+Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** `configuration-secret-grant`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** `key`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `inputVariable` | `string` | `token` | Optional or defaulted. |
+| `outputVariable` | `string` | `cryptoResult` | Optional or defaulted. |
+| `algorithm` | `string` | `HS256` | Optional or defaulted. Choices: HS256, RS256. |
+| `key` | `object` | Not set | Form required. Exactly &#123;"secret":"name"&#125;. HS256: base64 key of at least 32 bytes. RS256: PKCS8 private key for signing, X509 public key for verification. Grant the exact policy-key consumer in Configuration; no inline keys. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.jws-generate",
+  "inputVariable": "token",
+  "outputVariable": "cryptoResult",
+  "algorithm": "HS256",
+  "key": {
+    "secret": "partner.signing"
+  }
+}
+```
+
+## `security.jws-decode`
+
+Decode compact signed tokens into unverified authored variables; does not establish identity.
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `inputVariable` | `string` | `token` | Optional or defaulted. |
+| `outputVariable` | `string` | `cryptoResult` | Optional or defaulted. |
+| `tokenHeader` | `string` | `` | Optional or defaulted. Optional HTTP header instead of the input variable; Bearer is stripped. Decoded data is unverified and never authenticates a principal. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.jws-decode",
+  "inputVariable": "token",
+  "outputVariable": "cryptoResult"
+}
+```
+
+## `security.jws-verify`
+
+Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** `configuration-secret-grant`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** `key`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `inputVariable` | `string` | `token` | Optional or defaulted. |
+| `outputVariable` | `string` | `cryptoResult` | Optional or defaulted. |
+| `algorithm` | `string` | `HS256` | Optional or defaulted. Choices: HS256, RS256. |
+| `key` | `object` | Not set | Form required. Exactly &#123;"secret":"name"&#125;. HS256: base64 key of at least 32 bytes. RS256: PKCS8 private key for signing, X509 public key for verification. Grant the exact policy-key consumer in Configuration; no inline keys. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.jws-verify",
+  "inputVariable": "token",
+  "outputVariable": "cryptoResult",
+  "algorithm": "HS256",
+  "key": {
+    "secret": "partner.signing"
+  }
+}
+```
+
+## `security.hmac`
+
+Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** `configuration-secret-grant`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** `key`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `inputVariable` | `string` | `token` | Optional or defaulted. |
+| `outputVariable` | `string` | `cryptoResult` | Optional or defaulted. |
+| `algorithm` | `string` | `HS256` | Optional or defaulted. Choices: HS256. |
+| `key` | `object` | Not set | Form required. Exactly &#123;"secret":"name"&#125;. HS256: base64 key of at least 32 bytes. RS256: PKCS8 private key for signing, X509 public key for verification. Grant the exact policy-key consumer in Configuration; no inline keys. |
+| `mode` | `string` | `generate` | Optional or defaulted. Choices: generate, verify. |
+| `expectedVariable` | `string` | `signature` | Optional or defaulted. Verification compares the base64url HMAC in constant time. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.hmac",
+  "inputVariable": "token",
+  "outputVariable": "cryptoResult",
+  "algorithm": "HS256",
+  "key": {
+    "secret": "partner.signing"
+  }
+}
+```
+
+## `traffic.cache-lookup`
+
+Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate.
+
+**Category:** Traffic Management. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** `redis-optional`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** `cacheName`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `cacheName` | `string` | Not set | Form required. |
+| `backend` | `string` | `redis` | Optional or defaulted. Choices: redis, memory. |
+| `scope` | `string` | `principal` | Optional or defaulted. Principal scope uses only the authenticated principal. Bundle scope explicitly shares values within the trusted tenant/fleet/bundle. Choices: principal, bundle. |
+| `keyVariable` | `string` | `cacheKey` | Optional or defaulted. |
+| `outputVariable` | `string` | `cachedValue` | Optional or defaulted. |
+| `hitVariable` | `string` | `cacheHit` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "traffic.cache-lookup",
+  "cacheName": "lookups",
+  "backend": "redis",
+  "scope": "principal",
+  "keyVariable": "cacheKey"
+}
+```
+
+## `traffic.cache-populate`
+
+Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate.
+
+**Category:** Traffic Management. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** `redis-optional`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** `cacheName`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `cacheName` | `string` | Not set | Form required. |
+| `backend` | `string` | `redis` | Optional or defaulted. Choices: redis, memory. |
+| `scope` | `string` | `principal` | Optional or defaulted. Principal scope uses only the authenticated principal. Bundle scope explicitly shares values within the trusted tenant/fleet/bundle. Choices: principal, bundle. |
+| `keyVariable` | `string` | `cacheKey` | Optional or defaulted. |
+| `valueVariable` | `string` | `cacheValue` | Optional or defaulted. |
+| `ttlSeconds` | `integer` | `300` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "traffic.cache-populate",
+  "cacheName": "lookups",
+  "backend": "redis",
+  "scope": "principal",
+  "keyVariable": "cacheKey"
+}
+```
+
+## `message.log`
+
+Log a static event with correlation and status through the configured runtime log sinks; no payload, arbitrary variables or credential capture.
+
+**Category:** Message. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`, `post.client`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `event` | `string` | `API_COMPLETED` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "message.log",
+  "event": "API_COMPLETED"
+}
+```
+
+## `security.regex-protection`
+
+Reject prohibited patterns using linear-time RE2/J over a bounded message source. Backreferences and look-around are unsupported.
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `source` | `string` | `body` | Optional or defaulted. Choices: body, header, query. |
+| `sourceName` | `string` | `` | Optional or defaulted. |
+| `patterns` | `array` | `["(?i)forbidden"]` | Form required. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.regex-protection",
+  "source": "body",
+  "patterns": [
+    "(?i)forbidden"
+  ]
+}
+```
+
+## `security.soap-validation`
+
+Validate a bounded SOAP 1.1/1.2 envelope with one body payload and optional standalone XSD. External DTDs, schema retrieval and WSDL resolution are forbidden.
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `schemaFile` | `string` | `` | Optional or defaulted. Optional standalone revision-local XSD relative to policies/, for example ../resources/schemas/order.xsd. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.soap-validation"
+}
+```
+
+## `security.graphql`
+
+Validate one JSON GraphQL request against revision SDL. Enforces parser, depth, field count, variables, operation and introspection limits without executing resolvers.
+
+**Category:** Security. **Stages:** `proxy.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** `schemaRef`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `schemaRef` | `string` | Not set | Form required. Revision-relative resource, for example resources/schemas/api.graphql. |
+| `maxDepth` | `integer` | `10` | Optional or defaulted. |
+| `maxFields` | `integer` | `100` | Optional or defaulted. |
+| `allowedOperations` | `array` | `["query"]` | Optional or defaulted. |
+| `allowIntrospection` | `boolean` | `false` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.graphql",
+  "schemaRef": "resources/schemas/api.graphql",
+  "maxDepth": 10,
+  "maxFields": 100,
+  "allowedOperations": [
+    "query"
+  ],
+  "allowIntrospection": false
+}
+```
+
+## `message.xslt`
+
+Bounded standalone XSLT 1.0 mediation: one root template, no recursion, external resources, extension functions or nested loops.
+
+**Category:** Message. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** `stylesheetRef`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `stylesheetRef` | `string` | Not set | Form required. Revision-relative standalone .xsl resource. One match="/" template; at most eight non-nested loops. |
+
+**Starting definition**
+
+```json
+{
+  "type": "message.xslt",
+  "stylesheetRef": "resources/stylesheets/response.xsl"
+}
+```
+
+## `quota.reset`
+
+Refund 1–1000 units of the current authenticated principal’s referenced user quota after a successful response. Cannot reset global, header, query, IP or another principal’s quota.
+
+**Category:** Rate Limiting. **Stages:** `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** `quotaRef`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `quotaRef` | `string` | Not set | Form required. |
+| `decrement` | `integer` | `1` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "quota.reset",
+  "quotaRef": "policies/user-quota.yaml",
+  "decrement": 1
+}
+```
+
+## `security.saml-generate`
+
+Signed SAML 2.0 bearer assertion mediation with a granted RS256 key, pinned issuer, audience and HTTPS recipient. No browser SSO or trusted principal assignment.
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** `configuration-secret-grant`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** `key`, `issuer`, `audience`, `recipient`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `algorithm` | `string` | `RS256` | Optional or defaulted. Choices: RS256. |
+| `key` | `object` | Not set | Form required. Exactly &#123;"secret":"name"&#125;. PKCS8 RSA private key for generation; X509 public key for verification. Explicit policy-key consumer grant required. |
+| `issuer` | `string` | Not set | Form required. |
+| `audience` | `string` | Not set | Form required. |
+| `recipient` | `string` | Not set | Form required. |
+| `expiresInSeconds` | `integer` | `300` | Optional or defaulted. |
+| `inputVariable` | `string` | `assertion` | Optional or defaulted. |
+| `outputVariable` | `string` | `samlResult` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.saml-generate",
+  "algorithm": "RS256",
+  "key": {
+    "secret": "partner.saml"
+  },
+  "issuer": "https://issuer.example",
+  "audience": "partner-api",
+  "recipient": "https://partner.example/assertion"
+}
+```
+
+## `security.saml-verify`
+
+Signed SAML 2.0 bearer assertion mediation with a granted RS256 key, pinned issuer, audience and HTTPS recipient. No browser SSO or trusted principal assignment.
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** `configuration-secret-grant`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** `key`, `issuer`, `audience`, `recipient`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `algorithm` | `string` | `RS256` | Optional or defaulted. Choices: RS256. |
+| `key` | `object` | Not set | Form required. Exactly &#123;"secret":"name"&#125;. PKCS8 RSA private key for generation; X509 public key for verification. Explicit policy-key consumer grant required. |
+| `issuer` | `string` | Not set | Form required. |
+| `audience` | `string` | Not set | Form required. |
+| `recipient` | `string` | Not set | Form required. |
+| `expiresInSeconds` | `integer` | `300` | Optional or defaulted. |
+| `inputVariable` | `string` | `assertion` | Optional or defaulted. |
+| `outputVariable` | `string` | `samlResult` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.saml-verify",
+  "algorithm": "RS256",
+  "key": {
+    "secret": "partner.saml"
+  },
+  "issuer": "https://issuer.example",
+  "audience": "partner-api",
+  "recipient": "https://partner.example/assertion"
+}
+```
+
+## `auth.basic-encode`
+
+Send backend Basic credentials at this native Target Request step. The password stays in Secrets.
+
+**Category:** Authentication. **Stages:** `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Missing, revoked or mismatched credential access fails before the backend is called.
+
+**Template inputs to supply:** `configuration-secret-grant`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `targetEndpoint` | `string` | Not set | Form required. The named TargetEndpoint this policy may authenticate. |
+| `username` | `object` | Not set | Form required. Select the name of the configured username Value. |
+| `password` | `object` | Not set | Form required. Select the password Secret name. Its exact consumer grant is required. |
+
+**Starting definition**
+
+```json
+{
+  "type": "auth.basic-encode",
+  "targetEndpoint": "backend",
+  "username": {
+    "config": "backend.username"
+  },
+  "password": {
+    "secret": "backend.password"
+  }
 }
 ```
 

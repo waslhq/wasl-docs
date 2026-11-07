@@ -1,10 +1,10 @@
 ---
 title: "Built-in policy catalog"
-description: "All 25 policy type keys with fields, examples, failures, and related guides"
+description: "All 46 policy type keys with fields, examples, failures, and related guides"
 icon: "list"
 ---
 
-This catalog explains the purpose and failure behavior of the 25 built-in policy types. Use the
+This catalog explains the purpose and failure behavior of the 46 built-in policy types. Use the
 [field-by-field reference](/policies/configuration-reference) for configuration defaults and supported stages,
 and the [configuration walkthrough](/policies/configuration) for a complete API. A policy's
 context attributes can be consumed by a gateway or another policy; a field named
@@ -44,6 +44,14 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 
 - **Common errors:** missing/malformed credentials or an inactive credential are `401`; missing tenant context is `500`; credential-store failure is `503`. A `403` can be produced later by a gateway entitlement check.
 - **Related guide:** [Authentication policies](/policies/authentication#api-key-and-basic-auth).
+
+### `auth.basic-encode`
+
+- **Purpose:** Generate outbound Basic authentication for a named native Target endpoint.
+- **Phase:** `target.request` only, in `apiModelVersion: 2` Bundles.
+- **Configuration:** `targetEndpoint`, `username: {config: backend.username}`, `password: {secret: backend.password}`. Configure fleet bindings and an exact revision/policy/Target Secret grant separately.
+- **Behavior:** The ordered policy occurrence creates a private transport Authorization overlay. Skipped/detached policies send no implicit target credential. Revoked or missing material fails closed; credentials are excluded from policy variables and trace/audit output.
+- **Boundary:** Inbound `auth.basic` still validates App credentials. Native Targets do not inherit legacy target-server authentication.
 
 ### `auth.jwt`
 
@@ -173,11 +181,12 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 
 ### `security.request-validation`
 
-- **Purpose:** Validate query parameters, headers, and body against an OpenAPI document selected for the operation.
-- **Phase/surface:** `proxy.request`; imported/API bundle operations.
-- **Essential fields:** `inlineSpec` or `specRef` (one required; inline wins), `validateQueryParams` (`true`), `validateHeaders` (`true`), `validateBody` (`true`), `onValidationFailure` (`reject`, `warn`, or `log`), and `failureStatus` (`422`).
-- **Minimal example:** `{"type":"security.request-validation","specRef":"resources/openapi.yaml","validateQueryParams":true,"validateHeaders":true,"validateBody":true,"onValidationFailure":"reject","failureStatus":422}`
-- **Common errors:** missing/unparseable spec fails setup; unmatched operation passes with context warning; rejected violations return RFC 7807 `REQUEST_VALIDATION_FAILED` (default `422`).
+- **Purpose:** Validate a request or buffered response against the supported OpenAPI schema profile.
+- **Phase:** Request mode uses `proxy.request`/`target.request`; response mode uses `proxy.response`/`target.response`.
+- **Fields:** `specRef` or `inlineSpec`, `messageSource` (`request` default), `unmatchedOperation` (`allow` if omitted; new Studio forms explicitly use `reject`), `pathMode` (`request` or native `proxy-suffix`), `validateHeaders`, `validateBody`, `validateQueryParams` and `onValidationFailure`. Request rejection uses `failureStatus` (400–499, default 422); response rejection is sanitized 502.
+- **Example:** `{"type":"security.request-validation","specRef":"resources/openapi.yaml","messageSource":"response","unmatchedOperation":"reject","pathMode":"proxy-suffix"}`
+- **Profile:** Response status exact/class/default, declared media type, required/typed headers, and type/enum/nullable/required/properties/items/length/count/numeric bounds with basic uuid/email formats. HEAD/204/304 skip body checks. Bodies are bounded to 1 MiB and schema depth to 64. Local references only; no full OpenAPI 3.1, composition, external reference or XML schema conformance claim.
+- **Compatibility:** Omitted new fields preserve request/full-path/unmatched-allow behavior. Explicit source/matching fields derive `api.openapi-validation.v2`; current eligible readers must advertise it. Suffix mode requires native host context and uses the original inbound path/method after backend URL modification.
 - **Related guide:** [OpenAPI import](/build/openapi-import).
 
 ### `security.threat-protection`
@@ -305,3 +314,239 @@ These two policies require a build containing the current development policy upd
 ## Next steps
 
 Use [policy model](/policies/model) to choose attachment scope, then follow the practical guide for [authentication](/policies/authentication), [limits](/policies/limits-resilience), [validation](/policies/validation-threat), or [AI](/policies/ai).
+
+
+## Message operations
+
+All four types support buffered HTTP proxy/target request and response stages. Target stages are
+HTTP-only: narrow to an HTTP alias or adapter type. Streamed APIs and post-client stages are
+rejected. Existing role/revision guards and API error-rule rollout gates apply. Authored variables
+are separate from tenant, principal, grants and transport state; they are not JS globals.
+
+### `message.extract`
+
+Read JSON literal key/index paths, a header, path capture or query parameter into a simple named
+variable. In Studio, use the guided extraction rows. Query extraction requires an explicit duplicate
+mode (`error`, `first`, `last`, `array`). Missing defaults do not replace JSON null. JSON preserves
+false/zero/null; string accepts non-null scalars, integer requires an exact signed 64-bit value,
+decimal is bounded, and boolean accepts only true/false. Invalid input returns
+`MESSAGE_EXTRACT_FAILED` (400); no source value is copied into the error.
+
+```json
+{"type":"message.extract","fields":[{"variable":"customerId","source":"query","name":"customerId","duplicates":"error","type":"string","missing":"default","default":""}]}
+```
+
+Literal paths such as `["customer.id",0]` never evaluate expressions. Extraction commits atomically.
+At most 64 variables and 64 KiB of UTF-8 data are retained. A proxy request snapshot reaches Flow
+and proxy response. Each target call gets an independent copy; its request variables reach only
+its own target response, never subsequent calls or the outer response.
+
+### `message.assign`
+
+Use guided operations to replace JSON, shallow-merge objects, set fields or remove fields. Every
+value has exactly one `literal` or `variable` tag. Parent containers and array indexes must exist;
+removing an array item shifts later indexes. Operations commit atomically. JSON supports these field operations; `application/xml`, `text/xml`
+and `text/plain` support a single whole string replacement without XML parsing. Headers can be set
+or removed in the same policy using literal/authored-variable bindings. Reserved transport headers
+are rejected. Direct-proxy target request policies can also change a relative path, method and query
+parameters on the configured backend; absolute paths/origin changes and traversal are rejected.
+Untouched duplicate query values are preserved. Header/URL and text/XML configuration require the
+specialist API Gateway capability; existing JSON-only support remains.
+
+```json
+{"type":"message.assign","contentType":"application/json","operations":[{"op":"replace","value":{"literal":{}}},{"op":"set","path":["customerId"],"value":{"variable":"customerId"}}]}
+```
+
+Optional `statusCode` (200–599) is response-only and cannot alter an existing error status. HEAD,
+204 and 304 remain bodyless on the wire. Failures return `MESSAGE_ASSIGN_FAILED` (400). No early
+success before authentication or Product/Plan checks is added.
+
+### `message.check`
+
+Check authored variables with `exists`, `notEmpty`, typed JSON `eq`/`neq`, or bounded decimal
+`gt`/`gte`/`lt`/`lte`. Choose all/any over at most 32 conditions. False raises a configured literal
+public message, `BUSINESS_` code and 400/404/409/422 status. API Errors can format that failure;
+they cannot turn it into success. Invalid comparisons return `MESSAGE_CHECK_FAILED` (400).
+
+```json
+{"type":"message.check","conditions":[{"variable":"customerId","operator":"notEmpty"}],"code":"BUSINESS_CUSTOMER_REQUIRED","message":"Customer identifier is required","statusCode":422}
+```
+
+### `message.transform`
+
+Choose a contained existing `resources/mappings/name.mapping.json` with `operation: mapping`, or
+choose `xml-to-json`/`json-to-xml` without a mapping reference. The host uses the same bounded mapping
+engine and XML element-tree codec as Flow/Canvas. Mapping definitions retain existing sandbox,
+schema, deadline and asset limits. XML JSON uses `name`, `attributes` and `children`; arbitrary
+business JSON is not an XML tree. DTDs/entities/external resolution, XPath, XSLT, canonicalization
+and a lossless round trip are unsupported.
+
+```json
+{"type":"message.transform","operation":"xml-to-json"}
+```
+
+Failure returns `MESSAGE_TRANSFORM_FAILED` (400); a host without transform support fails closed
+with `MESSAGE_TRANSFORM_UNAVAILABLE` (500). Message payloads/configuration are capped at 1 MiB UTF-8,
+JSON depth at 64 and paths at 32 segments; existing smaller runtime limits still apply.
+For HTTP enrichment, use Canvas REST API → Saved mapping → Response with governed targets. This
+release adds no HTTP callout policy or arbitrary script policy. Direct Flow tests bypass inbound
+API extraction/checks; supply the assigned JSON as Flow input when testing the Canvas separately.
+
+### `message.log`
+
+Log a static event with correlation and status through the configured runtime log sinks; no payload, arbitrary variables or credential capture.
+
+- **Normal:** Attach a static event at post.client and complete a real HTTP response.
+- **Negative:** Exercise a backend rejection and isolated runtime sink failure.
+- **Evidence and limits:** Inspect correlation/status/stage only; no payload capture, response mutation or transactional audit guarantee.
+- **Minimal example:** `{"type":"message.log","event":"API_COMPLETED"}`
+
+### `message.xslt`
+
+Bounded standalone XSLT 1.0 mediation: one root template, no recursion, external resources, extension functions or nested loops.
+
+- **Normal:** Transform XML with a standalone XSLT 1.0 root template.
+- **Negative:** Try recursion, nested loops, document/import/include/extensions or excessive output.
+- **Evidence and limits:** Inspect authoring rejection or XSLT_TRANSFORM_FAILED 400; external resources stay forbidden.
+- **Minimal example:** `{"type":"message.xslt","stylesheetRef":"resources/stylesheets/response.xsl"}`
+
+### `quota.reset`
+
+Refund 1–1000 units of the current authenticated principal’s referenced user quota after a successful response. Cannot reset global, header, query, IP or another principal’s quota.
+
+- **Normal:** Refund bounded units of the current authenticated user quota after a 2xx response.
+- **Negative:** Use a global quota, forged identity, failed response or another principal.
+- **Evidence and limits:** Counters floor at zero within current user-period identity; no cross-principal or financial refund.
+- **Minimal example:** `{"type":"quota.reset","quotaRef":"policies/user-quota.yaml","decrement":1}`
+
+### `security.graphql`
+
+Validate one JSON GraphQL request against revision SDL. Enforces parser, depth, field count, variables, operation and introspection limits without executing resolvers.
+
+- **Normal:** Validate one JSON query with correct variables against local SDL.
+- **Negative:** Use cycles, excessive aliases/depth/fields, invalid variables, subscription or disabled introspection.
+- **Evidence and limits:** Inspect GRAPHQL_VALIDATION_FAILED 400; no resolver or schema network call is executed.
+- **Minimal example:** `{"type":"security.graphql","schemaRef":"resources/schemas/api.graphql","maxDepth":10,"maxFields":100,"allowedOperations":["query"],"allowIntrospection":false}`
+
+### `security.hmac`
+
+Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+
+- **Normal:** Generate or verify HS256 over a bounded authored string.
+- **Negative:** Use a different expected signature, weak key, or revoked grant.
+- **Evidence and limits:** Verify constant-time comparison and 401 mismatch versus 503 denied material.
+- **Minimal example:** `{"type":"security.hmac","inputVariable":"token","outputVariable":"cryptoResult","algorithm":"HS256","key":{"secret":"partner.signing"}}`
+
+### `security.jws-decode`
+
+Decode compact signed tokens into unverified authored variables; does not establish identity.
+
+- **Normal:** Decode a compact JWS into unverified header and base64 payload.
+- **Negative:** Use malformed base64url, remote-key headers or alg-none.
+- **Evidence and limits:** Confirm unverified output and 400 rejection without changing trusted identity.
+- **Minimal example:** `{"type":"security.jws-decode","inputVariable":"token","outputVariable":"cryptoResult"}`
+
+### `security.jws-generate`
+
+Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+
+- **Normal:** Sign a bounded UTF-8 string with a granted HS256 or RS256 key.
+- **Negative:** Revoke the grant or omit the exact revision-local policy consumer.
+- **Evidence and limits:** Verify using the explicit corresponding key; denied material is 503.
+- **Minimal example:** `{"type":"security.jws-generate","inputVariable":"token","outputVariable":"cryptoResult","algorithm":"HS256","key":{"secret":"partner.signing"}}`
+
+### `security.jws-verify`
+
+Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+
+- **Normal:** Verify a signed JWS using an explicitly granted key and pinned algorithm.
+- **Negative:** Change payload/signature, use a wrong key or substitute the algorithm.
+- **Evidence and limits:** Inspect verified output only after success; invalid signature is 401, denied key is 503.
+- **Minimal example:** `{"type":"security.jws-verify","inputVariable":"token","outputVariable":"cryptoResult","algorithm":"HS256","key":{"secret":"partner.signing"}}`
+
+### `security.jwt-decode`
+
+Decode compact signed tokens into unverified authored variables; does not establish identity.
+
+- **Normal:** Decode a compact signed JWT into unverified authored variables.
+- **Negative:** Supply malformed, oversized or unsigned alg-none tokens.
+- **Evidence and limits:** Inspect unverified claims only; decode never authenticates and invalid input is 400.
+- **Minimal example:** `{"type":"security.jwt-decode","inputVariable":"token","outputVariable":"cryptoResult"}`
+
+### `security.jwt-generate`
+
+Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+
+- **Normal:** Issue a token from bounded claims using an explicitly granted key.
+- **Negative:** Try overriding issuer/expiry, then revoke the exact policy consumer.
+- **Evidence and limits:** Verify pinned issuer/audience/expiry; caller override is 400 and missing/denied key is 503.
+- **Minimal example:** `{"type":"security.jwt-generate","inputVariable":"claims","outputVariable":"cryptoResult","algorithm":"HS256","key":{"secret":"partner.signing"},"issuer":"https://issuer.example","audience":"partner-api","expiresInSeconds":300}`
+
+### `security.regex-protection`
+
+Reject prohibited patterns using linear-time RE2/J over a bounded message source. Backreferences and look-around are unsupported.
+
+- **Normal:** Send a bounded body/header/query value without any prohibited RE2 pattern.
+- **Negative:** Match a prohibited pattern, exceed input size, or author unsupported backreferences/look-around.
+- **Evidence and limits:** Inspect 400 matches, 413 oversize and authoring rejection for unsupported regex syntax.
+- **Minimal example:** `{"type":"security.regex-protection","source":"body","patterns":["(?i)forbidden"]}`
+
+### `security.saml-generate`
+
+Signed SAML 2.0 bearer assertion mediation with a granted RS256 key, pinned issuer, audience and HTTPS recipient. No browser SSO or trusted principal assignment.
+
+- **Normal:** Generate a signed bearer Assertion for the current authenticated principal.
+- **Negative:** Omit authentication, change required issuer/audience/recipient or revoke the key grant.
+- **Evidence and limits:** Verify root signature, short validity and pinned recipient; no browser SSO or Portal token is issued.
+- **Minimal example:** `{"type":"security.saml-generate","algorithm":"RS256","key":{"secret":"partner.saml"},"issuer":"https://issuer.example","audience":"partner-api","recipient":"https://partner.example/assertion"}`
+
+### `security.saml-verify`
+
+Signed SAML 2.0 bearer assertion mediation with a granted RS256 key, pinned issuer, audience and HTTPS recipient. No browser SSO or trusted principal assignment.
+
+- **Normal:** Verify one signed root Assertion using the explicit RSA public key.
+- **Negative:** Tamper, wrap the assertion, change audience/recipient, expire it or reference an external URI.
+- **Evidence and limits:** Assert 401 for invalid assertions; verified authored claims do not establish an authenticated principal.
+- **Minimal example:** `{"type":"security.saml-verify","algorithm":"RS256","key":{"secret":"partner.saml"},"issuer":"https://issuer.example","audience":"partner-api","recipient":"https://partner.example/assertion"}`
+
+### `security.soap-validation`
+
+Validate a bounded SOAP 1.1/1.2 envelope with one body payload and optional standalone XSD. External DTDs, schema retrieval and WSDL resolution are forbidden.
+
+- **Normal:** Validate a SOAP 1.1/1.2 envelope with one payload and optional standalone XSD.
+- **Negative:** Send duplicate Body/payload, invalid XSD data, external entities or excessive XML depth.
+- **Evidence and limits:** Inspect SOAP_VALIDATION_FAILED 400 and no external schema/entity retrieval.
+- **Minimal example:** `{"type":"security.soap-validation"}`
+
+### `traffic.cache-invalidate`
+
+Fence one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization.
+
+- **Normal:** Invalidate one named response cache or explicit cacheKind value namespace.
+- **Negative:** Race a previously admitted fill against invalidation or isolate Redis failure.
+- **Evidence and limits:** Stale fills cannot restore invalidated generations; unavailable invalidation is 503.
+- **Minimal example:** `{"type":"traffic.cache-invalidate","cacheName":"orders","backend":"redis"}`
+
+### `traffic.cache-lookup`
+
+Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate.
+
+- **Normal:** Read a populated bounded JSON value using the authenticated principal scope.
+- **Negative:** Change principal/tenant/fleet/bundle or look up a missing key.
+- **Evidence and limits:** A miss clears stale output and sets hit false; Redis outage is 503 with no local fallback.
+- **Minimal example:** `{"type":"traffic.cache-lookup","cacheName":"lookups","backend":"redis","scope":"principal","keyVariable":"cacheKey"}`
+
+### `traffic.cache-populate`
+
+Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate.
+
+- **Normal:** Populate a bounded JSON value with a 1–86400 second TTL and explicit backend.
+- **Negative:** Exceed value/key bounds or try memory mode in a clustered runtime.
+- **Evidence and limits:** Verify exact scope isolation, 400 invalid values and no cross-cache invalidation collision.
+- **Minimal example:** `{"type":"traffic.cache-populate","cacheName":"lookups","backend":"redis","scope":"principal","keyVariable":"cacheKey"}`
+
+## Specialist profile boundaries
+
+These sixteen new API Gateway types supplement the existing thirty. They implement bounded WASL profiles, not Apigee XML compatibility. Compact signatures support HS256/RS256; no JWE, ES or PSS profile. Decode never authenticates. SAML is bearer-Assertion mediation, not browser SSO or a replay store. GraphQL validates local SDL and one operation without resolvers. XSLT forbids recursion, external documents, variables/parameters and nested loops. Read the generated per-type fields and test both accepted and rejected traffic.
+
+Signing keys use exactly a typed Secret binding and an explicit consumer grant for the bundle/revision/policy file. Save the policy, find its declared `guard:` consumer in Configuration, and grant that consumer for the chosen fleet. Changing issuer, audience, recipient, expiry, variables or generation/verification mode changes the consumer purpose and requires a fresh grant. Copying a revision creates a distinct consumer; review and grant it separately. No inline keys or process fallback. JWT generation pins issuer/audience and expiry; it does not issue Portal access tokens. Specialist deployment derives `api.specialist-policies.v1` and requires the existing operator fence and fresh enrolled reader evidence. These v1 policies are API Gateway-only.

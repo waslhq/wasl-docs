@@ -77,7 +77,10 @@ publication changes a pinned import. The central workspace shows these consumers
 
 Open **Operate → Fleets & runtimes → tenant-owned API Gateway fleet → Policy hooks**.
 Administrators select one optional policy sequence at each position, then **Review changes → Apply
-hooks**. Select **Deployed version** to follow the independently deployed Policy Set by name, or an
+hooks**. The impact review is bound to the selected bindings, current hook generation, deployed Policy
+Set catalog and affected Bundle revisions. If any changes, apply returns 409 and requires a fresh
+review; the draft selections remain available. This is stale-state protection, not an independent
+release-approval workflow. Select **Deployed version** to follow the independently deployed Policy Set by name, or an
 explicit **Pinned version** to retain the earlier snapshot behavior.
 
 | Studio position | Execution |
@@ -101,7 +104,10 @@ The Gateway captures deployed sets and hooks in **one database statement** and u
 plan for the whole request. A deployment during an upstream call affects later requests, not the
 response half of the in-flight request. Per-process configuration caches refresh within one second.
 Expired configuration that cannot be loaded or validated rejects requests with 503; no indefinite
-stale or unhooked fallback is used. The process caches up to 32 fleet scopes, with bounded eviction.
+stale or unhooked fallback is used. The process caches up to 32 fleet scopes. Unchanged verified
+configuration reuses compiled plans; each plan caches at most 64 endpoint definitions and 8,192
+expanded policy steps. Registry reloads and changed hook/catalog generations produce fresh plans.
+Only configuration is cached: policy conditions and authentication still execute for each request.
 
 Authenticated heartbeats report hook generation/digest and the deployed-set catalog digest after
 request capture, with an observation timestamp. An idle reader can await observation. This is
@@ -152,3 +158,11 @@ readers remain an operator responsibility under the existing rollout fence.
 No production performance/SLO, multi-region certification or complete Apigee compatibility is
 implied. See the [deployment guide](/build/deployments) and
 [Bundles and APIs](/build/bundles-apis).
+
+## Authoring permissions
+
+Administrators can restrict independent draft saves and version publication through
+[Users → Authoring access](/security/tenant-rbac#resource-authoring-access). Local Policy Sets and
+pinned imports inherit their Bundle’s authoring restriction. Reading publications, fleet deployment
+and global hook administration keep their separate controls; publishing a version does not grant
+fleet deployment access. Apply migration 134 before using these restrictions.

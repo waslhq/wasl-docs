@@ -21,10 +21,36 @@ a durable Worker job. Searching a different correlation clears this launch conte
 
 ## Enable detailed capture
 
-For an API Gateway investigation, enable the API's tracing toggle in Studio, then make a fresh
-request. A controlled test request can also use `x-debug-session: true`. Super administrators can change
-global tracing configuration; prefer a narrow diagnostic session and turn it off after investigation.
-Sampling and telemetry privacy still apply. Minimal request metrics do not imply detailed body capture.
+For a native buffered HTTP API, open **Observability → Request traces → Start capture** as an
+administrator. Choose the deployed Bundle/fleet/revision, full public path, method (**All** supported),
+duration and request budget. Defaults are 2 minutes/10 requests per selected reader; maximums are
+10 minutes/25 per reader. Send ordinary matching API traffic, select **Refresh**, then open a recorded
+request. Its link shows only that capture's metadata in the existing trace viewer.
+
+The metadata profile records policy/phase, matched operation template, status and timing. It excludes
+payloads, headers, query/target URL values, SQL, arbitrary variables/context, client IP/user agent,
+exception text and stacks before event memory, storage or export. It does not provide a payload diff.
+Existing metrics, deliberate legacy tracing and external telemetry remain separate controls.
+
+Captures require migration **133**, database-backed readers, the reviewed rollout fence and fresh
+authenticated reader capability/build/process evidence. Each session freezes 1–32 reader processes;
+a restarted/new reader needs a new capture. Limits are 4 active sessions per tenant and 64 globally.
+The runtime refreshes configuration asynchronously with 1-second freshness; initial traffic may warm
+the cache without being captured. Stale/unavailable or saturated diagnostic configuration skips
+collection without changing business-request admission. Stop affects new admissions after refresh;
+in-flight requests can finish. Counts arrive with reader heartbeats and prove admission, not persisted
+or complete fleet-wide recording. Buffers/storage are best effort. Recorded metadata follows existing
+30-day observability retention and its periodic sweep. The 20 most recent sessions from the last
+30 days are listed. Session rows retain lifecycle metadata rather than payloads.
+
+This first profile covers native buffered request/policy/target events. Early router errors, streamed
+bodies, arbitrary Flow JS/Worker execution and post-client asynchronous completion remain outside
+it. Optional recording can be dropped; missing evidence does not prove a step did not execute.
+
+Public `x-debug-session` and `x-enable-trace` boolean headers cannot enable detail by default.
+Deliberate local development may set `WASL_TRACING_ALLOW_DEBUG_HEADERS=true` and restart; production
+always ignores that opt-in. Existing authenticated per-API/per-flow controls, sampling and super-admin
+global tracing retain their separate privacy and lifecycle behavior. They are not converted to sessions.
 
 A Studio Flow test captures its own design-time trace. It does not traverse the deployed Gateway and
 cannot prove the final deployed API exchange or a consumer's access.
@@ -142,6 +168,30 @@ Review content before copying it into a ticket or exporting it.
   </a>
   <figcaption>The inspector shows the recorded auth.apikey failure and its policy fields. Body not captured means the request payload is unavailable; older traces cannot recover uncaptured data. Select the image to view it at full size.</figcaption>
 </figure>
+
+## Inspect policy execution
+
+Open a policy event in Event Details or the inline Test trace. **Ran** means the policy was
+invoked; inspect its result and failure code to determine the outcome. **Skipped** records a
+condition or applicability decision. **Not reached** records an admitted chain occurrence after
+an earlier stop. Missing stages, target calls and older events remain unknown; an attachment
+diagram does not establish execution.
+
+The evidence shows the policy reference, effective attachment source, stage, occurrence ID,
+condition outcome, elapsed time and, for outbound calls, target-call ID when recorded. Repeated
+calls stay distinguishable. A source-load failure is **Not run**, separately from a policy failure.
+
+Change summaries collect only broad affected fields, such as `request.headers` or `response.body`.
+They never store before/after values or a full payload diff. Disabled tracing, sampling or privacy
+can prevent collection; error-only capture cannot reconstruct a missing before-image. The inspector
+shows disabled or truncated summaries explicitly. Policy configuration values are not included.
+
+**Inspect executed source · revision N** fetches the recorded tenant/bundle/revision policy file
+and compares its SHA-256 with the bytes loaded for that execution. Only a matching source is shown
+as verified, with a link to that revision. Missing or changed drafts, events without a source hash,
+and another tenant cannot silently open current source as executed evidence. The authoring link
+opens that revision's current workspace; it does not freeze later draft edits. This verification
+covers the policy file, not its external resources, fleet bindings or backend state.
 
 ## Inspect an adapter call
 

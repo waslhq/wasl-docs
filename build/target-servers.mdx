@@ -9,30 +9,77 @@ logical name; a fleet target server is the environment-specific endpoint and TLS
 it at runtime.
 
 Bundle target inspection remains available on a Sealed revision and to viewers.
-The centered dialog says **Inspect target**, shows saved configuration as readable facts and offers no save action. It waits for initialization before showing saved values. Fleet endpoints retain their enabled/disabled state and missing-binding guidance. To change
-the bundle target or create a shared target and fleet endpoint from that modal, use an
+The connection panel says **Inspect Target Endpoint**, shows saved configuration as readable facts and offers no save action. It waits for initialization before showing saved values. Fleet endpoints retain their enabled/disabled state and missing-binding guidance. To change
+the bundle target, use an
 editable Draft with developer or administrator access. **Inspect fleet bindings** opens
 the existing fleet context; its own permissions still apply.
 
-The **Targets** inventory shows the logical name, usage and fleet endpoint coverage. Expand
-**How targets work** for the alias → fleet endpoint → bundle request explanation. Descriptions
-remain on the name's hover text and in Manage; an identical display name and alias is shown once.
+Manage shared backends under **Operate → Fleets & runtimes → [fleet] → Target Servers**.
+A fleet is Wasl's environment and deployment scope. Create a named server directly here;
+there is no prerequisite Design catalog step. The same name can have a different origin in each fleet.
+The former **Design → Targets** navigation entry is removed; its old route remains compatible.
 
-Target creation, fleet endpoint editing and target inspection share the Studio dialog frame.
-After saving, reload the catalog or fleet Targets view and reopen the record to verify its alias,
-endpoint bindings and enablement. **Configure** on a catalog target opens the selected fleet's Targets view;
-**New target** opens its centered endpoint form. A successful configuration save does not establish
-runtime reachability; run the supported probe and deployed proof separately.
+**Add Target Server** opens the standard right-side drawer. Enter a **Target Server name** and
+**Server URL**, review enablement and HTTPS certificate settings, then choose **Add** once.
+The name field also suggests existing reusable names. Studio registers a new name when needed and
+saves the selected fleet's binding. These are separate backend writes: if the fleet save fails,
+the registered name remains available and **Add** retries the binding without duplicating the name.
 
-When editing a fleet endpoint, **Open Certificates** opens **Security → Certificates**.
-**Open target catalog**, when offered, opens the tenant catalog. Both destinations provide
-**Fleet targets** to return to the same fleet's Targets tab. Unsaved endpoint edits require a
-choice: **Keep editing** retains the form; **Discard changes** leaves without saving. Cancel,
-close and navigation away from a dirty endpoint also ask before discarding. Save before leaving
-if you need to retain the changes; returning does not restore a discarded draft.
+Reopen a saved server to edit its **Connection**. **Request options** contains the retained timeout,
+authentication, headers and upstream pool settings. New connections use their safe defaults.
+For native API endpoint authentication, prefer a policy on the Target request flow.
+**Open Certificates** opens **Security → Certificates**, with return context for the selected fleet.
+Cancel, close and navigation away from a dirty editor ask before discarding changes.
 
-Configuration authoring is under **Operate → Configuration** with an explicit fleet.
-The tenant target catalog remains under **Design → Targets**.
+Configuration Values and Secrets remain under **Operate → Configuration** with an explicit fleet.
+A successful configuration save does not prove runtime reachability; verify a deployed request.
+
+## Native TargetEndpoint connection
+
+For a first proxy, **Create proxy endpoint → Backend → URL** creates its Proxy and TargetEndpoint
+together. To add a separate endpoint in an editable API Gateway Bundle, open
+**Develop → Target endpoints → +**. The **Add target endpoint** drawer defaults to
+**Target endpoint name** and **HTTP target**. Enter a full HTTP/HTTPS URL, including its path and
+optional non-secret query, then choose **Add**. To use a shared backend instead, choose
+**Use Target Server**, select its reusable name and optional **Path**, then **Add** once.
+**Use HTTP URL** returns to the URL fields. There is no prerequisite placeholder URL, fleet
+selection or shared-configuration write when saving either endpoint type.
+
+Select a saved endpoint and open **Connection** to edit its **HTTP URL** or **Target Server** plus
+path. **Save** closes the connection drawer and keeps that Target workspace and flow segment open.
+Existing transport settings and policies remain intact; Cancel discards connection changes.
+
+For a shared backend, **Configure server** opens its fleet configuration. Choose the fleet when
+more than one is available. **Back to Bundle** is available in the server drawer and fleet header; it returns to the same revision, resource and Target endpoint. Unsaved server edits require confirmation before leaving. Save connection changes before configuring the shared server; shared configuration keeps
+its own permissions. Shared server selectors show a display name and alias only when they differ.
+Endpoint timeout and other retained transport options remain in source.
+
+```yaml
+name: orders
+connection:
+  url: https://orders.example.com/v1?version=2
+```
+
+Alternatively use `connection: {server: orders-backend, path: /v1}`. Exactly one destination is
+allowed. A URL includes its own path; do not combine it with `connection.path`. URLs reject userinfo
+and fragments. Use allowed Secrets in outbound authentication policies rather than URL credentials.
+Tagged Configuration/Secret values and URL templates are not supported in this URL field.
+
+Request suffixes append to the URL path without decoding/re-encoding it. The configured query comes
+first, followed by forwarded caller query parameters, preserving duplicates. Target request policies
+can change that composed path/query, headers, method and payload while retaining the selected origin.
+Target request/response flows and fault handling run in either connection mode.
+
+A literal URL stays the same across fleets. Choose a Target Server to promote unchanged source to
+fleet-specific backends. Target Servers belong to tenant/fleet configuration, not individual replicas
+or incoming hostnames. Missing or disabled destination bindings block preflight. Deploy never copies
+another fleet's backend settings.
+
+URL deployment requires current eligible API Gateway readers advertising `api.target-url.v1`.
+Existing server-based revisions need no source rewrite. Flow JS and Worker HTTP calls retain their
+named-server bundle targets; native TargetEndpoints cannot be called through Flow JS to bypass policies.
+TLS/mTLS customization and backend pools remain on Target Servers. Literal HTTPS uses normal verified
+server TLS and the existing guarded egress path; no automatic redirect or credential fallback is added.
 
 ## Typed fleet connection
 
@@ -95,24 +142,16 @@ editing JavaScript. The target name must exist in the bundle and its fleet bindi
 
 ## Studio workflow
 
-<figure>
-  <a href="/images/studio/targets-catalog.jpg" aria-label="Open screenshot at full size: Demo target catalog showing aliases, references and configured fleet endpoint counts">
-    <img src="/images/studio/targets-catalog.jpg" alt="Demo target catalog showing aliases, references and configured fleet endpoint counts" width="1432" height="776" />
-  </a>
-  <figcaption>The catalog holds stable target names. Manage the fleet endpoint separately; a configured count does not establish that every deployed request succeeds. Select the image to view it at full size.</figcaption>
-</figure>
+1. Open **Operate → Fleets & runtimes → [fleet] → Target Servers** and choose **Add Target Server**.
+2. Enter a stable name and bind **Server URL** to an origin Value or Configuration reference.
+3. For HTTPS, configure trust anchors and a client certificate when required, then choose **Add**.
+4. Reopen the server's **Request options** to configure a timeout, existing host authentication or an upstream pool when needed.
+5. In an API Bundle, add a Target endpoint, then use **Connection → Target Server** to reference that name and a path.
+6. For Flow JS/Worker, add the existing named-server bundle target and call it from Flow source.
+7. Configure the same name in every destination fleet, deploy, and verify a runtime request.
 
-1. Open **Design → Targets** and create a tenant catalog alias.
-2. Select **Manage → Edit binding** for a fleet, then bind the alias to a typed endpoint Value or Configuration reference; set timeout and host authentication.
-3. For HTTPS, configure trust anchors and a client certificate under **SSL/TLS Configuration**.
-4. Leave **Upstream pool** off for a single endpoint, or enable it and add the other backend endpoints.
-5. Run **Test** to check saved endpoints from Studio. This is a control-plane reachability check.
-6. Add a bundle target referencing the catalog alias; set its base path, method, headers and timeout there.
-7. Call the bundle target from Flow source, or select it for a direct-proxy API, then verify a deployed runtime request.
-
-Probe results belong to the target currently open in **Manage**. Closing or changing the target,
-refreshing the catalog, or leaving the page clears those results, including late responses from
-the previous view. Run **Test** again for the selected target and fleet.
+The compatible catalog inspection route still offers **Test** for a saved binding. Probe results
+are transient and describe Studio's reachability, not serving-runtime readiness.
 
 The Studio probe sends HEAD with saved TLS settings and applies egress checks to every enabled
 member. Pool checks share an eight-second network budget and report each endpoint. A reachable

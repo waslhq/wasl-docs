@@ -30,7 +30,7 @@ the new bundle:
 | `summary` / `description`          | API description                                  |
 | `x-wasl-target`                    | Target for `direct-proxy` mode                   |
 | `x-wasl-execution-mode`            | Execution mode (`direct-proxy` default, `mock`)  |
-| `x-wasl-policies[]`                | Inline policies attached to the API              |
+| `x-wasl-policies[]`                | Policy files with API reference attachments              |
 | `responses.200.content.example`    | Mock body when `x-wasl-execution-mode: mock`     |
 
 Flow-mode APIs are **not** generated. Import creates zero-code proxies by
@@ -68,7 +68,7 @@ timeoutMs: 10000
 
 Import retains info.version in the new bundle's apiVersion metadata, separate from Wasl revision
 numbers and bundle artifact version. Imported operation deprecation is retained in the API's
-proposal source metadata and appears in the existing Portal catalog/detail and OpenAPI export.
+`importedSource` metadata and appears in the existing Portal catalog/detail and OpenAPI export.
 Deprecation is a notice; it does not stop traffic, schedule retirement or send notifications.
 Portal export remains a simplified generated specification, not a lossless source export.
 
@@ -100,8 +100,8 @@ the service does not fetch deployed state. At most 200 findings are returned; co
 
 Structural lint checks OpenAPI 3.0/3.1, required title/version/operations/responses, duplicate
 operation IDs/parameters and path-parameter requiredness. It is not a complete OpenAPI validator.
-HTTP contract proposals remain disabled until explicitly reviewed and configured; import does
-not automatically enforce the source schema. Verify real clients before deployment, coordinate
+Import does not enforce the source schemas; add `security.jsonschema` or
+`security.request-validation` policies where validation is needed. Verify real clients before deployment, coordinate
 consumer migration and use existing revision/preflight/approval/deployment workflows.
 
 ### Document security and limits
@@ -180,7 +180,7 @@ paths:
         - name: api-key
           type: auth.apikey
           stage: proxy.request
-          config: { header: x-api-key }
+          config: { headerName: x-api-key }
       responses:
         '201':
           description: Created

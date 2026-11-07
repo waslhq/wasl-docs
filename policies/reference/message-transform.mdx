@@ -1,0 +1,83 @@
+---
+title: "message.transform policy"
+description: "Use an existing mapping asset or the existing XML element-tree codec."
+icon: "arrows-rotate"
+---
+
+Use this page to configure and verify `message.transform`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+Choose a contained existing `resources/mappings/name.mapping.json` with `operation: mapping`, or
+choose `xml-to-json`/`json-to-xml` without a mapping reference. The host uses the same bounded mapping
+engine and XML element-tree codec as Flow/Canvas. Mapping definitions retain existing sandbox,
+schema, deadline and asset limits. XML JSON uses `name`, `attributes` and `children`; arbitrary
+business JSON is not an XML tree. DTDs/entities/external resolution, XPath, XSLT, canonicalization
+and a lossless round trip are unsupported.
+
+```json
+{"type":"message.transform","operation":"xml-to-json"}
+```
+
+Failure returns `MESSAGE_TRANSFORM_FAILED` (400); a host without transform support fails closed
+with `MESSAGE_TRANSFORM_UNAVAILABLE` (500). Message payloads/configuration are capped at 1 MiB UTF-8,
+JSON depth at 64 and paths at 32 segments; existing smaller runtime limits still apply.
+For HTTP enrichment, use Canvas REST API → Saved mapping → Response with governed targets. This
+release adds no HTTP callout policy or arbitrary script policy. Direct Flow tests bypass inbound
+API extraction/checks; supply the assigned JSON as Flow input when testing the Canvas separately.
+
+## Configuration
+
+Use an existing mapping asset or the existing XML element-tree codec.
+
+**Category:** Message. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Stops the normal chain on failure; API Errors rules may format it without changing status.
+
+**Template inputs to supply:** None.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `operation` | `select` | `xml-to-json` | Form required. Choices: mapping, xml-to-json, json-to-xml. |
+| `mappingRef` | `text` | Not set | Optional or defaulted. For mapping only: resources/mappings/name.mapping.json in this revision. XML uses name/attributes/children trees; not arbitrary JSON. |
+
+**Starting definition**
+
+```json
+{
+  "type": "message.transform",
+  "operation": "xml-to-json"
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | Apply a named mapping or XML element-tree codec. |
+| Negative or degraded | Try missing assets, malformed JSON/XML and a DTD. |
+| Evidence | Compare output with the same Flow/Canvas utility and its bounds. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).
