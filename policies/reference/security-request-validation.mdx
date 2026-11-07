@@ -1,6 +1,6 @@
 ---
 title: "security.request-validation policy"
-description: "Validate requests against an OpenAPI 3.x spec before the flow executes. Returns RFC 7807 Problem JSON on failure."
+description: "Validate request or response messages against a revision-local OpenAPI specification. Response contract failures return a sanitized 502."
 icon: "file-shield"
 ---
 
@@ -12,33 +12,60 @@ Use a Draft bundle revision, an API operation that invokes its Flow, and authori
 
 ## Behavior and failure boundaries
 
-- **Purpose:** Validate query parameters, headers, and body against an OpenAPI document selected for the operation.
-- **Phase/surface:** `proxy.request`; imported/API bundle operations.
-- **Essential fields:** `inlineSpec` or `specRef` (one required; inline wins), `validateQueryParams` (`true`), `validateHeaders` (`true`), `validateBody` (`true`), `onValidationFailure` (`reject`, `warn`, or `log`), and `failureStatus` (`422`).
-- **Minimal example:** `{"type":"security.request-validation","specRef":"resources/openapi.yaml","validateQueryParams":true,"validateHeaders":true,"validateBody":true,"onValidationFailure":"reject","failureStatus":422}`
-- **Common errors:** missing/unparseable spec fails setup; unmatched operation passes with context warning; rejected violations return RFC 7807 `REQUEST_VALIDATION_FAILED` (default `422`).
+- **Purpose:** Validate a request or buffered response against the supported OpenAPI schema profile.
+- **Phase:** Request mode uses `proxy.request`/`target.request`; response mode uses `proxy.response`/`target.response`.
+- **Fields:** `specRef` or `inlineSpec`, `messageSource` (`request` default), `unmatchedOperation` (`allow` if omitted; new Studio forms explicitly use `reject`), `pathMode` (`request` or native `proxy-suffix`), `validateHeaders`, `validateBody`, `validateQueryParams` and `onValidationFailure`. Request rejection uses `failureStatus` (400–499, default 422); response rejection is sanitized 502.
+- **Example:** `{"type":"security.request-validation","specRef":"resources/openapi.yaml","messageSource":"response","unmatchedOperation":"reject","pathMode":"proxy-suffix"}`
+- **Profile:** Response status exact/class/default, declared media type, required/typed headers, and type/enum/nullable/required/properties/items/length/count/numeric bounds with basic uuid/email formats. HEAD/204/304 skip body checks. Bodies are bounded to 1 MiB and schema depth to 64. Local references only; no full OpenAPI 3.1, composition, external reference or XML schema conformance claim.
+- **Compatibility:** Omitted new fields preserve request/full-path/unmatched-allow behavior. Explicit source/matching fields derive `api.openapi-validation.v2`; current eligible readers must advertise it. Suffix mode requires native host context and uses the original inbound path/method after backend URL modification.
 - **Related guide:** [OpenAPI import](/build/openapi-import).
 
 ## Configuration
 
-Validate requests against an OpenAPI 3.x spec before the flow executes. Returns RFC 7807 Problem JSON on failure.
+Validate request or response messages against a revision-local OpenAPI specification. Response contract failures return a sanitized 502.
 
-**Category:** Security. **Stages:** `proxy.request`, `target.request`.
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
 
 **Dependencies:** `bundle-resource`. **Counter/state scope:** none.
 
-**Failure/lifecycle behavior:** Rejects OpenAPI request violations when configured to reject; early rejection bypasses normal response policies.
+**Failure/lifecycle behavior:** Reject configured contract violations; response violations return sanitized 502 without upstream values.
 
 **Template inputs to supply:** `inlineSpec or specRef`.
 
+Additional stage restrictions:
+
+```json
+[
+  {
+    "field": "messageSource",
+    "equals": "response",
+    "allowedStages": [
+      "target.response",
+      "proxy.response"
+    ]
+  },
+  {
+    "field": "messageSource",
+    "notEquals": "response",
+    "allowedStages": [
+      "proxy.request",
+      "target.request"
+    ]
+  }
+]
+```
+
 | Field | Value type | Studio default | Requirement and use |
 |---|---|---|---|
+| `messageSource` | `string` | `request` | Optional or defaulted. Choices: request, response. |
+| `unmatchedOperation` | `string` | `reject` | Optional or defaulted. New policies reject uncovered operations. Existing policies without this option retain pass-through behavior. Choices: reject, allow. |
+| `pathMode` | `string` | `request` | Optional or defaulted. Choose the suffix when specification paths omit the native Proxy base path. Choices: request, proxy-suffix. |
 | `inlineSpec` | `string` | Not set | Optional or defaulted. Inline OpenAPI JSON or YAML text. Use specRef instead when the specification is stored in the bundle. |
 | `specRef` | `string` | Not set | Optional or defaulted. Path to the OpenAPI spec file relative to the bundle revision root (e.g. resources/openapi.yaml). Used when Inline Spec is empty. |
 | `validateQueryParams` | `boolean` | `true` | Optional or defaulted. Check required query params, types, and enum values against the spec. |
 | `validateHeaders` | `boolean` | `true` | Optional or defaulted. Check required headers declared in the spec. |
-| `validateBody` | `boolean` | `true` | Optional or defaulted. Validate the request body against the spec's requestBody schema (type, required fields, enum, format, min/max). |
-| `onValidationFailure` | `string` | `reject` | Optional or defaulted. What to do when the request violates the spec. Use Warn/Log for gradual rollout. Choices: reject, warn, log. |
+| `validateBody` | `boolean` | `true` | Optional or defaulted. Validate the supported JSON schema profile: types, required fields, enums, formats and size/numeric bounds. |
+| `onValidationFailure` | `string` | `reject` | Optional or defaulted. Reject violations, or observe them during a gradual rollout. Response rejection uses HTTP 502. Choices: reject, warn, log. |
 | `failureStatus` | `integer` | `422` | Optional or defaulted. HTTP status code returned when the request is rejected (default: 422 Unprocessable Entity). |
 
 **Starting definition**
@@ -60,9 +87,9 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 
 | Scenario | Exercise |
 |---|---|
-| Normal | A method/path/body permitted by the referenced OpenAPI contract. |
-| Negative or degraded | Send a missing required field or contract mismatch. |
-| Evidence | Inspect the documented Problem JSON rejection and the contract actually loaded. |
+| Normal | Use declared request path/verb/body and response status/header/body schemas. |
+| Negative or degraded | Reject an unknown operation explicitly; return an invalid buffered response. |
+| Evidence | Inspect request 422 or sanitized response 502; omitted new options retain legacy request behavior. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

@@ -1,0 +1,168 @@
+---
+title: "Policy Sets and hooks"
+description: "Author shared Policy Sets, deploy independent versions, call them from API flows and govern fleet hooks"
+icon: "share-nodes"
+---
+
+**Design → Policy Sets** is the tenant workspace for reusable policy sequences. Create and configure
+an ordered draft, publish an immutable version, and deploy it independently to a tenant-owned API
+Gateway fleet. Bundle calls follow the version deployed to their serving fleet. Publishing alone
+does not change traffic. Existing Bundle-local sets and pinned shared imports keep their behavior.
+
+This separates shared authoring and deployment from API proxy deployment, following the lifecycle
+pattern documented in [Apigee shared flows](https://docs.cloud.google.com/apigee/docs/api-platform/fundamentals/shared-flows).
+The implementation remains Wasl's existing synchronous Gateway pipeline; no runtime or port is added.
+
+## Create, configure and publish
+
+1. Open **Design → Policy Sets → Create Policy Set**. Enter a name and description.
+2. Choose **Add policy**. Use the same policy picker and configuration forms as Bundle flows.
+3. **Apply policy** updates the draft in the workspace. Add, configure and reorder the sequence.
+4. **Save draft**, then **Publish version**. Publication creates the next immutable integer version.
+5. The version selector opens any published version read-only. **Edit as draft** copies that version
+   into an editable draft; save and publish to create another version.
+
+Draft saves check the captured edit generation and tenant intent. Conflicts retain the user's draft.
+Publication copies the saved generation and never modifies an existing version. Developers and
+administrators author/publish; viewers inspect. Draft creation does not create a Bundle shell.
+
+## Independent fleet deployment and rollback
+
+From a Policy Set, choose **Deploy**, an API fleet and a published version, then **Review deployment →
+Deploy**. Administrators own this action because it can change multiple APIs. Its permission is
+separate from Bundle release scopes; a Bundle-only deployment grant does not grant shared deployment.
+
+The review checks active Bundle placements and hooks before writing. The review token binds the
+candidate version, active placement inventory and current fleet configuration. Changes invalidate
+review. A fleet row lock serializes placement with supported Bundle deployment, membership and hook
+writes. Source preflight happens before the database lock. Deployment head, immutable history and
+required reader capability commit together. An inactive placement retains its generation/history.
+
+Select an earlier version and deploy to roll back. To remove an independent deployment, select
+**Undeploy** in the version field. Active Bundle calls and deployed-set hook references prevent removal.
+Incompatible call stages, streaming consumers, expanded policy budgets, missing or stale readers and
+unsupported binaries block activation. A missing dependency rejects Bundle deployment as well.
+
+**Deployments** shows intended versions and reader observation. **Consumers** lists latest authoring
+revisions, active Bundle revisions, pinned imports and fleet hooks, with links to their workspace.
+An authoring reference is not evidence that a request executed it. Inactive historical sealed
+revisions are not reported as live consumers; their source remains intact.
+
+## Call a shared set from a Bundle flow
+
+1. Open **Bundles → Bundle → Develop**, then a Proxy or Target request/response phase.
+2. Click the flow's **+** and select the set under **Call shared Policy Set**.
+3. **Save & attach** saves the reference and endpoint attachment in one revision transaction.
+4. Deploy the Policy Set to the destination fleet, then deploy the consumer Bundle normally.
+
+No snapshot import or helper policy is required. A small `policy-sets/shared-<name>.yaml` reference
+records the shared name and authored call stages. A Policy Set deployment changes all such callers
+in its fleet without rewriting their revisions or redeploying their Bundles. Request conditions,
+normal conditional-flow selection, occurrence ordering and caller fault ownership are preserved.
+
+References require native API endpoints, database-backed supported readers and buffered targets.
+No runtime catalog fallback or best-effort omission is allowed: an unavailable, undeployed or
+incompatible dependency fails closed with 503. A DB-less Gateway cannot silently execute a call
+without its shared policies.
+
+### Existing pinned imports
+
+The earlier **Bundle Policy Sets → Publish / Use a shared policy** workflow remains available.
+Imported snapshots stay self-contained in the consumer revision; **Select version** explicitly
+upgrades or rolls back that consumer. They travel in supported native Bundle artifacts, including
+pull artifacts, without a runtime catalog fetch. Neither an independent fleet deployment nor
+publication changes a pinned import. The central workspace shows these consumers as **Pinned import**.
+
+## Fleet hooks
+
+Open **Operate → Fleets & runtimes → tenant-owned API Gateway fleet → Policy hooks**.
+Administrators select one optional policy sequence at each position, then **Review changes → Apply
+hooks**. The impact review is bound to the selected bindings, current hook generation, deployed Policy
+Set catalog and affected Bundle revisions. If any changes, apply returns 409 and requires a fresh
+review; the draft selections remain available. This is stale-state protection, not an independent
+release-approval workflow. Select **Deployed version** to follow the independently deployed Policy Set by name, or an
+explicit **Pinned version** to retain the earlier snapshot behavior.
+
+| Studio position | Execution |
+|---|---|
+| Before Proxy | Before Proxy request PreFlow |
+| Before Target | Before Target request PreFlow, when a backend is selected |
+| After Target | After Target response PostFlow |
+| After Proxy | After Proxy response PostFlow |
+
+Bundle authors cannot detach fleet controls. Local responses and cache hits skip Target hooks.
+A normal-chain failure enters existing fault handling; after hooks do not replace fault handlers
+or durable after-response audit. Legacy/Flow JS and streaming placements block non-empty hooks.
+
+Choose an earlier hook configuration, review and apply to restore it as a new generation. A restored
+**deployed-set** binding still follows that set's current fleet deployment; to restore its old behavior,
+roll back the Policy Set deployment too. Pinned hook configurations retain their original snapshots.
+
+## Runtime consistency and operational boundaries
+
+The Gateway captures deployed sets and hooks in **one database statement** and uses that immutable
+plan for the whole request. A deployment during an upstream call affects later requests, not the
+response half of the in-flight request. Per-process configuration caches refresh within one second.
+Expired configuration that cannot be loaded or validated rejects requests with 503; no indefinite
+stale or unhooked fallback is used. The process caches up to 32 fleet scopes. Unchanged verified
+configuration reuses compiled plans; each plan caches at most 64 endpoint definitions and 8,192
+expanded policy steps. Registry reloads and changed hook/catalog generations produce fresh plans.
+Only configuration is cached: policy conditions and authentication still execute for each request.
+
+Authenticated heartbeats report hook generation/digest and the deployed-set catalog digest after
+request capture, with an observation timestamp. An idle reader can await observation. This is
+configuration adoption evidence, not proof that every policy executed. Use actual requests and
+Observability traces for execution evidence. Multi-replica convergence is eventual, not instantaneous.
+
+The current independent-deployment and hook profile is **DB-backed API Gateway + buffered native
+endpoints + tenant-owned fleets**. Hooks and dynamic calls are not claimed for DB-less pull readers,
+Worker/Flow JS, streaming or platform-shared fleets. Pinned snapshots retain their separate support.
+
+## Supported policy profile and bounds
+
+Shared sequences support inbound App API key/Basic checks, CORS, IP filtering, Extract/Assign/Check/Log,
+request size, threat/regex protection, inline JSON Schema/OpenAPI validation, fixed/sliding/window
+rate limits, quota, header transformation, concurrency limit and circuit breaker, at compatible stages.
+Existing counter scope, authenticated principal and Redis/cluster requirements remain unchanged.
+
+Credentials and Value/Secret/provider references, target-bound outbound authentication, external
+spec/schema/quota references and unsupported types are rejected. Use inline schemas/specifications.
+Bundle-local policies continue to own their secret and Target consumers; no configuration grant is
+inferred. Reference validation is not a secret scanner for arbitrary literal payloads.
+
+This profile does not add arbitrary JavaScript/service callouts, call parameters or nested dynamic
+set calls. A sequence has at most 256 leaves and 256 KiB canonical source. Each fleet supports up to
+32 independently deployed sets and 1 MiB combined deployed source. A decorated endpoint chain has
+at most 768 expanded steps, including hooks. Reviews inspect at most 200 active Bundle placements;
+consumer discovery bounds its authoring scan to 500 Bundles / 5,000 set files. Exceeded budgets fail
+explicitly rather than presenting a partial impact review.
+
+## Upgrade, recovery and audit
+
+Apply migrations **129–131 explicitly** before upgrading Studio/Gateway. Fresh consolidated bootstrap
+and `VERIFY_SCHEMA.sql` include them. Do not reset migration history/checksums or blindly apply older
+unrecorded migrations. Upgrade/drain all eligible shared-filesystem readers; private/unmanaged
+readers remain an operator responsibility under the existing rollout fence.
+
+- Pinned imports require `api.shared-policies.v1`.
+- Fleet hooks require `api.fleet-hooks.db.v1`.
+- Independently deployed calls and deployed-set hooks additionally require
+  `api.policy-set-deployments.db.v1`; only readers with the installed DB profile advertise it.
+- Fleet retirement removes active heads but retains deployment/hook history. Tenant deletion follows
+  existing ownership cascades. Missing-fleet requests fail closed during route withdrawal.
+- Migration rollback refuses source/history loss. Preserve source and recovery evidence before a
+  reviewed downgrade; migrations do not silently delete populated Policy Set data.
+- Control-plane audit records draft saves, publication, deployment, imports and hook changes with
+  actor/resource metadata. Policy traces retain virtual version/digest source references.
+
+No production performance/SLO, multi-region certification or complete Apigee compatibility is
+implied. See the [deployment guide](/build/deployments) and
+[Bundles and APIs](/build/bundles-apis).
+
+## Authoring permissions
+
+Administrators can restrict independent draft saves and version publication through
+[Users → Authoring access](/security/tenant-rbac#resource-authoring-access). Local Policy Sets and
+pinned imports inherit their Bundle’s authoring restriction. Reading publications, fleet deployment
+and global hook administration keep their separate controls; publishing a version does not grant
+fleet deployment access. Apply migration 134 before using these restrictions.

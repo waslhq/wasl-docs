@@ -32,6 +32,17 @@ upgrading API Gateway replicas. Drain old replicas and upgrade them together; mi
 share atomic quota accounting. Roll back binaries before removing the function, and retain its
 reservation history.
 
+### Native target URL rollout
+
+Upgrade Studio and eligible API Gateway readers before deploying a revision using `connection.url`.
+Deployment admission requires fresh `api.target-url.v1` capability and matching implementation evidence;
+older readers block admission. This source option requires no new database fragment. Keep existing
+server-based revisions available for rollback and preserve all current fleet bindings.
+
+A full literal URL is revision-local and stays unchanged across fleets. Configure a named Target Server
+in each destination fleet when backend addresses differ. Deployment no longer copies missing target
+bindings from another fleet. Flow JS/Worker continue using their existing named-server targets.
+
 ## Verify and failure modes
 
 - Preflight rejects: fix missing target, secret, policy, provider, or fleet binding before deploy.
@@ -372,3 +383,34 @@ original revisions. Stop old binaries and ingress before apply. Normal data-plan
 pending migration; a matching verification run is temporary and does not authorize public traffic.
 Open repeats current qualification. Restore the previous release, settings, database and source
 as one unit for recovery. Synthetic qualification does not replace vendor/IAM or release-image tests.
+
+Configuration readiness follows the fleet registry lifecycle: a `registered` reader needs a heartbeat newer than 90 seconds, current process identity and active fleet membership. Registration alone does not prove serving health. Fresh registered readers block offline cutover; stale or revoked readers cannot certify a binding.
+
+## Native Product operations and captures (132–133)
+
+Apply fragments **132** and **133** explicitly before the Studio/Portal/API Gateway upgrade. Preserve
+existing Product scope and reservation data. Upgrade every Product writer and drain old API readers
+before retaining the reviewed API behavior rollout fence. New Product grants require fresh reader
+capability/build/process evidence, and older Product writers are blocked from changing typed rows.
+API readers must retain consumer enforcement while typed grants exist. New reader enrollment must
+satisfy the derived Product capability requirement. Removing the last rule clears that requirement.
+
+Capture creation freezes current eligible API reader processes. Restarting a reader requires a new
+session; a saved session does not imply it was adopted or recorded. Confirm the normal API outcome,
+reader heartbeat observations and recorded session events. Downgrade refuses while typed Product
+rules remain, and capture downgrade refuses active sessions. Stop/wait for reader freshness before
+replacing binaries. See [Products](/publish/products-plans#native-api-path-and-method-access) and
+[Request traces](/operations/traces#enable-detailed-capture) for the exact first-profile boundaries.
+
+## Resource authoring access (134)
+
+Apply `134_studio_authoring_access.sql` explicitly before Studio upgrade, then verify the schema.
+Fresh core/full bootstrap includes it. Upgrade every Studio replica before configuring
+[Users → Authoring access](/security/tenant-rbac#resource-authoring-access): older binaries ignore
+these restrictions. The migration creates no permission grants and rewrites no source. Absent
+restrictions preserve current tenant-role access. Source mutations require a working permissions
+database; degraded/file-only Studio cannot bypass this requirement. Data-plane traffic is unchanged.
+
+Preserve/export restrictions before recovery. Marker-only rollback retains them; do not run an older
+Studio that ignores them. Bundle release scopes, Policy Set fleet/global-hook controls and Product/App
+consumer admission remain separate from source authoring restrictions.

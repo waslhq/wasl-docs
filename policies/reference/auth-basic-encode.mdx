@@ -1,0 +1,78 @@
+---
+title: "auth.basic-encode policy"
+description: "Send backend Basic credentials at this native Target Request step. The password stays in Secrets."
+icon: "arrow-right"
+---
+
+Use this page to configure and verify `auth.basic-encode`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+- **Purpose:** Generate outbound Basic authentication for a named native Target endpoint.
+- **Phase:** `target.request` only, in `apiModelVersion: 2` Bundles.
+- **Configuration:** `targetEndpoint`, `username: {config: backend.username}`, `password: {secret: backend.password}`. Configure fleet bindings and an exact revision/policy/Target Secret grant separately.
+- **Behavior:** The ordered policy occurrence creates a private transport Authorization overlay. Skipped/detached policies send no implicit target credential. Revoked or missing material fails closed; credentials are excluded from policy variables and trace/audit output.
+- **Boundary:** Inbound `auth.basic` still validates App credentials. Native Targets do not inherit legacy target-server authentication.
+
+## Configuration
+
+Send backend Basic credentials at this native Target Request step. The password stays in Secrets.
+
+**Category:** Authentication. **Stages:** `target.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Missing, revoked or mismatched credential access fails before the backend is called.
+
+**Template inputs to supply:** `configuration-secret-grant`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `targetEndpoint` | `string` | Not set | Form required. The named TargetEndpoint this policy may authenticate. |
+| `username` | `object` | Not set | Form required. Select the name of the configured username Value. |
+| `password` | `object` | Not set | Form required. Select the password Secret name. Its exact consumer grant is required. |
+
+**Starting definition**
+
+```json
+{
+  "type": "auth.basic-encode",
+  "targetEndpoint": "backend",
+  "username": {
+    "config": "backend.username"
+  },
+  "password": {
+    "secret": "backend.password"
+  }
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | Attach to a native Target request with granted Value/Secret bindings. |
+| Negative or degraded | Skip/detach the policy or revoke its exact consumer grant. |
+| Evidence | Confirm backend Authorization only when executed; denied material fails closed and never appears in trace or source. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

@@ -27,7 +27,7 @@ export function generatePolicyReference(catalog) {
     '- `security.data-masking` changes data only where its hook executes. It cannot retract earlier trace events or logs.',
     '- `auth.mtls.enableRevocationCheck: true` is rejected; CRL/OCSP must be separately configured and tested at the TLS terminator.',
     '- `ai.guardrail` response behavior requires the AI response pipeline. A request-only hook does not provide post-response inspection.',
-    '- No built-in type is offered at `post.client`. Use only stages declared for the type and verify the runtime supports that hook.', ''
+    '- Only `message.log` is offered at `post.client`; it logs a static event after the response is committed. Other policies cannot execute there.', ''
   ];
   for (const [type, policy] of Object.entries(catalog.policyTypes)) {
     sections.push(`## ${code(type)}`, '', escape(policy.description), '',
@@ -62,6 +62,10 @@ export function generatePolicyReference(catalog) {
 export const policyRoute = type => `policies/reference/${type.replaceAll('.', '-')}`;
 
 const verificationCases = {
+  "message.extract": ["Extract a literal body key or query value.", "Exercise missing/null, duplicates and malformed input.", "Confirm bounded variables and no target call after failure."],
+  "message.assign": ["Replace/merge/set/remove buffered JSON.", "Try missing variables, invalid indexes and error-status remapping.", "Verify atomic mutation and HEAD/204/304 transport behavior."],
+  "message.check": ["Supply variables that satisfy the configured checks.", "Fail a check and inspect the BUSINESS_ code and configured status.", "Verify the API Errors envelope and no security-success conversion."],
+  "message.transform": ["Apply a named mapping or XML element-tree codec.", "Try missing assets, malformed JSON/XML and a DTD.", "Compare output with the same Flow/Canvas utility and its bounds."],
   "auth.apikey": [
     "An active App key with the required subscription.",
     "Omit the key, use a revoked test key, and isolate a validation-store outage.",
@@ -128,9 +132,9 @@ const verificationCases = {
     "Check the trusted proxy/source-IP boundary before interpreting the denial."
   ],
   "security.request-validation": [
-    "A method/path/body permitted by the referenced OpenAPI contract.",
-    "Send a missing required field or contract mismatch.",
-    "Inspect the documented Problem JSON rejection and the contract actually loaded."
+    "Use declared request path/verb/body and response status/header/body schemas.",
+    "Reject an unknown operation explicitly; return an invalid buffered response.",
+    "Inspect request 422 or sanitized response 502; omitted new options retain legacy request behavior."
   ],
   "security.sizelimit": [
     "A body and headers below their configured limits.",
@@ -194,11 +198,34 @@ const verificationCases = {
   ]
 };
 
+
+verificationCases["security.jwt-generate"] = ["Issue a token from bounded claims using an explicitly granted key.", "Try overriding issuer/expiry, then revoke the exact policy consumer.", "Verify pinned issuer/audience/expiry; caller override is 400 and missing/denied key is 503."];
+verificationCases["security.jwt-decode"] = ["Decode a compact signed JWT into unverified authored variables.", "Supply malformed, oversized or unsigned alg-none tokens.", "Inspect unverified claims only; decode never authenticates and invalid input is 400."];
+verificationCases["security.jws-generate"] = ["Sign a bounded UTF-8 string with a granted HS256 or RS256 key.", "Revoke the grant or omit the exact revision-local policy consumer.", "Verify using the explicit corresponding key; denied material is 503."];
+verificationCases["security.jws-decode"] = ["Decode a compact JWS into unverified header and base64 payload.", "Use malformed base64url, remote-key headers or alg-none.", "Confirm unverified output and 400 rejection without changing trusted identity."];
+verificationCases["security.jws-verify"] = ["Verify a signed JWS using an explicitly granted key and pinned algorithm.", "Change payload/signature, use a wrong key or substitute the algorithm.", "Inspect verified output only after success; invalid signature is 401, denied key is 503."];
+verificationCases["security.hmac"] = ["Generate or verify HS256 over a bounded authored string.", "Use a different expected signature, weak key, or revoked grant.", "Verify constant-time comparison and 401 mismatch versus 503 denied material."];
+verificationCases["security.saml-generate"] = ["Generate a signed bearer Assertion for the current authenticated principal.", "Omit authentication, change required issuer/audience/recipient or revoke the key grant.", "Verify root signature, short validity and pinned recipient; no browser SSO or Portal token is issued."];
+verificationCases["security.saml-verify"] = ["Verify one signed root Assertion using the explicit RSA public key.", "Tamper, wrap the assertion, change audience/recipient, expire it or reference an external URI.", "Assert 401 for invalid assertions; verified authored claims do not establish an authenticated principal."];
+verificationCases["security.regex-protection"] = ["Send a bounded body/header/query value without any prohibited RE2 pattern.", "Match a prohibited pattern, exceed input size, or author unsupported backreferences/look-around.", "Inspect 400 matches, 413 oversize and authoring rejection for unsupported regex syntax."];
+verificationCases["security.soap-validation"] = ["Validate a SOAP 1.1/1.2 envelope with one payload and optional standalone XSD.", "Send duplicate Body/payload, invalid XSD data, external entities or excessive XML depth.", "Inspect SOAP_VALIDATION_FAILED 400 and no external schema/entity retrieval."];
+verificationCases["security.graphql"] = ["Validate one JSON query with correct variables against local SDL.", "Use cycles, excessive aliases/depth/fields, invalid variables, subscription or disabled introspection.", "Inspect GRAPHQL_VALIDATION_FAILED 400; no resolver or schema network call is executed."];
+verificationCases["message.xslt"] = ["Transform XML with a standalone XSLT 1.0 root template.", "Try recursion, nested loops, document/import/include/extensions or excessive output.", "Inspect authoring rejection or XSLT_TRANSFORM_FAILED 400; external resources stay forbidden."];
+verificationCases["message.log"] = ["Attach a static event at post.client and complete a real HTTP response.", "Exercise a backend rejection and isolated runtime sink failure.", "Inspect correlation/status/stage only; no payload capture, response mutation or transactional audit guarantee."];
+verificationCases["traffic.cache-lookup"] = ["Read a populated bounded JSON value using the authenticated principal scope.", "Change principal/tenant/fleet/bundle or look up a missing key.", "A miss clears stale output and sets hit false; Redis outage is 503 with no local fallback."];
+verificationCases["traffic.cache-populate"] = ["Populate a bounded JSON value with a 1–86400 second TTL and explicit backend.", "Exceed value/key bounds or try memory mode in a clustered runtime.", "Verify exact scope isolation, 400 invalid values and no cross-cache invalidation collision."];
+verificationCases["traffic.cache-invalidate"] = ["Invalidate one named response cache or explicit cacheKind value namespace.", "Race a previously admitted fill against invalidation or isolate Redis failure.", "Stale fills cannot restore invalidated generations; unavailable invalidation is 503."];
+verificationCases["quota.reset"] = ["Refund bounded units of the current authenticated user quota after a 2xx response.", "Use a global quota, forged identity, failed response or another principal.", "Counters floor at zero within current user-period identity; no cross-principal or financial refund."];
+
+verificationCases["auth.basic-encode"] = ["Attach to a native Target request with granted Value/Secret bindings.", "Skip/detach the policy or revoke its exact consumer grant.", "Confirm backend Authorization only when executed; denied material fails closed and never appears in trace or source."];
+
 export function generatePolicyPages(catalog, catalogSource) {
   const reference = generatePolicyReference(catalog);
   const pages = new Map();
   const icons = {
+  "message.extract": "filter", "message.assign": "pen", "message.check": "check", "message.transform": "arrows-rotate",
   "auth.basic": "key",
+  "auth.basic-encode": "arrow-right",
   "auth.apikey": "lock",
   "auth.jwt": "id-card",
   "auth.oauth2": "fingerprint",
@@ -225,6 +252,23 @@ export function generatePolicyPages(catalog, catalogSource) {
   "traffic.response-cache": "memory",
   "ai.guardrail": "brain"
 };
+  icons["security.jwt-generate"] = "file-signature";
+  icons["security.jwt-decode"] = "file-code";
+  icons["security.jws-generate"] = "signature";
+  icons["security.jws-decode"] = "magnifying-glass";
+  icons["security.jws-verify"] = "check-double";
+  icons["security.hmac"] = "hashtag";
+  icons["security.saml-generate"] = "stamp";
+  icons["security.saml-verify"] = "certificate";
+  icons["security.regex-protection"] = "asterisk";
+  icons["security.soap-validation"] = "envelope";
+  icons["security.graphql"] = "diagram-project";
+  icons["message.xslt"] = "arrows-spin";
+  icons["message.log"] = "receipt";
+  icons["traffic.cache-lookup"] = "box-open";
+  icons["traffic.cache-populate"] = "box";
+  icons["traffic.cache-invalidate"] = "eraser";
+  icons["quota.reset"] = "rotate-left";
   for (const [type, policy] of Object.entries(catalog.policyTypes)) {
     const marker = `## \`${type}\``;
     const start = reference.indexOf(marker + '\n');

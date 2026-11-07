@@ -83,6 +83,32 @@ a shared fleet with the same slug. Other tenants' fleets are not offered, includ
   while reviewing a change.
 </Note>
 
+## Native API path and method access
+
+For a REST Product, choose **Add access rule**. Select a deployed native Proxy endpoint and fleet,
+enter a resource suffix such as `/orders/**`, choose **GET** or **All**, apply the row, and save the
+Product. The table shows the complete public path. Rules control consumer access independently of
+routing; you do not need another endpoint or conditional flow to express an entitlement. The existing
+API-operation and whole-Bundle selectors remain available and keep their previous matching behavior.
+Existing Product pages load candidates only for their selected resource type.
+
+`*` matches one nonempty segment; final `**` matches zero or more remaining segments. GET does not
+imply HEAD or OPTIONS. Query parameters are excluded. Typed rules reject encoded/double-encoded
+separators, dot escapes/segments, semicolon parameters and ambiguous separators. Authorization uses
+the original ingress method/path/proxy identity even when policies rewrite the backend URL.
+Rules are tenant/fleet/Bundle/proxy qualified. Portal API access guidance lists the Product paths and
+methods; a wildcard rule does not create additional OpenAPI operations.
+
+The Product and subscription do not enable authentication on an otherwise public API. Keep its
+authentication policy configured. Existing subscription snapshots, approval, scopes and authenticated
+App Plan rate/quota enforcement remain in force. Product publication scope remains live: do not
+assume that a captured Plan freezes later Product resource changes.
+
+Upgrade requires migration **132**, upgraded Studio/Portal/API readers and the reviewed API behavior
+rollout fence. Authoring checks fresh capability/build/process evidence. Older Product writers cannot
+change typed rules; the database blocks them rather than allowing a whole-Bundle reinterpretation.
+Downgrade refuses until an operator explicitly replaces/removes the new rules.
+
 ## Portal subscription saves
 
 Routine saves with unchanged Product/Plan selections preserve identity, captured terms, timestamps and review decisions. A different available Plan captures new terms under the same subscription ID and applies its approval requirement. Unchanged captured subscriptions remain stable when the live Plan is disabled; runtime Product/publication/status gates still apply.
@@ -266,3 +292,11 @@ later work; creating a price book does not modify App entitlement or captured Pl
 limits. `modelIds` carries the published native IDs and retained aliases permitted by this Plan;
 `endpoint` gives the canonical `/v1/*` operation. The legacy manifest `path` field is retained for
 existing clients. Unsaved edits are not included in the preview.
+
+## Product authoring permissions
+
+[Users → Authoring access](/security/tenant-rbac#resource-authoring-access) can restrict an
+administrator’s changes to selected Products or deny Product authoring. This covers metadata,
+resource publications, the Default Plan and Portal exposure. Product creation requires tenant-role
+access; selecting a Product does not grant a developer Product administration. Reads and App
+subscriptions/credentials retain their separate role boundaries. Apply migration 134 before use.

@@ -193,6 +193,10 @@ Use the Workbench's **Target Servers** and **Adapters** tabs and its shared **Co
 Identity Providers retain their Security workspace. Avoid placing passwords in Flow source or
 copying development connection values into production.
 
+When entering Target Server configuration from a Bundle's **Configure server** action, the
+workbench opens the selected server and shows **Back to Bundle** in the server drawer as well as the fleet header. That link restores the Bundle,
+revision, resource and Target endpoint. Unsaved fleet edits still require save or discard.
+
 For JDBC, configure `ordersDb` in both sandbox and production with their appropriate endpoints and
 accounts. The [same script](/plugins/jdbc#query-rows-with-bound-parameters) still references
 `connection:'ordersDb'`. For HTTP calls, the script keeps `crm-target` while each fleet resolves the
@@ -360,3 +364,18 @@ process's ceiling. More replicas increase potential provider concurrency and quo
 `WASL_CONFIGURATION_EXTERNAL_TIMEOUT_MS` using measured load, vendor quotas and rollout bursts.
 Monitor `wasl_configuration_external_*` on each process. See [external lookup operations](/security/secrets#scaling-and-operating-external-lookups)
 for defaults, draining behavior, metadata projection and qualification limits.
+
+## API policy hooks and shared deployments
+
+**Design → Policy Sets** independently deploys immutable versions to tenant-owned API fleets.
+On a fleet's **Policy hooks** page, select **Deployed version** to follow that set's fleet deployment,
+or **Pinned version** to retain an exact snapshot. The four positions are Before Proxy, Before Target,
+After Target and After Proxy. Administrators use **Review changes → Apply hooks**; Bundle policies
+cannot detach these controls. Hook history restores configuration, while Policy Set deployment history
+records shared version changes. A restored deployed binding follows the set's current fleet version.
+
+Apply migrations 129–131 explicitly. Dynamic calls and hooks require DB-backed eligible API Gateway
+readers and buffered native consumers; legacy/Flow JS/streaming placements block non-empty hooks.
+Incompatible/missing dependencies and reader evidence block changes. Reader observation is separate
+from execution proof; idle readers may await requests. Use actual requests and Observability traces.
+See [Policy Sets and hooks](/policies/shared-policies) for review fencing, rollback and support boundaries.

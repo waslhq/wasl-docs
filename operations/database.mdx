@@ -305,3 +305,12 @@ forms; do not upgrade existing serving fleets until the replacement manifest, so
 fencing/draining and coordinated recovery have been reviewed and qualified. Do not run unbaselined
 historical migrations against an existing consolidated database. Preview the exact pending files.
 See [Configuration and its migration boundary](/security/secrets#migration-boundary).
+
+## Studio resource authoring upgrade
+
+Apply migration `134_studio_authoring_access.sql` before Studio upgrade and run `VERIFY_SCHEMA.sql`.
+Fresh core/full bootstrap includes `studio_authoring_access`. Existing users keep role access until
+an administrator saves restrictions in [Users → Authoring access](/security/tenant-rbac#resource-authoring-access).
+Upgrade all Studio replicas before use; older binaries ignore these restrictions. Missing or corrupt
+storage denies source mutation admission rather than restoring role-wide access. The migration’s
+marker-only rollback preserves restrictions for coordinated recovery.

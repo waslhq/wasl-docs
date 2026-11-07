@@ -1,0 +1,81 @@
+---
+title: "security.graphql policy"
+description: "Validate one JSON GraphQL request against revision SDL. Enforces parser, depth, field count, variables, operation and introspection limits without executing resolvers."
+icon: "diagram-project"
+---
+
+Use this page to configure and verify `security.graphql`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+Validate one JSON GraphQL request against revision SDL. Enforces parser, depth, field count, variables, operation and introspection limits without executing resolvers.
+
+- **Normal:** Validate one JSON query with correct variables against local SDL.
+- **Negative:** Use cycles, excessive aliases/depth/fields, invalid variables, subscription or disabled introspection.
+- **Evidence and limits:** Inspect GRAPHQL_VALIDATION_FAILED 400; no resolver or schema network call is executed.
+- **Minimal example:** `{"type":"security.graphql","schemaRef":"resources/schemas/api.graphql","maxDepth":10,"maxFields":100,"allowedOperations":["query"],"allowIntrospection":false}`
+
+## Configuration
+
+Validate one JSON GraphQL request against revision SDL. Enforces parser, depth, field count, variables, operation and introspection limits without executing resolvers.
+
+**Category:** Security. **Stages:** `proxy.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** `schemaRef`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `schemaRef` | `string` | Not set | Form required. Revision-relative resource, for example resources/schemas/api.graphql. |
+| `maxDepth` | `integer` | `10` | Optional or defaulted. |
+| `maxFields` | `integer` | `100` | Optional or defaulted. |
+| `allowedOperations` | `array` | `["query"]` | Optional or defaulted. |
+| `allowIntrospection` | `boolean` | `false` | Optional or defaulted. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.graphql",
+  "schemaRef": "resources/schemas/api.graphql",
+  "maxDepth": 10,
+  "maxFields": 100,
+  "allowedOperations": [
+    "query"
+  ],
+  "allowIntrospection": false
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | Validate one JSON query with correct variables against local SDL. |
+| Negative or degraded | Use cycles, excessive aliases/depth/fields, invalid variables, subscription or disabled introspection. |
+| Evidence | Inspect GRAPHQL_VALIDATION_FAILED 400; no resolver or schema network call is executed. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

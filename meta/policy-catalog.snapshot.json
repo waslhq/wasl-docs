@@ -646,7 +646,7 @@
     },
     "rate.limit": {
       "name": "Token Bucket Rate Limiting",
-      "description": "Smooth rate limiting using a token bucket — allows controlled bursts while enforcing an average rate. Redis-backed in cluster mode.",
+      "description": "Smooth rate limiting using a token bucket \u2014 allows controlled bursts while enforcing an average rate. Redis-backed in cluster mode.",
       "icon": "clock",
       "category": "Rate Limiting",
       "fields": [
@@ -656,7 +656,7 @@
           "type": "number",
           "default": 100,
           "required": true,
-          "help": "Max tokens in the bucket — also the burst ceiling.",
+          "help": "Max tokens in the bucket \u2014 also the burst ceiling.",
           "configType": "integer"
         },
         {
@@ -899,7 +899,7 @@
     },
     "quota": {
       "name": "Quota Management",
-      "description": "Long-term usage quota limits (daily, weekly, monthly) — Redis-backed in cluster mode",
+      "description": "Long-term usage quota limits (daily, weekly, monthly) \u2014 Redis-backed in cluster mode",
       "icon": "pie-chart",
       "category": "Rate Limiting",
       "fields": [
@@ -977,7 +977,7 @@
           "label": "Policy Identifier",
           "type": "text",
           "default": "default",
-          "help": "Namespace for global strategy — differentiates multiple quota policies on the same API.",
+          "help": "Namespace for global strategy \u2014 differentiates multiple quota policies on the same API.",
           "configType": "string"
         },
         {
@@ -1184,11 +1184,64 @@
       ]
     },
     "security.request-validation": {
-      "name": "OpenAPI Request Validation",
-      "description": "Validate requests against an OpenAPI 3.x spec before the flow executes. Returns RFC 7807 Problem JSON on failure.",
+      "name": "OpenAPI Validation",
+      "description": "Validate request or response messages against a revision-local OpenAPI specification. Response contract failures return a sanitized 502.",
       "icon": "file-check-2",
       "category": "Security",
       "fields": [
+        {
+          "name": "messageSource",
+          "label": "Message",
+          "type": "select",
+          "configType": "string",
+          "default": "request",
+          "options": [
+            {
+              "value": "request",
+              "label": "Request"
+            },
+            {
+              "value": "response",
+              "label": "Response"
+            }
+          ]
+        },
+        {
+          "name": "unmatchedOperation",
+          "label": "Unmatched path or method",
+          "type": "select",
+          "configType": "string",
+          "default": "reject",
+          "options": [
+            {
+              "value": "reject",
+              "label": "Reject"
+            },
+            {
+              "value": "allow",
+              "label": "Allow without validation"
+            }
+          ],
+          "help": "New policies reject uncovered operations. Existing policies without this option retain pass-through behavior."
+        },
+        {
+          "name": "pathMode",
+          "label": "Specification paths",
+          "type": "select",
+          "configType": "string",
+          "default": "request",
+          "options": [
+            {
+              "value": "request",
+              "label": "Full request path"
+            },
+            {
+              "value": "proxy-suffix",
+              "label": "Path after proxy base path"
+            }
+          ],
+          "help": "Choose the suffix when specification paths omit the native Proxy base path."
+        },
         {
           "name": "inlineSpec",
           "label": "OpenAPI Spec (YAML or JSON)",
@@ -1217,7 +1270,7 @@
         },
         {
           "name": "validateHeaders",
-          "label": "Validate Request Headers",
+          "label": "Validate headers",
           "type": "boolean",
           "default": true,
           "help": "Check required headers declared in the spec.",
@@ -1225,10 +1278,10 @@
         },
         {
           "name": "validateBody",
-          "label": "Validate Request Body",
+          "label": "Validate body",
           "type": "boolean",
           "default": true,
-          "help": "Validate the request body against the spec's requestBody schema (type, required fields, enum, format, min/max).",
+          "help": "Validate the supported JSON schema profile: types, required fields, enums, formats and size/numeric bounds.",
           "configType": "boolean"
         },
         {
@@ -1239,18 +1292,18 @@
           "options": [
             {
               "value": "reject",
-              "label": "Reject — block request and return RFC 7807 error"
+              "label": "Reject \u2014 return a validation error"
             },
             {
               "value": "warn",
-              "label": "Warn — pass through and log violations"
+              "label": "Warn \u2014 pass through and log violations"
             },
             {
               "value": "log",
-              "label": "Log — pass through, record violations only"
+              "label": "Log \u2014 pass through, record violations only"
             }
           ],
-          "help": "What to do when the request violates the spec. Use Warn/Log for gradual rollout.",
+          "help": "Reject violations, or observe them during a gradual rollout. Response rejection uses HTTP 502.",
           "configType": "string"
         },
         {
@@ -1259,24 +1312,48 @@
           "type": "number",
           "default": 422,
           "help": "HTTP status code returned when the request is rejected (default: 422 Unprocessable Entity).",
-          "configType": "integer"
+          "configType": "integer",
+          "conditionalDisplay": {
+            "field": "messageSource",
+            "value": "request"
+          }
         }
       ],
       "allowedStages": [
         "proxy.request",
-        "target.request"
+        "target.request",
+        "target.response",
+        "proxy.response"
       ],
       "dependencies": [
         "bundle-resource"
       ],
       "counterScope": "none",
-      "faultSemantics": "Rejects OpenAPI request violations when configured to reject; early rejection bypasses normal response policies.",
+      "faultSemantics": "Reject configured contract violations; response violations return sanitized 502 without upstream values.",
       "example": {
         "type": "security.request-validation",
         "inlineSpec": "{\"openapi\":\"3.0.0\",\"info\":{\"title\":\"Example\",\"version\":\"1.0.0\"},\"paths\":{}}"
       },
       "templateRequires": [
         "inlineSpec or specRef"
+      ],
+      "stageRules": [
+        {
+          "field": "messageSource",
+          "equals": "response",
+          "allowedStages": [
+            "target.response",
+            "proxy.response"
+          ]
+        },
+        {
+          "field": "messageSource",
+          "notEquals": "response",
+          "allowedStages": [
+            "proxy.request",
+            "target.request"
+          ]
+        }
       ]
     },
     "security.sizelimit": {
@@ -1977,7 +2054,7 @@
           "label": "Delay (ms)",
           "type": "number",
           "default": 200,
-          "help": "Delay in milliseconds before allowing the request through. Capped at 200ms to protect gateway threads — use \"Block\" mode for high-confidence bots.",
+          "help": "Delay in milliseconds before allowing the request through. Capped at 200ms to protect gateway threads \u2014 use \"Block\" mode for high-confidence bots.",
           "conditionalDisplay": {
             "field": "challengeMode",
             "value": "delay"
@@ -2112,7 +2189,7 @@
             },
             {
               "value": "block",
-              "label": "Block (fail closed — 503)"
+              "label": "Block (fail closed \u2014 503)"
             }
           ],
           "help": "What to do when all feeds have failed and no cached data is available.",
@@ -2285,7 +2362,7 @@
     },
     "traffic.circuitbreaker": {
       "name": "Circuit Breaker",
-      "description": "Prevent cascading failures — fails fast when backend failure rate exceeds threshold. Redis-backed in cluster mode with per-tenant isolation.",
+      "description": "Prevent cascading failures \u2014 fails fast when backend failure rate exceeds threshold. Redis-backed in cluster mode with per-tenant isolation.",
       "icon": "zap-off",
       "category": "Traffic Management",
       "fields": [
@@ -2563,6 +2640,13 @@
           "default": 1048576,
           "help": "Responses larger than this are not cached.",
           "configType": "integer"
+        },
+        {
+          "name": "cacheName",
+          "label": "Named cache",
+          "type": "text",
+          "configType": "string",
+          "help": "Optional tenant/fleet/bundle-scoped invalidation name. Requires an explicit Redis or single-process memory backend."
         }
       ],
       "allowedStages": [
@@ -2729,6 +2813,1520 @@
         "requireJsonOutput": false
       },
       "templateRequires": []
+    },
+    "message.extract": {
+      "name": "Extract values",
+      "description": "Read literal JSON keys/indexes, headers, path or query parameters into authored variables.",
+      "icon": "code",
+      "category": "Message",
+      "fields": [
+        {
+          "name": "fields",
+          "label": "Extractions",
+          "type": "array",
+          "configType": "array",
+          "help": "Literal path segments are strings or indexes. Defaults apply only to missing values; JSON null is preserved.",
+          "required": true,
+          "default": [
+            {
+              "variable": "customerId",
+              "source": "query",
+              "name": "customerId",
+              "duplicates": "error",
+              "type": "string",
+              "missing": "error"
+            }
+          ]
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Stops the normal chain on failure; API Errors rules may format it without changing status.",
+      "example": {
+        "type": "message.extract",
+        "fields": [
+          {
+            "variable": "customerId",
+            "source": "query",
+            "name": "customerId",
+            "duplicates": "error",
+            "type": "string",
+            "missing": "error"
+          }
+        ]
+      },
+      "templateRequires": []
+    },
+    "message.assign": {
+      "name": "Assign Message",
+      "description": "Set the payload, headers and response status, or modify the path, method and query sent to a target.",
+      "icon": "code",
+      "category": "Message",
+      "fields": [
+        {
+          "name": "contentType",
+          "label": "Content type",
+          "type": "select",
+          "configType": "select",
+          "help": "",
+          "required": false,
+          "default": "application/json",
+          "options": [
+            {
+              "value": "application/json",
+              "label": "application/json"
+            },
+            {
+              "value": "application/xml",
+              "label": "application/xml"
+            },
+            {
+              "value": "text/xml",
+              "label": "text/xml"
+            },
+            {
+              "value": "text/plain",
+              "label": "text/plain"
+            }
+          ]
+        },
+        {
+          "name": "operations",
+          "label": "Payload",
+          "type": "array",
+          "configType": "array",
+          "help": "Replace, merge or edit JSON payload fields.",
+          "required": false,
+          "default": []
+        },
+        {
+          "name": "statusCode",
+          "label": "Response status (optional)",
+          "type": "integer",
+          "configType": "integer",
+          "help": "Response stages only. Existing error statuses cannot be changed.",
+          "required": false,
+          "min": 200,
+          "max": 599
+        },
+        {
+          "name": "headers",
+          "label": "Headers",
+          "type": "object",
+          "configType": "object",
+          "required": false,
+          "help": "Set or remove request/response headers; values use literal or authored variable bindings."
+        },
+        {
+          "name": "url",
+          "label": "Target URL",
+          "type": "object",
+          "configType": "object",
+          "required": false,
+          "help": "Direct proxy target request only. Relative path, HTTP method and query changes keep the configured server and credentials."
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Stops the normal chain on failure; API Errors rules may format it without changing status.",
+      "example": {
+        "type": "message.assign",
+        "contentType": "application/json",
+        "operations": [
+          {
+            "op": "merge",
+            "value": {
+              "literal": {
+                "source": "wasl"
+              }
+            }
+          }
+        ]
+      },
+      "templateRequires": [
+        "operations"
+      ],
+      "stageRules": [
+        {
+          "field": "statusCode",
+          "notEquals": null,
+          "allowedStages": [
+            "target.response",
+            "proxy.response"
+          ]
+        },
+        {
+          "field": "url",
+          "notEquals": null,
+          "allowedStages": [
+            "target.request"
+          ]
+        }
+      ]
+    },
+    "message.check": {
+      "name": "Check and raise fault",
+      "description": "Require bounded business conditions; failure enters the API Errors rules.",
+      "icon": "code",
+      "category": "Message",
+      "fields": [
+        {
+          "name": "match",
+          "label": "Condition matching",
+          "type": "select",
+          "configType": "select",
+          "help": "",
+          "required": false,
+          "default": "all",
+          "options": [
+            {
+              "value": "all",
+              "label": "all"
+            },
+            {
+              "value": "any",
+              "label": "any"
+            }
+          ]
+        },
+        {
+          "name": "conditions",
+          "label": "Conditions",
+          "type": "array",
+          "configType": "array",
+          "help": "Use authored variables and literal comparisons. No expressions or network calls.",
+          "required": true,
+          "default": [
+            {
+              "variable": "customerId",
+              "operator": "notEmpty"
+            }
+          ]
+        },
+        {
+          "name": "code",
+          "label": "Fault code",
+          "type": "text",
+          "configType": "text",
+          "help": "Stable business code beginning BUSINESS_.",
+          "required": true,
+          "default": "BUSINESS_CUSTOMER_REQUIRED"
+        },
+        {
+          "name": "message",
+          "label": "Public error message",
+          "type": "text",
+          "configType": "text",
+          "help": "Literal public text; never include secrets.",
+          "required": true,
+          "default": "Customer identifier is required"
+        },
+        {
+          "name": "statusCode",
+          "label": "Failure status",
+          "type": "select",
+          "configType": "select",
+          "help": "",
+          "required": true,
+          "default": 422,
+          "options": [
+            {
+              "value": 400,
+              "label": 400
+            },
+            {
+              "value": 404,
+              "label": 404
+            },
+            {
+              "value": 409,
+              "label": 409
+            },
+            {
+              "value": 422,
+              "label": 422
+            }
+          ]
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Stops the normal chain on failure; API Errors rules may format it without changing status.",
+      "example": {
+        "type": "message.check",
+        "match": "all",
+        "conditions": [
+          {
+            "variable": "customerId",
+            "operator": "notEmpty"
+          }
+        ],
+        "code": "BUSINESS_CUSTOMER_REQUIRED",
+        "message": "Customer identifier is required",
+        "statusCode": 422
+      },
+      "templateRequires": []
+    },
+    "message.transform": {
+      "name": "Transform payload",
+      "description": "Use an existing mapping asset or the existing XML element-tree codec.",
+      "icon": "code",
+      "category": "Message",
+      "fields": [
+        {
+          "name": "operation",
+          "label": "Transformation",
+          "type": "select",
+          "configType": "select",
+          "help": "",
+          "required": true,
+          "default": "xml-to-json",
+          "options": [
+            {
+              "value": "mapping",
+              "label": "mapping"
+            },
+            {
+              "value": "xml-to-json",
+              "label": "xml-to-json"
+            },
+            {
+              "value": "json-to-xml",
+              "label": "json-to-xml"
+            }
+          ]
+        },
+        {
+          "name": "mappingRef",
+          "label": "Mapping resource",
+          "type": "text",
+          "configType": "text",
+          "help": "For mapping only: resources/mappings/name.mapping.json in this revision. XML uses name/attributes/children trees; not arbitrary JSON.",
+          "required": false,
+          "conditionalDisplay": {
+            "field": "operation",
+            "value": "mapping"
+          }
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Stops the normal chain on failure; API Errors rules may format it without changing status.",
+      "example": {
+        "type": "message.transform",
+        "operation": "xml-to-json"
+      },
+      "templateRequires": []
+    },
+    "traffic.cache-invalidate": {
+      "name": "Invalidate Named Cache",
+      "description": "Fence one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization.",
+      "icon": "database",
+      "category": "Traffic Management",
+      "fields": [
+        {
+          "name": "cacheName",
+          "label": "Cache name",
+          "type": "text",
+          "configType": "string",
+          "required": true,
+          "placeholder": "orders"
+        },
+        {
+          "name": "backend",
+          "label": "Cache backend",
+          "type": "select",
+          "configType": "string",
+          "default": "redis",
+          "options": [
+            {
+              "value": "redis",
+              "label": "Redis"
+            },
+            {
+              "value": "memory",
+              "label": "Memory (single process)"
+            }
+          ]
+        },
+        {
+          "name": "cacheKind",
+          "label": "Cache kind",
+          "type": "select",
+          "configType": "string",
+          "default": "response",
+          "options": [
+            {
+              "value": "response",
+              "label": "response"
+            },
+            {
+              "value": "value",
+              "label": "value"
+            }
+          ]
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "proxy.response"
+      ],
+      "dependencies": [
+        "redis-optional"
+      ],
+      "counterScope": "Trusted tenant/fleet/bundle and exact cache name; no cross-tenant or global flush",
+      "faultSemantics": "Redis unavailable: 503; no local fallback. Earlier fills are fenced. Requires authorization like any mutating endpoint.",
+      "example": {
+        "type": "traffic.cache-invalidate",
+        "cacheName": "orders",
+        "backend": "redis"
+      },
+      "templateRequires": [
+        "cacheName"
+      ]
+    },
+    "security.jwt-generate": {
+      "name": "Generate JWT",
+      "description": "Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.",
+      "icon": "shield",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "inputVariable",
+          "label": "Input variable",
+          "type": "text",
+          "configType": "string",
+          "default": "claims"
+        },
+        {
+          "name": "outputVariable",
+          "label": "Output variable",
+          "type": "text",
+          "configType": "string",
+          "default": "cryptoResult"
+        },
+        {
+          "name": "algorithm",
+          "label": "Algorithm",
+          "type": "select",
+          "configType": "string",
+          "default": "HS256",
+          "options": [
+            {
+              "value": "HS256",
+              "label": "HS256"
+            },
+            {
+              "value": "RS256",
+              "label": "RS256"
+            }
+          ]
+        },
+        {
+          "name": "key",
+          "label": "Key binding",
+          "type": "object",
+          "configType": "object",
+          "required": true,
+          "help": "Exactly {\"secret\":\"name\"}. HS256: base64 key of at least 32 bytes. RS256: PKCS8 private key for signing, X509 public key for verification. Grant the exact policy-key consumer in Configuration; no inline keys."
+        },
+        {
+          "name": "issuer",
+          "label": "Issuer",
+          "type": "text",
+          "configType": "string",
+          "required": true
+        },
+        {
+          "name": "audience",
+          "label": "Audience",
+          "type": "text",
+          "configType": "string",
+          "required": true
+        },
+        {
+          "name": "expiresInSeconds",
+          "label": "Expires in seconds",
+          "type": "number",
+          "configType": "integer",
+          "default": 300,
+          "min": 1,
+          "max": 3600
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [
+        "configuration-secret-grant"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "security.jwt-generate",
+        "inputVariable": "claims",
+        "outputVariable": "cryptoResult",
+        "algorithm": "HS256",
+        "key": {
+          "secret": "partner.signing"
+        },
+        "issuer": "https://issuer.example",
+        "audience": "partner-api",
+        "expiresInSeconds": 300
+      },
+      "templateRequires": [
+        "key",
+        "issuer",
+        "audience"
+      ]
+    },
+    "security.jwt-decode": {
+      "name": "Decode JWT",
+      "description": "Decode compact signed tokens into unverified authored variables; does not establish identity.",
+      "icon": "shield",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "inputVariable",
+          "label": "Input variable",
+          "type": "text",
+          "configType": "string",
+          "default": "token"
+        },
+        {
+          "name": "outputVariable",
+          "label": "Output variable",
+          "type": "text",
+          "configType": "string",
+          "default": "cryptoResult"
+        },
+        {
+          "name": "tokenHeader",
+          "label": "Token header",
+          "type": "text",
+          "configType": "string",
+          "default": "",
+          "help": "Optional HTTP header instead of the input variable; Bearer is stripped. Decoded data is unverified and never authenticates a principal."
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "security.jwt-decode",
+        "inputVariable": "token",
+        "outputVariable": "cryptoResult"
+      },
+      "templateRequires": []
+    },
+    "security.jws-generate": {
+      "name": "Generate JWS",
+      "description": "Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.",
+      "icon": "shield",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "inputVariable",
+          "label": "Input variable",
+          "type": "text",
+          "configType": "string",
+          "default": "token"
+        },
+        {
+          "name": "outputVariable",
+          "label": "Output variable",
+          "type": "text",
+          "configType": "string",
+          "default": "cryptoResult"
+        },
+        {
+          "name": "algorithm",
+          "label": "Algorithm",
+          "type": "select",
+          "configType": "string",
+          "default": "HS256",
+          "options": [
+            {
+              "value": "HS256",
+              "label": "HS256"
+            },
+            {
+              "value": "RS256",
+              "label": "RS256"
+            }
+          ]
+        },
+        {
+          "name": "key",
+          "label": "Key binding",
+          "type": "object",
+          "configType": "object",
+          "required": true,
+          "help": "Exactly {\"secret\":\"name\"}. HS256: base64 key of at least 32 bytes. RS256: PKCS8 private key for signing, X509 public key for verification. Grant the exact policy-key consumer in Configuration; no inline keys."
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [
+        "configuration-secret-grant"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "security.jws-generate",
+        "inputVariable": "token",
+        "outputVariable": "cryptoResult",
+        "algorithm": "HS256",
+        "key": {
+          "secret": "partner.signing"
+        }
+      },
+      "templateRequires": [
+        "key"
+      ]
+    },
+    "security.jws-decode": {
+      "name": "Decode JWS",
+      "description": "Decode compact signed tokens into unverified authored variables; does not establish identity.",
+      "icon": "shield",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "inputVariable",
+          "label": "Input variable",
+          "type": "text",
+          "configType": "string",
+          "default": "token"
+        },
+        {
+          "name": "outputVariable",
+          "label": "Output variable",
+          "type": "text",
+          "configType": "string",
+          "default": "cryptoResult"
+        },
+        {
+          "name": "tokenHeader",
+          "label": "Token header",
+          "type": "text",
+          "configType": "string",
+          "default": "",
+          "help": "Optional HTTP header instead of the input variable; Bearer is stripped. Decoded data is unverified and never authenticates a principal."
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "security.jws-decode",
+        "inputVariable": "token",
+        "outputVariable": "cryptoResult"
+      },
+      "templateRequires": []
+    },
+    "security.jws-verify": {
+      "name": "Verify JWS",
+      "description": "Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.",
+      "icon": "shield",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "inputVariable",
+          "label": "Input variable",
+          "type": "text",
+          "configType": "string",
+          "default": "token"
+        },
+        {
+          "name": "outputVariable",
+          "label": "Output variable",
+          "type": "text",
+          "configType": "string",
+          "default": "cryptoResult"
+        },
+        {
+          "name": "algorithm",
+          "label": "Algorithm",
+          "type": "select",
+          "configType": "string",
+          "default": "HS256",
+          "options": [
+            {
+              "value": "HS256",
+              "label": "HS256"
+            },
+            {
+              "value": "RS256",
+              "label": "RS256"
+            }
+          ]
+        },
+        {
+          "name": "key",
+          "label": "Key binding",
+          "type": "object",
+          "configType": "object",
+          "required": true,
+          "help": "Exactly {\"secret\":\"name\"}. HS256: base64 key of at least 32 bytes. RS256: PKCS8 private key for signing, X509 public key for verification. Grant the exact policy-key consumer in Configuration; no inline keys."
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [
+        "configuration-secret-grant"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "security.jws-verify",
+        "inputVariable": "token",
+        "outputVariable": "cryptoResult",
+        "algorithm": "HS256",
+        "key": {
+          "secret": "partner.signing"
+        }
+      },
+      "templateRequires": [
+        "key"
+      ]
+    },
+    "security.hmac": {
+      "name": "HMAC",
+      "description": "Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.",
+      "icon": "shield",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "inputVariable",
+          "label": "Input variable",
+          "type": "text",
+          "configType": "string",
+          "default": "token"
+        },
+        {
+          "name": "outputVariable",
+          "label": "Output variable",
+          "type": "text",
+          "configType": "string",
+          "default": "cryptoResult"
+        },
+        {
+          "name": "algorithm",
+          "label": "Algorithm",
+          "type": "select",
+          "configType": "string",
+          "default": "HS256",
+          "options": [
+            {
+              "value": "HS256",
+              "label": "HS256"
+            }
+          ]
+        },
+        {
+          "name": "key",
+          "label": "Key binding",
+          "type": "object",
+          "configType": "object",
+          "required": true,
+          "help": "Exactly {\"secret\":\"name\"}. HS256: base64 key of at least 32 bytes. RS256: PKCS8 private key for signing, X509 public key for verification. Grant the exact policy-key consumer in Configuration; no inline keys."
+        },
+        {
+          "name": "mode",
+          "label": "Operation",
+          "type": "select",
+          "configType": "string",
+          "default": "generate",
+          "options": [
+            {
+              "value": "generate",
+              "label": "generate"
+            },
+            {
+              "value": "verify",
+              "label": "verify"
+            }
+          ]
+        },
+        {
+          "name": "expectedVariable",
+          "label": "Expected signature variable",
+          "type": "text",
+          "configType": "string",
+          "default": "signature",
+          "help": "Verification compares the base64url HMAC in constant time."
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [
+        "configuration-secret-grant"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "security.hmac",
+        "inputVariable": "token",
+        "outputVariable": "cryptoResult",
+        "algorithm": "HS256",
+        "key": {
+          "secret": "partner.signing"
+        }
+      },
+      "templateRequires": [
+        "key"
+      ]
+    },
+    "traffic.cache-lookup": {
+      "name": "Lookup Cache",
+      "description": "Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate.",
+      "icon": "shield",
+      "category": "Traffic Management",
+      "fields": [
+        {
+          "name": "cacheName",
+          "label": "Cache name",
+          "type": "text",
+          "configType": "string",
+          "required": true
+        },
+        {
+          "name": "backend",
+          "label": "Backend",
+          "type": "select",
+          "configType": "string",
+          "default": "redis",
+          "options": [
+            {
+              "value": "redis",
+              "label": "redis"
+            },
+            {
+              "value": "memory",
+              "label": "memory"
+            }
+          ]
+        },
+        {
+          "name": "scope",
+          "label": "Scope",
+          "type": "select",
+          "configType": "string",
+          "default": "principal",
+          "help": "Principal scope uses only the authenticated principal. Bundle scope explicitly shares values within the trusted tenant/fleet/bundle.",
+          "options": [
+            {
+              "value": "principal",
+              "label": "principal"
+            },
+            {
+              "value": "bundle",
+              "label": "bundle"
+            }
+          ]
+        },
+        {
+          "name": "keyVariable",
+          "label": "Key variable",
+          "type": "text",
+          "configType": "string",
+          "default": "cacheKey"
+        },
+        {
+          "name": "outputVariable",
+          "label": "Cached value variable",
+          "type": "text",
+          "configType": "string",
+          "default": "cachedValue"
+        },
+        {
+          "name": "hitVariable",
+          "label": "Hit variable",
+          "type": "text",
+          "configType": "string",
+          "default": "cacheHit"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [
+        "redis-optional"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "traffic.cache-lookup",
+        "cacheName": "lookups",
+        "backend": "redis",
+        "scope": "principal",
+        "keyVariable": "cacheKey"
+      },
+      "templateRequires": [
+        "cacheName"
+      ]
+    },
+    "traffic.cache-populate": {
+      "name": "Populate Cache",
+      "description": "Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate.",
+      "icon": "shield",
+      "category": "Traffic Management",
+      "fields": [
+        {
+          "name": "cacheName",
+          "label": "Cache name",
+          "type": "text",
+          "configType": "string",
+          "required": true
+        },
+        {
+          "name": "backend",
+          "label": "Backend",
+          "type": "select",
+          "configType": "string",
+          "default": "redis",
+          "options": [
+            {
+              "value": "redis",
+              "label": "redis"
+            },
+            {
+              "value": "memory",
+              "label": "memory"
+            }
+          ]
+        },
+        {
+          "name": "scope",
+          "label": "Scope",
+          "type": "select",
+          "configType": "string",
+          "default": "principal",
+          "help": "Principal scope uses only the authenticated principal. Bundle scope explicitly shares values within the trusted tenant/fleet/bundle.",
+          "options": [
+            {
+              "value": "principal",
+              "label": "principal"
+            },
+            {
+              "value": "bundle",
+              "label": "bundle"
+            }
+          ]
+        },
+        {
+          "name": "keyVariable",
+          "label": "Key variable",
+          "type": "text",
+          "configType": "string",
+          "default": "cacheKey"
+        },
+        {
+          "name": "valueVariable",
+          "label": "Value variable",
+          "type": "text",
+          "configType": "string",
+          "default": "cacheValue"
+        },
+        {
+          "name": "ttlSeconds",
+          "label": "TTL seconds",
+          "type": "number",
+          "configType": "integer",
+          "default": 300,
+          "min": 1,
+          "max": 86400
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [
+        "redis-optional"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "traffic.cache-populate",
+        "cacheName": "lookups",
+        "backend": "redis",
+        "scope": "principal",
+        "keyVariable": "cacheKey"
+      },
+      "templateRequires": [
+        "cacheName"
+      ]
+    },
+    "message.log": {
+      "name": "Message Logging",
+      "description": "Log a static event with correlation and status through the configured runtime log sinks; no payload, arbitrary variables or credential capture.",
+      "icon": "code",
+      "category": "Message",
+      "fields": [
+        {
+          "name": "event",
+          "label": "Event name",
+          "type": "text",
+          "configType": "string",
+          "default": "API_COMPLETED"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response",
+        "post.client"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "message.log",
+        "event": "API_COMPLETED"
+      },
+      "templateRequires": []
+    },
+    "security.regex-protection": {
+      "name": "Regular Expression Protection",
+      "description": "Reject prohibited patterns using linear-time RE2/J over a bounded message source. Backreferences and look-around are unsupported.",
+      "icon": "shield",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "source",
+          "label": "Source",
+          "type": "select",
+          "configType": "string",
+          "default": "body",
+          "options": [
+            {
+              "value": "body",
+              "label": "body"
+            },
+            {
+              "value": "header",
+              "label": "header"
+            },
+            {
+              "value": "query",
+              "label": "query"
+            }
+          ]
+        },
+        {
+          "name": "sourceName",
+          "label": "Header or query name",
+          "type": "text",
+          "configType": "string",
+          "default": ""
+        },
+        {
+          "name": "patterns",
+          "label": "Prohibited patterns",
+          "type": "array",
+          "configType": "array",
+          "default": [
+            "(?i)forbidden"
+          ],
+          "required": true
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "security.regex-protection",
+        "source": "body",
+        "patterns": [
+          "(?i)forbidden"
+        ]
+      },
+      "templateRequires": []
+    },
+    "security.soap-validation": {
+      "name": "SOAP Message Validation",
+      "description": "Validate a bounded SOAP 1.1/1.2 envelope with one body payload and optional standalone XSD. External DTDs, schema retrieval and WSDL resolution are forbidden.",
+      "icon": "shield",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "schemaFile",
+          "label": "Payload XSD",
+          "type": "text",
+          "configType": "string",
+          "default": "",
+          "help": "Optional standalone revision-local XSD relative to policies/, for example ../resources/schemas/order.xsd."
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "security.soap-validation"
+      },
+      "templateRequires": []
+    },
+    "security.graphql": {
+      "name": "GraphQL Validation",
+      "description": "Validate one JSON GraphQL request against revision SDL. Enforces parser, depth, field count, variables, operation and introspection limits without executing resolvers.",
+      "icon": "shield",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "schemaRef",
+          "label": "SDL schema resource",
+          "type": "text",
+          "configType": "string",
+          "required": true,
+          "help": "Revision-relative resource, for example resources/schemas/api.graphql."
+        },
+        {
+          "name": "maxDepth",
+          "label": "Maximum depth",
+          "type": "number",
+          "configType": "integer",
+          "default": 10,
+          "min": 1,
+          "max": 32
+        },
+        {
+          "name": "maxFields",
+          "label": "Maximum field count",
+          "type": "number",
+          "configType": "integer",
+          "default": 100,
+          "min": 1,
+          "max": 1000
+        },
+        {
+          "name": "allowedOperations",
+          "label": "Allowed operations",
+          "type": "array",
+          "configType": "array",
+          "default": [
+            "query"
+          ]
+        },
+        {
+          "name": "allowIntrospection",
+          "label": "Allow introspection",
+          "type": "boolean",
+          "configType": "boolean",
+          "default": false
+        }
+      ],
+      "allowedStages": [
+        "proxy.request"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "security.graphql",
+        "schemaRef": "resources/schemas/api.graphql",
+        "maxDepth": 10,
+        "maxFields": 100,
+        "allowedOperations": [
+          "query"
+        ],
+        "allowIntrospection": false
+      },
+      "templateRequires": [
+        "schemaRef"
+      ]
+    },
+    "message.xslt": {
+      "name": "XSL Transform",
+      "description": "Bounded standalone XSLT 1.0 mediation: one root template, no recursion, external resources, extension functions or nested loops.",
+      "icon": "code",
+      "category": "Message",
+      "fields": [
+        {
+          "name": "stylesheetRef",
+          "label": "Stylesheet resource",
+          "type": "text",
+          "configType": "string",
+          "required": true,
+          "help": "Revision-relative standalone .xsl resource. One match=\"/\" template; at most eight non-nested loops."
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "message.xslt",
+        "stylesheetRef": "resources/stylesheets/response.xsl"
+      },
+      "templateRequires": [
+        "stylesheetRef"
+      ]
+    },
+    "quota.reset": {
+      "name": "Reset Quota",
+      "description": "Refund 1\u20131000 units of the current authenticated principal\u2019s referenced user quota after a successful response. Cannot reset global, header, query, IP or another principal\u2019s quota.",
+      "icon": "shield",
+      "category": "Rate Limiting",
+      "fields": [
+        {
+          "name": "quotaRef",
+          "label": "Quota policy",
+          "type": "text",
+          "configType": "string",
+          "required": true
+        },
+        {
+          "name": "decrement",
+          "label": "Units to refund",
+          "type": "number",
+          "configType": "integer",
+          "default": 1,
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "allowedStages": [
+        "proxy.response"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "quota.reset",
+        "quotaRef": "policies/user-quota.yaml",
+        "decrement": 1
+      },
+      "templateRequires": [
+        "quotaRef"
+      ]
+    },
+    "security.saml-generate": {
+      "name": "Generate SAML Assertion",
+      "description": "Signed SAML 2.0 bearer assertion mediation with a granted RS256 key, pinned issuer, audience and HTTPS recipient. No browser SSO or trusted principal assignment.",
+      "icon": "shield",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "algorithm",
+          "label": "Algorithm",
+          "type": "select",
+          "configType": "string",
+          "default": "RS256",
+          "options": [
+            {
+              "value": "RS256",
+              "label": "RS256"
+            }
+          ]
+        },
+        {
+          "name": "key",
+          "label": "Key binding",
+          "type": "object",
+          "configType": "object",
+          "required": true,
+          "help": "Exactly {\"secret\":\"name\"}. PKCS8 RSA private key for generation; X509 public key for verification. Explicit policy-key consumer grant required."
+        },
+        {
+          "name": "issuer",
+          "label": "Issuer",
+          "type": "text",
+          "configType": "string",
+          "required": true
+        },
+        {
+          "name": "audience",
+          "label": "Audience",
+          "type": "text",
+          "configType": "string",
+          "required": true
+        },
+        {
+          "name": "recipient",
+          "label": "HTTPS recipient",
+          "type": "text",
+          "configType": "string",
+          "required": true
+        },
+        {
+          "name": "expiresInSeconds",
+          "label": "Validity seconds",
+          "type": "number",
+          "configType": "integer",
+          "default": 300,
+          "min": 1,
+          "max": 600
+        },
+        {
+          "name": "inputVariable",
+          "label": "Assertion variable",
+          "type": "text",
+          "configType": "string",
+          "default": "assertion"
+        },
+        {
+          "name": "outputVariable",
+          "label": "Output variable",
+          "type": "text",
+          "configType": "string",
+          "default": "samlResult"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [
+        "configuration-secret-grant"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "security.saml-generate",
+        "algorithm": "RS256",
+        "key": {
+          "secret": "partner.saml"
+        },
+        "issuer": "https://issuer.example",
+        "audience": "partner-api",
+        "recipient": "https://partner.example/assertion"
+      },
+      "templateRequires": [
+        "key",
+        "issuer",
+        "audience",
+        "recipient"
+      ]
+    },
+    "security.saml-verify": {
+      "name": "Verify SAML Assertion",
+      "description": "Signed SAML 2.0 bearer assertion mediation with a granted RS256 key, pinned issuer, audience and HTTPS recipient. No browser SSO or trusted principal assignment.",
+      "icon": "shield",
+      "category": "Security",
+      "fields": [
+        {
+          "name": "algorithm",
+          "label": "Algorithm",
+          "type": "select",
+          "configType": "string",
+          "default": "RS256",
+          "options": [
+            {
+              "value": "RS256",
+              "label": "RS256"
+            }
+          ]
+        },
+        {
+          "name": "key",
+          "label": "Key binding",
+          "type": "object",
+          "configType": "object",
+          "required": true,
+          "help": "Exactly {\"secret\":\"name\"}. PKCS8 RSA private key for generation; X509 public key for verification. Explicit policy-key consumer grant required."
+        },
+        {
+          "name": "issuer",
+          "label": "Issuer",
+          "type": "text",
+          "configType": "string",
+          "required": true
+        },
+        {
+          "name": "audience",
+          "label": "Audience",
+          "type": "text",
+          "configType": "string",
+          "required": true
+        },
+        {
+          "name": "recipient",
+          "label": "HTTPS recipient",
+          "type": "text",
+          "configType": "string",
+          "required": true
+        },
+        {
+          "name": "expiresInSeconds",
+          "label": "Validity seconds",
+          "type": "number",
+          "configType": "integer",
+          "default": 300,
+          "min": 1,
+          "max": 600
+        },
+        {
+          "name": "inputVariable",
+          "label": "Assertion variable",
+          "type": "text",
+          "configType": "string",
+          "default": "assertion"
+        },
+        {
+          "name": "outputVariable",
+          "label": "Output variable",
+          "type": "text",
+          "configType": "string",
+          "default": "samlResult"
+        }
+      ],
+      "allowedStages": [
+        "proxy.request",
+        "target.request",
+        "target.response",
+        "proxy.response"
+      ],
+      "dependencies": [
+        "configuration-secret-grant"
+      ],
+      "counterScope": "none",
+      "faultSemantics": "Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.",
+      "example": {
+        "type": "security.saml-verify",
+        "algorithm": "RS256",
+        "key": {
+          "secret": "partner.saml"
+        },
+        "issuer": "https://issuer.example",
+        "audience": "partner-api",
+        "recipient": "https://partner.example/assertion"
+      },
+      "templateRequires": [
+        "key",
+        "issuer",
+        "audience",
+        "recipient"
+      ]
+    },
+    "auth.basic-encode": {
+      "name": "Basic Authentication (outbound)",
+      "description": "Send backend Basic credentials at this native Target Request step. The password stays in Secrets.",
+      "icon": "key",
+      "category": "Authentication",
+      "allowedStages": [
+        "target.request"
+      ],
+      "dependencies": [],
+      "counterScope": "none",
+      "faultSemantics": "Missing, revoked or mismatched credential access fails before the backend is called.",
+      "fields": [
+        {
+          "name": "targetEndpoint",
+          "label": "Target endpoint",
+          "type": "text",
+          "required": true,
+          "configType": "string",
+          "help": "The named TargetEndpoint this policy may authenticate."
+        },
+        {
+          "name": "username",
+          "label": "Username Value",
+          "type": "object",
+          "required": true,
+          "configType": "object",
+          "help": "Select the name of the configured username Value.",
+          "referenceKind": "config"
+        },
+        {
+          "name": "password",
+          "label": "Password Secret",
+          "type": "object",
+          "required": true,
+          "configType": "object",
+          "help": "Select the password Secret name. Its exact consumer grant is required.",
+          "referenceKind": "secret"
+        }
+      ],
+      "example": {
+        "type": "auth.basic-encode",
+        "targetEndpoint": "backend",
+        "username": {
+          "config": "backend.username"
+        },
+        "password": {
+          "secret": "backend.password"
+        }
+      },
+      "templateRequires": [
+        "configuration-secret-grant"
+      ]
     }
   },
   "aliases": {

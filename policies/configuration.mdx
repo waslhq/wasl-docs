@@ -9,14 +9,14 @@ An attachment references the asset and chooses when it runs. A saved definition 
 until it is attached to an API, outbound Flow, or selected Policy Set.
 
 Use the [built-in catalog](/policies/catalog) to choose a policy and the
-[field-by-field configuration reference](/policies/configuration-reference) for all 25 built-in
+[field-by-field configuration reference](/policies/configuration-reference) for the installed built-in
 types, their defaults, supported stages, templates, and dependencies.
 
 ## Definition, attachment, and dependency
 
 | Item | Example | Where it belongs |
 |---|---|---|
-| Definition | `policies/app-key.json` containing `type:"auth.apikey"` | Bundle revision asset. |
+| Definition | `policies/app-key.yaml` containing `type:"auth.apikey"` | Bundle revision asset. |
 | Attachment | `ref`, `stage`, optional target `scope` and condition | API definition or Policy Set. |
 | Dependency | Identity Provider, certificate, schema, secret, target server | Its appropriate tenant/fleet registry or bundle resource. |
 | Effective chain | Resolved definitions and attachments in execution order | Inspect in Studio after inheritance and overrides. |
@@ -44,8 +44,38 @@ build rather than copying a field from another gateway product.
 
 ## Enter structured fields in Studio
 
-Open **Design → Policies** and select the bundle and revision before creating or inspecting a
-definition. Catalog-fixed values, such as API-key **Validation Mode**, appear as readable facts.
+Within a bundle's **Develop** workspace, select a policy under **Policies** to open its
+configuration directly. Expand **Attached to** to inspect configured consumers. The type picker supports
+search by task, installed type name or common Apigee names such as **AssignMessage** and
+**ExtractVariables**. Search terms locate Wasl policies; saved types and their execution contracts
+remain the canonical catalog types. Select **+** at an API stage to use the existing create-and-attach
+workflow. Target flow diagrams expose **+** on each request/response segment; select the resulting
+step to choose a compatible configured definition, set a step condition, reorder or detach it.
+Save flow changes before opening **Configure policy**.
+
+The existing-policy chooser shows how many definitions in this Bundle revision support the selected
+request/response stage. Expand **Unavailable here** to see excluded policies and their reasons. Flow
+rows show both the configured name and policy type. **Create new policy** opens the category catalog;
+search by policy name or task and choose a type to configure it.
+
+On a saved Target endpoint, choose **Backend authentication → Configure** directly below its flow
+lanes. The Target Request policy chooser also offers **Configure backend authentication**, and the
+new-policy catalog includes a backend-authentication action. Choose a configured fleet within the
+editor, then select **Basic Authentication**, **Bearer token**, or **API key**. Passwords and tokens
+reference allowed Secrets. Administrators can create and explicitly allow a Secret for this target
+without leaving the task. An administrator is required to save credentials here; sealed revisions
+remain inspect-only.
+
+**Save authentication** updates the shared target binding immediately for the chosen fleet, including
+deployed consumers; it does not save or deploy a Bundle revision. The editor identifies that scope
+before saving. Other connection settings are preserved, and concurrent edits require reload instead
+of silently overwriting saved configuration. Backend authentication is not an ordered or conditional
+policy step. Wasl's **auth.basic** policy continues to verify incoming App credentials and cannot be used
+to encode backend credentials.
+
+Open **Design → Bundles → Bundle → Develop**, select the revision, then choose a policy in the
+explorer or use **+** beside **Policies** to create one. A flow's **+** also supports creating,
+configuring and attaching a policy in one save. Catalog-fixed values, such as API-key **Validation Mode**, appear as readable facts.
 The query parameter name is hidden while query authentication is disabled; an existing value is
 retained so toggling the option does not discard configuration.
 
@@ -103,7 +133,7 @@ Before deployment, publish the API to the Product/Plan used by your test App.
 
 ### 1. Require a Portal App key
 
-Save as `policies/app-key.json`:
+Save as `policies/app-key.yaml`:
 
 ```json
 {
@@ -128,7 +158,7 @@ An unavailable App-key validation dependency can return `503`; weakening the pol
 
 ### 2. Bound request size
 
-Save as `policies/request-size.json`:
+Save as `policies/request-size.yaml`:
 
 ```json
 {
@@ -145,7 +175,7 @@ body-size ceiling. A larger policy limit does not override the gateway ceiling.
 
 ### 3. Validate the JSON contract
 
-Save as `policies/order-input.json`:
+Save as `policies/order-input.yaml`:
 
 ```json
 {
@@ -176,7 +206,7 @@ must be rejected; verify each intended restriction with a negative test. Keep bu
 
 ### 4. Add a consumer rate limit
 
-Save as `policies/order-rate.json`:
+Save as `policies/order-rate.yaml`:
 
 ```json
 {
@@ -203,13 +233,13 @@ The API's attachment section is:
 
 ```yaml
 policies:
-  - ref: policies/app-key.json
+  - ref: policies/app-key.yaml
     stage: proxy.request
-  - ref: policies/request-size.json
+  - ref: policies/request-size.yaml
     stage: proxy.request
-  - ref: policies/order-input.json
+  - ref: policies/order-input.yaml
     stage: proxy.request
-  - ref: policies/order-rate.json
+  - ref: policies/order-rate.yaml
     stage: proxy.request
 ```
 
@@ -231,11 +261,11 @@ For a bundle target named `crm-target`, a circuit breaker definition can be:
 }
 ```
 
-Save it as `policies/crm-circuit.json` and attach at `target.request` with the matching alias:
+Save it as `policies/crm-circuit.yaml` and attach at `target.request` with the matching alias:
 
 ```yaml
 policies:
-  - ref: policies/crm-circuit.json
+  - ref: policies/crm-circuit.yaml
     stage: target.request
     scope:
       alias: crm-target
@@ -334,3 +364,26 @@ certificate, secret, schema, or backend configuration. Keep your installed versi
 
 Use the [complete configuration reference](/policies/configuration-reference) for every field, then
 follow [policy lifecycle](/policies/lifecycle) and [fleet management](/operations/fleets) for release.
+
+## Endpoint segments and specialist policies
+
+API endpoints and direct-proxy target endpoints now offer PreFlow, shared conditional flows and PostFlow. Use **Add policy step → Create new policy** at a selected step; configuration stays inside the attachment dialog and creation saves the definition while the endpoint attachment remains a draft until flows are saved. Conditions select the first matching flow after PreFlow independently in each direction. Existing baseline attachments keep their order. PostClientFlow permits only `message.log`.
+
+The catalog includes sixteen specialist types for compact JWT/JWS, HMAC, SAML assertions, value caches, static logging, RE2 protection, SOAP/XSLT, GraphQL and bounded quota refund. Read their [profile boundaries](/policies/catalog#specialist-profile-boundaries) and [field reference](/policies/configuration-reference). Signing keys are typed Secrets with exact declared consumer grants. Those grants bind the policy purpose, including issuer, audience, recipient, expiry, variables and generation/verification mode; changing that purpose or copying the revision requires a fresh reviewed grant. No Apigee XML import, process credential fallback or automatic identity assignment is added.
+
+## Assign Message: payload, headers and target URL
+
+`message.assign` has one guided form for payload, headers, target URL and response status. Payload
+operations can replace JSON, merge/edit JSON fields, or replace bounded `application/xml`, `text/xml`
+and `text/plain` text. XML replacement does not parse or resolve external XML resources. Values are
+literals or whole authored variables; no credential or process fallback is introduced. Headers offer
+set/remove rows and reject reserved transport/framing names.
+
+Target URL options apply only to direct-proxy `target.request`: a relative path, supported HTTP method
+and query set/remove. They retain the configured backend origin and preserve untouched duplicate query
+parameters. Absolute/network paths and traversal are rejected before message mutation. Response status
+remains response-stage only. Header/URL and text/XML assignments derive `api.specialist-policies.v1`
+and require the existing rollout/reader checks; the original JSON-only assignment remains available
+on its existing supported paths.
+
+Saved Assign Message policies in sealed revisions use a compact read-only summary for payload, headers and relative target URL changes. Open Configuration JSON or the source strip for the complete saved definition. Use Edit as new revision to change it.

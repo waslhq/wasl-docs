@@ -32,6 +32,52 @@ create no user or grant. Platform administration is a separate account flag, not
 role such as `super_admin`. This admission check does not make account creation and a later
 database grant failure a single atomic operation.
 
+## Resource authoring access
+
+Open **Users → Authoring access** for a user in the selected tenant. Each of **Bundles**, **Policy
+Sets** and **Products** has three choices: **Use tenant role**, **Selected resources**, or **No
+authoring**. Pick existing resources from the searchable dropdown and save once. An empty selected
+list denies authoring; up to 100 resources per type are supported. No configured restriction keeps
+existing role access.
+
+Bundle scope includes endpoints, policy configuration and attachments, local Policy Sets, Flow JS,
+resources, lifecycle and revision copies. Independent Policy Set scope includes draft saves and
+version publication. Product scope includes metadata, resource publications, Plans and Portal
+exposure through both Product and Portal-specific APIs. Reading resources keeps the existing tenant
+role boundary; these restrictions do not hide other resources in the tenant.
+
+Roles remain the upper bound. Developers can author permitted Bundles and Policy Sets; Product
+writes still require administrator access, and existing deletion requirements remain. A selected
+resource cannot authorize a viewer, an expired grant or an inactive user/tenant. Platform
+administrators retain recovery authority and cannot be restriction targets.
+
+Bundle and Policy Set grants use stable exact names; Product grants use Product IDs. Retire obsolete
+name grants when retiring resources because the same name can later be recreated. General creation
+actions in Studio require tenant-role access. Name-based API writes can create an exactly granted
+name before it appears in inventory. Bundle archive/OpenAPI imports and Product creation require
+tenant-role access because the final identity can be derived or generated later. A permitted Policy Set name
+can create a new draft of an existing publication.
+
+Deployment permissions are separate: **Release access** still controls Bundle releases. Policy Set
+fleet deployments and global hooks retain administrator admission. App subscriptions/credentials,
+Portal and infrastructure administration, plugin-managed provisioning and AI route permissions
+remain separate. Authoring permission is not independent author/reviewer approval.
+
+Apply migration **134** and upgrade every Studio replica before configuring restrictions. Older
+binaries do not enforce them. Every source mutation rereads current database permissions; missing
+or corrupt storage returns `503 AUTHORING_ACCESS_UNAVAILABLE`, including a degraded/file-only
+Studio. Revocation affects the next admission, not already admitted work or running gateway
+traffic. Permission changes retain the existing best-effort RBAC audit contract.
+
+Saving uses a version: `409 AUTHORING_ACCESS_STALE` preserves the unsaved form and asks you to
+reload. Failed loading disables Save. Missing selected resources remain visible. Restore the
+permission store on 503; do not remove restrictions as a workaround.
+
+Administrators can also use `GET/PUT /api/security/authoring-access?userId=...` in their selected
+tenant. PUT contains `version` plus `bundles`, `policySets` and `products`, each with `mode`
+(`role`, `selected`, `none`) and `resources` (exact identifiers, no wildcard). Authenticated Studio
+clients read their own effective access at `GET /api/security/authoring-access/me`.
+
 ## Bundle release access (bounded Preview)
 
 As an administrator in the selected tenant, open **Users → Release access** for an ordinary user.

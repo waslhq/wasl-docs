@@ -1,0 +1,81 @@
+---
+title: "security.hmac policy"
+description: "Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity."
+icon: "hashtag"
+---
+
+Use this page to configure and verify `security.hmac`. Start with [policy attachment and ordering](/policies/model) when choosing scope.
+
+## Before you begin
+
+Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
+
+## Behavior and failure boundaries
+
+Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+
+- **Normal:** Generate or verify HS256 over a bounded authored string.
+- **Negative:** Use a different expected signature, weak key, or revoked grant.
+- **Evidence and limits:** Verify constant-time comparison and 401 mismatch versus 503 denied material.
+- **Minimal example:** `{"type":"security.hmac","inputVariable":"token","outputVariable":"cryptoResult","algorithm":"HS256","key":{"secret":"partner.signing"}}`
+
+## Configuration
+
+Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+
+**Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
+
+**Dependencies:** `configuration-secret-grant`. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** Failure stops the normal chain. No input, credential or parsed claims are copied into public diagnostics.
+
+**Template inputs to supply:** `key`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `inputVariable` | `string` | `token` | Optional or defaulted. |
+| `outputVariable` | `string` | `cryptoResult` | Optional or defaulted. |
+| `algorithm` | `string` | `HS256` | Optional or defaulted. Choices: HS256. |
+| `key` | `object` | Not set | Form required. Exactly &#123;"secret":"name"&#125;. HS256: base64 key of at least 32 bytes. RS256: PKCS8 private key for signing, X509 public key for verification. Grant the exact policy-key consumer in Configuration; no inline keys. |
+| `mode` | `string` | `generate` | Optional or defaulted. Choices: generate, verify. |
+| `expectedVariable` | `string` | `signature` | Optional or defaulted. Verification compares the base64url HMAC in constant time. |
+
+**Starting definition**
+
+```json
+{
+  "type": "security.hmac",
+  "inputVariable": "token",
+  "outputVariable": "cryptoResult",
+  "algorithm": "HS256",
+  "key": {
+    "secret": "partner.signing"
+  }
+}
+```
+
+## Compatibility and limits
+
+Use the canonical type shown on this page.
+
+Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+
+## Test the attached policy
+
+| Scenario | Exercise |
+|---|---|
+| Normal | Generate or verify HS256 over a bounded authored string. |
+| Negative or degraded | Use a different expected signature, weak key, or revoked grant. |
+| Evidence | Verify constant-time comparison and 401 mismatch versus 503 denied material. |
+
+1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
+2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
+3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.
+4. Capture HTTP status, sanitized response, correlation ID, and trace stage. Compare them with the behavior section; no universal policy response envelope is assumed.
+5. Where a dependency exists, exercise an outage in an isolated test setup and confirm the documented fallback or rejection. Restore it before further tests.
+
+## Troubleshoot
+
+If the policy does not appear, compare the deployed revision, attachment stage/scope, enabled flag, and API test mode. If configuration fails, compare field types and referenced tenant/fleet resources. If a dependency fails, inspect the first failing trace event and runtime logs rather than changing credentials at random.
+
+Continue with [policy lifecycle](/policies/lifecycle), [trace inspection](/operations/traces), or [troubleshooting playbooks](/operations/troubleshooting).

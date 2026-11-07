@@ -1,0 +1,88 @@
+---
+title: "Bundle resources"
+description: "Create, import, inspect and safely edit revision-local scripts, schemas, mappings and API specifications."
+icon: "folder-open"
+---
+
+Open a bundle, choose **Develop**, and expand **Resources** in the explorer. Use **Search bundle**
+to filter names and **Load more resources** to continue a long inventory. The selected tenant,
+bundle and revision determine every read and save. A JSON file is not automatically a schema.
+
+## Create or import
+
+Developers and administrators can create supported text resources in a Draft. Choose the add control
+beside **Resources**, select a type and enter a path under `resources/`:
+
+| Type | Example path | Use |
+| --- | --- | --- |
+| JavaScript script/module | `scripts/customer.js` | Flow script references or CommonJS modules |
+| JSON schema | `schemas/customer.json` | A supported Flow contract or validation policy |
+| Saved mapping | `mappings/customer.mapping.json` | Existing `flow.map` or Canvas Mapping tasks |
+| OpenAPI document | `openapi/customer.yaml` | API request validation or a reviewed specification |
+
+Edit the starter source, or choose **Import resource file** for a local UTF-8 file up to **1 MiB**.
+Review the destination path before choosing **Create**. Creation refuses to overwrite an existing
+file. Importing an OpenAPI resource does not generate API operations; use [OpenAPI import](/build/openapi-import)
+for that workflow. Remote URLs, binary uploads, arbitrary JAR/Python execution and cross-bundle
+live resources are not offered here.
+
+Other files can be inspected when they are UTF-8 text within the size limit. Their presence does not
+make them supported executable resources. Viewers and Sealed revisions have inspection only;
+copy a Sealed revision with **Edit as new revision** before editing.
+
+## Edit and validate
+
+Select a resource to open its source, diagnostics and references. **Validate syntax** checks the
+saved format without running JavaScript. **Save** validates source and writes only to the selected
+Draft. Syntax success does not prove that the resource exists at every dynamic path or that its
+consumer will succeed. Release preflight checks known dependencies separately.
+
+Saved mapping resources retain their existing version 1 representation. Use the consuming Canvas
+mapping step for visual authoring and previews; the retired standalone mapping workspace is not
+restored. See [mapping resources](/build/mapping-resources) and [Canvas field mapping](/build/mappings).
+
+Unsaved changes block ordinary resource switches and deployment. Use **Save**, **Discard**, or
+**Download draft**. If another editor changes the revision, saving reports a conflict and keeps your
+text. Download it, reload the saved source, compare and reapply intentionally.
+
+A tab-local recovery copy follows the existing Flow recovery behavior, scoped to your user, tenant,
+bundle and revision. Restoring is available only when the saved baseline still matches. Download
+an older recovery copy for comparison; it never overwrites a changed revision automatically. If
+browser storage is unavailable, download your draft before reloading or signing in again.
+
+## Find consumers and dependencies
+
+**Used by** lists known consumers with the exact source field or script line. Open an occurrence
+to inspect its saved source and choose **Open consumer** to reach its API, Flow or policy. Resource
+links in consumer editors return to the resource. Reads verify the selected source token; if the
+revision changes during inspection, reload rather than treating the new source as the old occurrence.
+
+Known references include Flow script/contracts/module entries, Canvas mapping names, policy
+schemas/specifications/mappings, custom mapping functions, local schema references and literal
+`flow.require`, `require`, and `flow.map` calls. Aliases, computed names, reflective JavaScript
+and ambiguous regex/division syntax can remain unresolved. Literal policy values, variable initial
+values and schema examples are data, not executable dependencies. An empty static list is not
+proof that a resource is unused.
+
+## Delete safely
+
+Deletion requires administrator access and an editable Draft. **Delete resource** stays unavailable
+while there are known consumers, unresolved dynamic references, an incomplete scan or unsaved edits.
+The server rechecks dependencies and the edit token under the same revision lock. Repair consumers
+first; there is no rename, force-delete or automatic JavaScript rewrite in this workflow.
+
+For a helper used through `flow.require(input.module)`, change the consumer to an appropriate literal
+supported path before guided deletion. Do not replace real dependencies merely to clear the warning.
+Dynamic runtime calls remain supported, but require execution tests and do not prove unused assets.
+
+## Test the containing release
+
+1. Save and reopen the resource in the intended Draft.
+2. Open its consumer and run a representative Flow/API test, including rejected and missing inputs.
+3. Run preflight and repair missing static resource paths. Exercise dynamic branches explicitly.
+4. Deploy the candidate through the existing fleet controls, then verify a real consumer request.
+
+Resources remain inside their bundle revision. Editing a Draft does not replace bytes in an existing
+Sealed release or an admitted Worker job. Current configuration grants, rollout fences and production
+qualification requirements still apply. See [deployments](/build/deployments) and
+[test and debug](/build/testing-debugging).

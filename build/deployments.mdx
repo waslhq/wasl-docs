@@ -8,6 +8,18 @@ A bundle revision contains the APIs, Flows, resources, targets, policies and tri
 candidate. Editing source and choosing which revision a fleet serves are separate actions.
 This guide covers bundle revisions; [AI routes](/tutorials/ai-application) have their own workflow.
 
+## Target connection promotion
+
+Native TargetEndpoints can contain a full URL or name a Target Server with an optional path. A literal
+URL stays unchanged when promoting the same revision. Named servers resolve only in the destination
+tenant/fleet; configure that binding before deployment. Missing or disabled bindings block preflight.
+Studio deployment does not offer binding auto-copy. Requests with `autoCopyMissingTargetServers: true`
+are rejected with `TARGET_COPY_NOT_SUPPORTED` rather than changing shared backend configuration.
+
+URL revisions require fresh `api.target-url.v1` reader evidence. Upgrade eligible API Gateway readers
+before deploying them. Existing revisions and server bindings are preserved; promotion creates no
+backend records. [Connection configuration](/build/target-servers#native-targetendpoint-connection).
+
 ## Canvas HTTP field compatibility
 
 Before deploying a Canvas plan that uses query/header field builders, upgrade Studio and every
@@ -24,10 +36,12 @@ manually downgrade the plan version while retaining the fields. See [HTTP reques
   <figcaption>The selected Draft revision 4 is separate from revision 3 deployed to the Default fleet. Use the revision selector to inspect source and Actions for revision operations; authoring and deployment require the appropriate permissions. Select the image to view it at full size.</figcaption>
 </figure>
 
-Open **Design → Bundles**, choose the bundle, and use the header's revision selector. Review its
-number, Draft/Sealed state, copy origin when shown, and active fleets. Open **Actions** for
-**Compare revisions** or **Save as new revision**. Studio remembers the selected
-revision for this tenant and bundle in the browser.
+Open **Design → Bundles** and choose the bundle. The **Overview** tab lists its details, a
+**Deployments** table (status, revision and fleet, with **Roll back** and **Undeploy**) and a
+**Revisions** table (state, description, deployed fleets and last modified, with **Open**). In the
+**Develop** tab, use the toolbar's revision selector to switch revisions; it shows the Draft/Sealed
+state and when the revision was updated. Open **Actions** for **Compare revisions** or **Save as new
+revision**. Studio remembers the selected revision for this tenant and bundle in the browser.
 
 | Source state | Editing | Deployment |
 |---|---|---|
@@ -119,7 +133,8 @@ a deployment change.
 1. Select the saved bundle revision and intended API Gateway or Worker fleet.
 2. Review **Deployment readiness**: Studio runs preflight automatically when you select the
    revision and fleet. Use **Recheck** after correcting dependencies. Review blocking checks and
-   warnings, which remain expanded. Passed checks are grouped under a collapsed summary;
+   warnings. Attention checks show a short explanation; **View details** contains exact diagnostics,
+   operator settings and dependency evidence. Passed checks are grouped under a collapsed summary;
    **Revision details** contains source metadata. The action footer remains available while the
    dialog body scrolls. Check targets, adapter bindings,
    scripts/resources, policies and runtime compatibility. Verify external dependencies from the
@@ -141,6 +156,11 @@ The deployment dialog refreshes rollout evidence while open. A slow refresh is a
 before another poll starts. The applied count still requires matching runtime activation evidence;
 a successful request alone does not prove every fleet member has applied the revision.
 
+When the runtime confirms **Applied**, that is the primary result. An earlier selective-reload
+request timeout is retained under **Deployment history** rather than shown as a current failure.
+Until application is confirmed, reload failures remain visible. These display changes do not alter
+preflight admission or the runtime evidence required for Applied.
+
 A successful management response accepts the requested placement. Verify that the runtime has
 applied it and test actual behavior; acceptance alone does not guarantee immediate activation or
 zero downtime. For Worker, Applied confirms that the verified revision passed script/policy
@@ -154,7 +174,7 @@ jobs. Use rollback and verify its current applied receipt. See [fleets and healt
 the destination's target, secret and adapter bindings; source can stay identical while backends differ.
 
 **Rollback** selects the previous distinct revision in that fleet's deployment history. In the
-bundle header, use the rollback action next to the fleet's deployment badge. Studio preflights
+bundle's **Overview → Deployments** table, choose **Roll back** on the fleet's row. Studio preflights
 the previous revision and shows **Roll back deployment** with the from/to numbers. Resolve any
 blocking check before confirming **Roll back**, then verify a fresh request. The action is disabled
 without a previous deployment or write permission. If you want another known-good
@@ -404,3 +424,19 @@ unknown outcomes and no automatic retries follow the repository client rules abo
 
 Use [testing and debugging](/build/testing-debugging) to qualify the candidate, then complete the
 [HTTP API tutorial](/tutorials/http-api) and [consumer publication](/publish/products-plans).
+
+## Shared Policy Set deployment
+
+In **Design → Policy Sets**, administrators choose **Deploy → fleet → version → Review deployment →
+Deploy**. Selecting an older version rolls back; **Undeploy** is rejected while active calls or deployed
+hooks depend on the set. Publication alone does not change execution. Named calls follow the fleet
+version, while earlier pinned imports keep their own versions and travel with Bundle artifacts.
+
+Dynamic calls/deployed hooks require `api.policy-set-deployments.db.v1`; hooks additionally require
+`api.fleet-hooks.db.v1`, while pinned imports retain `api.shared-policies.v1`. Apply migrations 129–131
+explicitly and upgrade/drain all eligible readers. Review is tied to the candidate and current fleet
+configuration; stale reviews, missing readers and incompatible consumers fail before commit.
+Bundle release scopes do not grant independent shared deployment, which is administrator-only.
+Existing cutover, source immutability and configuration grants remain separate boundaries.
+DB-less dynamic calls, streaming shared calls and instantaneous multi-replica convergence are not claimed.
+See [Policy Sets and hooks](/policies/shared-policies) for runtime consistency and operational limits.

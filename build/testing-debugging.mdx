@@ -80,6 +80,21 @@ choose **Open full trace**, then **Return to workspace**
 to continue with the same request. After correcting a read-only upstream failure, run a fresh
 test and compare the new result and correlation ID. Do not replay an uncertain write without reconciliation.
 
+## Diagnose a policy occurrence
+
+In **Trace**, open the policy event and compare its recorded reference, attachment, stage,
+condition, occurrence and target-call identity. Ran, skipped and not reached are separate states;
+missing evidence does not establish success. Use **Inspect executed source** to verify the file
+in the recorded revision before editing. A changed draft is rejected as executed-source evidence.
+Change summaries expose affected field categories without values; capture and privacy limits remain
+visible. See [policy execution evidence](/operations/traces#inspect-policy-execution).
+
+For a sealed release, create a new revision, correct and validate its policy/resource, save and
+reopen it, then deploy it to the intended fleet. Repeat the public request and inspect its new
+correlation and served revision. Rollback deploys the earlier compatible revision; verify a fresh
+public response after convergence. A successful Studio test or deployment response alone does not
+prove the serving revision or reverse an earlier external write.
+
 ## Keep a test session
 
 For a JavaScript Flow, choose **Dock tests** to edit and test in the same workspace, or keep using
@@ -163,9 +178,10 @@ admission; allow a new request**. That acknowledgement does not itself submit wo
 
 ## Run a deployed consumer test
 
-Open the API in the bundle and choose **Run deployed API**. This request goes from Studio to the
-fleet's API Gateway; it uses the deployed revision and an App credential, separately from a direct
-Flow test.
+Open the API in the bundle and choose **Run deployed API**. The test opens inside Develop, keeping
+the bundle, source revision and selected API visible. **Close** returns to the execution view. This
+request goes from Studio to the fleet's API Gateway; it uses the deployed revision and an App
+credential, separately from a direct Flow test.
 
 Before running:
 
@@ -204,7 +220,7 @@ Supply an App key, choose **Review selected cases**, review the fleet, deployed 
 and possible write effects, then acknowledge and choose **Run selected cases**. Studio sends one
 request at a time through the existing consumer-test endpoint, with no automatic retry or rollback.
 Expected 4xx responses can pass response checks. An assertion failure continues to the next case;
-a blocked or uncertain request stops remaining cases. **Stop remaining cases** stays in the dialog
+a blocked or uncertain request stops remaining cases. **Stop remaining cases** stays in the test workspace
 footer while a batch runs. It prevents additional requests; the active request may finish and may
 already have changed data.
 
@@ -216,7 +232,7 @@ trace. API deployment/authorization checks remain server-side; cases do not gran
 
 The summary shows each case's outcome, status/check counts, fleet, revision, runtime ID and trace
 link. It does not retain response bodies. Queued cases and summaries stay in memory only while the
-dialog is open. Closing it, leaving the API workspace, changing account/tenant/API/source revision,
+test workspace is open. Closing it, leaving the API workspace, changing account/tenant/API/source revision,
 or reloading clears them; changing fleet or deployment clears the run summary and requires a new
 review. Editing queue selection also clears the old summary. Download individual portable cases
 before closing if you want to reuse them. The App key is cleared from its field when the batch
