@@ -149,7 +149,7 @@ For example, endpoint Policies JSON can include:
 {"quota":{"requestsPerMinute":100,"requestsPerDay":10000}}
 ```
 
-Missing/non-positive limits are unbounded, following existing quota parsing. Legacy Plan snapshots
+Missing/non-positive Plan limits are unbounded. An explicit endpoint zero blocks all records. Legacy Plan snapshots
 use the same normalization as produce: `requestLimit` with `period: second` or `minute` caps the
 minute bucket; other periods cap the day bucket. `requestEvery` does not create a multiplied window.
 These are not sliding-window, per-second, hourly, byte-rate or Product-wide quotas. Use the direct
@@ -162,10 +162,11 @@ existing subscription terms.
 - **SSE:** an established stream keeps HTTP `200`. Exhaustion emits the terminal named event below
   and closes. A quota-store failure emits `event: consume_quota_unavailable` instead. These control
   events have no `id`; never treat them as data or advance your checkpoint from them.
-- **Observe:** records over-budget/dependency violations in audit and allows delivery. Reservations
-  still count when the store is available. **Off:** bypasses consume quota accounting/enforcement;
-  subscription authorization remains required.
-- A configured budget whose reservation cannot be confirmed fails closed: long-poll returns
+- **Observe:** reports optional endpoint violations and permits delivery within the required App
+  Plan allowance. **Off:** skips optional endpoint counters; required App Plan reservations remain.
+  An exhausted App Plan clamps delivery in every mode. An unavailable configured App Plan store
+  fails closed in every mode; endpoint-only Observe store failures remain advisory.
+- In Enforce, or for a required App Plan in any mode, a budget whose reservation cannot be confirmed fails closed: long-poll returns
   `503 consume_quota_unavailable`; SSE emits the corresponding terminal event. Errors omit database
   details. Empty polls, heartbeats and `max=0` warm-up do not reserve records.
 
