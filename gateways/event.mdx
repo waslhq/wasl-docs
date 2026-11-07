@@ -28,6 +28,11 @@ The filter icon inside endpoint Search contains Status; topic Search contains Cl
 Applied filters have a count and **Reset filters**. The **About** icon beside the inventory count
 explains the selected setup step without adding another panel.
 
+Saved endpoints use the compact Bundle-style title, tabs and action toolbar. Placement and App
+readiness remain visible below the toolbar. **Configuration → Edit configuration** groups the form
+into Endpoint, Connection and Processing; Allowed operations uses a dropdown. The right-side tasks
+share one form surface, outlined controls, consistent spacing and a fixed action footer.
+
 Saved endpoints open on **Develop**, with a policy explorer and separate **Publish** and **Consume**
 paths. Use **+** to choose Record limits, Validate payload or Redact fields, configure it in the
 right-side form, then save once. Click a policy name to edit it; a shared publish/consume policy has
@@ -247,7 +252,11 @@ Long-poll uses `/events/<endpoint-id>/subscriptions/<subscription-id>/records`; 
   Unknown extension keywords are annotations, not custom validation rules. Compatibility across
   schema versions is a separate concern from validating one event.
 - **Enforce** rejects policy violations; **Observe** records optional policy violations while
-  allowing traffic. Portal-backed App/subscription authorization remains mandatory on the managed path.
+  allowing traffic. **Off** bypasses optional endpoint policies. Approved App access, topic permissions
+  and captured Plan limits remain mandatory in every mode. Exhausted Plans return 429; an
+  unavailable configured Plan store fails closed with 503. Upgrade all Event replicas before
+  relying on this boundary; `event.required-plan-allowance.v1` advertises support but does not fence
+  mixed-version deployments. Endpoint definitions remain mutable; deployments are not immutable releases.
 - `auth.required` in endpoint Policies JSON is an additional static-key policy, not the switch
   that enables Portal App authentication. The [tutorial configuration](/tutorials/event-endpoint#3-create-the-endpoint-and-its-policies)
   uses Portal authorization without enabling that separate policy.
@@ -523,7 +532,10 @@ separate from record-delivery and business-outcome measures.
 
 ## Generated clients
 
-Studio **Client examples / Use endpoint** and Portal **Producer / consumer** offer a deployed-fleet selector. The examples
+Studio **Client examples / Use endpoint** and Portal **Producer / consumer** offer a deployed-fleet selector.
+In Studio, choose **Operation** and **Language** to show one example at a time, then **Copy**.
+Choose **AsyncAPI document** in Operation for raw JSON copy and download. **Review App access**
+returns to the endpoint's access setup. The examples
 use its registered Event Gateway URL when configured, with explicit tenant and fleet headers.
 With several placements, choose the intended fleet before copying. No deployment means the
 endpoint is not ready to serve. Portal selects the originating App's approved Event subscription
