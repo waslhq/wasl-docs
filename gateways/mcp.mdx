@@ -10,13 +10,6 @@ the current compatibility boundary before adopting it.
 
 ## Served tools and external egress
 
-<figure>
-  <a href="/images/studio/mcp-expose-apis.jpg" aria-label="Open screenshot at full size: MCP server exposure form with slug, API fleet and actively deployed API selectors">
-    <img src="/images/studio/mcp-expose-apis.jpg" alt="MCP server exposure form with slug, API fleet and actively deployed API selectors" width="1432" height="776" />
-  </a>
-  <figcaption>Select APIs actively deployed on the chosen API Gateway fleet. After server creation, preview tools, test dispatch, and grant the intended consumer access. Select the image to view it at full size.</figcaption>
-</figure>
-
 - **Serve:** project selected, deployed Wasl APIs, flows, async jobs, and event publishes as MCP
   tools at `POST /mcp/<server-slug>`.
 - **Egress:** proxy only approved external MCP servers through `/mcp/egress/<entry-id>`, with a
@@ -37,20 +30,44 @@ external connection. Connection readiness requires a configured ingress and a no
 with a heartbeat newer than 60 seconds. A stored registration status alone does not determine
 liveness. On an external connection, use **Refresh fleet status** after fixing placement or ingress configuration.
 
-Server and external connection details open on **Configuration**, followed by **Tools** and
-**Test tools**. The explanatory Overview diagram is removed; older Overview links open
-Configuration. Internal server settings, API source selection, MCP runtime placement and server
-limits are configured together. **Tools** inspects saved projected contracts and opens the tester;
-API source fleet and MCP runtime fleet remain distinct scopes. Basic name/description edits use
-**Save configuration**; failed saves retain the entered values with an inline error. API catalog
-read failures offer **Retry APIs** instead of looking like an empty catalog.
+Server and external connection details open on **Develop**, with a policy explorer and Request /
+Response diagram. **Configuration**, **Tools** and **Test tools** remain separate tabs; existing
+Overview links still open Configuration. API source fleet and MCP runtime fleet remain distinct.
 
-On an external connection, use **Edit connection** to change its URL, owner, fleet, transport,
-typed endpoint/timeout bindings, host authentication or rate limit. The connection ID stays fixed.
-Transport, authentication and limits are secondary settings and expand for saved non-default
-values. Existing tags and other governance fields are retained. **Save connection** returns the
-entry to Pending even for metadata edits; testing and catalog approval remain separate steps.
-Save errors retain the draft. Editing does not grant consumer access.
+In **Develop**, use **+** beside Policies or a direction to choose a compatible policy, enter its
+name and settings, then **Save policy** once. The same right-side form configures an attached policy;
+turn **Attached** off to retain its configuration without enforcement and on to reattach it. A policy
+used in both directions shares one configuration. MCP supports server traffic limits, callable-tool
+scope, per-tool argument rules, prompt-injection and secret checks, PII protection and JSON result
+checks. Additional registered guard stages use their configuration JSON with typed Configuration /
+Secret references. Available types come from the Studio process; a serving runtime must also have
+the stage and eligible configuration readers. Configuration validity alone is not a readiness check.
+
+Policies execute in the gateway's fixed order. Identity, grants, input schema, call approvals,
+Product/Plan admission, settlement and audit remain required controls, outside detachable policies.
+The diagram covers tool calls, not every discovery/resource/prompt method. **Response inspection**
+currently applies only to tools classified medium, high or critical risk; a blocked response cannot
+undo an upstream side effect. Server traffic caps do not replace Product/Plan allowances. For external results, JSON-output checks
+validate each text block and any structured output, rather than the transport envelope. Other
+content guards still inspect the complete result.
+
+For a served tool, **Open API flow** opens its binding, source fleet and deployed revision in the
+Bundle workspace. Existing Proxy/Target policies, shared Policy Sets, payload/header/URL changes
+and delegated OAuth authentication continue to execute in the API Gateway. MCP does not copy those
+policies into a second pipeline. **Manage access** opens central MCP governance with return context.
+There is no separate MCP deployment step.
+
+**Configuration** owns name/description, API source selection, MCP placement and readiness. Basic
+edits use **Save configuration**; failed saves retain the entered values. API catalog read failures
+offer **Retry APIs**. **Tools** inspects projected contracts and opens the tester or API flow.
+
+On an external connection, **Edit connection** opens the same-size right-side form for URL, owner,
+fleet, transport and typed host authentication. Fields are visible without expanding form sections;
+the connection ID stays fixed. Traffic limits and other policies are configured in Develop. Existing
+tags and unknown governance fields are retained. An unchanged connection cannot be saved in Studio;
+the backend also preserves its approval and generation on an identical version-fenced save. Real
+connection or policy changes return the entry to Pending; inspection and catalog approval remain
+separate steps. Save errors preserve the draft. Editing does not grant consumer access.
 External connection credentials use [logical Secret bindings](/security/secrets), with an exact
 `mcp-connection:<entry-id>` grant in the serving MCP fleet. The connection document has `endpoint`,
 `timeoutMs` and `authentication` fields. Endpoint/timeout accept typed Value or Configuration;

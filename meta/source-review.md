@@ -648,3 +648,24 @@ provider feature, release approval, exact-once guarantee or production support l
 The source audit retains 396 passing Java regressions, 90 Portal JS checks and a mounted Studio
 trace race test. Production Java 25, customer IdP, capacity/recovery and external assessment remain
 separate evidence. No blanket fingerprint reset or unrelated profile acknowledgement is used.
+
+## Event and Worker policy workspace increment — 2026-11-07
+
+Reviewed the Event/Worker source commit `2cc1650b` (base `76f4a4d3`) for the bounded
+`event-worker-policy-workspaces` profile. Event Develop authoring maps named cards to the existing
+quota/schema/redaction fields, preserves other native keys and detached settings, and shows the
+additional legacy static-key check as source-only. Mode Off/Observe and managed App/Plan admission
+remain unchanged. Published saves retain affected-fleet review and optimistic concurrency.
+
+Worker Policies exposes the existing per-outbound-call stages and one-save attachment service;
+it adds no job admission/completion hooks. Guided creation follows the existing specialist-policy
+bundle boundary; JSON Assign Message remains available, with Header Transformation for headers.
+Schedules, placement/history and replay use the shared right drawer. Exact revision/fleet links,
+return navigation, offline unchanged Event handoffs and dirty-draft handling were exercised in
+local Studio. No live Event messages, Worker jobs or replays were started.
+
+The Worker schedule screenshot is a new raw JPEG from the current UI, visually reviewed: synthetic
+Default Tenant data, paused and undeployed, with no credentials or customer payloads. Its provenance
+and source fingerprints are recorded in `meta/screenshots.json`. The four updated guides explain
+what is authored versus what requires deployment/runtime verification. Broader pre-existing source
+drift is intentionally not acknowledged by this bounded review.
