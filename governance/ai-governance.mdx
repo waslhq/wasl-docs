@@ -98,6 +98,21 @@ Keep these decisions separate:
 - **Retention and provenance** make the resulting record reviewable without retaining raw content by
   default.
 
+## Policy workspace and quota ownership
+
+AI routes use **Develop** for named policies and request/response placement. The same right-side
+editor saves the policy name, configuration and supported attachments together. Placements reflect
+the existing fixed execution order, including paired request/response controls and provider-attempt
+controls. Advanced settings outside the guided fields are retained when saving. Names are
+validated inline, unchanged policies cannot be saved again, and unsaved editor changes require
+an explicit discard before closing or leaving the route.
+
+Product/Plan token quotas remain authoritative. The workspace displays their inherited ownership
+and links to Products; it does not create a second token-quota policy. Plan usage, subscription
+snapshots, reservations and shared App allowances continue to apply independently of optional route
+controls. Existing supplementary route limits are preserved. A route budget cannot increase an App's
+allowance. Provider/configuration authorization and deployment/evaluation checks remain separate.
+
 ## Request lifecycle
 
 The data plane resolves the credential to an App and subscription, checks the effective Plan's
@@ -123,7 +138,7 @@ separate token wallet or spending allowance.
 | Setting | Configure in Studio | Meaning |
 | --- | --- | --- |
 | Consumer model access, token quotas and daily/monthly consumer cost caps | **Publish → Products → Plan limits** | What each subscribed App may use under that Plan |
-| Provider model prices | **Design → AI pricing & budgets → Pricing**; select the provider book in the route's **Quota & cost** control | How supported provider usage is valued for operator spend |
+| Provider model prices | **Design → AI pricing & budgets → Pricing**; select the provider book in the route's **Route budget** policy | How supported provider usage is valued for operator spend |
 | Consumer model prices | Create a Consumer price book in the same workspace; select it on the route | How supported usage is valued for consumer accounting and cost-cap checks |
 | Shared spending budgets | **Design → AI pricing & budgets → Budgets** | Tenant-wide limits or limits for matching fleets, routes, providers, Apps or trusted labels |
 
@@ -145,7 +160,9 @@ allocation for cost-cap checks; it is not exported as a consumer tariff to Porta
 headers. These controls do not issue invoices or collect payment.
 
 Existing subscriptions retain their captured Plan terms until explicitly refreshed through the
-supported workflow. A captured Plan does not pin the serving route, its selected price books or
+**Publish → Apps → Edit app → Use current plan terms on save** action for that subscription.
+Review the current Plan first, select the checkbox, and save once. Other App edits preserve the
+captured terms. A captured Plan does not pin the serving route, its selected price books or
 future price versions; financial prices are pinned per provider attempt. Editing a Plan does not
 silently replace its captured allowance terms. Older subscriptions
 without a captured snapshot use the supported live-Plan fallback. See
@@ -169,7 +186,7 @@ uses reviewed manual USD prices; it does not synchronize vendor catalogs or reco
    rates. Blank is unknown; `0` is a reviewed free rate. Strict OpenAI/Azure pricing requires cache
    read plus 30-minute/12-hour write rates; Anthropic requires read plus 5-minute/1-hour writes;
    Gemini/Vertex requires cache read. Embedding pricing uses input tokens.
-3. Open the route's **Quota & cost** control, enable cost tracking and choose **Metered model pricing**.
+3. Open the route's **Route budget** policy, enable cost tracking and choose **Metered model pricing**.
    Select a provider book or use an unambiguous exact match. Keep a finite maximum output bound;
    the default is 4096 and a tighter request/provider bound wins.
 4. Create a **budget** with provider and/or consumer limits, a calendar/rolling/lifetime window,
