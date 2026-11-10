@@ -17,6 +17,31 @@ an existing TargetEndpoint, a Target Server, or a local response. Default base-p
 Target endpoint. Guided **Path and verb** conditional flows apply policies without creating serving
 routes. Existing restricted operation declarations and sealed revisions are preserved.
 
+When creating a Proxy endpoint, choose **Inbound authentication**:
+
+| Choice | What Studio saves | What the caller sends |
+| --- | --- | --- |
+| App API key (default) | Verify API Key in Proxy request PreFlow | `x-api-key: <App API key>` |
+| JWT | Verify JWT in Proxy request PreFlow, using the selected tenant Identity provider | `Authorization: Bearer <JWT>` |
+| No client authentication | An explicit opt-in to anonymous access | No credential unless another policy or fleet hook requires one |
+
+Studio saves the selected policy and proxy together. Edit the policy from the PreFlow or Policies
+explorer. The App still needs Product access to the API and must meet its Plan terms. JWT validation
+requires an active provider with JWKS or an HMAC verification secret, and the token must identify
+an authorized App.
+
+Existing revisions keep their access settings. If an older native proxy requires authentication
+and has no auth policy, callers can still use an authorized App API key when the gateway has App
+key validation enabled. To enforce a specific mechanism, create a new revision, attach the policy
+to Proxy request PreFlow, and deploy it.
+
+After deployment, open the deployed revision and go to **Details → Endpoint URLs**. Copy the
+address and use the displayed header or credential instruction in Postman or another HTTP client.
+The list summarizes the selected revision; conditional flows, Policy Sets and fleet hooks can add
+requirements. The address uses the fleet's configured API Gateway URL. When Studio is on localhost
+and the fleet has no configured address, the list uses the standard local Gateway address on port
+8090.
+
 Add a native TargetEndpoint with **Develop → Target endpoints → +**: enter **Target endpoint name**
 and **HTTP target**, or choose **Use Target Server** and select a reusable name and optional path.
 Choose **Add** once for either type; a named-server endpoint does not require a placeholder URL.
