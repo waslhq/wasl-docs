@@ -240,3 +240,12 @@ A rebalance rejection can be reconsidered after another poll only while the dead
 the requested partitions are still assigned. There is no automatic retry after an ambiguous broker
 timeout. Coordination is node-local: keep consume and commit on the owning runtime. This does not
 provide transparent round-robin consumption, monotonic-offset fencing or exactly-once processing.
+
+## Endpoint revision precondition
+
+The fleet serves its pinned published Event revision. Draft saves and publication alone do not
+change it. An optional `X-Wasl-Expected-Event-Revision` header requires that exact revision; a stale
+replica returns `409 event_revision_changed` before delivery or consumer initialization. Refresh the
+fleet placement before retrying. Studio tests send this precondition automatically. Rollback changes
+the policy pin without resetting managed App Plan counters, restoring credentials or rewriting Worker
+jobs. Apply migration 135 and upgrade all Studio/Event Gateway/Portal readers before using releases.

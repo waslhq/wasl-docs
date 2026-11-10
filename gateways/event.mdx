@@ -75,31 +75,42 @@ The suspended editor is kept only in memory in the current Event workbench. Relo
 that workbench does not store the draft. Cancel offers confirmation for changed fields; tenant/account/permission changes clear
 it. Managing topics does not create or publish an endpoint automatically.
 
-## Editing a published endpoint
+## Publish and deploy revisions
 
-The Event endpoint is a mutable definition. Its fleet deployments select placement, not an immutable
-revision. Saving traffic-affecting source, contract, access, governance, policy or Worker-handoff
-changes shows an inline review in the endpoint editor with the changes and affected fleets.
-Choose **Apply published changes** to confirm. Editing the form or a change to the affected fleet
-set requires another review. Failed saves keep the form open with the error and entered values
-available for retry. Applying updates the published
-definition after runtime refresh across those placements; this is not a separate draft deployment,
-automatic rollback or independent release per fleet. Keep a copy of required configuration before
-making a live change.
+Save a policy once with **Save policy**, or configuration with **Save draft**. Saved edits stay in
+the draft and do not change deployed fleets. **Publish revision** captures the endpoint settings,
+policies, bound JSON Schema and Worker handoff. Publication alone does not change serving behavior.
 
-Studio submits the saved endpoint version with an edit. If another editor saves, publishes or
-archives the endpoint first, the stale edit returns `409 event_endpoint_changed`; it cannot
-silently replace that saved configuration. Copy any draft values you need, reopen the latest
-endpoint, compare the changes and review again. The check applies across Studio replicas.
-Programmatic configuration edits should send the latest response's `updatedAt` value as
-`expectedUpdatedAt` (epoch milliseconds); omitting it retains legacy unguarded editing. A configuration
-save does not restore an older publication status or recreate a deleted endpoint.
+Open **Deployments**, select **Revision** and **Fleet**, review the current pin and choose **Deploy**.
+Choose the same revision on another fleet to promote it, or an earlier revision to roll back.
+An unchanged publication reuses the latest revision. Failed saves/deployments preserve the form;
+a stale review returns 409 and requires reloading the current configuration. Archiving stops serving;
+republishing an archived endpoint does not restore its placements.
 
-Develop policy controls cover record limits, redacted field paths and maximum payload size when a
-contract or inline schema is present. **Policy source** preserves uncommon settings. Clearing
-one simple control keeps unrelated keys; clearing the whole JSON explicitly removes all endpoint
-policy overrides. Managed App authorization still applies. The public path and Kafka topic are
-shown as derived values; change the source selection to change the binding.
+**Test & evidence** uses the selected fleet's deployed revision and operations. A revision precondition
+stops a stale replica before producing or opening a consumer (`409 event_revision_changed`). Refresh
+after a release change. **Client examples** shows that fleet's snippets and raw AsyncAPI. Deployment
+intent is not an applied-runtime receipt; verify an actual request after cache convergence (up to
+30 seconds). Studio cache invalidation is best effort.
+
+Connection/source health, fleet Values/Secrets, managed App credentials, approved subscriptions and
+captured Product/Plan allowances stay live. Rollback does not restore credentials, reset quotas or
+rewrite admitted Worker jobs. Event publication captures the explicit Worker revision; deploy-current
+bindings retain the existing resolution at admission. Kafka acknowledgement and Worker enqueue are
+separate writes; acceptance is not Worker completion, atomic handoff or an ordering guarantee.
+
+Operators must apply migration **135** explicitly before upgrading Studio, Event Gateway and Portal.
+Stop Event traffic, retain a private recovery backup, upgrade every serving replica and verify before
+reopening traffic. Existing definitions and placements become revision 1. The old-reader fence rejects
+legacy mutable serving/publication. Marker-only rollback retains releases and cannot support old
+binaries; use a reviewed pre-upgrade restore for that path. Deployment requires fresh enrolled
+`event.endpoint-releases.v1` evidence from every active, non-revoked fleet member. Upgrade or revoke
+stale readers; inventory does not certify unregistered processes or load balancer membership.
+
+Programmatic source edits retain `expectedUpdatedAt` (epoch milliseconds). Publication requires it.
+Deployments require `revisionNumber` and `expectedDeploymentRevision` (null for a new placement);
+undeployment requires the reviewed `expectedDeploymentRevision`. All operations remain tenant-scoped
+and administrator-only; source writes never alter immutable revisions.
 
 ## Secure Kafka connectivity
 

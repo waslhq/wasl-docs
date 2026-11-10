@@ -119,18 +119,20 @@ a partial batch before a quota rejection; SSE reports exhaustion and closes. See
 
 ## 4. Publish and deploy
 
-1. Open the saved endpoint and choose **Publish endpoint**.
-2. Choose **Deploy to fleet** (or **Deployments** for an existing placement), select the intended
-   healthy Event fleet and save placement.
-3. Reopen deployments and verify the fleet is listed. Keep its slug with your connection details.
+1. Open the saved endpoint and choose **Publish revision**.
+2. Open **Deployments**, select its published **Revision** and intended healthy Event **Fleet**, review
+   the current revision and choose **Deploy**.
+3. Reopen deployments and verify both the fleet and revision. Keep the fleet slug with your connection details.
 
-Publication and placement are separate. Later edits to this published definition affect every
-current placement after refresh; review the affected fleets before applying a traffic change.
-There is no pinned Event revision or automatic rollback. A concurrent save or publication change
-can reject your edit with `409 event_endpoint_changed`: preserve your intended values, reopen the
-latest configuration and compare before applying again. A published endpoint with no placement returns
-`404 endpoint_not_deployed`. In this managed configuration, a request to the deployed route with
-no key should return `401`, which verifies that routing reaches the protected endpoint.
+Saving later policy/configuration edits changes only the draft. Publish a revision, then explicitly
+deploy it to apply the change. To roll back, select the earlier revision in the same form. Other fleets
+keep their pins; existing Worker jobs keep their admitted target/recovery state. Product/App approvals,
+Plan allowances and counters do not reset. A stale save or deployment review returns 409: reopen the
+latest configuration and review again. A published endpoint without placement returns 404; no-key
+requests to a deployed managed endpoint return 401.
+
+Migration **135** and all-reader Studio/Event Gateway/Portal upgrade are required before this workflow.
+Stop Event traffic and keep a recovery backup during the upgrade. Existing placements become revision 1.
 
 After completing the Product/App authorization in step 5, open **Test & evidence**, select the approved test subscription and supply its App key and the same contract-valid JSON. Studio preserves its fields and
 matches the broker acknowledgement's topic, partition and offset to the consumed record. Confirm
@@ -279,7 +281,7 @@ Before sharing the endpoint, run these checks with fresh events:
 | Missing `status`, malformed JSON or payload above 2048 bytes | `400` schema rejection in Enforce mode |
 | Missing key | `401` |
 | Pending, revoked or wrong-App subscription | `403` |
-| Endpoint set to publish-only, then read | `405` after configuration refresh |
+| Endpoint set to publish-only, then read | `405` after publishing and deploying the changed revision |
 | Produce quota deliberately exhausted in a disposable test | `429`; restore the original quota afterward |
 
 Avoid changing a shared endpoint just to test a limit. Endpoint configuration is cached; a save

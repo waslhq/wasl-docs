@@ -414,3 +414,18 @@ database; degraded/file-only Studio cannot bypass this requirement. Data-plane t
 Preserve/export restrictions before recovery. Marker-only rollback retains them; do not run an older
 Studio that ignores them. Bundle release scopes, Policy Set fleet/global-hook controls and Product/App
 consumer admission remain separate from source authoring restrictions.
+
+## Event endpoint releases (135)
+
+Apply `135_event_endpoint_releases.sql` explicitly before upgrading Studio, Event Gateway and Portal.
+Stop Event traffic and retain a private recovery backup first. Existing definitions and placements
+become revision 1 without changing subscriptions, Plan snapshots, quota counters, Worker jobs,
+receipts or reconciliation data. Run `VERIFY_SCHEMA.sql`, upgrade every serving replica and validate
+actual delivery before reopening traffic. Drain old streams/caches; the internal `released` lifecycle
+fences legacy readers and rejects old mutable-publication writes. Inventory cannot certify unregistered
+processes or load balancer membership.
+
+The downgrade fragment removes only the migration marker. Releases, pins and the old-reader fence
+remain, so it does not permit old binaries. Returning to old binaries requires a reviewed pre-upgrade
+restore. Use an exact reviewed migration plan on historically hand-migrated databases; do not apply
+unrelated pending fragments merely to clear the list. See [Event releases](/gateways/event#publish-and-deploy-revisions).

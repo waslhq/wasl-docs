@@ -470,3 +470,11 @@ For a first runnable adapter example, follow [JDBC on Worker](/tutorials/worker-
 
 Read [Worker schedules, retries, and recovery](/operations/worker-schedules) for cron, timezone,
 overlap, cancellation, and safe DLQ replay.
+
+## Event release handoff
+
+An Event endpoint revision captures its Worker handoff target. Publishing or rolling back Event
+policies does not rewrite admitted jobs: they keep their admitted Bundle revision and existing retry,
+lease, idempotency and recovery rules. Kafka acknowledgement precedes a separate durable Worker
+admission; `fanout.status: queued` is not Flow completion. If enqueue fails after broker acceptance,
+reconcile before retrying. See [Event release configuration](/gateways/event#publish-and-deploy-revisions).
