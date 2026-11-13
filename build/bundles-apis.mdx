@@ -35,12 +35,12 @@ and has no auth policy, callers can still use an authorized App API key when the
 key validation enabled. To enforce a specific mechanism, create a new revision, attach the policy
 to Proxy request PreFlow, and deploy it.
 
-After deployment, open the deployed revision and go to **Details → Endpoint URLs**. Copy the
-address and use the displayed header or credential instruction in Postman or another HTTP client.
-The list summarizes the selected revision; conditional flows, Policy Sets and fleet hooks can add
-requirements. The address uses the fleet's configured API Gateway URL. When Studio is on localhost
-and the fleet has no configured address, the list uses the standard local Gateway address on port
-8090.
+After deployment, go to **Overview → Details → Endpoint URLs**. Each fleet shows the revision
+it is serving, even when you are viewing a draft. Copy the address and use the credential
+instruction in Postman or another HTTP client. Conditional flows, Policy Sets and fleet hooks
+can add requirements. The address uses the fleet's configured API Gateway URL. When Studio is
+on localhost and the fleet has no configured address, it uses the standard local Gateway
+address on port 8090.
 
 Add a native TargetEndpoint with **Develop → Target endpoints → +**: enter **Target endpoint name**
 and **HTTP target**, or choose **Use Target Server** and select a reusable name and optional path.
@@ -204,10 +204,12 @@ attachment retain the stage label. The compact resource header identifies the re
 Clean embedded inspectors omit a separate Close footer; existing forms show save/discard controls
 when they have unsaved changes. **Discard changes** confirms before dropping an edited form.
 Opening a policy or target also reveals and selects its matching explorer entry.
-**Properties** holds operation configuration; **Fault rules** configures error responses. Detailed
-request tracing and the deployed request tester live under the Bundle **Trace** tab. The **MCP** tab
-lists APIs and opens the existing governed MCP tool authoring workflow with the selected API.
-It does not create or publish a tool automatically.
+**Properties** holds operation configuration. **Fault rules** opens the error response editor.
+To expose operations as tools, deploy the Bundle to an API Gateway fleet and open **MCP →
+Expose as MCP tools**. In the MCP server form, choose the deployed API fleet and select the
+operations to expose. Saving creates the MCP server configuration. Deploy the server to an MCP
+Gateway fleet and grant consumers access through a Product and Plan before testing with an App
+credential.
 
 The explorer's **+** beside Policies opens a searchable catalog with categories, policy names and descriptions. Choose a type, name
 it and configure its required fields. A saved policy opens its configuration directly; **Attached to**
@@ -275,18 +277,23 @@ and deploy it before retesting. Use a fresh trace to confirm the expected Flow a
 
 ## Custom error presentation
 
-Open **Develop → an API → Fault rules** to inspect API rules and inherited bundle defaults. Existing
-revisions keep the gateway's current defaults. On an editable Draft, **Enable custom errors for
-this revision** opts into behavior v1. Authoring remains unavailable until the operator upgrades
-or drains all serving API readers and enables `WASL_API_BEHAVIOR_V1_ROLLOUT_FENCED` on Studio.
-Deployment additionally requires fresh authenticated runtime capability evidence; the setting alone
-does not certify a fleet or fence older processes.
+Open **Develop → an API → Fault rules** on an editable draft.
 
-Rules are ordered: the first matching API rule wins, then the first matching bundle default, then
-the gateway fallback. Match exact fault codes, stages or policy types. **Add example rule** starts
-with a `security.jsonschema` rejection (`JSON_SCHEMA_INVALID`). Edit the JSON rule block and choose
-**Save rules** for the selected owner. A stale save keeps your draft for comparison. Viewers and
-Sealed revisions remain read-only; copy unsaved text before a page reload.
+- **Native Proxy Endpoint:** Choose **Add rule**, name it, and set **When this happens**,
+  for example `fault.status == 413`. Under **What happens next**, select a response policy
+  such as Assign Message. The first matching rule runs; the optional default runs if none match.
+- **Imported API:** Select the API operation or **Bundle defaults**, then choose a rule.
+  Pick a trigger such as **Request fails schema validation** and edit the JSON under
+  **What the client receives**. The first matching API rule wins, followed by the first matching
+  bundle default and then the gateway fallback. If custom errors are off, choose
+  **Enable custom errors for this revision**. The operator must first upgrade or drain serving
+  API readers and enable `WASL_API_BEHAVIOR_V1_ROLLOUT_FENCED`; deployment also requires fresh
+  runtime capability evidence.
+
+Choose **Save rules**, reopen the drawer to check the saved rule, then deploy the revision
+and send a request that triggers it. Viewers and sealed revisions are read-only.
+
+For imported API response templates, the following limits apply.
 
 The response body supports only exact safe string placeholders: `{{code}}`, `{{category}}`,
 `{{stage}}`, `{{message}}`, `{{status}}` and `{{correlationId}}`. The original status and required
@@ -295,8 +302,8 @@ headers such as `WWW-Authenticate` and `Retry-After` are preserved. Only `X-Erro
 messages, scripts or network calls. Limits include 32 rules per owner, 64 KiB configuration and
 32 KiB rendered JSON body. Do not embed sensitive literals in templates.
 
-**Preview matching rule** uses a synthetic safe sample; it does not execute policies, targets or
-the API. Use **Run deployed API** to verify the released result. Returned upstream error responses
+**Preview matching rule** uses a synthetic sample. Verify the released result by calling the
+Gateway URL from **Overview → Details → Endpoint URLs**. Returned upstream error responses
 and deliberate Flow statuses remain ordinary responses. Unknown writes retain their reconciliation
 envelope, and errors after streaming commitment cannot replace the response. Worker recovery and
 DLQ behavior remain unchanged. Before downgrading runtimes, deploy a compatible earlier revision
@@ -330,6 +337,38 @@ and threat policies. A direct proxy does not bypass target server TLS or egress 
 Follow [Create a direct proxy with policies](/tutorials/direct-proxy) for exact editor fields,
 path/header choices, App authentication, deployment and consumer verification. For a database
 integration, follow [Build a Flow JS database integration](/tutorials/flow-js-integration).
+
+## Stream a response from a Bundle
+
+Use response streaming (Preview) to relay server-sent events (SSE) or a binary download from
+an HTTP backend. The backend supplies the stream. Every route that selects the same Target Endpoint
+uses its response delivery setting.
+
+1. In **Design → Bundles**, open an API Gateway Bundle and select an editable draft. For a new
+   Bundle, create a **Proxy endpoint** with a base path such as `/notifications` and connect it
+   to the HTTP backend that serves the stream.
+2. In **Develop → Target endpoints**, select the routed target and open **Connection**.
+   Set **Response delivery** to **Stream · Preview**. Set the total and idle timeouts for the
+   stream and, if needed, a maximum response size. Choose **Save**.
+3. Choose **Deploy** and select the revision and API Gateway fleet. In **Overview → Details →
+   Endpoint URLs**, copy the URL for that fleet and note the required credential. The row shows the deployed
+   revision for each fleet, even when you are viewing a draft.
+4. For SSE, call the deployed URL with a client that displays data as it arrives:
+
+   ```bash
+   curl --no-buffer --include \
+     --header 'Accept: text/event-stream' \
+     --header "x-api-key: ${WASL_APP_API_KEY}" \
+     'https://gateway.example.com/notifications'
+   ```
+
+   Replace the example URL and use the credential shown in Studio. The command assumes an App
+   API key. Confirm the response has `Content-Type: text/event-stream` and that events appear
+   while the connection is still open.
+
+Supported request policies and post-client Message Logging can run with streaming enabled.
+Choose **Buffered** if you need a response policy. Request bodies are buffered in both modes.
+If the connection closes early, check the target timeouts and maximum response size.
 
 ## Mock APIs
 
