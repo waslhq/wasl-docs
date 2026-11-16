@@ -60,7 +60,7 @@ test('downloaded scripts execute normal, invalid, empty, and dependency-outage f
 test('dedicated policy pages retain every field, example, and reviewed behavior boundary',async()=>{
   const root=new URL('../',import.meta.url), catalog=JSON.parse(await readFile(new URL('meta/policy-catalog.snapshot.json',root),'utf8'));
   const generated=generatePolicyPages(catalog,await readFile(new URL('policies/catalog.mdx',root),'utf8'));
-  assert.equal(generated.size,47);
+  assert.equal(generated.size,48);
   assert.equal(generated.has('policies/reference/config-kvm'),false);
   for(const [route,content] of generated) {
     assert.equal(await readFile(new URL(`${route}.mdx`,root),'utf8'),content);

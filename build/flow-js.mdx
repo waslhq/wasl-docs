@@ -52,31 +52,76 @@ or save it. Creating/importing scripts requires developer or administrator acces
 Draft; deleting helper resources additionally requires administrator access. Saving a script
 does not deploy it. See [revision lifecycle](/build/deployments).
 
-## Focus on authoring
+## The Flow workspace
 
-Choose **Focus mode** in the Flow toolbar to expand the workspace. The bundle, Flow and revision
-remain visible; **Exit focus mode** returns to the bundle layout. **Dock tests** keeps the existing
-tester alongside **Source**. Choose **Dock below** or **Dock right**, and drag the divider
-to resize it. With the divider focused, arrow keys resize it; Home and End select its limits.
-Narrow workspaces place the tester below the editor automatically.
+A JavaScript Flow has two tabs:
 
-The API Flow dock keeps **Run** and **Request / Result** above independently scrolling content.
-Choose **Settings** to change the fleet or execution mode; the current selections stay visible
-in a compact summary. **Requests** opens saved cases and examples. **Expand test** opens the full tester.
-Open **Requests → HTTP simulation** for dependency-simulation settings when needed.
-Save or discard source and contract changes before running; testing executes the saved revision.
-Empty editor checks start collapsed and open when diagnostics appear. The supporting-script source
-rail also starts collapsed; expand it when you need to inspect or select helper scripts.
+- **Code** — the entry script and the Flow's other script files, with the run panel beside it.
+- **Settings** — **Input and output**, **Outbound call policies**, **Modules** and **Used by** on one page.
 
-The request, selected fleet, prior result and dock layout survive Flow editor tab changes and
-pane remounts in the current bundle session. Split Flow panes retain their own source and test
-identity; selecting one pane does not replace the other Flow. See [test session limits](/build/testing-debugging#keep-a-test-session)
-for retention, isolation and Worker behavior.
+A Worker Flow also has a **Test** tab, because its tester submits jobs rather than HTTP requests.
+Switching tabs never discards edits; each section saves on its own, and the file name shows a dot
+while that file has unsaved changes.
 
-The **Source / Validation / Test** tabs support Left/Right and Home/End; Tab continues into the
-selected workspace. Monaco uses Tab for indentation by default. Press **Control+Shift+M** on macOS
-or **Control+M** on Windows/Linux to toggle whether Tab moves focus out of the editor. The command
-is also available as **Toggle Tab Key Moves Focus** in Monaco's command palette.
+### Run panel
+
+In an API bundle the run panel sits to the right of the code, or below it in a narrow workspace.
+Drag the divider to resize it; with the divider focused, arrow keys resize it and Home/End select
+its limits.
+
+The summary line shows the fleet, the execution path and the revision, and states that the test
+runs in Studio. **Settings** changes the fleet and execution path:
+
+- **API policies + flow** runs the linked API's request and response policies around the Flow.
+- **Direct · flow only** runs only the Flow.
+
+**Reset request and result** in the same drawer clears the request and the last result.
+
+The request has these tabs:
+
+| Tab | Use it for |
+|---|---|
+| **Body**, **Headers**, **Query** | The request a caller would send. |
+| **Path** (direct only) | Values for the route's `{name}` placeholders, read with `request.pathParams`. Placeholders from the linked API are prefilled. |
+| **Expect** | **Expected response** checks, such as status or a body field. **Add check** adds one. |
+| **Mock calls** (direct only) | Replace named target calls with fixed responses so the Flow runs without its backends. |
+
+Choose **Run**. The result has three views:
+
+- **Response** shows the status, any expected-response checks and the body. A status the Flow chose
+  itself, such as `404`, is shown as a normal response, not as a failure. Headers are under a
+  collapsible section.
+- **Activity** lists `console` output and completed outbound calls. A call refused before it was
+  sent appears in the response error, not here.
+- **Trace** opens the correlated trace.
+
+**Saved** opens one drawer with **Saved requests** (save the current request, import or export),
+**Revision samples** (the Flow's saved sample inputs) and **Recent runs**.
+
+Save or discard code changes before running; a test runs the saved revision. The request, fleet and
+last result survive tab changes and pane remounts in the current bundle session, but not a page
+reload. See [test session limits](/build/testing-debugging#keep-a-test-session).
+
+### Editor checks
+
+**Editor checks** under the editor list syntax errors and warnings for the open file; select one to
+jump to it. Besides JavaScript diagnostics, Studio warns when:
+
+- `http.get('name')` (or another `http.*` call) names a target this Flow cannot reach: no Target
+  endpoint of that name, one without a Target Server, or one with policy steps or fault rules.
+- `adapters.query('alias')` (or another `adapters.*` call) names a connector the Flow does not
+  declare. The call can still work at runtime if the fleet has a connector with that name.
+
+These checks are warnings; they do not block saving.
+
+The **?** button beside the file name opens the JavaScript reference. Its **This Flow can call**
+list shows the targets and connectors available to this Flow; **Insert** adds a ready call on its
+own line at the cursor.
+
+The **Code / Settings** tabs support Left/Right and Home/End; Tab continues into the selected
+workspace. Monaco uses Tab for indentation by default. Press **Control+Shift+M** on macOS or
+**Control+M** on Windows/Linux to toggle whether Tab moves focus out of the editor. The command is
+also available as **Toggle Tab Key Moves Focus** in Monaco's command palette.
 
 ## Recover unsaved Flow edits
 
@@ -114,32 +159,36 @@ or the draft exceeds the limit, Studio reports **Recovery copy unavailable**; do
 work before leaving. Keep the tab open through sign-in. Test requests, headers, results, and unsaved
 module fixtures are outside this recovery copy; see [test session limits](/build/testing-debugging#keep-a-test-session).
 
-## Input, output and supporting tools
+## Flow settings
 
-The main Flow tabs are **Source**, **Validation**, and **Test**. Canvas keeps its tester
-inside Source.
+**Settings** holds everything about the Flow that is not its code.
 
-Validation is optional. Define input or output schemas when you want Wasl to check the data
-accepted or returned by the Flow.
+**Input and output** is optional. Define input or output schemas when you want Wasl to check the
+data accepted or returned by the Flow. Choose **Input** or **Output**, then **Add field** to define
+names, types and required fields. **Advanced schema** accepts supported JSON schemas or a shared
+`schemas/*.json` resource. Input validation runs before the flow; output validation runs after
+computation and does not roll back earlier writes. **Save changes** and **Discard** appear when
+you have edits.
 
-In **Validation**, choose **Input** or **Output**, then **Add field** to define names, types and
-required fields. **Advanced schema** accepts supported JSON schemas or a shared `schemas/*.json`
-resource. Input validation runs before the flow; output validation runs after computation and does
-not roll back earlier writes. The status shows a field count or whether a schema is defined.
-**Save changes** and **Discard** appear when you have edits.
+**Outbound call policies** run around this Flow's outbound calls. See
+[call a named HTTP target](#call-a-named-http-target) for what belongs there rather than in a Target endpoint.
 
-In **Test → Requests → Sample inputs**, add or edit each sample as a separate JSON value. Save the
-samples, then choose **Use input** to load one into the tester. Loading does not run it. Samples are
-saved with the Flow revision; use synthetic data. Worker and Canvas testers provide the same editor
-under **Requests · Sample inputs**. Save or discard source and validation edits before saving samples.
+**Used by** lists linked APIs, matching Worker schedules and recorded bundle placements. These
+records do not prove runtime availability.
 
-Business errors no longer has a UI editor. Existing `contract.errors` metadata remains supported and
-is preserved by schema and sample saves. Rejection rules still belong in your Flow code or Canvas checks.
+Sample inputs are saved with the Flow revision. Open **Saved → Revision samples** in the run panel
+to add, edit or load one; loading does not run it. Use synthetic data. Worker and Canvas testers
+offer the same editor under **Requests · Sample inputs**.
 
-The toolbar's **Tools** menu contains less frequent tasks:
+Business errors has no UI editor. Existing `contract.errors` metadata remains supported and is
+preserved by schema and sample saves. Rejection rules belong in your Flow code or Canvas checks.
 
-- **Reusable modules & fixtures** opens shared JavaScript exports, module entry selection and module fixture tests. See [reusable modules](/build/flow-modules).
-- **Connections & deployments** lists linked APIs, matching Worker schedules and recorded bundle placements. These records do not prove runtime availability. Choose **Source** to return to the editor.
+**Modules** selects a reusable module and exported function, can make it the Flow entry with
+**Use as flow entry**, and saves and runs **Module fixtures** against it. The module files themselves
+are ordinary scripts in the Code tab's file list. See [reusable modules](/build/flow-modules).
+
+New Flows are created as JavaScript. Existing [Canvas](/build/flow-canvas) Flows keep opening in
+Canvas.
 
 ## Execution model
 
@@ -282,6 +331,12 @@ Inspect status explicitly when the business contract distinguishes errors such a
 `http.getJson/postJson` returns only the decoded JSON body and checks HTTP success by default;
 responses with status 400 or higher throw. A lower status is not a guarantee of business success. `http.expectSuccess(envelope)` provides that status check explicitly.
 Network/TLS/egress failures can throw before any response envelope exists.
+
+In a bundle that uses Proxy and Target endpoints, the name passed to `http.*` is a Target endpoint.
+A Flow can call one only when it uses a Target Server and has no policy steps, conditional flows or
+fault rules, so that nothing attached to the target is skipped. A Target endpoint with a full URL,
+a Flow, or attached steps is refused with a message naming the reason. Use the Flow's **Outbound
+call policies** for anything that must run around the call.
 
 An uncaught outbound HTTP send failure at the API Gateway returns **502**; an upstream request or
 buffered-body timeout returns **504**. Public errors omit backend details and include
@@ -426,7 +481,8 @@ revisions retain source inspection.
 | Symptom | Check and action |
 |---|---|
 | Undefined module/binding | Correct bundle resource name and documented Flow API; remove assumptions about Node.js APIs. |
-| Target not found | Logical name, bundle target, selected fleet target server. |
+| Target not found | Logical name, bundle target, selected fleet target server. Editor checks warn about these names before a test. |
+| Studio test: **Refused by Studio's outbound settings** | Studio tests make outbound calls from the Studio process, so Studio's `WASL_GATEWAY_ALLOW_INSECURE_EGRESS`, `WASL_GATEWAY_ALLOW_LOOPBACK_EGRESS`, `WASL_GATEWAY_ALLOW_PRIVATE_EGRESS` and `WASL_GATEWAY_EGRESS_ALLOWLIST` apply. The API Gateway and Worker read these from their own environment and can answer differently; verify through the deployed API. |
 | Adapter/connection not found | Installed alias, tenant scope, explicit connection, executing fleet. |
 | Wrong result shape | Adapter helper versus general envelope; inspect the documented attributes. |
 | Script timeout | Bound loops, backend calls, retry delay, and `FLOW_EXECUTION_TIMEOUT_MS`. |
@@ -441,7 +497,8 @@ and deploy with the [fleet readiness workflow](/operations/fleets).
 ## Choose Canvas or a module
 
 The examples on this page use the ordinary Flow JS script bindings, including `response`.
-[Flow Canvas](/build/flow-canvas) saves a plan and generates its executable script.
+[Flow Canvas](/build/flow-canvas) saves a plan and generates its executable script; Studio no
+longer creates new Canvas Flows, but existing ones keep working.
 [Module-based Flow entries](/build/flow-modules) instead call a named `(input, ctx)` export and
 return its JSON result. These are explicit implementation choices; an existing script is not
 automatically converted. Visual field mapping belongs to [Canvas tasks](/build/mappings), while

@@ -1,6 +1,6 @@
 ---
 title: "Policy configuration reference"
-description: "Fields, Studio defaults, stages, dependencies, and JSON templates for all 47 built-in policy types."
+description: "Fields, Studio defaults, stages, dependencies, and JSON templates for all 48 built-in policy types."
 icon: "book-open"
 ---
 
@@ -52,6 +52,7 @@ Each example is a starting configuration, not proof of connectivity or a complet
 | [`security.hmac`](#securityhmac) | Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity. |
 | [`traffic.cache-lookup`](#trafficcache-lookup) | Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate. |
 | [`traffic.cache-populate`](#trafficcache-populate) | Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate. |
+| [`integration.call`](#integrationcall) | Run a Flow from this revision during the proxy request and store its status and body in one variable. The request message is not changed. To make a Flow produce the API response, route the Proxy endpoint to a Flow target instead. |
 | [`message.log`](#messagelog) | Log a static event with correlation and status through the configured runtime log sinks; no payload, arbitrary variables or credential capture. |
 | [`security.regex-protection`](#securityregex-protection) | Reject prohibited patterns using linear-time RE2/J over a bounded message source. Backreferences and look-around are unsupported. |
 | [`security.soap-validation`](#securitysoap-validation) | Validate a bounded SOAP 1.1/1.2 envelope with one body payload and optional standalone XSD. External DTDs, schema retrieval and WSDL resolution are forbidden. |
@@ -1516,6 +1517,33 @@ Cache bounded JSON values with explicit scope. Redis fails closed; memory is sin
   "backend": "redis",
   "scope": "principal",
   "keyVariable": "cacheKey"
+}
+```
+
+## `integration.call`
+
+Run a Flow from this revision during the proxy request and store its status and body in one variable. The request message is not changed. To make a Flow produce the API response, route the Proxy endpoint to a Flow target instead.
+
+**Category:** Extension. **Stages:** `proxy.request`.
+
+**Dependencies:** None. **Counter/state scope:** none.
+
+**Failure/lifecycle behavior:** A Flow failure or an oversized result stops the normal chain with an INTEGRATION_CALL_* code that Proxy fault rules can match.
+
+**Template inputs to supply:** `flow`.
+
+| Field | Value type | Studio default | Requirement and use |
+|---|---|---|---|
+| `flow` | `string` | Not set | Form required. A Flow in this revision. |
+| `variable` | `string` | `integration` | Optional or defaulted. Receives status and body. A JSON body stays structured; other content is stored as text. |
+
+**Starting definition**
+
+```json
+{
+  "type": "integration.call",
+  "flow": "flows/customer-lookup.yaml",
+  "variable": "customer"
 }
 ```
 
