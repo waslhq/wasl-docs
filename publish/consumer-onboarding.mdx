@@ -146,6 +146,26 @@ authorization checks; inactive access disables **Send** after refresh and keeps 
 | Browser fails but local client works | CORS, published gateway base URL, or Portal proxy configuration. |
 | `503` with unavailable subscription plan terms | Ask the operator to inspect and replace malformed plan terms; changing only the live plan cannot repair an existing captured snapshot. |
 
+## Live first-call verification
+
+On November 13, 2026, a signed-in developer in the local Default Tenant used a fresh
+QA App for the three Default Plans below. Each Plan activated immediately. This run verified the
+return path after access activation and credential setup. Automated browser tests covered the
+separate pending-to-approved path.
+
+| Portal surface | Selection restored | Live result |
+| --- | --- | --- |
+| REST API Catalog | QA App and customer lookup after activating Release Qual Orders API access and setting up an App API key | `GET /release-qual/customers/C-100` returned HTTP 200 with customer `C-100`. |
+| AI services | QA App and public model `rehearsal-first-call` after activating AI First Call Lab access. The tester selected the App's saved API key. | Chat completions returned HTTP 200 with the synthetic model response. |
+| MCP Hub | QA App, its new OAuth client, and `lookup-order` after activating Beta MCP Product access and returning from credential setup | The live MCP Gateway returned order `B-100` through the delegated API. |
+
+The REST and AI calls used local synthetic upstreams. Portal's request tester required the exact
+local API and AI Gateway base URLs to be approved for this run.
+
+After the calls, the operator revoked the temporary API key and OAuth client and confirmed all
+three Product grants showed **Revoked**. The temporary gateways and fixtures were stopped, and
+Portal restarted with its normal configuration.
+
 ## Run reliably
 
 Set client timeouts. Retry only failures that are safe for the operation; use business idempotency
