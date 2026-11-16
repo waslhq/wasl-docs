@@ -21,26 +21,27 @@ from runtime proof; no tutorial completion state is recorded.
 | **API policies + flow** | Selected API policy chain plus Flow in the test context. | Public ingress and the revision currently served by a gateway. |
 | Deployed API request | Actual route, fleet, revision, consumer access, and response. | Untested inputs, other replicas, or future backend health. |
 
-**Direct · flow only** passes the path as request metadata but does not match an API route to
-populate `request.pathParams`. Use **API policies + flow** with the linked API and a concrete path
-to verify `{id}` extraction, then repeat through the deployed gateway. An absent or null `id`
-in a direct-test response does not by itself prove the deployed route is broken.
+**Direct · flow only** does not match an API route, so supply `request.pathParams` yourself in the
+**Path** tab; placeholders from the linked API, such as `{id}`, are prefilled. Use
+**API policies + flow** with the linked API and a concrete path to verify that the route extracts
+`{id}`, then repeat through the deployed gateway.
 
 ## Run a useful Studio test
 
 Running an API Flow test requires developer or administrator access. Viewers can inspect
 permitted evidence; **Run** is disabled with role guidance.
 
-1. Open the bundle, select the revision, open the attached Flow, and choose **Test**.
-2. Open **Settings** and choose **API policies + flow** for the API path. Use **Direct · flow only** only when deliberately
-   isolating Flow behavior.
+1. Open the bundle, select the revision and open the attached Flow. In an API bundle the run panel
+   is beside the code.
+2. In the run panel, open **Settings** and choose **API policies + flow** for the API path. Use
+   **Direct · flow only** only when deliberately isolating Flow behavior.
 3. Select the fleet and linked API. Replace path placeholders with a concrete value, such as
    `/orders/42` instead of `/orders/{id}`.
-4. Set **Body**, **Headers**, and **Query params** independently. Supply the credential required by
+4. Set **Body**, **Headers**, and **Query** independently. Supply the credential required by
    the API policies; your Studio session does not supply an App credential.
-5. Open the request **Assertions** tab and add checks for status, a body path, and an important header.
-6. Run the test and inspect **Response**, **Headers**, **Timeline**, and **Variables**. Open **Trace**
-   when a correlation ID is returned.
+5. Open **Expect** and use **Add check** for status, a body path, and an important header.
+6. Choose **Run** and inspect **Response** (status, checks, body and headers) and **Activity**
+   (`console` output and completed outbound calls). Open **Trace** when a correlation ID is returned.
 
 The fleet selector shows current deployment context and updates when Studio refreshes deployment
 state after deploy, rollback, or undeploy. The open tester keeps your selected fleet and request;
@@ -51,7 +52,7 @@ bundle targets before each run. A target added while the editor stays open is av
 next run. If that lookup fails, the test stops with a session/connection hint; it does not treat an
 unavailable lookup as proof that the target is missing. Fleet endpoint checks remain separate.
 
-New test sessions start with an empty body. GET and HEAD initially open **Query params**; other
+New test sessions start with an empty body. GET and HEAD initially open **Query**; other
 methods initially open **Body**. Choosing a tab keeps that choice as you change methods. An empty
 body is valid and is omitted from the HTTP-shaped test request; enter JSON or load an example
 when needed. **Clear** returns the body to empty. Restored sessions and saved test cases retain
@@ -62,11 +63,19 @@ Remove or change it deliberately when testing missing or unsupported media types
 case preserves that case's headers, including an intentionally absent content type. Use **Add header**
 or **Add param** to add request fields and the row remove action to remove them.
 
-HTTP 4xx responses are labeled by their returned status. Use assertions to decide whether a
-rejection is expected; the status alone does not establish a defect or a passing test. The generic
-policy-repair hint is omitted for ordinary Flow rejections, while specific diagnostics remain visible.
+A status the Flow sets itself, such as `404` for a missing order, is shown under **Response** like
+any other response, not as an execution failure. Use **Expect** checks to decide whether a
+rejection is expected; the status alone does not establish a defect or a passing test. Failures the
+Flow did not choose — an uncaught error, a contract violation, a refused call — show the error, its
+code and any source location instead.
 
-**Check:** both the response and assertions match the intended request. Editing the input, path,
+When a Studio test reports **Refused by Studio's outbound settings**, the call was blocked by the
+Studio process's own egress settings (`WASL_GATEWAY_ALLOW_INSECURE_EGRESS`,
+`WASL_GATEWAY_ALLOW_LOOPBACK_EGRESS`, `WASL_GATEWAY_ALLOW_PRIVATE_EGRESS`,
+`WASL_GATEWAY_EGRESS_ALLOWLIST`). The API Gateway and Worker read these from their own environment,
+so the deployed API can answer differently. Verify through the deployed API before changing settings.
+
+**Check:** both the response and the expected-response checks match the intended request. Editing the input, path,
 headers, API, fleet, or mode makes earlier results stale, including edits made while a run was in
 flight. Run again after changing the request.
 
@@ -97,25 +106,23 @@ prove the serving revision or reverse an earlier external write.
 
 ## Keep a test session
 
-For a JavaScript Flow, choose **Dock tests** to edit and test in the same workspace, or keep using
-**Test** for the full tester. **Focus mode** expands the workspace. The dock moves below the editor
-in narrow panes; its divider supports dragging and keyboard resizing. The API Flow dock switches
-between **Request** and **Result**, showing a new result when a run completes. Run controls and
-these two views remain above the scrolling content. Use **Settings** for fleet and execution mode,
-**Requests** for the request library, and **Expand test** for the full tester. Open
-**Requests → HTTP simulation** for optional dependency-simulation controls. The full tester also
-uses **Settings**; narrow panes switch between **Request** and **Result** after a run.
+In an API bundle, a JavaScript Flow's run panel stays beside the code; there is no separate Test
+tab. The panel moves below the editor in narrow panes; its divider supports dragging and keyboard
+resizing. When the panel is too small to show both, it switches between **Request** and **Result**,
+showing a new result when a run completes. Use **Settings** for fleet and execution mode, **Saved**
+for saved requests, revision samples and recent runs, and the **Mock calls** request tab for
+optional dependency simulation in direct mode.
 
 Save or discard unsaved source and contract edits before **Run** or **Submit job**. These actions
 execute the saved revision. Earlier evidence does not prove unsaved changes.
 
 Within the current bundle session, switching editor tabs or splitting panes retains the request
-body, headers, query, mode, fleet, assertions, response baseline and earlier result. State is scoped
+body, headers, query, path values, mode, fleet, expected-response checks and earlier result. State is scoped
 to tenant, bundle, concrete revision and Flow; another scope never inherits that request or evidence.
 Returning to a retained scope restores its session, including stale-result warnings. Simulation
 real-call permission must be enabled again after remounting.
 
-This is temporary memory, separate from **Saved test cases**. Reloading Studio, changing the bundle
+This is temporary memory, separate from **Saved requests**. Reloading Studio, changing the bundle
 or authentication session clears it. Studio keeps at most 12 Flow sessions and omits a session
 larger than two million serialized characters. A run in flight is not automatically replayed when
 you return; submit another request only when its effects are understood.
@@ -241,14 +248,17 @@ payload-free consumer proof records remain separate from this temporary case sum
 
 ## Save cases you can trust
 
-**Requests → Sample inputs** holds reusable inputs saved with the Flow revision. Each sample has its
-own JSON editor. Choose **Save sample inputs**, then **Use input** to populate the request without
-executing it. These samples contain input only; expected results and assertions belong in saved test
-cases. Worker and Canvas testers expose samples under **Requests · Sample inputs**. Source and schema
-edits must be saved or discarded before saving samples. Unsaved sample edits prevent execution.
+In the run panel, **Saved** opens one drawer with three sections.
 
-In **Requests → Saved test cases**, save a named request with its fleet, mode, linked API, and
-assertions. Cases are browser-local for the tenant, bundle, Flow, and revision.
+**Revision samples** holds reusable inputs saved with the Flow revision. Each sample has its own JSON
+editor. Choose **Save sample inputs**, then **Use input** to populate the request without executing
+it. These samples contain input only; expected responses belong in saved requests. Worker and Canvas
+testers expose samples under **Requests · Sample inputs**. Source and schema edits must be saved or
+discarded before saving samples. Unsaved sample edits prevent execution.
+
+**Saved requests** stores a named request with its fleet, mode, linked API, path values and
+expected-response checks: enter a name and choose **Save current**. Saved requests are browser-local
+for the tenant, bundle, Flow, and revision. **Recent runs** lists this session's runs.
 
 Use **Export JSON** to share a versioned `.flow-tests.json` file. **Import JSON** reviews the source
 and destination revision, does not overwrite an existing case name, and never runs a request.

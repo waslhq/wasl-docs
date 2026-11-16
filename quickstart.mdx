@@ -25,11 +25,11 @@ See [authentication](/authentication).
 
 ## 1. Create the bundle and API
 
-Select your tenant and open **Design → Bundles**. Create `orders-demo`. Leave its base path empty
-for the URLs in this guide. If you choose a base path, include it before `/orders/123` in your request.
+Select your tenant and open **Design → Bundles**. Create a blank API Gateway bundle named
+`orders-demo` and open **Develop**.
 
-Add an API with method **GET**, path **`/orders/{id}`**, and Flow execution. Create and attach a
-Flow named `get-order`. Enter this script and save:
+Under **Flows**, choose **+** and create a JavaScript Flow named `get-order`. Enter this script and
+save:
 
 ```javascript
 response.status = 200;
@@ -40,14 +40,22 @@ response.json({
 });
 ```
 
-**Check:** the API detail shows the method, full path, and attached Flow. Saving a draft does not
-create a live route.
+With the Flow open, choose **Settings**, then **Create API for this flow** under **Used by**. Studio
+opens **Create proxy endpoint** with `get-order · Flow` selected as the backend. Set **Base path**
+to `/orders`, leave **Inbound authentication** on **App API key**, and choose **Create**.
 
-## 2. Protect the API
+A new Proxy endpoint forwards every method and path beneath its base path and supplies no path
+parameters. To serve only `GET /orders/{id}`, open the Proxy endpoint's **Endpoint actions →
+Properties**, set **Route matching** to **Explicit operations**, enter method **GET** and path
+`/{id}` for the operation, and save.
 
-Open the API's **Policies** tab. Create an API-key authentication policy using `auth.apikey` and
-choose App-based validation with header `x-api-key`. Attach it at **Proxy Request**
-(`proxy.request`). Save the changes.
+**Check:** the Proxy endpoint diagram shows `/orders` routed to the Target `get-order-flow`. Saving a
+draft does not create a live route.
+
+## 2. Confirm the API is protected
+
+Creating the Proxy endpoint with **App API key** added a Verify API Key policy to its request
+PreFlow. Open the Proxy endpoint and confirm the policy is listed there.
 
 See [policy lifecycle](/policies/lifecycle) for reusable sets and attachment details. Keep
 authentication enabled; before an App is authorized, denial is expected.
@@ -66,12 +74,12 @@ Deployment acceptance records intent; the consumer request below verifies servin
 
 ## 4. Give an App access
 
-In **Publish → Products**, create an API Product containing the deployed bundle and intended
+In **Distribution → Products**, create an API Product containing the deployed bundle and intended
 operation. Under **Default Plan Limits**, enter a small test quota, for example `100` requests every
 `1` day. Placeholder text is not a configured value. Review the API/fleet selection and set
 **Product Status → Active**, then save.
 
-In **Publish → Developers**, create a test consumer if needed. In **Publish → Apps**, create an
+In **Distribution → Developers**, create a test consumer if needed. In **Distribution → Apps**, create an
 App for that developer, select the Product and verify its **plan** selector shows **Default**
 (or your intended active Plan). Choose **API Key** under **Initial Credential** and create the App.
 
@@ -113,7 +121,7 @@ curl --silent --show-error --include "${WASL_API_BASE_URL}/orders/123"
 **Expected:** an authentication rejection, normally `401`, instead of the Flow body. Restore the
 key and confirm `200` again. Do not disable authentication to fix an entitlement or deployment issue.
 
-Keep the response correlation ID and open **Observability → Request traces** in the same tenant. Depending
+Keep the response correlation ID and open **Analytics → Request traces** in the same tenant. Depending
 on tracing configuration, the evidence includes API, revision, policy decisions, Flow execution,
 and outcome. If nothing appears, check [tracing configuration](/operations/traces).
 
