@@ -97,11 +97,24 @@ terms do not imply unrestricted access. A single available plan needs no selecti
 App chooser starts empty unless an owned App is provided by the link; your explicit selection
 stays in the URL for reopening. No access is activated by choosing an App. Subscription and credential requirements still apply.
 
-When an API asks you to **Choose an App** to arrange access, selecting an App
-keeps the requested **Products** section and the API return context. Review or
-edit its subscription there, then choose **Return to API**. The
-request retains the selected tenant, portal, and App. Pending approval still
-blocks the call; choosing an App does not itself grant access.
+**Try this API** starts with one **Access** line: the App and key the next request uses, or the
+single thing missing (sign in, choose a key, get a key, wait for approval). **Change** opens a
+compact editor with the App and key, **Paste a key**, and **Get a new API key**. An authentication
+mode menu appears only when the API declares more than one scheme.
+
+For an API-key API with no usable key, **Get an API key** opens a drawer on the API page: choose an
+existing App or keep **New App** (its name is prefilled), choose the Product when more than one
+grants the operation, then **Get API key**. Portal creates the App if needed, adds the Product
+subscription (keeping the App's other subscriptions), issues an ordinary App API key named after the
+API (for example “orders key”) that expires in 90 days, and selects it for the request. The key
+works anywhere the App has access, not only in the Portal. The secret is shown once in the drawer with **Copy**. Approval-required Products and Portals
+that approve keys show the pending state; requests are rejected until it is approved. Manage or
+revoke the key later in **My apps**. If one step fails, the drawer says which part succeeded and
+retries against the App it already created.
+
+You can still arrange access from **My apps**. Creating an App from an API preselects the Product
+when exactly one matches the operation, and **Done · back to API** after issuing a credential
+returns to that API.
 
 When following an API's Product link, **Continue testing** returns to that API with the selected
 owned App. App management keeps the return path through **Products** or **Credentials**. Tenant,
@@ -122,7 +135,9 @@ To enable the REST tester, the Portal operator must set `PORTAL_API_GATEWAY_ALLO
 to the exact approved public bases, comma separated and including any path prefixes. The tester
 rejects an unapproved base before forwarding credentials and does not follow redirects or use an
 ambient proxy. `PORTAL_API_GATEWAY_BASE_URL` is not a public fallback. Verify a real call through
-the chosen ingress after setup. The shipped tester pins validated DNS answers at connection time;
+the chosen ingress after setup. An API whose base is not approved says “Testing isn't available
+here” in **Try this API** and points to **Code samples** before asking the developer to sign in or
+set up an App; the operator reason is written only to the Portal log. The shipped tester pins validated DNS answers at connection time;
 operator-approved private gateways remain supported. This does not certify network isolation.
 
 ## Consumer onboarding
@@ -135,10 +150,12 @@ a valid App credential, approved product access and the published operation/flee
 1. Open the Portal base URL supplied by the operator.
 2. Sign in and select the tenant you are allowed to use.
 3. Open **Discover → Interfaces**, select an interface, and review authentication and its fleet.
-4. For protected resources, create or select an owned App and choose a matching Product/Plan under **Access plans** or the reference’s Product link.
-5. Request access and wait for approval when required. Return to the reference to continue testing.
-6. Generate an API key or OAuth client credential. Copy secret values once into a private secret
-   store; Portal should not be treated as a password vault.
+4. For an API-key API, choose **Get an API key** in **Try this API**. It creates or reuses an App,
+   adds access and issues a key in one step. For other credentials, create or select an owned App
+   and choose a matching Product/Plan under **Access plans** or the reference’s Product link.
+5. Wait for approval when the Product or Portal requires it.
+6. Copy secret values when they are shown; they are not shown again. Keep production secrets in
+   a private secret store; Portal should not be treated as a password vault.
 7. Use the interactive tester or a local shell with the correct tenant/fleet hostname.
 
 ## Editing an App and its product access
@@ -225,8 +242,9 @@ use the stacked layout and hide dividers. Method badges use green for GET, blue 
 purple for PATCH, and red for DELETE. Success responses use green; error responses and required
 field markers use red. Text labels carry the meaning alongside color in both themes.
 
-Expand authentication in **Try this API**, choose an App and credential, then supply its saved secret
-if needed. Enter path parameters, headers or body values before sending. Responses appear below
+When you own one App, or an App has one usable key, **Try this API** selects it for you. Otherwise
+the Access line asks you to **Choose key**: pick the App and key, or paste a saved secret the Portal
+does not hold. Enter path parameters, headers or body values before sending. Responses appear below
 the request editor. **Request URL**, **Saved requests**, and **Request history** expand when needed.
 Saving stores the reusable structure and variable placeholders, not entered values or credentials.
 Section selection is reflected in the URL. Runtime and subscription requirements still govern testing;
