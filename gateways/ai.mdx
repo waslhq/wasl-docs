@@ -122,8 +122,24 @@ or subscription is automatically rewritten by the upgrade.
 
 Cancelling edits restores saved publications and Plan controls. Provider discovery remains an operator
 capability list. App credentials, Product publication, captured Plan access, tenant/fleet placement and
-provider approval are separate checks. Explicitly public, auth-disabled routes remain outside this
-App/Plan entitlement boundary.
+provider approval are separate checks.
+
+### Route authentication
+
+Every route must verify its callers. Add the **Verify App** policy (Request **+** → Verify App)
+before you publish a route. Without it the AI Gateway refuses the route's requests with HTTP 401,
+and Products refuse to publish it (`ai_route_authentication_missing`). The release review shows the
+route's real authentication and warns when a revision has no Verify App policy or when a deploy or
+rollback removes it. The Product editor marks such routes **Needs Verify App**.
+
+Anonymous access is never implied. A route serves callers without credentials only when its
+definition sets `allowAnonymous: true`; such routes sit outside the App/Plan entitlement boundary.
+Older routes saved without an auth policy may carry a `public` flag; it is no longer treated as
+consent and is dropped the next time the route is saved.
+
+Route authentication is required by default and always in production
+(`AI_GATEWAY_REQUIRE_ROUTE_AUTH`). For local development only, `WASL_DEV_INSECURE=true` relaxes it,
+so routes without an auth policy serve anonymously again.
 
 Apply migration **123** before upgrading Studio, Portal and AI Gateway. Upgrade these together;
 older binaries do not understand native grants. Withdraw native publications and reconcile affected

@@ -27,7 +27,11 @@ export WASL_MCP_EGRESS_ALLOWLIST='mcp.example.invalid'
 Allowlists contain comma-separated **host names**, not full URLs. `*.example.invalid` allows
 the suffix and its base host; use exact hosts where possible. Neutral `WASL_EGRESS_*` aliases
 are honored only by consumers that implement those aliases; prefer runtime-specific settings
-when keeping provider and MCP egress boundaries separate.
+when keeping provider and MCP egress boundaries separate. Studio provider tests and AI Gateway
+provider calls share one rule for the insecure/private/loopback exceptions: setting either the
+`WASL_AI_*` or the neutral `WASL_EGRESS_*` name to `true` opts in, so a provider that passes a
+Studio test is judged the same way at runtime. When a provider address is outside the policy,
+API consumers receive HTTP 502 `provider_egress_blocked` (the address itself is not disclosed).
 
 <Warning>
   Keep `WASL_AI_ALLOW_INSECURE_EGRESS` and private-egress flags disabled outside a disposable

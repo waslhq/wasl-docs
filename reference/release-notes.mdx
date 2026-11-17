@@ -4,6 +4,20 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## AI routes must verify callers — November 17, 2026
+
+AI routes no longer become callable without credentials just because they have no **Verify App**
+policy. Route authentication is now required by default (and always in production): a route without
+an auth policy gets HTTP 401, and anonymous access needs an explicit `allowAnonymous: true`. The
+legacy `public` flag that older routes carry is no longer treated as consent. Local development can
+relax this with `WASL_DEV_INSECURE=true`. The release review now shows the route's own authentication
+and warns when a revision has no Verify App policy or a release removes it; Products refuse to
+publish such routes (`ai_route_authentication_missing`) and the Product editor marks them **Needs
+Verify App**. AI provider egress now honours the neutral `WASL_EGRESS_ALLOW_*` aliases the same way
+Studio's provider test does, and a blocked provider address returns `provider_egress_blocked` instead
+of a generic internal error. See [AI Gateway](/gateways/ai#route-authentication) and
+[Egress](/security/egress).
+
 ## Simpler API testing in the Developer Portal — November 17, 2026
 
 **Try this API** now shows one **Access** line instead of nested authentication panels: the App and
