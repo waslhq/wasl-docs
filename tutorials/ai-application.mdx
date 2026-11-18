@@ -55,7 +55,7 @@ publishing does not approve an App subscription.
 
 ## 1. Approve a provider profile
 
-Open the **AI Providers** workspace and add a profile such as `support-provider`. Choose the provider
+Open the **AI providers** workspace and add a profile such as `support-provider`. Choose the provider
 type, its approved base URL, the stored credential reference, and allowed fleets. Save, obtain
 approval, and confirm the profile is active.
 
@@ -68,22 +68,25 @@ from Studio, not runtime egress, route placement, or consumer access.
 
 ## 2. Create the route and its protections
 
-In **AI Routes**, create a Chat route named `support-summary`. Open **Configuration**, add a provider, and select
-the approved profile and an endpoint-compatible discovered model. The provider model is different
-from the provider model ID you will publish later. Manual model IDs remain visibly unqualified.
+In **AI routes**, choose **Create route** for a Chat route named `support-summary`. On **Providers**,
+use **Add provider target** and select the approved profile and an endpoint-compatible discovered
+model. Manual model IDs remain visibly unqualified.
 
-Start with one provider and one model. Save the route, open **Policies** and configure:
+Start with one provider and one model. On **Develop**, policies sit on Request, Response and Provider
+targets; choose **+** to add one, configure it in the drawer and **Save**:
 
-- **Authentication:** turn on **Attach Auth Policy**, select **API Key** under **Auth Policy Type**,
-  and use `x-api-key` as **Header Name**. This App-based mode also accepts the issued App key in
-  `Authorization: Bearer`. It does not require obtaining an OAuth token and does not store literal
-  keys on the route.
-- **Quota & cost:** traffic quotas, reviewed model pricing and a bounded spend limit. Manage price books
+- **Authentication:** keep the **Verify App** policy on Request. With its API key strategy, use
+  `x-api-key` as **Header Name**; the issued App key is also accepted in `Authorization: Bearer`.
+  It does not need an OAuth token and stores no literal keys on the route. A route without
+  Verify App is refused with `401` and cannot be published in a Product.
+- **Quota & cost:** token quotas belong to the Product Plan (**Distribution → Products → Plan
+  limits**). A **Route budget** policy adds metered pricing and spend controls; manage price books
   and shared budgets under **Management → AI pricing & budgets**.
-- **Guardrails and PII:** the controls needed for this application's data and output.
+- **Content protection, PII protection and Message limits:** the controls needed for this
+  application's data and output. A new Content protection policy starts in **Enforce** mode.
 - **Retry/fallback:** only the provider behavior you intend to allow; keep attempts bounded.
-  In **Configuration → Model routing → Edit routing**, enable **Use a routing policy** to configure
-  its strategy and **Failed-attempt allowance**. The allowance counts failed retry attempts. Two failed primary
+  On **Providers**, open **Model routing → Edit routing** and enable **Use a routing policy** to
+  configure its strategy and **Failed-attempt allowance**. The allowance counts failed retry attempts. Two failed primary
   attempts exhaust an allowance of two before fallback; use an allowance of at least three when
   intentionally permitting a fallback after those attempts. Provider tests apply the same bound.
 
@@ -156,8 +159,8 @@ App key, choose `<published-provider-model-id>`, and use the same bounded synthe
 Provider-only evidence cannot satisfy this check. Each **Investigate request** navigation replaces
 the previous request filters and results, even when the investigation workspace is already open.
 
-Use **Quick Start** to obtain the server-generated connection details. It supplies the public URL,
-headers, model ID, endpoint, and authentication mode. Resolve missing publication or URL settings
+Use the connection examples on the route's **Overview** for the server-generated connection details.
+They supply the public URL, headers, model ID, endpoint, and authentication mode. Resolve missing publication or URL settings
 instead of guessing a different gateway address.
 
 A cURL request has this shape. Set values from those connection details:

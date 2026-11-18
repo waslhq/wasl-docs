@@ -64,6 +64,18 @@ Other launchers are `run-ai-gateway.sh`, `run-event-gateway.sh`, `run-worker.sh`
 `run-mcp-gateway.sh`. `run-a2a-gateway.sh` starts the [A2A Preview](/gateways/a2a); it is not a
 substitute for MCP. See the [port reference](/reference/ports) before starting additional processes.
 
+The runtime launchers run from a private copy of the project's build output, so a later
+`mvn install` or `./run-studio.sh` rebuild does not interrupt them; restart a runtime to pick up the
+new build. To stop one process, end its launcher with Ctrl+C, or stop only the process listening on
+its port:
+
+```bash
+lsof -ti:8090 -sTCP:LISTEN | xargs kill
+```
+
+Keep `-sTCP:LISTEN`. Without it the command also matches clients connected to the port, so stopping
+Studio (`9090`) that way also stops every runtime connected to it.
+
 ## 4. Sign in and select a tenant
 
 Open [local Studio](http://localhost:9090), sign in as `superadmin` with the temporary bootstrap
