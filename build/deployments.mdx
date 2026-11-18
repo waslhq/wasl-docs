@@ -46,14 +46,15 @@ revision**. Studio remembers the selected revision for this tenant and bundle in
 | Source state | Editing | Deployment |
 |---|---|---|
 | Draft | Save in place, even if a newer draft exists | Preflight and deploy when ready |
-| Sealed, deployed | Inspect or copy with **Save as new revision** | Promote or restore the same source |
-| Sealed, undeployed | Inspect or copy with **Save as new revision** | Redeploy the same source if appropriate |
+| Sealed, deployed | Inspect, or copy with **Edit as new revision** | Promote or restore the same source |
+| Sealed, undeployed | Inspect, or copy with **Edit as new revision** | Redeploy the same source if appropriate |
 
 Undeployed describes fleet placement, not editability. A revision that was sealed remains read only
 when no fleets serve it. Preparing a copy does not require stopping the deployed API.
 
-A writer sees **Draft · editable**; a viewer sees **Draft · view only**. This describes
-the selected source and current role. Deployment and consumer access require their own checks.
+Beside the revision selector, a writer sees **Draft** for an editable revision; a sealed revision,
+or any revision for a viewer, shows **Read only**, and pending edits show **Unsaved changes**. This
+describes the selected source and current role. Deployment and consumer access require their own checks.
 
 ## Save in place or create a candidate
 
@@ -61,12 +62,13 @@ the selected source and current role. Deployment and consumer access require the
 2. Save. The revision number stays the same; it does not allocate a new number for every change.
 3. Test the saved source with synthetic input and record the selected number.
 4. To make a separate candidate, save or discard all pending editor changes, then choose
-   **Save as new revision**. Studio copies the selected saved source and selects the new Draft.
+   **Actions → Save as new revision**. Studio copies the selected saved source and selects the new Draft.
+   For a Sealed revision, Develop offers **Edit as new revision**, which does the same copy.
 5. Check its copy origin before continuing.
 
 If an API save reports that the revision changed in another editor, the entered values remain
 in the dialog. Copy them before closing it, reload the selected revision, and compare the current
-source. If the revision is now Sealed, use **Actions → Save as new revision**, then recreate or
+source. If the revision is now Sealed, use **Edit as new revision**, then recreate or
 apply the API edits in that new Draft and save them separately. Reopen the API after reloading
 to confirm persistence. Creating the revision alone does not save the unsaved API form. Do not
 expect a stale-edit rejection to automatically open a combined revision-and-API save dialog.
@@ -93,7 +95,7 @@ resource names still need your own review.
 
 Deleting an API or asset from a Draft does not remove it from an already deployed Sealed revision.
 Deploy the changed candidate to change live behavior. If deletion shows a read-only warning after
-undeployment, use **Save as new revision** and delete from the copy.
+undeployment, use **Edit as new revision** and delete from the copy.
 
 ## Handle concurrent edits
 
@@ -105,7 +107,7 @@ Creating a newer revision alone does not invalidate an unchanged older Draft.
 |---|---|
 | `409` stale edit | Preserve unsaved work, reload the selected revision, compare current content, then reapply and save. Do not repeatedly resend the stale request. |
 | `428` missing edit context | Automation must read a fresh source token before mutation; use Studio if your client does not implement this contract. |
-| Read-only revision | Copy the selected Sealed source with **Save as new revision**. |
+| Read-only revision | Copy the selected Sealed source with **Edit as new revision**. |
 
 The resource editor retains local unsaved content when a stale save is rejected. Preserve the work
 you need before choosing reload or discard. The API edit dialog also keeps its fields after a stale
@@ -126,7 +128,7 @@ storage rather than bypassing authorization. Existing policy governance checks s
 
 ## Preflight and deploy
 
-Open **Design → Bundles**, select the bundle and revision, then choose **Deploy to Fleets**.
+Open **Design → Bundles**, select the bundle and revision, then choose **Deploy** in the bundle header.
 **Management → Deployments** is the inventory and history view; open a bundle from there to make
 a deployment change.
 

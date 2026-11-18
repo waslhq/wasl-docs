@@ -9,19 +9,21 @@ for complete configuration, permissions, approval, streaming, diagnostics and cl
 
 ## Configure and publish
 
-1. Select the tenant and a healthy AI Gateway fleet. In **AI Providers**, create a profile with an
+1. Select the tenant and a healthy AI Gateway fleet. In **AI providers**, create a profile with an
    approved base URL and stored secret reference. Obtain approval and **Test connection**. The
    reference must also resolve on the executing AI runtime.
-2. In **AI Routes**, create a Chat route, open **Configuration** and select that profile and a
-   chat-compatible discovered model. Attach **API Key** authentication with App-based validation;
-   set bounded quota/cost terms and your required guardrails.
+2. In **AI routes**, choose **Create route** for a Chat route. On **Providers**, add a provider target
+   that uses that profile and a chat-compatible discovered model. On **Develop**, keep the
+   **Verify App** policy on Request (a route without it is refused with `401` and cannot be
+   published), then add the guardrails you need. Token quotas belong to the Product Plan.
 3. If binding an AI System, register/review it and complete the evaluations required for the exact
    route revision/model. Run **Test → Test provider** with a small prompt and output bound.
 4. Open the route's **Deploy** or **Manage deployment** action, select the revision and AI fleet, then **Review release**.
    Resolve blockers and apply the reviewed revision. A provider-only test is not deployment proof.
-5. In **Distribution → Products**, create an AI Gateway Product for that fleet and route. Set
-   **Public Model ID** to `support-chat`, grant it under Plan **Consumer model access**, enter
-   explicit limits and activate the Product. Backing provider/model restrictions are separate.
+5. In **Distribution → Products**, create an AI Gateway Product for that fleet. Under **Published AI
+   models**, use **Add Model** for the deployed route and select its **Provider model IDs** (the exact
+   IDs in the deployed revision). Grant them under Plan **Consumer model access**, enter explicit
+   limits and activate the Product. See [choose models consumers can list](/gateways/ai#choose-models-consumers-can-list-and-use).
 6. Expose the Product in the intended Portal. Create a consumer App, select the Product and active
    Plan, complete approval if required, and issue a temporary App API key. Save its secret, not Key ID.
 
@@ -33,8 +35,9 @@ and the [two-model calculation](/governance/ai-governance#worked-example-two-mod
 
 ## Make the request
 
-Use the route's **Quick Start** connection details. For the API Key mode above, the App key value
-can be sent as bearer; it is not a provider key or an OAuth access token.
+Use the connection examples on the route's **Overview**, or the code samples on the route's Portal
+page. With **Verify App**, the App key value can be sent as bearer; it is not a provider key or an
+OAuth access token. Send a model ID returned by `GET /v1/models` for that App.
 
 ```bash
 WASL_AI_BASE_URL="https://<public-ai-host>/v1"
@@ -46,7 +49,7 @@ curl --silent --show-error --include "${WASL_AI_BASE_URL}/chat/completions" \
   -H "Authorization: Bearer ${WASL_APP_API_KEY}" \
   -H "X-Tenant-ID: ${WASL_TENANT_ID}" -H "X-Fleet: ${WASL_FLEET_SLUG}" \
   -H 'Content-Type: application/json' \
-  -d '{"model":"support-chat","messages":[{"role":"user","content":"Say hello in one sentence."}],"max_tokens":64}'
+  -d '{"model":"<model-id-from-/v1/models>","messages":[{"role":"user","content":"Say hello in one sentence."}],"max_tokens":64}'
 ```
 
 Expected: an OpenAI-shaped `chat.completion` response with usable `choices` and provider-reported
@@ -57,8 +60,8 @@ For private/local consumer-test URLs, configure Studio's exact-host allowance as
 
 ## Verify rejection and clean up
 
-Repeat without the App key and expect `401`. Try an unpublished alias and expect
-`404 model_not_found`; unknown and unauthorized public aliases intentionally share that error.
+Repeat without the App key and expect `401`. Try a model ID the Product does not publish and expect
+`404 model_not_found`; unknown and unauthorized model IDs intentionally share that error.
 A `403 model_not_in_plan` concerns a backing provider/model restriction. For `429`, check route
 and Plan budgets; for `503 plan_usage_unavailable`, inspect accounting/required price availability.
 
