@@ -89,7 +89,8 @@ republishing an archived endpoint does not restore its placements.
 
 **Test & evidence** uses the selected fleet's deployed revision and operations. A revision precondition
 stops a stale replica before producing or opening a consumer (`409 event_revision_changed`). Refresh
-after a release change. **Client examples** shows that fleet's snippets and raw AsyncAPI. Deployment
+after a release change. When the runtime rejects a step, the result and stored evidence include its
+`reasonCode` (for example `cluster_disabled`), and the runtime's request log records the same code. **Client examples** shows that fleet's snippets and raw AsyncAPI. Deployment
 intent is not an applied-runtime receipt; verify an actual request after cache convergence (up to
 30 seconds). Studio cache invalidation is best effort.
 
@@ -130,6 +131,15 @@ Save, reopen and inspect the settings, then run the cluster's **Test** action. T
 Studio; verify a deployed endpoint to establish runtime connectivity. Secret references must resolve
 in every consuming process, and referenced files must be mounted at the shown paths on Studio and
 each Event runtime. These controls do not provision broker credentials, files or a secret provider.
+
+A cluster scoped to one fleet always resolves its Values and Secrets in that fleet. A cluster
+registered for **All fleets** has no default fleet, so **Test** and **Discover** ask you to choose a
+configuration fleet for that run; the globally selected Studio fleet is not used. Through the API,
+send `{"fleetId": "<event-fleet>"}` to `POST /api/event-gateway/clusters/{clusterId}/test` or
+`/discover`; without it, the request returns `400` with code `CONFIGURATION_FLEET_REQUIRED`. A fleet
+that differs from a scoped cluster's own fleet returns `CONFIGURATION_FLEET_MISMATCH`. The
+**Discovery** column on **Clusters** shows the latest result; a failed run shows a fixed explanation,
+never broker or credential text.
 
 Tenant administrators use `POST /api/event-gateway/clusters` and
 `PUT /api/event-gateway/clusters/{clusterId}` with `expectedGeneration` (0 for a new cluster,
