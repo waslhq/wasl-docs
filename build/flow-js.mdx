@@ -356,8 +356,11 @@ ID to find the cause in traces. A failed HTTP write keeps its 502/504 status but
 `EXTERNAL_WRITE_OUTCOME_UNKNOWN` and advises reconciliation before retrying; the status does not
 prove that the write was not applied.
 
-This mapping applies to HTTP send failures only. Pre-send configuration/egress rejection, local
-I/O, Flow execution ceilings, and ordinary script faults keep their existing handling. A caught
+This mapping applies to HTTP send failures only. A Flow stopped by its execution ceiling
+(`FLOW_EXECUTION_TIMEOUT_MS`, default 30 seconds) returns **504** with `detailsCode: FLOW_TIMEOUT`,
+the same code Canvas uses for its deadline. Writes the Flow completed before the deadline are not
+undone; check them before retrying. Pre-send configuration/egress rejection, local I/O and ordinary
+script faults keep their existing handling. A caught
 error remains under your Flow's control. Completed backend responses retain the method semantics
 above. Unhandled failures bypass normal response policies; API-policy Studio tests retain
 sanitized source diagnostics when available.
