@@ -19,12 +19,16 @@ continue to run.
 ## Work with a Canvas Flow
 
 <Note>
-Studio creates new Flows as JavaScript; **Create Flow** and the API wizard no longer offer Canvas.
-Existing Canvas Flows still open, test and deploy in Canvas, and nothing is converted. Canvas
-returns to Flow creation once its workspace shares the JavaScript Flow's Settings page and run panel.
+Studio creates new Flows as JavaScript; **Create Flow** and the API wizard do not offer Canvas.
+Existing Canvas Flows open, test and deploy in Canvas, and nothing is converted. A Canvas Flow
+uses the same workspace as a JavaScript Flow: **Code** and **Settings** tabs and the docked run panel.
 </Note>
 
-The embedded Canvas fits its Flow pane height so the diagnostics bar remains visible. Use **Expand canvas** for the full viewport and **Return to flow** to restore the bundle context. These view controls do not change step positions or deploy the Flow.
+The Canvas opens in the Flow's **Code** tab. In an API Gateway bundle, the run panel is docked beside
+it, as it is for a JavaScript Flow. **Settings** holds Input and output, Outbound call policies,
+Modules and Used by for both kinds of Flow. Use **Expand canvas** for the full viewport, which hides
+the run panel, and **Return to flow** to restore it. These view controls do not change step
+positions or deploy the Flow.
 
 1. Open **Design → Bundles**, select a bundle, and select an editable Draft revision.
 2. Open an existing Canvas Flow from the bundle's **Flows**.
@@ -33,7 +37,8 @@ The embedded Canvas fits its Flow pane height so the diagnostics bar remains vis
 4. Add a task before Result using **Steps / Connectors**. Give connector tasks a named target or connector connection
    that exists in the fleet where you will test and deploy.
 5. Set task outputs and map Result to the value you want the caller to receive.
-6. Save the Flow, select a test fleet, and run a synthetic input through **Test**.
+6. Save the Flow. In the run panel, choose a fleet, enter a synthetic request and select **Run**.
+   In a Worker bundle, use the **Test** tab to submit a Worker job.
 7. Use **Triggers → API trigger** in an API Gateway bundle, or **Schedule trigger** in a Worker
    bundle, to configure the entry point. Run
    [preflight and deployment](/build/deployments), then verify through that actual entry point.
@@ -55,7 +60,8 @@ opens the API editor with this Flow selected. **Schedule trigger** opens a new s
 **Properties**, with the current bundle, Flow and revision selected; new schedules start paused. Save the API or schedule
 separately from **Save flow**, then deploy through its existing lifecycle. An API reference or a
 schedule targeting the fleet's deployed revision is not proof that the inspected Flow revision is deployed.
-Studio **Test** invokes the saved Flow directly and does not test API policies or schedule admission.
+A run from the Studio run panel invokes the saved Flow directly. It does not test API policies
+unless you choose **API policies + flow**, and it never tests schedule admission.
 
 Unbound Flows remain directly callable and show **Add trigger**. Existing executable plans retain
 their initial `trigger` step and IDs for compatibility and recorded trace navigation; the visible
@@ -231,8 +237,8 @@ chevron in each panel header collapses it and returns keyboard focus to its tool
 When both panels are open, narrower side-by-side windows collapse Variables to leave room for
 the graph; its toolbar toggle reopens it. Returning to a wide window restores the explicitly opened
 panels and retained divider sizes. Resizing preserves the graph center and zoom, including
-when the mapping/code editor temporarily hides it. At narrower widths, Properties appears below the graph. Drag the dividers to resize Variables,
-Properties or Test. Focus a divider and use arrow keys, Home or End for keyboard resizing.
+when the mapping/code editor temporarily hides it. At narrower widths, Properties appears below the graph. Drag the dividers to resize Variables
+or Properties. Focus a divider and use arrow keys, Home or End for keyboard resizing.
 The bottom divider at narrow widths uses Up/Down. Sizes stay in this browser; **Reset panel sizes** in the canvas navigation controls restores defaults without changing the Flow.
 
 The graph opens at **100%**, with the entry point centered near the top. Long flows continue
@@ -267,8 +273,14 @@ variable groups start collapsed. A zero count does not prove that a variable is 
 
 ## Build an HTTP request
 
-Select **Call REST API**, choose a **Connection**, then choose the **Method**. Connection selects
-one of the bundle's named targets. **Path** is relative to that connection and accepts plain text,
+Select **Call REST API**, choose a **Connection**, then choose the **Method**. **Connection** lists
+only the names a Flow can call: the Flow's HTTP connections and the bundle's Target endpoints that
+have a Target Server and no policy steps or fault rules. This is the same rule the JavaScript editor
+applies to `http.get('name')`. If a saved step names anything else, Properties and **Problems**
+show the same warning the JavaScript editor shows, for example an unknown target or a Target
+endpoint without a Target Server. The current value is labelled *cannot be called from a Flow*.
+Warnings do not block saving. Before a run, the run panel also checks that the chosen fleet binds
+each target's Target Server. **Path** is relative to that connection and accepts plain text,
 for example `/prices`, or text combined with variables:
 
 ```text
@@ -392,10 +404,11 @@ if your contract requires a non-empty name or customer ID.
    to `customer`, then choose **Apply**.
 4. Select **Result** and set **Return value** to **Variable → customer · JSON**. It references
    `state.customer`; otherwise Result can still return the original input.
-5. Save the Flow. Use **Test**, select a fleet, and run the normal synthetic payload shown above.
-   Expect status `200` and the three normalized fields.
-6. Choose **Return to flow** to leave the expanded Canvas before using bundle-level deployment or
-   revision controls. **Expand canvas** opens it again.
+5. Save the Flow. In the run panel, choose a fleet, set the method to `POST`, paste the normal
+   synthetic payload shown above into **Body**, and select **Run**. Expect status `200` and the three
+   normalized fields.
+6. If you expanded the Canvas, choose **Return to flow** before using the run panel, bundle-level
+   deployment or revision controls. **Expand canvas** opens it again.
 
 For expression-based mapping preview, provide context such as
 `{"input":{"customerId":"C-42","name":" Sara ","country":"sa"},"state":{}}`, rather than a bare
@@ -422,8 +435,8 @@ edits with the Canvas plan. Renaming preserves the schema constraints and requir
 it does not rewrite existing expressions. The full flow schema editor remains available for
 shared resources and advanced schema shapes.
 
-In the tester, open **Requests · Sample inputs** to edit reusable inputs individually. Save the samples,
-then choose **Use input**; it loads the request without running it. Existing error-code metadata is
+In the run panel, open **Saved → Revision samples** to edit reusable inputs individually. Save the
+samples, then choose **Use input**; it loads the request without running it. Existing error-code metadata is
 preserved, but Business errors has no editor. Implement rejections with the Check step or Flow code.
 
 **Task outputs** in Variables lists values produced by steps, with their producer and branch
@@ -494,8 +507,11 @@ bypass artifact verification or guarantee a successful installation.
   <figcaption>Installed connectors add a step immediately. Grey catalog entries show maturity and setup guidance without changing the Flow. This synthetic draft has no deployed entry point. Select the image to view it at full size.</figcaption>
 </figure>
 
-In step Properties, **Connector** lists installed connectors and retained existing aliases; unavailable
-current values remain visible without rewriting saved source. Select **Fleet**, then a saved
+In step Properties, **Connector** lists the connectors this Flow declares first, then other installed
+connectors marked **fleet connector**. A fleet connector name is resolved from the executing fleet
+at runtime. Properties and **Problems** show the JavaScript editor's warning for it: the call works
+only where the fleet has a connector of that name. Unavailable current values remain visible
+without rewriting saved source. The **Fleet** field is shared with the run panel's fleet. Select **Fleet**, then a saved
 **Connection**. Unconfigured names are not offered or created by this dropdown. The small **Configure and test** link opens the administrator page in a new tab with the
 fleet selected when it is available to that tenant. If the saved selection is missing from that
 fleet, it stays visible as **not configured**, with guidance to select or configure a connection.
@@ -506,7 +522,7 @@ the selection and reports that the list could not be loaded; it does not declare
 Returning to Canvas refreshes the installed inventory and visible connection list. Reopening the
 connection dropdown also refreshes its saved names. Refreshing metadata does not save the Flow,
 select a connection or deploy anything. Save and reopen the Flow to retain the chosen connector,
-SQL/operation fields and connection. The test fleet remains a temporary authoring selection.
+SQL/operation fields and connection. The fleet remains a temporary authoring selection.
 
 JDBC **Query** and **Update** show SQL and parameter fields. **Open SQL editor** provides the full
 SQL workspace and **Browse tables**; applying a table starter explicitly replaces SQL and parameters.
@@ -638,32 +654,40 @@ rolled back. See [Worker operations](/gateways/worker).
 
 ## Test, inspect, and release
 
-Canvas Test is **Direct Flow · Studio**, including when a Worker fleet is selected. It performs
-real connector and HTTP calls using that fleet configuration, but does not enqueue a durable
-Worker job or prove a deployed gateway policy path. Use disposable data and connections. Inspect the execution steps, choose a task or loop iteration, and review its prepared
-input and output. These bounded, redacted inspection captures belong to the test session; ordinary
+In an API Gateway bundle, a Canvas Flow runs from the same docked run panel as a JavaScript Flow.
+The panel has the same Body, Headers, Query, Path, Expect and Mock calls tabs, saved requests,
+fleet choice and Response, Activity and Trace results. See
+[Test and debug](/build/testing-debugging). A direct run uses the selected fleet's configuration
+for real connector and HTTP calls, but it runs in Studio. It does not prove a deployed gateway
+policy path. Use disposable data and connections.
+
+**Activity** lists the recorded Canvas steps above the Flow's logs and outbound calls. Choose a step
+or loop iteration to review its prepared input and output. Choosing a step also selects it on the
+canvas and opens its Properties. After a run, the canvas marks executed, failed and skipped steps
+and selects the step that failed. These bounded, redacted captures belong to the run. Ordinary
 runtime tracing does not persist an unrestricted per-task payload history.
 
-To correct a failed step, select it in **Steps** in the test results and choose **Step properties**.
-Change the configuration and **Save flow**, then reopen **Test** to run the retained input.
-Editing the plan clears the previous test result; the next run supplies fresh evidence. For repeated
-steps, use **Execution occurrence** to compare each iteration's captured values. Selecting another
-occurrence inspects the recording and does not rerun the connector. To change only the request,
-choose **Edit input variables**, then test again.
+To correct a failed step, change its configuration in Properties and **Save flow**, then select
+**Run** again. The request stays in the run panel. Editing the plan clears the step marks from the
+previous run, and the next run supplies fresh evidence. For repeated steps, use **Execution
+occurrence** in Activity to compare each iteration's captured values. Choosing another
+occurrence inspects the recording and does not rerun the connector.
 
-For a Worker bundle, **Test → Open Worker job test** copies the current JSON object into the
-durable tester without executing it. You can also open the Flow’s **Worker job** tab. Save or
+In a Worker bundle, a Canvas Flow has the same **Test** tab as a Worker JavaScript Flow. It submits a
+durable Worker job; Studio has no direct run for Worker Flows. Save or
 discard authoring edits, select an online Worker fleet with the required dependencies, then choose
 **Submit job** in **Operator test · saved revision** mode. This pins the saved revision and does not prove deployment. **Deployed request · App API key** instead uses the fleet's public Worker endpoint and current bundle deployment with an existing scoped App key. Follow its status,
 **Open trace**, and **Review recovery in Worker**. See [Worker testing and recovery](/build/testing-debugging#test-a-worker-flow).
 
-When a named HTTP target fails, the failure explanation can show its recorded upstream status
-alongside the Flow response status. An ordinary call does not imply a retry.
+When a run fails, Activity starts with an explanation naming the failed step. For a named HTTP
+target, it can show the recorded upstream status beside the Flow response status, and it links to
+the fleet's target configuration. An ordinary call does not imply a retry. A contract validation
+failure links to **Settings → Input and output**.
 
 After a partial failure, select an earlier recorded successful step to inspect its captured
-values. A missing capture is not an empty result. **View execution trace** opens the full trace;
-the trace shows the direct-test launch Flow, revision and fleet as navigation context, separately
-from recorded execution evidence. **Return to workspace** continues the request in the bundle. Correct the cause and run fresh
+values. A missing capture is not an empty result. **Trace** shows the recorded events for the run,
+and **Open full trace** opens the trace viewer. It shows the launch Flow, revision and fleet as
+navigation context, separately from recorded execution evidence. **Return to workspace** continues the request in the bundle. Correct the cause and run fresh
 evidence; completed external writes still require a reconciliation decision before replay.
 
 For a recorded Canvas event, **Open Canvas step** verifies the saved plan against the recorded
