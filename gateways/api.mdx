@@ -33,6 +33,15 @@ Quota history is tenant/App-wide for managed API admissions, including uncapped 
 changes and plan refresh do not reset it. Admitted failures still count. This is not per-plan billing
 or the quota contract of other product gateways. See [products and plans](/publish/products-plans).
 
+### Rejection responses clients can rely on
+
+- A missing, invalid or revoked API key returns the same `401` JSON error envelope, so a caller cannot
+  tell which keys exist. A `401` carries `WWW-Authenticate` (a policy's own value wins; otherwise
+  `Bearer realm="API"`).
+- A rate-limited `429` carries `Retry-After` (seconds) and, when the limiter reports its window,
+  `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (epoch seconds). Headers a
+  policy sets explicitly are kept. Back off until `Retry-After` rather than retrying immediately.
+
 ## Minimal Flow
 
 ```javascript
