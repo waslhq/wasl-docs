@@ -60,7 +60,7 @@ Save this configuration, replacing the host, database, username, and secret refe
 {
   "connections": {
     "ordersDb": {
-      "jdbcUrl": {"value":"jdbc:postgresql://<database-host>:5432/<database-name>"},
+      "jdbcUrl": {"value":"jdbc:postgresql://<database-host>:5432/<database-name>?loginTimeout=5&connectTimeout=5"},
       "username": {"config":"orders.databaseUser"},
       "password": {"secret":"orders.databasePassword"},
       "driverClass": "org.postgresql.Driver",
@@ -91,7 +91,7 @@ establish that a deployed runtime has applied the generation or has network acce
 | `driverClass` | Driver implementation. PostgreSQL uses `org.postgresql.Driver`. |
 | `driverJars` | Optional list of accessible driver JAR paths when the driver is not supplied by the installed plugin/runtime. Verify availability on every executing node. |
 | `defaultSchema` | The current plugin does not apply this advertised field. Use schema-qualified SQL names; `transactionSchema` below selects only inbox/outbox tables. |
-| `connectTimeoutMs` | Bounds opening a connection; example: 5000 ms. It does not define a SQL statement execution timeout. |
+| `connectTimeoutMs` | Bounds opening a connection; example: 5000 ms. It does not define a SQL statement execution timeout. With the signed 0.1.0 plugin and PostgreSQL, it does not bound a server that accepts the TCP connection but never answers the login handshake, so the Flow call can wait indefinitely. Add `loginTimeout` and `connectTimeout` (in seconds) to the PostgreSQL URL, for example `jdbc:postgresql://db:5432/orders?loginTimeout=5&connectTimeout=5`. |
 | `poolEnabled` | Defaults to `true`; disabled opens a connection per call. |
 | `poolMinSize` / `poolMaxSize` | Defaults to 0 / 5; set a finite maximum for each named connection. |
 | `poolBorrowTimeoutMs` | Wait for an available pooled connection; defaults to the connection timeout. |
@@ -255,6 +255,7 @@ in [traces](/operations/traces); do not return a raw database exception to the c
 | No suitable driver | JDBC URL, driver class, packaged driver, and configured driver paths on the runtime. |
 | Authentication or secret failure | Runtime secret availability and database account permissions. |
 | Pool wait timeout | Concurrent calls, pool maximum, borrow timeout, and database connection limits across replicas. |
+| Flow call waits indefinitely while the database is unresponsive | Add `loginTimeout` and `connectTimeout` (seconds) to the PostgreSQL `jdbcUrl`; with the signed 0.1.0 plugin, `connectTimeoutMs` alone does not bound the login handshake. |
 | Circuit open | Database health and recent query/update failures; allow recovery before repeating calls. |
 | Empty or unexpected rows | Selected database/schema, filter values, row changes from previous tests, and deployment revision. |
 
