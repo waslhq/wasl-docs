@@ -623,10 +623,26 @@ Follow the [complete Event tutorial](/tutorials/event-endpoint), then read [flee
 
 ## Repeatable checks in Studio
 
-Use the existing **Test & evidence** dialog after publication, placement and App authorization.
-Choose a healthy placed fleet and provide an App key for this run or batch. Use a dedicated test
-subscription: round-trip checks initialize and read its consumer group, and accepted records can
-trigger Worker fan-out. Studio never commits offsets in this test.
+Use the existing **Test & evidence** dialog after publication and placement. Choose a healthy placed
+fleet, then either select **Create test access** or paste an App key for this run or batch. Use a
+dedicated test subscription: round-trip checks initialize and read its consumer group, and accepted
+records can trigger Worker fan-out. Studio never commits offsets in this test.
+
+**Create test access** is available to tenant admins. It uses the same consumer path as any client:
+
+- Studio keeps one dedicated App per tenant, **Studio test access**, owned by a developer at the
+  reserved `studio-test-access@wasl.invalid` address, which cannot receive mail.
+- It subscribes that App to an active Product that publishes this endpoint. Studio chooses
+  automatically when exactly one Product and Plan qualify, and otherwise asks you to choose. With
+  no qualifying Product, add the endpoint to a Product first.
+- It issues an App API key that expires after 60 minutes and selects the App's approved
+  subscription in the dialog.
+
+The key stays in the open dialog for later runs, is never displayed and is cleared when you close
+it. Each new test access revokes the App's earlier keys, so another operator's open test may need
+to create access again. Audit records `STUDIO_TEST_ACCESS_ISSUED` with the App, Product, Plan and
+key ID, never the key. Studio never reactivates a paused or revoked test subscription; review it
+under **Consumers → Apps**. Plan quotas and consumer analytics apply to the test App like any other App.
 
 **Expected HTTP status** and optional JSON Pointer checks evaluate the observed test stage and
 bounded evidence, not the event payload. Examples are `/produce/kafkaAccepted`,
