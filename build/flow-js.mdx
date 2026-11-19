@@ -356,7 +356,16 @@ ID to find the cause in traces. A failed HTTP write keeps its 502/504 status but
 `EXTERNAL_WRITE_OUTCOME_UNKNOWN` and advises reconciliation before retrying; the status does not
 prove that the write was not applied.
 
-This mapping applies to HTTP send failures only. A Flow stopped by its execution ceiling
+An uncaught connector call (`adapters.query`, `adapters.update`, `adapters.invoke` or a Canvas
+connector step) that fails at its backend uses the same statuses: **504** `UPSTREAM_TIMEOUT` for a
+timeout, **503** `UPSTREAM_UNAVAILABLE` when the call is refused for capacity (open circuit, backend
+rate limit or exhausted pool), **502** `UPSTREAM_UNAVAILABLE` when the backend fails, rejects the
+connection or credentials, or cannot be reached, and **502** `EXTERNAL_WRITE_OUTCOME_UNKNOWN` when a
+write may have been applied. Invalid connector arguments, invalid SQL, missing connector
+configuration and integration-policy rejections are Flow or setup defects and keep the generic
+**500**. If your Flow catches the error and throws its own, the response is **500**.
+
+These mappings cover outbound HTTP and connector failures. A Flow stopped by its execution ceiling
 (`FLOW_EXECUTION_TIMEOUT_MS`, default 30 seconds) returns **504** with `detailsCode: FLOW_TIMEOUT`,
 the same code Canvas uses for its deadline. Writes the Flow completed before the deadline are not
 undone; check them before retrying. Pre-send configuration/egress rejection, local I/O and ordinary
