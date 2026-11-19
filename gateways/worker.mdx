@@ -397,8 +397,12 @@ Expired Worker owners cannot renew leases, update progress, record outcomes or r
 even after waiting on a row lock. An unverified renewal stops cooperative execution. This
 fences database state; effects already dispatched to a downstream system still require its
 idempotency contract or reconciliation. Source checkpoints mark admission, not Flow steps or
-exactly-once execution. Legacy `async: false` submits in-process execution and has no durable
-admission or completion acknowledgment guarantee.
+exactly-once execution. New listeners created in Studio default to `async: true`. With
+`async: false` (inline) the Worker runs the Flow in-process before the record is acknowledged. While
+the tenant's Flow capacity is full it waits up to `LISTENER_ADMISSION_WAIT_MS` (default 30 seconds)
+for a slot; if none frees, the record is not acknowledged and is delivered again. A Flow that fails
+is logged and its record acknowledged, without retry, DLQ or durable admission. Use `async: true`
+when records must not be lost to Flow failures.
 
 
 ## Configure outbound Flow policies
