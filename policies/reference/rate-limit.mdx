@@ -14,7 +14,7 @@ Use a Draft bundle revision, an API operation that invokes its Flow, and authori
 
 - **Purpose:** Token-bucket limiting with continuous refill.
 - **Phase/surface:** `proxy.request`; API, AI, Event, or another request surface; Redis is shared when available.
-- **Essential fields:** `maxRequests` (`100`), `timeWindowSeconds` (`60`), `keyStrategy` (`ip`/`user`/`header`/`query`/`global`), `keyName` for `header`/`query`, and `identifier` for `global`.
+- **Essential fields:** `maxRequests` (`100`), `timeWindowSeconds` (`60`), `keyStrategy` (`ip`/`user`/`header`/`query`/`global`), `keyName` for `header`/`query`, and `identifier` (`default` = this policy's own counter; a shared non-default name shares one counter).
 - **Minimal example:** `{"type":"rate.limit","maxRequests":60,"timeWindowSeconds":60,"keyStrategy":"user"}`
 - **Common errors:** `RATE_LIMIT_EXCEEDED` (`429`); Redis errors use node-local state unless `WASL_RATELIMIT_FAIL_CLOSED=true`, in which case the policy returns `RATE_LIMITER_UNAVAILABLE` (`503`).
 - **Related guide:** [Limits and resilience](/policies/limits-resilience#choose-the-control).
@@ -25,7 +25,7 @@ Smooth rate limiting using a token bucket — allows controlled bursts while enf
 
 **Category:** Rate Limiting. **Stages:** `proxy.request`, `target.request`.
 
-**Dependencies:** None. **Counter/state scope:** tenant + identifier + configured key strategy (trusted user/app, client IP, header, query, or global).
+**Dependencies:** None. **Counter/state scope:** tenant + fleet + bundle + policy (or a shared identifier) + configured key strategy (trusted user/app, client IP, header, query, or global).
 
 **Failure/lifecycle behavior:** Returns rate-limit failure when the token bucket is exhausted; normally returned execution responses can continue through proxy.response.
 
@@ -37,7 +37,7 @@ Smooth rate limiting using a token bucket — allows controlled bursts while enf
 | `timeWindowSeconds` | `integer` | `60` | Form required. Full bucket capacity is refilled over this window. |
 | `keyStrategy` | `string` | `ip` | Form required. Choices: ip, user, header, query, global. |
 | `keyName` | `string` | Not set | Optional or defaulted. Required when Key Strategy is "Per Header Value" or "Per Query Parameter". |
-| `identifier` | `string` | `default` | Optional or defaulted. |
+| `identifier` | `string` | `default` | Optional or defaulted. Leave as default to give this policy its own counter. Set the same name on several policies in a bundle to share one counter. |
 
 **Starting definition**
 

@@ -103,7 +103,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 
 - **Purpose:** Token-bucket limiting with continuous refill.
 - **Phase/surface:** `proxy.request`; API, AI, Event, or another request surface; Redis is shared when available.
-- **Essential fields:** `maxRequests` (`100`), `timeWindowSeconds` (`60`), `keyStrategy` (`ip`/`user`/`header`/`query`/`global`), `keyName` for `header`/`query`, and `identifier` for `global`.
+- **Essential fields:** `maxRequests` (`100`), `timeWindowSeconds` (`60`), `keyStrategy` (`ip`/`user`/`header`/`query`/`global`), `keyName` for `header`/`query`, and `identifier` (`default` = this policy's own counter; a shared non-default name shares one counter).
 - **Minimal example:** `{"type":"rate.limit","maxRequests":60,"timeWindowSeconds":60,"keyStrategy":"user"}`
 - **Common errors:** `RATE_LIMIT_EXCEEDED` (`429`); Redis errors use node-local state unless `WASL_RATELIMIT_FAIL_CLOSED=true`, in which case the policy returns `RATE_LIMITER_UNAVAILABLE` (`503`).
 - **Related guide:** [Limits and resilience](/policies/limits-resilience#choose-the-control).
@@ -114,7 +114,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Phase/surface:** `proxy.request`; API, AI, Event, or another request surface.
 - **Essential fields:** `maxRequests` (`100`), `timeWindowSeconds` (`60`), `keyStrategy` (`ip`), optional `keyName`, and `identifier` (`default`).
 - **Minimal example:** `{"type":"rate.limit.fixed","maxRequests":100,"timeWindowSeconds":60,"keyStrategy":"ip"}`
-- **Common errors:** `429` at the fixed-window boundary; an unknown key strategy is a policy configuration error. Redis failures may fall back to memory or return `503` when fail-closed is enabled.
+- **Common errors:** `429` at the fixed-window boundary; an unknown key strategy, or a header/query strategy without `keyName`, is a policy configuration error. Redis failures may fall back to memory or return `503` when fail-closed is enabled.
 - **Related guide:** [Limits and resilience](/policies/limits-resilience#choose-the-control).
 
 ### `rate.limit.sliding`
@@ -123,7 +123,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Phase/surface:** `proxy.request`; API, AI, Event, or another request surface.
 - **Essential fields:** `maxRequests` (`100`), `timeWindowSeconds` (`60`), `keyStrategy` (`ip`), optional `keyName`, and `identifier` (`default`).
 - **Minimal example:** `{"type":"rate.limit.sliding","maxRequests":30,"timeWindowSeconds":10,"keyStrategy":"user"}`
-- **Common errors:** `RATE_LIMIT_EXCEEDED` (`429`) until timestamps leave the window; Redis failure falls back to node-local state unless fail-closed is enabled (`503`).
+- **Common errors:** `RATE_LIMIT_EXCEEDED` (`429`) until timestamps leave the window; a header/query strategy without `keyName` is a configuration error; Redis failure falls back to node-local state unless fail-closed is enabled (`503`).
 - **Related guide:** [Limits and resilience](/policies/limits-resilience#choose-the-control).
 
 ### `quota`
@@ -132,7 +132,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Phase/surface:** `proxy.request`; API, AI, Event, or another request surface.
 - **Essential fields:** `maxQuota` (`1000`), `quotaPeriod` (`daily`), `keyStrategy` (`user`), optional `keyName`/`identifier`, `allowOverage` (`false`), and `overageMultiplier` (`2.0`, must be greater than 1).
 - **Minimal example:** `{"type":"quota","maxQuota":1000,"quotaPeriod":"daily","keyStrategy":"user","allowOverage":false}`
-- **Common errors:** `QUOTA_EXCEEDED` (`429`); Redis failure returns `QUOTA_BACKEND_UNAVAILABLE` (`503`) only when fail-closed is enabled, otherwise usage is node-local. Overage requests succeed with a cost multiplier when enabled.
+- **Common errors:** `QUOTA_EXCEEDED` (`429`) with `Retry-After` and `X-RateLimit-*` until the next UTC period; Redis failure returns `QUOTA_BACKEND_UNAVAILABLE` (`503`) only when fail-closed is enabled, otherwise usage is node-local. Overage requests succeed with a cost multiplier when enabled.
 - **Related guide:** [Limits and resilience](/policies/limits-resilience#choose-the-control).
 
 ## Security and configuration
@@ -162,7 +162,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Phase/surface:** `proxy.request`; POST/PUT/PATCH API, Event, or AI ingress.
 - **Essential fields:** `maxRequestSizeBytes` (`10485760`), `maxHeaderSizeBytes` (`8192`), and `enforceContentLength` (`true`).
 - **Minimal example:** `{"type":"security.sizelimit","maxRequestSizeBytes":1048576,"maxHeaderSizeBytes":4096,"enforceContentLength":true}`
-- **Common errors:** oversized body/content length is `PAYLOAD_TOO_LARGE` (`413`); oversized headers are `HEADERS_TOO_LARGE` (`431`); malformed `Content-Length` is `INVALID_CONTENT_LENGTH` (`400`).
+- **Common errors:** oversized body/content length is `PAYLOAD_TOO_LARGE` (`413`); oversized headers are `HEADERS_TOO_LARGE` (`431`); malformed or negative `Content-Length` is `INVALID_CONTENT_LENGTH` (`400`). Byte limits must be whole numbers (integer strings are accepted).
 - **Related guide:** [Validation and threat protection](/policies/validation-threat#size-schema-and-openapi-validation).
 
 ### `security.jsonschema`

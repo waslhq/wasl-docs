@@ -16,7 +16,7 @@ Use a Draft bundle revision, an API operation that invokes its Flow, and authori
 - **Phase/surface:** `proxy.request`; API, AI, Event, or another request surface.
 - **Essential fields:** `maxQuota` (`1000`), `quotaPeriod` (`daily`), `keyStrategy` (`user`), optional `keyName`/`identifier`, `allowOverage` (`false`), and `overageMultiplier` (`2.0`, must be greater than 1).
 - **Minimal example:** `{"type":"quota","maxQuota":1000,"quotaPeriod":"daily","keyStrategy":"user","allowOverage":false}`
-- **Common errors:** `QUOTA_EXCEEDED` (`429`); Redis failure returns `QUOTA_BACKEND_UNAVAILABLE` (`503`) only when fail-closed is enabled, otherwise usage is node-local. Overage requests succeed with a cost multiplier when enabled.
+- **Common errors:** `QUOTA_EXCEEDED` (`429`) with `Retry-After` and `X-RateLimit-*` until the next UTC period; Redis failure returns `QUOTA_BACKEND_UNAVAILABLE` (`503`) only when fail-closed is enabled, otherwise usage is node-local. Overage requests succeed with a cost multiplier when enabled.
 - **Related guide:** [Limits and resilience](/policies/limits-resilience#choose-the-control).
 
 ## Configuration
@@ -25,7 +25,7 @@ Long-term usage quota limits (daily, weekly, monthly) — Redis-backed in cluste
 
 **Category:** Rate Limiting. **Stages:** `proxy.request`, `target.request`.
 
-**Dependencies:** None. **Counter/state scope:** tenant + identifier + quota period + configured key strategy.
+**Dependencies:** None. **Counter/state scope:** tenant + fleet + bundle + policy (or a shared identifier) + quota period + configured key strategy.
 
 **Failure/lifecycle behavior:** Returns quota failure when quota is exhausted; normally returned execution responses can continue through proxy.response.
 
@@ -37,7 +37,7 @@ Long-term usage quota limits (daily, weekly, monthly) — Redis-backed in cluste
 | `quotaPeriod` | `string` | `daily` | Form required. Choices: daily, weekly, monthly. |
 | `keyStrategy` | `string` | `user` | Form required. Choices: ip, user, header, query, global. |
 | `keyName` | `string` | Not set | Optional or defaulted. Required when Key Strategy is "Per Header Value" or "Per Query Parameter". |
-| `identifier` | `string` | `default` | Optional or defaulted. Namespace for global strategy — differentiates multiple quota policies on the same API. |
+| `identifier` | `string` | `default` | Optional or defaulted. Leave as default to give this policy its own counter. Set the same name on several policies in a bundle to share one counter. |
 | `allowOverage` | `boolean` | `false` | Optional or defaulted. When enabled, requests beyond the quota are still allowed but tagged with an overage cost multiplier. |
 | `overageMultiplier` | `number` | `2` | Optional or defaulted. Cost multiplier applied to requests in the overage window (must be &gt; 1.0). |
 
