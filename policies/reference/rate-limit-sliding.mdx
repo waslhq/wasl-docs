@@ -16,7 +16,7 @@ Use a Draft bundle revision, an API operation that invokes its Flow, and authori
 - **Phase/surface:** `proxy.request`; API, AI, Event, or another request surface.
 - **Essential fields:** `maxRequests` (`100`), `timeWindowSeconds` (`60`), `keyStrategy` (`ip`), optional `keyName`, and `identifier` (`default`).
 - **Minimal example:** `{"type":"rate.limit.sliding","maxRequests":30,"timeWindowSeconds":10,"keyStrategy":"user"}`
-- **Common errors:** `RATE_LIMIT_EXCEEDED` (`429`) until timestamps leave the window; Redis failure falls back to node-local state unless fail-closed is enabled (`503`).
+- **Common errors:** `RATE_LIMIT_EXCEEDED` (`429`) until timestamps leave the window; a header/query strategy without `keyName` is a configuration error; Redis failure falls back to node-local state unless fail-closed is enabled (`503`).
 - **Related guide:** [Limits and resilience](/policies/limits-resilience#choose-the-control).
 
 ## Configuration
@@ -25,7 +25,7 @@ Sliding time window rate limiting for smoother traffic control
 
 **Category:** Rate Limiting. **Stages:** `proxy.request`, `target.request`.
 
-**Dependencies:** None. **Counter/state scope:** tenant + identifier + configured key strategy (trusted user/app, client IP, header, query, or global).
+**Dependencies:** None. **Counter/state scope:** tenant + fleet + bundle + policy (or a shared identifier) + configured key strategy (trusted user/app, client IP, header, query, or global).
 
 **Failure/lifecycle behavior:** Returns rate-limit failure when the sliding window is exhausted; normally returned execution responses can continue through proxy.response.
 
@@ -37,7 +37,7 @@ Sliding time window rate limiting for smoother traffic control
 | `timeWindowSeconds` | `integer` | `60` | Form required. |
 | `keyStrategy` | `string` | `ip` | Form required. Choices: ip, user, header, query, global. |
 | `keyName` | `string` | Not set | Optional or defaulted. |
-| `identifier` | `string` | `default` | Optional or defaulted. |
+| `identifier` | `string` | `default` | Optional or defaulted. Leave as default to give this policy its own counter. Set the same name on several policies in a bundle to share one counter. |
 
 **Starting definition**
 

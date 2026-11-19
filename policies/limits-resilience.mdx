@@ -31,11 +31,38 @@ different controls and should not be substituted for one another.
 5. Enable Redis and `GATEWAY_CLUSTER_MODE=true` before scaling stateful runtimes.
 6. Test under a bounded load and inspect `429`/`503` traces.
 
+## Which requests share a counter
+
+Rate limit and quota counters belong to one tenant, fleet, bundle and limit policy, then to the
+caller key you choose (IP, App/user, header, query or global).
+
+- Two different limit policies never use up each other's allowance, even with the same key and
+  window. A strict limit on a login API is not consumed by traffic to a search API.
+- Attaching the same policy to several APIs, directly or through a shared policy, gives them one
+  counter. Publishing a new shared-policy version or redeploying does not reset it.
+- To make different policies share one counter, give them the same **Counter name**
+  (`identifier`). Leave it as `default` for a counter of its own.
+- Fleets that use the same Redis keep separate counters.
+- A header or query key needs its header or parameter name; the policy is rejected otherwise.
+- Header and query values are stored as digests in counter keys and traces, so a credential used as
+  the key (for example an API-key header) is never stored as written.
+
+Spike arrest keeps one schedule per API route template, so `/orders/1` and `/orders/2` share it.
+Its responses include `X-Spike-Arrest-Rate` and, when throttled, `Retry-After`; the internal key is
+not returned to callers. A throttled token bucket's `Retry-After` points at the next token, not a
+full refill. An exhausted quota's `429` carries `Retry-After` and `X-RateLimit-*` headers that point
+at the next UTC period boundary.
+
+Upgrading to this release starts rate-limit and quota counters fresh once, because their stored key
+format changed.
+
 ## Redis and cluster honesty
 
 Redis-backed policies share state across gateway nodes. In-memory fallback is appropriate only for a
 single node. With cluster mode enabled, a node that cannot reach Redis must refuse to start rather
-than silently enforce node-local limits.
+than silently enforce node-local limits. Without cluster mode, a runtime still uses a Redis it can
+reach at the configured or default local address; set `GATEWAY_CLUSTER_MODE=false` to keep counters
+local. Daily, weekly and monthly quotas reset at UTC boundaries on every host.
 
 ## Ordering guidance
 

@@ -303,7 +303,7 @@ Smooth rate limiting using a token bucket — allows controlled bursts while enf
 
 **Category:** Rate Limiting. **Stages:** `proxy.request`, `target.request`.
 
-**Dependencies:** None. **Counter/state scope:** tenant + identifier + configured key strategy (trusted user/app, client IP, header, query, or global).
+**Dependencies:** None. **Counter/state scope:** tenant + fleet + bundle + policy (or a shared identifier) + configured key strategy (trusted user/app, client IP, header, query, or global).
 
 **Failure/lifecycle behavior:** Returns rate-limit failure when the token bucket is exhausted; normally returned execution responses can continue through proxy.response.
 
@@ -315,7 +315,7 @@ Smooth rate limiting using a token bucket — allows controlled bursts while enf
 | `timeWindowSeconds` | `integer` | `60` | Form required. Full bucket capacity is refilled over this window. |
 | `keyStrategy` | `string` | `ip` | Form required. Choices: ip, user, header, query, global. |
 | `keyName` | `string` | Not set | Optional or defaulted. Required when Key Strategy is "Per Header Value" or "Per Query Parameter". |
-| `identifier` | `string` | `default` | Optional or defaulted. |
+| `identifier` | `string` | `default` | Optional or defaulted. Leave as default to give this policy its own counter. Set the same name on several policies in a bundle to share one counter. |
 
 **Starting definition**
 
@@ -335,7 +335,7 @@ Fixed time window rate limiting (e.g., 100 requests per minute)
 
 **Category:** Rate Limiting. **Stages:** `proxy.request`, `target.request`.
 
-**Dependencies:** None. **Counter/state scope:** tenant + identifier + configured key strategy (trusted user/app, client IP, header, query, or global).
+**Dependencies:** None. **Counter/state scope:** tenant + fleet + bundle + policy (or a shared identifier) + configured key strategy (trusted user/app, client IP, header, query, or global).
 
 **Failure/lifecycle behavior:** Returns rate-limit failure when the fixed window is exhausted; normally returned execution responses can continue through proxy.response.
 
@@ -347,7 +347,7 @@ Fixed time window rate limiting (e.g., 100 requests per minute)
 | `timeWindowSeconds` | `integer` | `60` | Form required. |
 | `keyStrategy` | `string` | `ip` | Form required. Choices: ip, user, header, query, global. |
 | `keyName` | `string` | Not set | Optional or defaulted. Header or query parameter name when using header/query strategy |
-| `identifier` | `string` | `default` | Optional or defaulted. |
+| `identifier` | `string` | `default` | Optional or defaulted. Leave as default to give this policy its own counter. Set the same name on several policies in a bundle to share one counter. |
 
 **Starting definition**
 
@@ -367,7 +367,7 @@ Sliding time window rate limiting for smoother traffic control
 
 **Category:** Rate Limiting. **Stages:** `proxy.request`, `target.request`.
 
-**Dependencies:** None. **Counter/state scope:** tenant + identifier + configured key strategy (trusted user/app, client IP, header, query, or global).
+**Dependencies:** None. **Counter/state scope:** tenant + fleet + bundle + policy (or a shared identifier) + configured key strategy (trusted user/app, client IP, header, query, or global).
 
 **Failure/lifecycle behavior:** Returns rate-limit failure when the sliding window is exhausted; normally returned execution responses can continue through proxy.response.
 
@@ -379,7 +379,7 @@ Sliding time window rate limiting for smoother traffic control
 | `timeWindowSeconds` | `integer` | `60` | Form required. |
 | `keyStrategy` | `string` | `ip` | Form required. Choices: ip, user, header, query, global. |
 | `keyName` | `string` | Not set | Optional or defaulted. |
-| `identifier` | `string` | `default` | Optional or defaulted. |
+| `identifier` | `string` | `default` | Optional or defaulted. Leave as default to give this policy its own counter. Set the same name on several policies in a bundle to share one counter. |
 
 **Starting definition**
 
@@ -399,7 +399,7 @@ Long-term usage quota limits (daily, weekly, monthly) — Redis-backed in cluste
 
 **Category:** Rate Limiting. **Stages:** `proxy.request`, `target.request`.
 
-**Dependencies:** None. **Counter/state scope:** tenant + identifier + quota period + configured key strategy.
+**Dependencies:** None. **Counter/state scope:** tenant + fleet + bundle + policy (or a shared identifier) + quota period + configured key strategy.
 
 **Failure/lifecycle behavior:** Returns quota failure when quota is exhausted; normally returned execution responses can continue through proxy.response.
 
@@ -411,7 +411,7 @@ Long-term usage quota limits (daily, weekly, monthly) — Redis-backed in cluste
 | `quotaPeriod` | `string` | `daily` | Form required. Choices: daily, weekly, monthly. |
 | `keyStrategy` | `string` | `user` | Form required. Choices: ip, user, header, query, global. |
 | `keyName` | `string` | Not set | Optional or defaulted. Required when Key Strategy is "Per Header Value" or "Per Query Parameter". |
-| `identifier` | `string` | `default` | Optional or defaulted. Namespace for global strategy — differentiates multiple quota policies on the same API. |
+| `identifier` | `string` | `default` | Optional or defaulted. Leave as default to give this policy its own counter. Set the same name on several policies in a bundle to share one counter. |
 | `allowOverage` | `boolean` | `false` | Optional or defaulted. When enabled, requests beyond the quota are still allowed but tagged with an overage cost multiplier. |
 | `overageMultiplier` | `number` | `2` | Optional or defaulted. Cost multiplier applied to requests in the overage window (must be &gt; 1.0). |
 
