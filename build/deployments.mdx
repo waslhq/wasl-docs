@@ -317,6 +317,12 @@ For an unattended pipeline, set `WASL_STUDIO_TOKEN` to an automation token (Prev
 written to plan or report files, and is limited to its principal's bundle, fleet and action rules.
 Use exactly one of `WASL_STUDIO_TOKEN`, `--login` and `WASL_STUDIO_SESSION`. See
 [automation access](/security/tenant-rbac#automation-access-bounded-preview).
+When the destination fleet requires [release approval](/security/tenant-rbac#release-approval-bounded-preview),
+`apply` and `rollback-apply` exit 2 with `HTTP 409 (RELEASE_APPROVAL_REQUIRED)` until the same
+identity holds an approved request. `request-approval` asks for it (optional `--note`, and
+`--action rollback` for a rollback); `approval-status` exits 0 once another person has approved in
+Studio and 1 while it is pending, missing, rejected, withdrawn, used or expired. Then run `apply`
+again with the same credential. Neither command sends a deployment or takes `--plan`.
 HTTPS is required except literal loopback HTTP development. Plans cannot choose an implicit
 credential destination; check/apply validate explicit binding before login.
 

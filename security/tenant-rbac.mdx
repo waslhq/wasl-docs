@@ -92,8 +92,8 @@ Policies survive revoking and re-granting the same user's tenant access.
 
 This stage covers API Gateway/Worker bundle release preflight, deploy/promotion, rollback and
 undeploy. Bundle source editing, Event/MCP releases, secrets, Product publication and runtime/fleet
-infrastructure administration retain their existing privileges. AI route scopes are described below. Independent author/reviewer approval remains a later
-stage; these rules are not two-person release approval. Pipelines use separate
+infrastructure administration retain their existing privileges. AI route scopes are described below. These rules are not two-person release approval; that is the separate
+[release approval](#release-approval-bounded-preview) setting. Pipelines use separate
 [automation access](#automation-access-bounded-preview), not a user's release rules.
 
 Apply [migration 111](/operations/database#studio-release-scope-upgrade) before upgrading Studio.
@@ -127,6 +127,36 @@ requires an administrator refuses a principal. Releases are audited under the pr
 Apply migration 136 before upgrading Studio. Treat a token like a password: Studio does not
 rate-limit failed token attempts, and a leaked token works until it expires or is revoked.
 Short-lived tokens from a CI provider's identity and independent release approval are not available.
+
+## Release approval (bounded Preview)
+
+A tenant administrator can require a second person's approval before a bundle is deployed to, or
+rolled back on, a fleet. Nothing changes until a fleet is set to require it.
+
+1. As a tenant administrator open **Deployments → Release approvals**. Under **Fleets that require
+   approval**, enter a fleet slug (or `*` for all fleets) and choose Deploy, Roll back, or both.
+2. The person releasing opens the same panel, fills in **Request approval** with the bundle,
+   revision and fleet, and adds a note for the approver.
+3. A different person who is allowed to make that release opens the panel and chooses **Approve**
+   or **Reject**. Your own requests show **Withdraw** instead; you cannot approve them.
+4. The requester deploys or rolls back that revision as usual.
+
+An approval covers one release of one exact revision by the person who asked for it:
+
+- It is used up when the release is made. A second release needs a new request.
+- If the revision's content changes after approval, the approval no longer applies.
+- A request that is not used expires 24 hours after it was made (operators can change this).
+- A release attempted without a usable approval is refused with `RELEASE_APPROVAL_REQUIRED` and
+  changes nothing.
+
+Undeploy never needs approval, so you can always withdraw traffic. A pipeline using
+[automation access](#automation-access-bounded-preview) can request approval and release with it,
+but can never approve. A platform administrator can release without approval in an emergency by
+giving a written reason through the API; that is recorded in the audit log.
+
+Apply migration 139 before upgrading Studio. Approval currently covers bundles only, needs one
+approver, and sends no notifications: approvers look in the panel. A tenant administrator can
+remove a fleet's requirement, which is audited, so limit who holds that role.
 
 ## AI route release access (bounded Preview)
 
