@@ -33,9 +33,10 @@ it does not stop its public traffic or erase cached data. **Remove** changes fle
 and does not revoke credentials. The previous placeholder Drain action is no longer shown in this
 tab; supported Worker recovery and drain operations remain separate.
 
-## What a registered API Gateway serves
+## What a registered gateway serves
 
-An API Gateway that has registered with Studio serves only the fleets it is an active member of.
+An API, AI or Event Gateway that has registered with Studio serves only the fleets it is an active
+member of.
 A request addressed to another fleet receives the same `404` as an unknown API, even if that
 fleet's revision is present on the gateway's disk after a promotion. Joining a fleet starts serving
 its deployments and leaving withdraws its routes on the gateway's next reconcile, which can take
@@ -44,9 +45,14 @@ until Studio provides it.
 
 A gateway that never registered (a single node or a development instance) serves every fleet
 addressed to it. Upgrade Studio before the gateways: a newer gateway talking to an older Studio
-logs a warning and keeps serving every fleet until Studio is upgraded. This rule applies to the API
-Gateway; keep routing each fleet hostname only to that fleet's hosts at your ingress for the other
-gateways.
+logs a warning and keeps serving every fleet until Studio is upgraded.
+
+AI and Event Gateways find a deployment from the fleet named in the request: the
+`<tenant>.<fleet>` hostname or the `X-Fleet` header, otherwise the fleet `default`. A registered
+AI or Event Gateway answers `404` when that fleet is outside its membership, so address a gateway
+that belongs only to a named fleet by that fleet. MCP servers are not addressed by fleet, and a
+Worker runs only the jobs of its configured fleet. Keep routing each fleet hostname only to that
+fleet's hosts at your ingress as well.
 
 ## Plan the fleet
 
