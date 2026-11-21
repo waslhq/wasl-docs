@@ -92,13 +92,41 @@ Policies survive revoking and re-granting the same user's tenant access.
 
 This stage covers API Gateway/Worker bundle release preflight, deploy/promotion, rollback and
 undeploy. Bundle source editing, Event/MCP releases, secrets, Product publication and runtime/fleet
-infrastructure administration retain their existing privileges. AI route scopes are described below. Independent author/reviewer approval and machine principals remain later
-stages; these rules are not two-person release approval.
+infrastructure administration retain their existing privileges. AI route scopes are described below. Independent author/reviewer approval remains a later
+stage; these rules are not two-person release approval. Pipelines use separate
+[automation access](#automation-access-bounded-preview), not a user's release rules.
 
 Apply [migration 111](/operations/database#studio-release-scope-upgrade) before upgrading Studio.
 Every admission reads current database permissions; an unavailable store denies access. Scope
 changes affect the next admission, while already admitted work can finish and running traffic
 continues. Successful changes use the existing RBAC audit category and best-effort audit contract.
+
+## Automation access (bounded Preview)
+
+An automation principal lets a pipeline plan, deploy, roll back and undeploy bundles without a
+person's password. It is not a user: it cannot sign in to Studio and has no tenant role.
+
+1. As an administrator in the selected tenant, open **Users** and choose **Automation access**.
+2. Enter a name and create the principal. It starts with no rules and can do nothing.
+3. Add one rule per allowed action (`deploy`, `rollback`, `undeploy`), bundle name and fleet slug.
+   Use `*` for all bundles or all fleets in this tenant. Save the principal.
+4. Choose a lifetime and issue a token. Copy it immediately: it is shown once and Studio keeps only
+   a hash. Store it in your pipeline's secret store as `WASL_STUDIO_TOKEN`.
+5. Run one permitted release and one that should be refused, using the pipeline's own token.
+
+Tokens always expire, by default within 90 days at most. A principal can hold two active tokens, so
+you can issue a replacement, switch the pipeline and then revoke the old token. Disabling a
+principal refuses all of its tokens; deleting it removes them. Rule changes, revocation and expiry
+apply to the next request; a release already admitted can finish.
+
+A token can reach only bundle release preflight, deploy, rollback, undeploy and the related status
+reads. It cannot edit source, read or change secrets, manage users, or release AI routes, Event
+endpoints or MCP servers. Policy baselines and other release checks still apply, and a baseline that
+requires an administrator refuses a principal. Releases are audited under the principal's name.
+
+Apply migration 136 before upgrading Studio. Treat a token like a password: Studio does not
+rate-limit failed token attempts, and a leaked token works until it expires or is revoked.
+Short-lived tokens from a CI provider's identity and independent release approval are not available.
 
 ## AI route release access (bounded Preview)
 
@@ -218,7 +246,10 @@ requests are not cancelled; one can finish and return an already-invalid cookie 
 next validation, not full serialization of all in-flight work. Concurrent group/grant/tenant
 lifecycle changes and automatic federated deprovisioning require separate qualification.
 [Studio organization sign-in](/security/studio-sso) is a bounded Preview: explicit stable links
-inherit current tenant roles and credential generations. Link revocation invalidates pending and
+inherit current tenant roles and credential generations. When
+[group mapping](/security/studio-sso#map-provider-groups-to-roles-optional-bounded-preview) is
+turned on, access granted from a provider group is added, changed and removed at each sign-in,
+while access granted by hand in **Users** is left as it is. Link revocation invalidates pending and
 active SSO access; recreated links cannot revive old credentials. Platform admins use local
 recovery. Signed session-scoped provider logout revokes the matching binding and denies late inserts;
 provider account disable alone still needs explicit logout delivery or Wasl revocation. SCIM, Portal

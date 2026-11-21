@@ -5,7 +5,9 @@ icon: "user-check"
 ---
 
 Studio supports one configured OIDC issuer for ordinary human users. This bounded Preview was
-qualified locally with Keycloak 26.8.0, including password/TOTP and signed provider logout. It uses existing Wasl accounts and tenant roles. Gateway
+qualified locally with Keycloak 26.8.0, including password/TOTP and signed provider logout. By default it uses existing Wasl accounts and tenant roles; an optional setting
+can grant access from provider groups and create accounts at first sign-in (see
+[group mapping](#map-provider-groups-to-roles-optional-bounded-preview)). Gateway
 traffic identity providers and Portal login are separate; configuring either does not enable this
 sign-in. Production IdP, MFA, ingress and lifecycle qualification remain operator release gates.
 
@@ -74,6 +76,38 @@ Only a platform super administrator can list, add or revoke links. One issuer/su
 account; multiple identities may link to one ordinary account. Email, provider groups and role
 claims do not create users, link accounts or grant Wasl permissions. A platform super administrator
 cannot enter through SSO; retain the separate local recovery account.
+
+## Map provider groups to roles (optional, bounded Preview)
+
+By default each user is linked by hand and provider groups are ignored. To grant access from
+groups instead:
+
+1. Apply migration 137, then set `WASL_STUDIO_OIDC_GROUPS_CLAIM` to the ID-token claim that holds
+   an array of group names (for example `groups`) on every Studio replica and restart.
+2. To have accounts created at first sign-in, also set `WASL_STUDIO_OIDC_AUTO_PROVISION=true`.
+   Without it, mappings apply only to users who already have a link.
+3. As a platform administrator open **Users → Group access**. Enter the exact, case-sensitive group
+   value, choose an organization and a role, and add the mapping.
+4. Sign in as a member of that group and check the role you receive. Then sign in as someone
+   outside the group and confirm they are refused.
+
+Each sign-in applies the current groups. A person gains mapped access, has a mapped role changed,
+or loses mapped access that no group justifies any more. When several groups map to one
+organization, the highest role applies. A mapping can never grant platform administration.
+
+Access that an administrator granted or edited by hand in **Users** is never changed or removed by
+sign-in, even when a mapping would give a different role.
+
+To remove someone's mapped access, remove them from the group at your provider, remove the
+mapping, or deactivate their Wasl account. Removing a mapping signs out everyone whose access to
+that organization came from a mapping; people covered by another mapping get access back at their
+next sign-in. Deleting a mapped grant by hand does not last: it returns at the next sign-in.
+
+Group changes reach Wasl only when the person signs in. Someone already signed in keeps their role
+until their session ends (one hour by default) or your provider sends a logout. Make sure your
+provider puts the groups claim in the ID token: a missing claim is read as "no groups" and removes
+mapped access, and a malformed claim refuses the sign-in. SCIM and background synchronization are
+not available.
 
 ## Sign in, expire, and revoke
 
