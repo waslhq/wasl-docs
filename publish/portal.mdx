@@ -43,6 +43,28 @@ are resolved on the server before catalog and credential operations run.
   visibility is an access boundary, not merely a hidden navigation item.
 </Note>
 
+## Sign in with your organization (optional, bounded Preview)
+
+A Portal can offer **Continue with Organization SSO** on its sign-in page, so developers use their
+company identity provider instead of a Portal password. An operator turns it on for the whole
+Portal process with `WASL_PORTAL_OIDC_ISSUER` and its client settings, after applying migration 138.
+It is separate from Studio sign-in.
+
+- The first time a developer signs in this way, the Portal creates their account in the tenant they
+  are signing in to. Developer accounts stay tenant-local: signing in to two tenants gives two accounts.
+- It does not connect to an existing password account. A developer who already registered with a
+  password gets a second, separate account through organization sign-in; Apps and credentials stay
+  with the account that created them.
+- A session started this way lasts 8 hours by default, rather than 14 days.
+- The operator can turn Portal passwords off entirely (`WASL_PORTAL_OIDC_PASSWORD_LOGIN=deny`); the
+  page then offers organization sign-in only.
+
+Anyone your provider allows to use the Portal's client can sign in, so restrict that client at the
+provider if the Portal should not be open to your whole directory. To remove a developer, suspend
+their Portal account and remove their access at the provider; disabling them at the provider alone
+does not end a Portal session that is already open. There is one provider per Portal process, and
+no password reset by email.
+
 ## Find your way around
 
 Use **Discover → Interfaces** to search published interfaces and filter by type, tenant (in the shared
