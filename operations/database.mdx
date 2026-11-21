@@ -329,3 +329,27 @@ The downgrade fragment removes only the migration marker. Releases, pins and the
 remain, so it does not permit old binaries. Returning to old binaries requires a reviewed pre-upgrade
 restore. Use an exact reviewed migration plan on historically hand-migrated databases; do not apply
 unrelated pending fragments merely to clear the list. See [Event releases](/gateways/event#publish-and-deploy-revisions).
+
+## Studio automation principals (136)
+
+Apply `136_studio_automation_principals.sql` before upgrading Studio and run `VERIFY_SCHEMA.sql`.
+Fresh consolidated installations include it. Studio refuses to start without the two new tables,
+including on installations that never create a principal. The fragment adds tables only and
+changes no existing user, grant or release rule. Upgrade every Studio replica before issuing
+tokens: an older replica does not recognize them and answers 401.
+
+The downgrade fragment removes only the migration marker. Principals and tokens are retained, and
+an older Studio ignores automation tokens, so pipelines stop authenticating while human access is
+unchanged. See [automation access](/security/tenant-rbac#automation-access-bounded-preview).
+
+## Studio organization group access (137)
+
+Apply `137_studio_oidc_group_access.sql` before setting `WASL_STUDIO_OIDC_GROUPS_CLAIM`. Studio
+refuses to start when that variable is set and the schema is absent. Installations that leave it
+unset can start without the fragment. It adds group mappings, tracking for access granted from a
+mapping, and a marker on accounts created at first sign-in. Existing links and grants are unchanged.
+
+The downgrade fragment removes only the migration marker. An older Studio ignores group mappings,
+so access already granted from a mapping stays as ordinary access and is no longer removed at
+sign-in. Review those grants before downgrading. See
+[group mapping](/security/studio-sso#map-provider-groups-to-roles-optional-bounded-preview).
