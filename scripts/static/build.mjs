@@ -36,6 +36,12 @@ await cp(join(root, 'images'), join(out, 'images'), { recursive: true });
 for (const asset of ['site.css', 'site.js', 'theme.js', 'search-utils.js']) {
   await cp(join(root, 'scripts/static', asset), join(out, 'assets', asset));
 }
+// Self-hosted variable fonts (Latin subsets): no third-party font request from the published site.
+await mkdir(join(out, 'assets/fonts'), { recursive: true });
+for (const [pkg, file] of [['inter', 'inter-latin-wght-normal.woff2'], ['inter', 'inter-latin-ext-wght-normal.woff2'],
+  ['jetbrains-mono', 'jetbrains-mono-latin-wght-normal.woff2']]) {
+  await cp(join(root, `node_modules/@fontsource-variable/${pkg}/files`, file), join(out, 'assets/fonts', file));
+}
 await mkdir(join(out, 'assets/mermaid/chunks'), { recursive: true });
 await cp(join(root, 'node_modules/mermaid/dist/mermaid.esm.min.mjs'),
   join(out, 'assets/mermaid/mermaid.esm.min.mjs'));
