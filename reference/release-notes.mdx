@@ -4,6 +4,21 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## AI Plan request limits are exact across replicas — November 22, 2026
+
+An AI Plan's request limit is now reserved before each request, together with the Plan's rate, so
+concurrent requests and several AI Gateway replicas cannot exceed it. The limit counts the App's AI
+requests only (API calls no longer count towards it), includes admitted requests that later fail,
+and starts from zero for existing Apps at upgrade. Checking the limit no longer slows down as an
+App accumulates usage. No migration beyond 141 is needed.
+
+## Short bursts no longer fail on Flow capacity — November 22, 2026
+
+A request that arrives while its tenant is already running the maximum number of Flows now waits
+briefly for one to finish (100 ms by default, `WASL_FLOW_ADMISSION_WAIT_MS`) before it is answered
+`503` with `FLOW_CAPACITY_EXCEEDED`. The maximum is unchanged and never exceeded. Request summaries
+also record which gateway served a request (API, AI, Event or MCP). No migration is needed.
+
 ## MCP Gateway database use — November 22, 2026
 
 MCP Gateway now uses a connection pool for its catalog, grant, limit and ledger lookups instead of
@@ -11,8 +26,9 @@ one shared connection, so concurrent `tools/list` requests no longer queue behin
 server's per-minute limit is counted exactly as before. Usage totals and ledger records of
 completed tool calls are written a moment after the call (250 ms by default). A tool call now
 waits only for its audit event to be saved in the gateway's local journal; the audit log entry
-follows a moment later (`MCP_AUDIT_DELIVERY=inline` keeps the earlier order). Tool-call throughput
-on one gateway is still limited by that journal write. No migration is needed. See the [MCP Gateway settings](/reference/environment).
+follows a moment later (`MCP_AUDIT_DELIVERY=inline` keeps the earlier order). Audit events that
+arrive together are saved to the journal as one file, so concurrent tool calls no longer wait for
+each other's journal writes. No migration is needed. See the [MCP Gateway settings](/reference/environment).
 
 ## Faster API-key and Plan limit checks — November 22, 2026
 
