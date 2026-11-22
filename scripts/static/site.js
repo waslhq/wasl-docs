@@ -45,13 +45,20 @@ document.addEventListener('keydown', event => {
   }
 });
 for (const button of document.querySelectorAll('.copy-code')) {
+  const label = button.querySelector('span:last-child') ?? button;
   button.addEventListener('click', async () => {
     try {
-      await navigator.clipboard.writeText(button.parentElement.querySelector('code').textContent);
-      button.textContent = 'Copied';
-    } catch { button.textContent = 'Select code to copy'; }
-    setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+      await navigator.clipboard.writeText(button.closest('.code-block').querySelector('pre code').textContent);
+      label.textContent = 'Copied'; button.classList.add('is-copied');
+    } catch { label.textContent = 'Select code to copy'; }
+    setTimeout(() => { label.textContent = 'Copy'; button.classList.remove('is-copied'); }, 2000);
   });
+}
+for (const heading of document.querySelectorAll('.prose h2[id], .prose h3[id]')) {
+  const anchor = document.createElement('a');
+  anchor.className = 'heading-anchor'; anchor.href = `#${heading.id}`; anchor.textContent = '#';
+  anchor.setAttribute('aria-label', `Link to ${heading.textContent}`);
+  heading.prepend(anchor);
 }
 if ('IntersectionObserver' in window) {
   const links = [...document.querySelectorAll('.toc a')];
