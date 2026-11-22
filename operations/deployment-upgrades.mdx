@@ -459,3 +459,29 @@ only to the removed tables, so its traffic would be missing from the new views.
 The downgrade fragment recreates the removed tables empty and drops the summaries. Analytics
 history from either side of the change is not carried across. See
 [how request metrics are recorded](/operations/analytics#how-request-metrics-are-recorded).
+
+## Credential admission cost (141)
+
+Apply `141_consumer_admission_slices.sql` before upgrading any runtime that validates Portal
+credentials, with traffic to those runtimes stopped, then run `VERIFY_SCHEMA.sql`. Fresh
+consolidated installations include it.
+
+API-key and Plan limits are still decided by the database and still never exceeded across
+replicas. What changes is how admissions are stored and sent:
+
+- Admissions are stored as a count for each short time slice (one thousandth of the limit's
+  window) instead of one row for each request. A used slot is released up to one slice later than
+  its exact time, never earlier: up to 3.6 seconds for an hourly limit, 60 ms for a per-minute one.
+- Only admissions count towards a limit. Usage analytics recorded before the upgrade are no longer
+  added to an active window.
+- Existing admissions are kept and grouped to the next whole second, so active windows are not
+  reset by the upgrade.
+- Each gateway sends the admissions that are waiting to the database together. A request's result
+  is the same as if it had been sent alone.
+- App usage is written a moment after the response (250 ms by default). A normal stop writes what
+  is waiting; a process that is killed loses at most that interval of usage records, not admissions.
+
+Upgrade every runtime that validates Portal credentials together. The downgrade fragment restores
+one row for each admission and the earlier functions; downgrade the runtimes first. See
+[limits and quotas](/publish/products-plans) and the
+[runtime settings](/reference/environment#portal-credential-admission-and-usage).

@@ -162,11 +162,13 @@ API admission is recorded, including uncapped plans, so enabling a quota or refr
 reset usage. A quota denial does not spend plan-rate capacity, and a plan-rate denial does not spend
 quota. The earlier credential-rate gate still counts authentication attempts independently.
 
-Apply [migration 113](/operations/database#api-consumer-admission-upgrade) before upgrading API
+Apply [migration 113](/operations/database#api-consumer-admission-upgrade) and
+[migration 141](/operations/database#credential-admission-cost-141) before upgrading API
 runtimes. Admission counts once when entitlement/plan checks pass, regardless of the later response
-status, timeout or uncertain upstream effect; it is not refunded. Retention is 366 days. Historical
-UTC App analytics before first admission contribute to the active window once; later analytics
-do not count again. After cutover the quota counts managed API admissions, rather than AI/Event/MCP
+status, timeout or uncertain upstream effect; it is not refunded. Retention is 366 days. Only admissions
+count towards a limit: usage analytics are never added to a window. A used slot is released up to
+one thousandth of the window later than its exact time (3.6 seconds for an hourly limit) and never
+earlier, so a cap is not exceeded. The quota counts managed API admissions, rather than AI/Event/MCP
 activity or unmanaged calls. Upgrade all API replicas together; old binaries do not record these
 reservations, so mixed versions do not provide an atomic quota guarantee. New usage
 writes store UTC even when a runtime JVM uses another time zone. Existing ambiguous historical
