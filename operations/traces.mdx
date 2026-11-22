@@ -40,7 +40,8 @@ the cache without being captured. Stale/unavailable or saturated diagnostic conf
 collection without changing business-request admission. Stop affects new admissions after refresh;
 in-flight requests can finish. Counts arrive with reader heartbeats and prove admission, not persisted
 or complete fleet-wide recording. Buffers/storage are best effort. Recorded metadata follows existing
-30-day observability retention and its periodic sweep. The 20 most recent sessions from the last
+observability retention (30 days unless the operator sets `WASL_ANALYTICS_EVENT_RETENTION_DAYS`) and
+its periodic sweep. The 20 most recent sessions from the last
 30 days are listed. Session rows retain lifecycle metadata rather than payloads.
 
 This first profile covers native buffered request/policy/target events. Early router errors, streamed
@@ -228,6 +229,7 @@ before route resolution retain their existing payload-free behavior.
 | Symptom | Check |
 |---|---|
 | Trace missing | Correct ID, selected tenant, capture settings, sampling and retention. |
+| Trace shows only the completion | Expected for an ordinary successful request: its start event is stored only when the request is traced, sampled, captured or fails. Operators can set `WASL_ANALYTICS_STORE_REQUEST_START=always` to store it for every request. |
 | Tracing enabled but no body | Fresh request, correct event, route privacy, truncation and early rejection. |
 | Mock response lacks Flow events | Expected when no Flow ran; inspect **API response**. |
 | Child event missing | External propagation boundary or timeout before recording. |
