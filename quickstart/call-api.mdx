@@ -1,0 +1,43 @@
+---
+title: "Step 4: Call the API"
+description: "Make the request with and without the key, then find its trace."
+icon: "send"
+---
+
+## Call it with the key
+
+Replace the angle-bracket values with your tenant, fleet and key:
+
+```bash
+WASL_API_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8090"
+WASL_APP_API_KEY="<app-api-key-value>"
+
+curl --silent --show-error --include \
+  "${WASL_API_BASE_URL}/orders/123" \
+  -H "x-api-key: ${WASL_APP_API_KEY}" \
+  -H 'Accept: application/json'
+```
+
+**Expected:** HTTP `200` with:
+
+```json
+{"id":"123","status":"accepted","source":"flow"}
+```
+
+On hosted Wasl, use the HTTPS base URL from your platform team. If local wildcard hostnames don't
+resolve, see [hostname troubleshooting](/operations/troubleshooting#local-hostnames-do-not-resolve).
+
+## Call it without the key
+
+```bash
+curl --silent --show-error --include "${WASL_API_BASE_URL}/orders/123"
+```
+
+**Expected:** an authentication rejection, normally `401`, instead of the Flow body. Add the key back
+and confirm `200` again. Never turn off authentication to work around an access or deployment problem.
+
+## Find the trace
+
+Copy the response's correlation ID and open **Analytics → Request traces** in the same tenant. The
+trace shows the API, revision, policy decisions, Flow execution and outcome, depending on tracing
+settings. If nothing appears, check [tracing configuration](/operations/traces).

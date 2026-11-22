@@ -92,3 +92,36 @@ if (diagrams.length) {
 
 // Close mobile navigation after following a page link. Escape remains keyboard-accessible.
 document.querySelector('#sidebar').addEventListener('click', event => { if (event.target.closest('a') && menu.getAttribute('aria-expanded') === 'true') menu.click(); });
+
+// "/" opens search, as in other documentation sites; ⌘K/Ctrl+K still works.
+document.addEventListener('keydown', event => {
+  if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey
+      && !event.target.closest('input, textarea, select, [contenteditable]') && !dialog.open) {
+    event.preventDefault(); openSearch();
+  }
+});
+
+// Sidebar filter: hide pages whose title does not match, keep matching groups open.
+const filter = document.querySelector('#nav-filter');
+if (filter) {
+  const tree = document.querySelector('.nav-tree');
+  const empty = document.querySelector('.nav-empty');
+  const initiallyOpen = new Map([...tree.querySelectorAll('details')].map(d => [d, d.open]));
+  filter.addEventListener('input', () => {
+    const term = filter.value.trim().toLowerCase();
+    let matches = 0;
+    for (const link of tree.querySelectorAll('a')) {
+      const hit = !term || link.textContent.toLowerCase().includes(term);
+      link.classList.toggle('is-filtered-out', !hit); if (hit) matches++;
+    }
+    for (const details of [...tree.querySelectorAll('details')].reverse()) {
+      const visible = !term || details.querySelector('a:not(.is-filtered-out)');
+      details.classList.toggle('is-filtered-out', !visible);
+      details.open = term ? Boolean(visible) : initiallyOpen.get(details);
+    }
+    for (const section of tree.querySelectorAll('.nav-section')) {
+      section.classList.toggle('is-filtered-out', Boolean(term) && !section.querySelector('a:not(.is-filtered-out)'));
+    }
+    empty.hidden = !term || matches > 0;
+  });
+}
