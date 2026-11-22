@@ -28,7 +28,7 @@ usage are scoped to the resolved portal and its tenant.
 
 | Access pattern | Example | What resolves |
 | --- | --- | --- |
-| Shared portal | `http://localhost:3000/` | No managed portal is selected. A user can select from the tenants they are allowed to access. |
+| Shared portal | `http://localhost:3000/` | No managed portal is selected. Sign-in offers only workspaces that run a public portal; with one such workspace it is used without asking, and with none the developer enters the workspace ID from their administrator. Other workspaces are reached through their own portal link. |
 | Managed portal by slug or ID | `http://localhost:3000/?portal=public` | The managed portal record resolves first; its tenant is locked for catalog, sign-in, Apps, and credentials. |
 | Managed portal by domain | `https://developers.example.com/` | The request host resolves the managed portal record. Use this pattern for a production-facing portal. |
 | Tenant-scoped shared portal | `http://acme.localhost:3000/` or `?tenant=acme` | Tenant context resolves without selecting a managed portal. Use only when the shared experience is intended. |
@@ -67,16 +67,16 @@ no password reset by email.
 
 ## Find your way around
 
-Use **Discover → Interfaces** to search published interfaces and filter by type, tenant (in the shared
+Use **Discover** to search published interfaces and filter by type, tenant (in the shared
 portal), or saved items. Open an interface to review its reference, authentication, and testing options.
 **Back to catalog** restores the search and type/saved filters used to open the reference.
-**Discover → Access plans** shows Products: the resources, limits and approval terms your App can
-subscribe to. Interfaces answer “what can I call?”; access plans answer “what can my App use?”.
+**Resources → Products** shows Products: the resources, limits and approval terms your App can
+get access to. Interfaces answer “what can I call?”; Products answer “what can my App use?”.
 
-The header contains **Discover**, signed-in **Workspace**, and **Guides** when documentation is enabled.
-Guides opens the configured documentation in a new tab. **Resources** contains Service status,
-Updates and configured Support. Search, theme, and the sign-in or account/tenant menu remain in the
-header. On narrow screens, primary navigation moves below the header.
+The header contains **Discover** and **MCP Hub**. The **Resources** menu (the ⋯ button) contains
+Products, Guides when documentation is enabled, Service status, Updates and configured Support.
+Guides opens the configured documentation in a new tab. Search, theme, and the sign-in or
+account/tenant menu remain in the header; signed-in users open **Workspace** from the account menu. On narrow screens, primary navigation moves below the header.
 
 **Workspace** opens signed-in Home, prioritizing recent applications and their Usage shortcuts.
 Recent/saved interfaces appear beside them only when present, followed by service discovery.
@@ -86,7 +86,7 @@ If Home is disabled, Workspace opens **My apps** directly. Signed-out users reac
 through the brand; private portals still require sign-in before protected content is available.
 Home does not display an analytics dashboard or a required onboarding walkthrough.
 
-**Interfaces** exposes type filters above search and Saved. **My apps** uses a table of application
+**Discover** exposes type filters above search and Saved. **My apps** uses a table of application
 names, update dates and status, with **Create App** in the page header. Technical identifiers and
 credentials remain inside the App workspace. Select an application name to open it.
 
@@ -104,20 +104,20 @@ checklist. Tenant-provided names, logos, hero text, documentation/support links 
 remain in effect. Generic list subtitles and repeated inventory counts are omitted, while resource,
 access, usage, credential and recovery information remain beside the relevant action.
 
-App details provide **Overview**, **Products**, **Credentials**, **Usage**, and **Diagnostics** sections. Use the section navigation to move within the selected App. **Edit Settings** remains in the
+App details provide **Overview**, **Product access**, **Credentials**, **Usage**, and **Diagnostics** sections. Use the section navigation to move within the selected App. **Edit App** remains in the
 header; its fields use a two-column form that stacks on smaller screens; **Delete App** is beneath Overview. Catalog uses rows with interface names, endpoints and
 Products; select a name to open its reference. Saved controls and search/type filters remain available.
 Revision, provider and bundle labels no longer repeat in every row. Products uses rows with service-type icons, names,
 supplied descriptions and types, without repeating slugs, counts or generic description text.
 On narrow screens, scroll the Catalog table horizontally to reach all columns. Interfaces without
 a description still show their name and endpoint.
-The **Access plans** list begins with type filters and search. Open a Product to inspect its included
-resources and access plans in the main column, with an App-access panel beside them. The panel
+The **Products** list begins with type filters and search and shows each Product's display name. Open a Product to inspect its included
+resources and plans in the main column, with an access panel for your App beside them. The panel
 moves below the resources and plans on smaller screens. Expand **Limits and scope** to read every
 published quota, rate and selector term as labeled rows, including its window. Empty or absent
 terms do not imply unrestricted access. A single available plan needs no selection toggle. The
-App chooser starts empty unless an owned App is provided by the link; your explicit selection
-stays in the URL for reopening. No access is activated by choosing an App. Subscription and credential requirements still apply.
+App chooser starts with the owned App provided by the link, or with your only App; with several Apps and none in the link you choose one, and the selection
+stays in the URL for reopening. No access is activated by choosing an App; select **Add access** or **Request access**. Once access is active or pending the panel offers **Go to App credentials** (or **Continue testing**) and **Back to** the App. Access that is rejected, revoked or expired shows its status and no action. Subscription and credential requirements still apply.
 
 **Try this API** starts with one **Access** line: the App and key the next request uses, or the
 single thing missing (sign in, choose a key, get a key, wait for approval). **Change** opens a
@@ -141,7 +141,7 @@ when exactly one matches the operation, and **Done · back to API** after issuin
 returns to that API.
 
 When following an API's Product link, **Continue testing** returns to that API with the selected
-owned App. App management keeps the return path through **Products** or **Credentials**. Tenant,
+owned App. App management keeps the return path through **Product access** or **Credentials**. Tenant,
 portal and discovery filters are preserved; conflicting tenant/portal returns are rejected.
 AI/MCP/Event access-management links also retain the originating reference. Return URLs contain
 navigation metadata only, not request values or secrets.
@@ -172,11 +172,13 @@ management is scoped to the signed-in Portal developer and tenant. Consuming an 
 a valid App credential, approved product access and the published operation/fleet.
 
 1. Open the Portal base URL supplied by the operator.
-2. Sign in and select the tenant you are allowed to use.
-3. Open **Discover → Interfaces**, select an interface, and review authentication and its fleet.
+2. Sign in. On the shared portal, choose your workspace when more than one is listed, or enter the
+   workspace ID from your administrator when none is; a managed or tenant-scoped portal does not ask.
+3. Open **Discover**, select an interface, and review authentication and its fleet.
 4. For an API-key API, choose **Get an API key** in **Try this API**. It creates or reuses an App,
    adds access and issues a key in one step. For other credentials, create or select an owned App
-   and choose a matching Product/Plan under **Access plans** or the reference’s Product link.
+   and add the Product on the App's **Product access** tab (or from **Resources → Products** or the
+   reference’s Product link).
 5. Wait for approval when the Product or Portal requires it.
 6. Copy secret values when they are shown; they are not shown again. Keep production secrets in
    a private secret store; Portal should not be treated as a password vault.
@@ -184,20 +186,37 @@ a valid App credential, approved product access and the published operation/flee
 
 ## Editing an App and its product access
 
-App section navigation (Overview, Products, Credentials, Usage, and Diagnostics) updates the URL so a section
+The Portal calls an App's subscription to a Product its **product access**.
+
+**My apps → Create App** is one short form (name, optional description, slug) and lists the steps
+that follow: add product access, create a credential, test an API. A new App opens on its
+**Product access** tab.
+
+App section navigation (Overview, Product access, Credentials, Usage, and Diagnostics) updates the URL so a section
 can be bookmarked or restored after refresh. On desktop the five destinations appear in a left section rail. On narrow screens they wrap above
-the content. Product selection controls appear only in access-editing mode.
+the content. Product access and Credentials show a count of usable entries.
+
+On **Product access**, choose a Product under **Add product access** (and a Plan when the Product
+has several), then **Add access**, or **Request access** when the Plan needs approval. Each change is
+saved at once and the result stays on the page with the next step: **Create credential**, or
+**Return to API** when you came from an API. **Compare products and plans** opens **Products** for
+this App; a Product opened that way shows **Access for** the App and returns to it.
+
+**Credentials → Add credential** needs product access that is active or awaiting approval. Until
+then the tab says **Add product access first** and links to the Product access tab. A new API key is
+shown once under **Copy your API key**; **Test an API** then opens a Product the App can call, or
+the API you came from.
 
 Plan summaries retain all published fields, including interval and period values when provided.
 Missing scope details do not mean unrestricted access. Dashboard limits without a positive
 credential-specific value refer you to the product plan rather than showing a zero allowance.
 
 
-Use **Edit Settings** for profile details and **Products → Edit access** for selections. Load product access before saving; a failed or loading subscription view does not count as an empty selection. An unchanged selection keeps the subscription ID, captured terms, creation time and approval/denial state. Live Plan edits are not captured by a routine App save.
+Use **Edit App** for profile details; saving them does not touch product access. An unchanged Product keeps its subscription ID, captured terms, creation time and approval/denial state. Live Plan edits are not captured by adding or keeping access.
 
-Selecting a different available Plan keeps the existing subscription ID and captures that Plan's terms; an approval-required Plan becomes pending. Removed Products retain revoked subscriptions and their history. Saving, reselecting or switching Plans cannot restore rejected, revoked or expired access. Contact the administrator for an explicit decision.
+Selecting a different available Plan on an active Product keeps the existing subscription ID and captures that Plan's terms; an approval-required Plan becomes pending. **Remove** asks for confirmation; the Product stays listed as **Revoked** with its history and is no longer offered under **Add product access**. Rejected, revoked or expired access cannot be restored from the Portal. Contact the administrator for an explicit decision.
 
-Concurrent saves are serialized per App; the later accepted selection wins. Profile and access use separate requests: a profile save can succeed even if the subsequent access save fails. Correct the access error and retry without recreating the App.
+Concurrent changes are serialized per App; the later accepted selection wins. Profile and access use separate requests. An App created from a Product or an API adds that Product as it is created; if only that step fails, the App opens on **Product access** with the error so you can add it there.
 
 ## Shared Portal approval and Event clients
 
@@ -347,7 +366,7 @@ discard the draft. If the App is created but product access fails to save, the e
 for an access retry; do not create a second App. Product activation waits for the App access check
 to succeed, with an explicit retry when that check fails.
 
-Open an App’s **Credentials → Add Credential** to choose an API key or OAuth client, name it, and
+Open an App’s **Credentials → Add credential** to choose an API key or OAuth client, name it, and
 set its expiry. OAuth clients also expose access-token lifetime (1–86400 whole seconds). The submit button names the selected
 credential type; approval-gated portals instead offer **Request approval**. Save errors keep the form
 values visible for correction. When a credential is issued, copy and securely store its values, then
@@ -397,7 +416,7 @@ OpenAPI import retains info.version as the API version displayed by the existing
 
 ### Author lifecycle notices in Studio
 
-API Gateway bundle **Overview → API lifecycle** edits API version, bundle deprecation, planned
+API Gateway bundle **Bundle actions (⋮) → Bundle governance → API lifecycle** edits API version, bundle deprecation, planned
 sunset date and an HTTPS migration guide on a saved editable Draft. Deploy and publish that revision
 through the existing workflow. The catalog displays the deployed notices; generated OpenAPI prefers
 an explicit bundle API version over imported source metadata. A bundle notice marks its operations
