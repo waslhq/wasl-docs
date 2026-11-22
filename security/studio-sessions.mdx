@@ -1,0 +1,81 @@
+---
+title: "Studio sign-in and sessions"
+description: "How operators sign in to Studio, how sessions and tenant selection work, and how to configure origins behind TLS."
+icon: "terminal"
+---
+
+Studio is the operator surface. It uses a sign-in session, not an App credential. Consumer
+authentication for gateway traffic is covered in [Authentication](/authentication).
+
+## Sign-in and sessions
+
+The packaged Studio server serves the login form at `/login` and supports direct links
+into workspaces; a Vite development server is not required. An expired session returns
+through the UI sign-in flow. Management APIs still require their documented session
+and role, including when the caller reaches Studio through a workspace deep link. Flow source/Canvas
+edits may have a [tab-local recovery copy](/build/flow-js#recover-unsaved-flow-edits): keep the same tab
+open through sign-in and reopen the same account, tenant, bundle and revision. Explicit Wasl sign-out
+clears those recovery copies; recovery does not grant access or bypass source edit checks.
+
+For a failed Flow save, use **Sign in again** in the save-status message while keeping the tab
+open. After password sign-in and tenant selection, reopen the original Flow and explicitly restore,
+review and save its draft. Expiry does not clear the copy; explicit **Sign out** does. Another
+account does not receive the draft in its recovery UI. A concurrent server edit blocks restoration
+until you download and compare the local copy. See the [recovery sequence](/build/flow-js#recover-unsaved-flow-edits).
+
+Studio login lists accessible tenants; tenant selection establishes an `HttpOnly`, `Secure`,
+`SameSite=Strict` session cookie. Management requests use that cookie; the session identifier is
+not returned in login JSON. A session selects one tenant. Tenant-detail reads are restricted to
+that active tenant unless the session is a platform super administrator.
+
+If organization selection reports an invalid or expired login, choose **Sign in again**.
+Studio discards the obsolete pending proof and returns to the login form. A temporary
+selection failure offers **Try again** without discarding a still-pending sign-in.
+
+## Bootstrap administrator password
+
+Use `WASL_BOOTSTRAP_ADMIN_PASSWORD` only for initial administrator activation. After
+controlled password rotation, remove it from the launch environment and environment file.
+Leaving it configured reapplies the password on every Studio start and revokes that
+administrator’s sessions and pending logins. Removing the setting preserves the current
+password; it does not rotate it. Remove the assignment from the environment file and unset
+it in the process launch environment, then restart Studio. Verify that the current credential
+still signs in and an established session survives a further restart. Any desired password
+rotation remains a separate administrator action.
+
+## Account and tenant checks
+
+Studio checks the current account, selected tenant and permissions against PostgreSQL on each
+validated management request. A disabled account or suspended/deleted selected tenant receives
+`401`; role changes apply on the next validation. Supported password resets and account disabling
+rotate the account credential generation as well as removing stored sessions and pending login
+tokens. Old proofs and cookies remain invalid even if a concurrent insert commits after the purge.
+Re-enabling an account requires signing in again. Apply [migration 108](/operations/database#studio-credential-generation-upgrade)
+before upgrading Studio, followed by [migrations 109 and 110](/operations/database#studio-oidc-schema-upgrade) and [111 for bundle release scopes](/operations/database#studio-release-scope-upgrade).
+Optional [Studio OIDC](/security/studio-sso) uses default one-hour sessions and platform-admin local
+recovery; its link revocation and signed session-scoped provider logout invalidate pending and active SSO access. See [tenant access lifecycle](/security/tenant-rbac#access-lifecycle).
+
+## Origins behind TLS
+
+For TLS termination, set `WASL_STUDIO_PUBLIC_ORIGIN` to the externally visible HTTPS origin.
+Cookie-authenticated writes validate the full scheme, host and effective port from `Origin`,
+with `Referer` as a fallback. Forwarded host/protocol headers do not redefine this trust boundary.
+Add only necessary complete origins to `WASL_STUDIO_ALLOWED_ORIGINS`. Missing browser origin
+metadata is not a general CLI prohibition, but `Sec-Fetch-Site: cross-site` writes are denied.
+SameSite cookies remain an additional browser boundary. See [production safety](/operations/production).
+
+## Local development
+
+For local Studio development, the supplied Vite API proxy keeps the browser Host and Origin
+aligned. With no public origin configured, cookie writes work at `http://localhost:5173` or a
+custom local Vite port without adding an origin exception. Use
+`./run-webapp.sh --host localhost --port 5173 --strictPort` to select the usual development port.
+Custom proxies must preserve Origin rather than rewrite it. A configured external public origin
+still takes precedence; add a separately hosted trusted UI only through the explicit allowlist.
+
+If a development tab reports `504 (Outdated Optimize Dep)` and a page cannot load, restart the
+Studio UI dev server with `./run-webapp.sh --host localhost --port 5173 --strictPort --force`.
+Preserve unsaved edits before refreshing the tab. Studio keeps its development optimizer in
+`studio-control/src/main/resources/webapp/.vite-studio`, outside `node_modules`, so dependency
+reinstallation does not remove the live cache. This cache is unrelated to login permissions;
+an expired organization-selection proof still requires **Sign in again**.

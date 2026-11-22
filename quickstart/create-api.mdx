@@ -1,0 +1,40 @@
+---
+title: "Step 1: Create and protect the API"
+description: "Write a Flow and expose it at /orders/{id} behind an App API key."
+icon: "code"
+---
+
+## Create the bundle and Flow
+
+1. Select your tenant and open **Design → Bundles**.
+2. Create a blank API Gateway bundle named `orders-demo` and open **Develop**.
+3. Under **Flows**, choose **+** and create a JavaScript Flow named `get-order`.
+4. Enter this script and save:
+
+```javascript
+response.status = 200;
+response.json({
+  id: request.pathParams.id,
+  status: 'accepted',
+  source: 'flow'
+});
+```
+
+## Create the API
+
+1. With the Flow open, choose **Settings**, then **Create API for this flow** under **Used by**.
+   Studio opens **Create proxy endpoint** with `get-order · Flow` as the backend.
+2. Set **Base path** to `/orders`, leave **Inbound authentication** on **App API key**, and choose
+   **Create**.
+3. A new proxy endpoint forwards every method and path under its base path, without path
+   parameters. To serve only `GET /orders/{id}`, open **Endpoint actions → Properties**, set
+   **Route matching** to **Explicit operations**, add method **GET** with path `/{id}`, and save.
+
+**Check:** the proxy endpoint diagram shows `/orders` routed to the target `get-order-flow`. A saved
+draft is not live until you deploy it.
+
+## Confirm the API is protected
+
+Choosing **App API key** added a Verify API Key policy to the endpoint's request PreFlow. Open the
+proxy endpoint and confirm the policy is listed. Until an App has access, requests are denied; that
+is expected. See [policy lifecycle](/policies/lifecycle) for reusable policy sets.

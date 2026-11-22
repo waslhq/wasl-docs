@@ -38,8 +38,8 @@ for (const asset of ['site.css', 'site.js', 'theme.js', 'search-utils.js']) {
 }
 // Self-hosted variable fonts (Latin subsets): no third-party font request from the published site.
 await mkdir(join(out, 'assets/fonts'), { recursive: true });
-for (const [pkg, file] of [['inter', 'inter-latin-wght-normal.woff2'], ['inter', 'inter-latin-ext-wght-normal.woff2'],
-  ['jetbrains-mono', 'jetbrains-mono-latin-wght-normal.woff2']]) {
+for (const [pkg, file] of [['roboto', 'roboto-latin-wght-normal.woff2'], ['roboto', 'roboto-latin-ext-wght-normal.woff2'],
+  ['google-sans', 'google-sans-latin-wght-normal.woff2'], ['roboto-mono', 'roboto-mono-latin-wght-normal.woff2']]) {
   await cp(join(root, `node_modules/@fontsource-variable/${pkg}/files`, file), join(out, 'assets/fonts', file));
 }
 await mkdir(join(out, 'assets/mermaid/chunks'), { recursive: true });

@@ -1,156 +1,43 @@
 ---
 title: "Your first governed API"
-description: "Create an API, deploy a revision, give an App access, and verify success and authentication failure."
+description: "Create an API, deploy it, give an App access, and call it with and without a key."
 icon: "bolt"
 ---
 
-Build `GET /orders/{id}` with a deterministic JSON response. You will finish with a deployed API,
-an authorized App, and evidence that requests without credentials are rejected. No external backend
-is required.
+In this tutorial you build `GET /orders/{id}`, a small API that returns a fixed JSON response. You
+deploy it, give a test App access, and confirm that requests without a key are rejected. No backend
+service is needed. It takes about 20 minutes.
 
 ## Before you begin
 
-- Have a Studio URL and a tenant where you can create and deploy bundles. A tenant administrator
-  may need to create the Product, Plan, App, or subscription for you.
-- Have a healthy **API Gateway** fleet. For local setup, complete [installation](/getting-started/install).
-- Use the Portal-enabled consumer credential setup for this guide. Configure the Portal backend
-  for credential issuance; you do not need the consumer Portal UI.
-- Pick a non-production fleet and use synthetic data.
+- A Studio URL and a tenant where you can create and deploy bundles. A tenant administrator may
+  need to create the Product, Plan, App or subscription for you.
+- A healthy **API Gateway** fleet. For a local setup, complete [installation](/getting-started/install).
+- The Portal backend configured to issue consumer credentials. You don't need the Portal UI.
+- A non-production fleet and synthetic data.
 
 <Note>
-Commands call the public gateway HTTP port, usually `8090` locally. Studio uses `9090`; the API
-Gateway's internal control port is `8190`. A Studio login is not a consumer credential.
-See [authentication](/authentication).
+Requests go to the gateway's public HTTP port, usually `8090` locally. Studio runs on `9090`. A Studio
+sign-in is not a consumer credential; see [authentication](/authentication).
 </Note>
 
-## 1. Create the bundle and API
+## Steps
 
-Select your tenant and open **Design → Bundles**. Create a blank API Gateway bundle named
-`orders-demo` and open **Develop**.
-
-Under **Flows**, choose **+** and create a JavaScript Flow named `get-order`. Enter this script and
-save:
-
-```javascript
-response.status = 200;
-response.json({
-  id: request.pathParams.id,
-  status: 'accepted',
-  source: 'flow'
-});
-```
-
-With the Flow open, choose **Settings**, then **Create API for this flow** under **Used by**. Studio
-opens **Create proxy endpoint** with `get-order · Flow` selected as the backend. Set **Base path**
-to `/orders`, leave **Inbound authentication** on **App API key**, and choose **Create**.
-
-A new Proxy endpoint forwards every method and path beneath its base path and supplies no path
-parameters. To serve only `GET /orders/{id}`, open the Proxy endpoint's **Endpoint actions →
-Properties**, set **Route matching** to **Explicit operations**, enter method **GET** and path
-`/{id}` for the operation, and save.
-
-**Check:** the Proxy endpoint diagram shows `/orders` routed to the Target `get-order-flow`. Saving a
-draft does not create a live route.
-
-## 2. Confirm the API is protected
-
-Creating the Proxy endpoint with **App API key** added a Verify API Key policy to its request
-PreFlow. Open the Proxy endpoint and confirm the policy is listed there.
-
-See [policy lifecycle](/policies/lifecycle) for reusable sets and attachment details. Keep
-authentication enabled; before an App is authorized, denial is expected.
-
-## 3. Deploy the selected revision
-
-In the bundle header, choose **Deploy**, select the API Gateway fleet and the revision containing your
-saved changes, and review **Deployment readiness**. Studio runs preflight automatically; use **Recheck**
-after correcting a dependency. Resolve blocking checks, then deploy.
-
-If you are viewing a Sealed revision, choose **Edit as new revision** before changing it.
-See [revision behavior](/build/deployments) for draft, release, and placement semantics.
-
-**Check:** the deployment shows the intended revision and fleet, with a healthy runtime member.
-Deployment acceptance records intent; the consumer request below verifies serving behavior.
-
-## 4. Give an App access
-
-In **Distribution → Products**, create an API Product containing the deployed bundle and intended
-operation. Under **Default plan limits**, enter a small test quota, for example `100` requests every
-`1` day. Placeholder text is not a configured value. Review the API/fleet selection and set
-**Product Status → Active**, then save.
-
-In **Distribution → Developers**, create a test consumer if needed. In **Distribution → Apps**, create an
-App for that developer, select the Product and verify its **plan** selector shows **Default**
-(or your intended active Plan). Choose **API Key** under **Initial Credential** and create the App.
-
-Copy the newly issued **key value** into your secure local environment. **Key ID** is a management
-identifier and cannot authenticate. Use [consumer onboarding](/publish/consumer-onboarding) if
-your organization issues access through its Portal instead.
-
-## 5. Make the request
-
-Set values from your deployment and newly issued credential. Angle-bracket values are placeholders:
-
-```bash
-WASL_API_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8090"
-WASL_APP_API_KEY="<app-api-key-value>"
-
-curl --silent --show-error --include \
-  "${WASL_API_BASE_URL}/orders/123" \
-  -H "x-api-key: ${WASL_APP_API_KEY}" \
-  -H 'Accept: application/json'
-```
-
-For hosted Wasl, use the public HTTPS base URL supplied by your platform team. If local wildcard
-hostnames do not resolve, see [hostname troubleshooting](/operations/troubleshooting#local-hostnames-do-not-resolve).
-
-**Expected:** HTTP `200` and:
-
-```json
-{"id":"123","status":"accepted","source":"flow"}
-```
-
-## 6. Verify authentication and evidence
-
-Repeat without the key:
-
-```bash
-curl --silent --show-error --include "${WASL_API_BASE_URL}/orders/123"
-```
-
-**Expected:** an authentication rejection, normally `401`, instead of the Flow body. Restore the
-key and confirm `200` again. Do not disable authentication to fix an entitlement or deployment issue.
-
-Keep the response correlation ID and open **Analytics → Request traces** in the same tenant. Depending
-on tracing configuration, the evidence includes API, revision, policy decisions, Flow execution,
-and outcome. If nothing appears, check [tracing configuration](/operations/traces).
-
-## 7. Test a change and rehearse recovery
-
-Keep this first serving revision as your known-good baseline. Follow the
-[HTTP API recovery exercise](/tutorials/http-api#rehearse-a-change-and-recovery) to copy its source,
-test and deploy a controlled failure in your non-production fleet, diagnose it, and roll back.
-Verify the original `200` response again after rollback; a successful rollback management response
-alone does not prove the gateway has applied it.
-
-## If it did not work
-
-| Result | Check next |
-|---|---|
-| `404` | Full path including bundle base path, tenant/fleet hostname, and active deployment. |
-| `401` | Key value, header name, expiry, and credential status. |
-| `403` | Product, operation/fleet, subscription, and Plan entitlement. |
-| `429` | Plan or policy limit; wait for its reset instead of issuing another key. |
-| `5xx` | Flow error and the request trace. |
-
-The [troubleshooting guide](/operations/troubleshooting) walks through these checks in order.
-
-## Clean up or continue
-
-For a disposable exercise, revoke the test credential and undeploy from the test fleet. Verify the
-route no longer reaches the Flow. Retain revision/history evidence and retire the tutorial App,
-Product and bundle according to your organization's retention process. Preserve resources used by
-other consumers.
-
-Connect a backend with [the HTTP API tutorial](/tutorials/http-api), or transform payloads with
-[Flow Canvas](/build/flow-canvas) and [Canvas field mapping](/build/mappings).
+<Steps>
+  <Step title="Create and protect the API">
+    Write a Flow and expose it at `/orders/{id}` behind an App API key.
+    [Start step 1 →](/quickstart/create-api)
+  </Step>
+  <Step title="Deploy the revision">
+    Send the saved revision to your API Gateway fleet. [Step 2 →](/quickstart/deploy)
+  </Step>
+  <Step title="Give an App access">
+    Publish a Product and issue a key to a test App. [Step 3 →](/quickstart/give-access)
+  </Step>
+  <Step title="Call the API">
+    Make the request with and without the key, then find its trace. [Step 4 →](/quickstart/call-api)
+  </Step>
+  <Step title="Troubleshoot and clean up">
+    Fix common errors, rehearse a rollback, and remove test resources. [Step 5 →](/quickstart/next-steps)
+  </Step>
+</Steps>

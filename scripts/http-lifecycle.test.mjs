@@ -18,7 +18,7 @@ function execute(script, bindings = {}) {
 }
 
 test('HTTP tutorial and quickstart agree on the routed baseline; direct mode lacks route parameters', async () => {
-  const quickstart = await readFile(new URL('../quickstart.mdx', import.meta.url), 'utf8');
+  const quickstart = await readFile(new URL('../quickstart/create-api.mdx', import.meta.url), 'utf8');
   const quickstartScript = quickstart.match(/```javascript\n([\s\S]*?)```/)[1];
   for (const script of [scripts[0], quickstartScript]) {
     const routed = execute(script, {request: {pathParams: {id: '123'}}});
