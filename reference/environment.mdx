@@ -158,7 +158,7 @@ MCP Gateway also has these settings for its database use while serving tool call
 | `WASL_MCP_EGRESS_ALLOWLIST` | Approved external MCP destinations; intentionally separate from AI. |
 | `WASL_AI_ALLOW_INSECURE_EGRESS` / `WASL_AI_ALLOW_PRIVATE_EGRESS` / `WASL_AI_ALLOW_LOOPBACK_EGRESS` | Explicit development/exception controls; review before use. The neutral `WASL_EGRESS_ALLOW_INSECURE` / `_PRIVATE` / `_LOOPBACK` names are aliases: setting either name to `true` opts in, for Studio provider tests and AI Gateway provider calls alike. |
 | `AI_GATEWAY_REQUIRE_ROUTE_AUTH` | Routes must verify callers unless they set `allowAnonymous: true`. Default `true`; required in production. Outside production, `WASL_DEV_INSECURE=true` relaxes the default and an explicit value wins. |
-| `WASL_AI_METRICS_FLUSH_MS` | How often the AI Gateway writes accumulated route and provider counters for dashboards and provider ranking; default `1000`, maximum `60000`, `0` writes on every request. Dashboards lag by up to this interval and a killed process loses at most that much of these counters. Quota, budget, usage, ledger and audit writes stay on the request. |
+| `WASL_AI_METRICS_FLUSH_MS` | How often the AI Gateway writes accumulated route and provider counters for dashboards and provider ranking; default `1000`, maximum `60000`, `0` writes on every request. Dashboards lag by up to this interval and a killed process loses at most that much of these counters. Quota and budget decisions stay on the request; usage, ledger and audit records follow [AI Gateway request records](#ai-gateway-request-records). |
 | `WASL_AI_ASYNC_JOBS_ENABLED` | Enable database-backed background AI Preview; defaults to `false`. Protect result lookup as documented in the job API. |
 | `WASL_AI_ASYNC_DISPATCH` | Background dispatcher: in-process by default, or `worker` when that runtime is configured. |
 | `WASL_AI_RESPONSES_MCP_ENABLED` | Opt into buffered Responses MCP tools, with separate approved egress and identity requirements. |
@@ -184,6 +184,14 @@ MCP Gateway also has these settings for its database use while serving tool call
 <Warning>
   Provider keys such as `OPENAI_API_KEY` are secret values, not documentation examples.
 </Warning>
+
+## AI Gateway request records
+
+| Variable | Default and purpose |
+| --- | --- |
+| `AI_GATEWAY_ACCOUNTING_DELIVERY` | `background`. Daily usage counters are applied in batches (a daily limit is still decided exactly before the request runs) and audit, ledger and provenance records are written a moment after the response. `inline` writes everything on the request. A normal stop writes what is waiting; a killed gateway loses at most one write interval of records. |
+| `AI_GATEWAY_ACCOUNTING_FLUSH_MS` | `250`. How often waiting records are written (10–60000). |
+| `AI_GATEWAY_ACCOUNTING_QUEUE_SIZE` | `50000`. Records that may wait in memory (500–1000000); beyond it a request writes its own records before responding. |
 
 ## Portal credential admission and usage
 
