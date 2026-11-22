@@ -136,6 +136,15 @@ MCP Gateway uses the same bounds under the `MCP_AUDIT_` prefix: `MCP_AUDIT_SPOOL
 to the process. `WASL_MCP_AUDIT_DB_POOL_SIZE` defaults to `2`. Existing migration 107 and chain-v1
 are required for database replay; this adds no new schema migration.
 
+MCP Gateway also has these settings for its database use while serving tool calls:
+
+| Variable | Default and purpose |
+| --- | --- |
+| `MCP_AUDIT_DELIVERY` | `background`. A tool call waits for its audit event to be saved in the gateway's local journal; the audit log entry is written a moment later, many events together. `inline` writes the entry before the call returns. Either way an event that has not reached the database stays in the journal and is replayed. |
+| `WASL_MCP_DB_POOL_SIZE` | `10`. Database connections shared by the gateway's catalog, grant, rate-limit, plan-cap and ledger lookups. |
+| `WASL_MCP_USAGE_FLUSH_MS` | `250`. How often the usage totals and ledger records of completed tool calls are written (10–60000). A killed gateway loses at most this much of them; a normal stop writes what is waiting. Server limits and plan caps do not depend on these records. |
+| `WASL_MCP_USAGE_QUEUE_SIZE` | `50000`. Completed calls that may wait in memory (500–1000000). Beyond it records are dropped and the running total is logged; calls are not delayed. |
+
 ## AI, MCP, and transport
 
 | Variable | Purpose |

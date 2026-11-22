@@ -45,6 +45,9 @@ DB-backed Studio and MCP Gateway journal audit events on a private local persist
 The existing per-tenant audit hash chain and a unique event receipt commit together; replay after a
 lost acknowledgement or process restart does not create another row while that receipt is retained.
 Recovered rows preserve actor, tenant, details and the original UTC occurrence time.
+MCP Gateway returns a tool call once its audit event is saved in the journal and writes the audit
+log entry a moment later, so a very recent tool call can be missing from the audit log for a short
+time. Set `MCP_AUDIT_DELIVERY=inline` to write the entry before the call returns.
 
 Apply migration `107_control_audit_replay.sql` before Studio or MCP Gateway rollout, using the explicit
 [migration workflow](/operations/database). Chain-v1 is also required. Missing prerequisites leave

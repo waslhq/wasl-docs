@@ -4,6 +4,16 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## MCP Gateway database use — November 22, 2026
+
+MCP Gateway now uses a connection pool for its catalog, grant, limit and ledger lookups instead of
+one shared connection, so concurrent `tools/list` requests no longer queue behind each other. A
+server's per-minute limit is counted exactly as before. Usage totals and ledger records of
+completed tool calls are written a moment after the call (250 ms by default). A tool call now
+waits only for its audit event to be saved in the gateway's local journal; the audit log entry
+follows a moment later (`MCP_AUDIT_DELIVERY=inline` keeps the earlier order). Tool-call throughput
+on one gateway is still limited by that journal write. No migration is needed. See the [MCP Gateway settings](/reference/environment).
+
 ## Faster API-key and Plan limit checks — November 22, 2026
 
 Checking an API-key or Plan limit no longer slows down as a key or App is used. Limits are still
