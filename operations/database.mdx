@@ -296,15 +296,33 @@ Older binaries do not understand native grants. Before downgrade, withdraw nativ
 and reconcile new selectors in both live Plans and captured subscriptions. The paired down fragment
 refuses unsafe downgrade and retains publication data. See [AI model access](/gateways/ai#choose-models-consumers-can-list-and-use).
 
-## Unified configuration candidate (124–127)
+## Unified configuration candidate (124–128)
 
-Fragments **124–127** add typed definitions/bindings, dependency and resource versions,
-per-process evidence and immutable encrypted provider history. They are additive preparation,
+Fragments **124–128** add typed definitions/bindings, dependency and resource versions,
+per-process evidence, immutable encrypted provider history and the cutover fence and journal. They are additive preparation,
 not credential conversion or permission approval. The current candidate retires old runtime lookup
 forms; do not upgrade existing serving fleets until the replacement manifest, source revisions,
 fencing/draining and coordinated recovery have been reviewed and qualified. Do not run unbaselined
 historical migrations against an existing consolidated database. Preview the exact pending files.
 See [Configuration and its migration boundary](/security/secrets#migration-boundary).
+
+## Shared Policy Sets (129–131)
+
+Apply `129_shared_api_policies.sql`, `130_shared_policy_lifecycle.sql` and
+`131_policy_set_workspace.sql` before upgrading Studio and the API Gateway, then run
+`VERIFY_SCHEMA.sql`. Fresh consolidated installations include them. They add shared policy
+releases, fleet hooks and their history, and the Policy Set drafts and fleet deployments used by
+**Design → Policy Sets**. The downgrade fragments for 129 and 131 refuse to run while
+shared policy releases, hook history, Policy Set source or deployment history exist; preserve them
+first. See
+[shared policies](/policies/shared-policies#upgrade-recovery-and-audit) for the reader
+capabilities each feature requires.
+
+## Native Product operations and captures (132–133)
+
+Apply `132_api_product_operations.sql` and `133_api_diagnostic_captures.sql` before the
+Studio, Portal and API Gateway upgrade. See the
+[rollout order and downgrade limits](/operations/deployment-upgrades#native-product-operations-and-captures-132133).
 
 ## Studio resource authoring upgrade
 
@@ -377,3 +395,20 @@ approval. Upgrade every Studio replica before setting that: an older replica doe
 The downgrade fragment removes only the migration marker. Requirements and approval history are
 retained, but an older Studio admits releases on role and release rules alone, so review that
 before downgrading. See [release approval](/security/tenant-rbac#release-approval-bounded-preview).
+
+## Request analytics summaries (140)
+
+Apply `140_request_rollups.sql` before upgrading any runtime or Studio, then run
+`VERIFY_SCHEMA.sql`. Fresh consolidated installations include it. It adds the per-minute summary
+tables that every runtime writes and Studio analytics read, and removes two tables the previous
+release used for the same purpose. Their contents are not converted: API metrics, error, latency,
+cache and target views and custom reports start empty after the upgrade and fill from new traffic.
+Stored traces, Developer analytics, App usage and AI request history are kept.
+
+A runtime that starts without the migration serves traffic normally but records no request
+analytics, and logs that once. Upgrade Studio and every runtime together: an older runtime writes
+only to the removed tables, so its traffic would be missing from the new views.
+
+The downgrade fragment recreates the removed tables empty and drops the summaries. Analytics
+history from either side of the change is not carried across. See
+[how request metrics are recorded](/operations/analytics#how-request-metrics-are-recorded).

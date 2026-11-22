@@ -149,6 +149,7 @@ are required for database replay; this adds no new schema migration.
 | `WASL_MCP_EGRESS_ALLOWLIST` | Approved external MCP destinations; intentionally separate from AI. |
 | `WASL_AI_ALLOW_INSECURE_EGRESS` / `WASL_AI_ALLOW_PRIVATE_EGRESS` / `WASL_AI_ALLOW_LOOPBACK_EGRESS` | Explicit development/exception controls; review before use. The neutral `WASL_EGRESS_ALLOW_INSECURE` / `_PRIVATE` / `_LOOPBACK` names are aliases: setting either name to `true` opts in, for Studio provider tests and AI Gateway provider calls alike. |
 | `AI_GATEWAY_REQUIRE_ROUTE_AUTH` | Routes must verify callers unless they set `allowAnonymous: true`. Default `true`; required in production. Outside production, `WASL_DEV_INSECURE=true` relaxes the default and an explicit value wins. |
+| `WASL_AI_METRICS_FLUSH_MS` | How often the AI Gateway writes accumulated route and provider counters for dashboards and provider ranking; default `1000`, maximum `60000`, `0` writes on every request. Dashboards lag by up to this interval and a killed process loses at most that much of these counters. Quota, budget, usage, ledger and audit writes stay on the request. |
 | `WASL_AI_ASYNC_JOBS_ENABLED` | Enable database-backed background AI Preview; defaults to `false`. Protect result lookup as documented in the job API. |
 | `WASL_AI_ASYNC_DISPATCH` | Background dispatcher: in-process by default, or `worker` when that runtime is configured. |
 | `WASL_AI_RESPONSES_MCP_ENABLED` | Opt into buffered Responses MCP tools, with separate approved egress and identity requirements. |
@@ -173,6 +174,20 @@ are required for database replay; this adds no new schema migration.
 <Warning>
   Provider keys such as `OPENAI_API_KEY` are secret values, not documentation examples.
 </Warning>
+
+## Request analytics
+
+These apply to every runtime and require migration 140. See
+[how request metrics are recorded](/operations/analytics#how-request-metrics-are-recorded).
+
+| Variable | Default and purpose |
+| --- | --- |
+| `WASL_ANALYTICS_ROLLUP_FLUSH_MS` | `10000`. How often each process writes its per-minute request summaries (1000–60000). A killed process loses at most this much of its own counts. |
+| `WASL_ANALYTICS_ROLLUP_RETENTION_DAYS` | `90`. Days of request summaries kept (1–730). |
+| `WASL_ANALYTICS_SUCCESS_ROW_SAMPLE_RATE` | `0.01`. Share of ordinary successful requests that store an individual record (0–1). Traced and captured requests always store theirs. |
+| `WASL_ANALYTICS_ERROR_ROWS_PER_SECOND` | `100`. Failed requests that store an individual record per second per process (1–10000). Failures beyond it are still counted. |
+| `WASL_ANALYTICS_STORE_REQUEST_START` | `traced`. Stores a request's start event only when it is traced, sampled, captured or fails; `always` stores it for every request. |
+| `WASL_ANALYTICS_EVENT_RETENTION_DAYS` | `30`. Days of stored request records and trace events kept (1–365). |
 
 ## Logging
 
@@ -210,7 +225,7 @@ for exact scopes, cleanup and Preview boundaries.
 
 `WASL_STUDIO_WORKER_TEST_ALLOWED_HOSTS` is an empty-by-default list of exact additional hostnames
 for fleet-configured Worker origins. The tenant/fleet `.localhost` hostname is allowed by default;
-set the fleet's **Worker URL** in **Runtimes → fleet → Overview**. For a local rehearsal, explicitly
+set the fleet's **Worker URL** in **Management → Fleets & runtimes → fleet → Overview**. For a local rehearsal, explicitly
 allow the exact host used by that URL, such as `localhost`. `WASL_STUDIO_WORKER_TEST_ALLOW_LOCALHOST`
 defaults to `false`; enabling it supplies the tenant/fleet local origin on port 8093 only when no
 Worker URL is configured. Restart Studio after changing these values. No browser-supplied target,
