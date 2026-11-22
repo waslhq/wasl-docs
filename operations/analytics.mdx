@@ -91,6 +91,39 @@ The paths converge in an operator review, but they are not interchangeable: a me
 aggregate, a trace is a Wasl event timeline, a log is a runtime record, and an audit row records a
 privileged control-plane action.
 
+## How request metrics are recorded
+
+Each runtime counts the requests it completes and the outbound calls its Flows make, and writes
+those counts to the database as per-minute summaries about every 10 seconds. API metrics, error,
+latency, cache and target views, the overview cards and custom reports all read these summaries.
+They are not computed from stored copies of individual requests.
+
+| Figure | How to read it |
+| --- | --- |
+| Request, success and error counts; averages | Exact, for every request on every runtime replica. |
+| p50, p95, p99 | Estimated from latency ranges (for example 100–150 ms), so a value is accurate to the width of its range. |
+| Latest activity | Appears up to one write interval (about 10 seconds) after the request. |
+| **Last request** time | The start of the latest minute that had traffic. |
+| Charts | Per minute for ranges up to 12 hours, then per hour or day. Per-minute detail is kept for 48 hours. |
+| History | 90 days unless the operator changes `WASL_ANALYTICS_ROLLUP_RETENTION_DAYS`. |
+
+A failed request counts as a target error when one of its outbound calls answered 4xx or 5xx, or
+was sent and got no complete answer (connection refused or reset, timeout). A call the gateway
+refused before sending, a request that matches no API and a Flow exception count as bundle errors.
+
+Requests that match no API are listed by their path for the first 500 distinct paths in a write
+interval and as `_other` beyond that; totals are unaffected. A runtime that is killed, rather than
+stopped, loses the counts it had not yet written, at most one interval.
+
+Because analytics no longer need a stored copy of each request, most successful requests leave no
+individual record: a failed request does, a traced or captured request does, and about 1% of the
+rest do. To inspect one particular successful request, enable tracing for its API or start a
+capture first, then send it. See [request traces](/operations/traces). Structured log export is
+separate and still receives every request.
+
+Developer analytics, App usage and AI request history have their own records and are not changed
+by this.
+
 ## Studio workflow
 
 <figure>
