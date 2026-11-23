@@ -1,0 +1,146 @@
+---
+title: "Management API"
+description: "Release bundles from CI with a versioned /mgmt/v1 API on Studio, authenticated with an automation token."
+icon: "terminal"
+---
+
+The Management API lets a pipeline or script do what a release manager does in Studio: read bundles,
+revisions and fleets, check a release, deploy or promote it, watch it roll out, roll back and
+undeploy. It is served by Studio at `/mgmt/v1` and is versioned: fields and operations are only
+added within `v1`.
+
+<Note>
+Phase 1 covers bundle releases for API Gateway and Worker bundles. AI routes, MCP servers, Event
+endpoints, configuration and Products are managed in Studio for now.
+</Note>
+
+## Authenticate
+
+Create an automation principal under **Users → Automation access**, give it rules for the bundles,
+fleets and actions it may release, and issue a token. See
+[automation principals](/security/tenant-rbac/release-access#automation-access-bounded-preview).
+
+Send the token as a bearer token. The API refuses Studio session cookies.
+
+```bash
+curl -s https://studio.example.com/mgmt/v1/whoami \
+  -H "Authorization: Bearer ${WASL_STUDIO_TOKEN}"
+```
+
+```json
+{"tenant":"acme","tenantId":"tenant_acme","principalId":"…","principalName":"ci-release","kind":"automation","tokenExpiresAt":"2027-02-21T09:00:00Z"}
+```
+
+Every other path starts with `/mgmt/v1/tenants/{tenant}`, where `{tenant}` is the tenant slug that
+`whoami` returns, the same name used in gateway hostnames. A different tenant answers `404`.
+
+A token reads only the bundles and fleets its rules name, and lists show only those. It can never
+change bundle source or decide a release approval.
+
+## Release a revision
+
+<Steps>
+  <Step title="Preflight">
+    ```bash
+    curl -si -X POST "$WASL/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/revisions/3/deployment:preflight" \
+      -H "Authorization: Bearer ${WASL_STUDIO_TOKEN}" -H 'Content-Type: application/json' -d '{}'
+    ```
+    Check that `ready` is `true`. Keep the `ETag` response header and `currentRevision` (0 when
+    nothing is deployed). `approvalRequired` says whether the fleet needs a second person's approval.
+  </Step>
+  <Step title="Deploy">
+    ```bash
+    curl -s -X POST "$WASL/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/revisions/3/deployment" \
+      -H "Authorization: Bearer ${WASL_STUDIO_TOKEN}" -H 'Content-Type: application/json' \
+      -H "If-Match: ${ETAG}" -H "Idempotency-Key: $(uuidgen)" \
+      -d '{"expectedCurrentRevision": 2}'
+    ```
+    The answer is `202 Accepted` with the deployment and `rollout.state: accepted`. Promotion is the
+    same call against the next fleet.
+  </Step>
+  <Step title="Watch the rollout">
+    ```bash
+    curl -s "$WASL/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/deployment" \
+      -H "Authorization: Bearer ${WASL_STUDIO_TOKEN}"
+    ```
+    Poll until `rollout.state` is `applied`, and check each entry in `runtimes`. Then verify a real
+    request through the gateway.
+  </Step>
+</Steps>
+
+To roll back, send the revisions you expect:
+
+```bash
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/deployment:rollback" \
+  -H "Authorization: Bearer ${WASL_STUDIO_TOKEN}" -H 'Content-Type: application/json' \
+  -d '{"expectedFromRevision": 3, "expectedToRevision": 2}'
+```
+
+To undeploy, send `DELETE` to `…/revisions/{revision}/deployment`, optionally with `?reason=`.
+
+## Operations
+
+| Operation | Method and path under `/mgmt/v1/tenants/{tenant}` |
+| --- | --- |
+| List bundles / get a bundle | `GET /bundles`, `GET /bundles/{bundle}` |
+| A bundle's active placements | `GET /bundles/{bundle}/deployments` |
+| List revisions / get one (with `ETag`) | `GET /bundles/{bundle}/revisions`, `GET …/revisions/{revision}` |
+| Compare revisions | `GET …/revisions/{revision}/diff?base={revision}` |
+| List fleets / get a fleet | `GET /fleets`, `GET /fleets/{fleet}` |
+| Placements in a fleet | `GET /fleets/{fleet}/deployments` |
+| Preflight | `POST /fleets/{fleet}/bundles/{bundle}/revisions/{revision}/deployment:preflight` |
+| Deploy or promote | `POST /fleets/{fleet}/bundles/{bundle}/revisions/{revision}/deployment` |
+| Undeploy | `DELETE /fleets/{fleet}/bundles/{bundle}/revisions/{revision}/deployment` |
+| Deployment status | `GET /fleets/{fleet}/bundles/{bundle}/deployment` |
+| Roll back | `POST /fleets/{fleet}/bundles/{bundle}/deployment:rollback` |
+| Deployment history | `GET /fleets/{fleet}/bundles/{bundle}/deployment/history` |
+| Release approvals | `GET`, `POST /bundles/{bundle}/releaseApprovals`; `POST …/releaseApprovals/{id}:withdraw` |
+
+Studio ships the OpenAPI 3.1 description as `openapi/management-v1.yaml` in the Studio package.
+
+## Conventions
+
+- **Lists** take `pageSize` (1–200, default 50) and `pageToken`, and return `nextPageToken` when
+  more results exist.
+- **Times** are RFC 3339. Deployment `status` is `active`, `superseded`, `undeployed` or
+  `rolled-back`.
+- **Source tokens.** Deploy needs `If-Match` with the `ETag` from preflight or a revision read.
+  Missing → `428`; out of date → `412`. Deploying seals a revision, which changes its `ETag`, so
+  read or preflight again before another write.
+- **Expected state.** A deploy whose `expectedCurrentRevision`, or a rollback whose expected
+  revisions, no longer match the fleet answers `409`.
+- **Retries.** Send `Idempotency-Key` (a UUID) on deploy and rollback. A retry with the same key and
+  request returns the original answer with `Idempotent-Replayed: true` for 24 hours. The same key
+  with a different request answers `422`; one still running answers `409`.
+
+## Errors
+
+Errors are `application/problem+json` with a stable `code`:
+
+```json
+{"type":"https://docs.wasl.dev/errors/release-approval-required","title":"Forbidden","status":403,
+ "detail":"Release approval required","code":"RELEASE_APPROVAL_REQUIRED"}
+```
+
+| Code | Meaning |
+| --- | --- |
+| `UNAUTHENTICATED`, `INVALID_AUTOMATION_TOKEN`, `COOKIE_NOT_ACCEPTED` | No valid bearer token, or a session cookie was sent (`401`). |
+| `RELEASE_SCOPE_DENIED` | The token's rules do not cover this bundle, fleet or action (`403`). |
+| `RELEASE_APPROVAL_REQUIRED` | The fleet needs an approved request for this exact release (`403`). |
+| `AUTOMATION_CANNOT_AUTHOR` | Tokens cannot change bundle source (`403`). |
+| `SOURCE_TOKEN_REQUIRED`, `SOURCE_STALE` | `If-Match` is missing (`428`) or out of date (`412`). |
+| `DEPLOYMENT_CHANGED` | The fleet's revisions differ from the expected ones (`409`). |
+| `CONFIGURATION_CUTOVER_REQUIRED` | Releases are paused until the configuration cutover completes (`503`). |
+| `RATE_LIMITED` | Too many requests for this token; wait for `Retry-After` (`429`). |
+
+## Limits
+
+<Note>
+- Phase 1 accepts automation-principal tokens only. Personal tokens for people come later.
+- The rate limit is per token per Studio replica (`WASL_MGMT_API_RATE_PER_MINUTE`, default 600).
+- `Idempotency-Key` needs [migration 142](/operations/database/migrations#management-api-idempotency-receipts-142);
+  without it, requests that carry the header answer `503`. Requests without it work.
+- A `202` records what the fleet should serve. Only the rollout status and a real request show that
+  it is serving.
+- Studio's own UI API under `/api` is private and can change without notice; use `/mgmt/v1`.
+</Note>

@@ -332,3 +332,14 @@ Upgrade every runtime that validates Portal credentials together. The downgrade 
 one row for each admission and the earlier functions; downgrade the runtimes first. See
 [limits and quotas](/publish/products-plans) and the
 [runtime settings](/reference/environment#portal-credential-admission-and-usage).
+
+## Management API idempotency receipts (142)
+
+Apply `142_management_api_idempotency.sql` before relying on `Idempotency-Key` with the
+[Management API](/api-reference/management/overview), then run `VERIFY_SCHEMA.sql`. Fresh
+consolidated installations include it. It adds one table, `management_idempotency_receipts`, and
+changes nothing else. Receipts are kept for 24 hours and removed as new ones are written.
+
+Without the table, the Management API still serves every request; only requests that carry
+`Idempotency-Key` answer `503` with `IDEMPOTENCY_UNAVAILABLE`. The down script drops the table;
+downgrade Studio first.
