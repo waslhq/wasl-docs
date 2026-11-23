@@ -130,13 +130,17 @@ curl -s -X POST "$WASL/mgmt/v1/tenants/acme/products" -H "Authorization: Bearer 
   -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
   -d '{"name":"Orders","slug":"orders","productType":"rest"}'
 curl -s -X POST "$WASL/mgmt/v1/tenants/acme/products/orders/plans" -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H 'Content-Type: application/json' -d '{"name":"Default","slug":"default"}'
+  -H 'Content-Type: application/json' -d '{"quota":{"requestLimit":1000,"requestEvery":1,"period":"minute"}}'
 
 # Give a developer's App an API key for that product and plan
 curl -s -X POST "$WASL/mgmt/v1/tenants/acme/apps/${APP_ID}/credentials" -H "Authorization: Bearer ${WASL_TOKEN}" \
   -H 'Content-Type: application/json' \
   -d '{"type":"api_key","products":[{"productId":"'"$PRODUCT_ID"'","planId":"'"$PLAN_ID"'"}]}'
 ```
+
+A product has one plan, named `Default`. Creating a plan sets it; when it already exists, the call
+updates it. Its quota is `requestLimit` requests every `requestEvery` `period` (`second`, `minute`,
+`hour`, `day` or `month`), and Studio derives the plan's rate limit from it.
 
 A product can be addressed by its ID or its slug. Responses that carry a secret (a new credential,
 an App created with a credential, or a new developer's temporary password) are shown once and sent
@@ -164,7 +168,9 @@ Each Value, Secret and target server has a generation, returned as its `ETag`. S
 to replace the item. A Value or Secret `PUT` without `If-Match` only creates, and answers `409` if the
 name exists; replacing a target server without it answers `428`. Secret material is accepted when you
 write it and is never returned. A target server's alias must already exist in the tenant's target
-catalog (**Design → Connections → Targets**).
+catalog (**Design → Connections → Targets**). Its definition takes the base URL as
+`"endpoint": {"value": "https://…"}` (or `{"config": "<Value name>"}`), plus optional `timeoutMs`,
+`tls`, `pool`, `headers` and `authentication`, whose credentials must be `{"secret": "<name>"}`.
 
 ## Reports and the audit log
 
