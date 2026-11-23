@@ -1,0 +1,102 @@
+---
+title: "Test sessions, saved cases and replay"
+description: "Keep test sessions, save trustworthy cases, replay from the command line and diagnose policy occurrences."
+icon: "clipboard-check"
+---
+
+## Diagnose a policy occurrence
+
+In **Trace**, open the policy event and compare its recorded reference, attachment, stage,
+condition, occurrence and target-call identity. Ran, skipped and not reached are separate states;
+missing evidence does not establish success. Use **Inspect executed source** to verify the file
+in the recorded revision before editing. A changed draft is rejected as executed-source evidence.
+Change summaries expose affected field categories without values; capture and privacy limits remain
+visible. See [policy execution evidence](/operations/traces#inspect-policy-execution).
+
+For a sealed release, create a new revision, correct and validate its policy/resource, save and
+reopen it, then deploy it to the intended fleet. Repeat the public request and inspect its new
+correlation and served revision. Rollback deploys the earlier compatible revision; verify a fresh
+public response after convergence. A successful Studio test or deployment response alone does not
+prove the serving revision or reverse an earlier external write.
+
+## Keep a test session
+
+In an API bundle, a JavaScript Flow's run panel stays beside the code; there is no separate Test
+tab. The panel moves below the editor in narrow panes; its divider supports dragging and keyboard
+resizing, and **Hide run panel** collapses it to a **Run** strip without losing the session. When the panel is too small to show both, it switches between **Request** and **Result**,
+showing a new result when a run completes. Use **Settings** for fleet and execution mode, **Saved**
+for saved requests, revision samples and recent runs, and the **Mock calls** request tab for
+optional dependency simulation in direct mode.
+
+Save or discard unsaved source and contract edits before **Run** or **Submit job**. These actions
+execute the saved revision. Earlier evidence does not prove unsaved changes.
+
+Within the current bundle session, switching editor tabs or splitting panes retains the request
+body, headers, query, path values, mode, fleet, expected-response checks and earlier result. State is scoped
+to tenant, bundle, concrete revision and Flow; another scope never inherits that request or evidence.
+Returning to a retained scope restores its session, including stale-result warnings. Simulation
+real-call permission must be enabled again after remounting.
+
+This is temporary memory, separate from **Saved requests**. Reloading Studio, changing the bundle
+or authentication session clears it. Studio keeps at most 12 Flow sessions and omits a session
+larger than two million serialized characters. A run in flight is not automatically replayed when
+you return; submit another request only when its effects are understood.
+
+Flow authoring recovery is separate from this test-session cache. Source, Canvas, validation and
+authored sample-input edits can have a tab-local recovery copy; test requests, headers and prior
+results do not. **Saved to server** describes authoring state, not a successful test or deployed
+runtime. See [recover unsaved Flow edits](/build/flow-js/workspace#recover-unsaved-flow-edits).
+
+## Save cases you can trust
+
+In the run panel, **Saved** opens one drawer with three sections.
+
+**Revision samples** holds reusable inputs saved with the Flow revision. Each sample has its own JSON
+editor. Choose **Save sample inputs**, then **Use input** to populate the request without executing
+it. These samples contain input only; expected responses belong in saved requests. Worker and Canvas
+testers expose samples under **Requests · Sample inputs**. Source and schema edits must be saved or
+discarded before saving samples. Unsaved sample edits prevent execution.
+
+**Saved requests** stores a named request with its fleet, mode, linked API, path values and
+expected-response checks: enter a name and choose **Save current**. Saved requests are browser-local
+for the tenant, bundle, Flow, and revision. **Recent runs** lists this session's runs.
+
+Use **Export JSON** to share a versioned `.flow-tests.json` file. **Import JSON** reviews the source
+and destination revision, does not overwrite an existing case name, and never runs a request.
+Loading a case whose linked API is missing leaves the current request unchanged and explains why.
+
+Credential-like headers/query values are omitted and credential-like JSON fields are redacted.
+Review the rest of the data before sharing: arbitrary personal or business data is not automatically
+anonymized. Supply required credentials again after loading a case.
+
+## Replay from the command line
+
+From a Wasl **source checkout**, with Node.js 22 or later:
+
+```bash
+node scripts/flow-test.mjs --file examples.flow-tests.json --validate-only
+```
+
+This validates a file offline. It does not install a bundle or execute a request. To replay against
+a prepared Studio instance:
+
+```bash
+node scripts/flow-test.mjs \
+  --file examples.flow-tests.json \
+  --studio-url http://localhost:9090 \
+  --tenant '<tenant-id>' --fleet '<fleet-slug>' --revision 3 \
+  --junit flow-results.xml --report flow-results.json \
+  --login --username '<studio-username>'
+```
+
+The runner prompts for the password without echoing it. It selects the named tenant, keeps the
+session in memory, and logs out after the run. CI can inject `WASL_STUDIO_PASSWORD` through its
+secret environment; do not put a password in a checked-in command.
+
+Provide runtime request credentials separately through `WASL_FLOW_TEST_HEADERS`, a JSON object
+in the secret environment. The fixture does not contain those credentials. Explicit fleet and
+revision flags override saved provenance. Cases run sequentially without automatic retries,
+because a Flow can create downstream data.
+
+The target bundle, Flow, linked API, targets, and policies must already exist. Replay calls
+Studio's authenticated execution path; it is not a deployed gateway ingress test.

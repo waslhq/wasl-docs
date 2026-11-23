@@ -1,0 +1,43 @@
+---
+title: "Contract and governance limits"
+description: "What the Event Gateway enforces for endpoint contracts and governance, and what it does not."
+icon: "shield"
+---
+
+## Contract and governance limits
+
+- **JSON Schema:** Draft 7 by default, or 2020-12 with an explicit `$schema` declaration.
+  Assertions include `const`, `additionalProperties`, nested local `$ref` references and
+  composition (`allOf`, `anyOf`, `oneOf`, `not`). Standard recognized formats are asserted;
+  `pattern` follows JSON Schema substring matching, so use `^` and `$` for a whole-string rule.
+- Schemas must have an object root. Remote/file references, unsupported dialects and malformed
+  definitions are rejected when saving or activating a contract and when saving inline schemas.
+  References must stay within the schema (`#...`); the runtime does not fetch external schemas.
+  Definitions are limited to 256 Ki characters. Payload validation defaults to 256 KiB; an inline
+  schema policy can set `maxBytes`. Invalid legacy schemas fail closed in Enforce mode.
+- Payload errors identify the failing JSON path and constraint without returning event values.
+  Unknown extension keywords are annotations, not custom validation rules. Compatibility across
+  schema versions is a separate concern from validating one event.
+- **Enforce** rejects policy violations; **Observe** records optional policy violations while
+  allowing traffic. **Off** bypasses optional endpoint policies. Approved App access, topic permissions
+  and captured Plan limits remain mandatory in every mode. Exhausted Plans return 429; an
+  unavailable configured Plan store fails closed with 503. Upgrade all Event replicas before
+  relying on this boundary; `event.required-plan-allowance.v1` advertises support but does not fence
+  mixed-version deployments. Endpoint definitions remain mutable; deployments are not immutable releases.
+- `auth.required` in endpoint Policies JSON is an additional static-key policy, not the switch
+  that enables Portal App authentication. The [tutorial configuration](/tutorials/event-endpoint#3-create-the-endpoint-and-its-policies)
+  uses Portal authorization without enabling that separate policy.
+- Produce and consume quotas enforce separate budgets. Consume reserves records before delivery against
+  both endpoint `policies.quota` and the App subscription's quota snapshot, shared across long-poll,
+  SSE, fleets and replicas for that tenant/endpoint. Empty polls and `max=0` warm-up cost no records.
+  See [quota behavior and recovery](/api-reference/event/consume#consume-quotas).
+- Compatibility is metadata; schema changes are not compared automatically. Existing broker records
+  are not revalidated. Avro/Protobuf, field filters and replay-window enforcement are not supported.
+- Consumers must handle at-least-once delivery and partition-local offsets. There is no global
+  ordering or exactly-once processing guarantee. On the same runtime node, a new SSE request replaces
+  the previous reader before seeking; overlapping long-polls return `409 consumer_reader_conflict`.
+  This is node-local ownership, not a cross-replica failover guarantee. Keep checkpoints, handle
+  duplicates and use bounded reconnect/backoff. See the [consume reference](/api-reference/event/consume).
+- A produce `504` can have an unknown outcome: the record may appear after broker recovery.
+  Reconcile application event IDs before retrying. Worker fan-out adds a separate non-atomic
+  enqueue boundary, reported through `kafkaAccepted` and `fanout`.

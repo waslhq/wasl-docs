@@ -1,0 +1,116 @@
+---
+title: "Test and release a Canvas Flow"
+description: "Test, inspect and release a Canvas Flow, then retest a deployed correction."
+icon: "rocket"
+---
+
+## Test, inspect, and release
+
+In an API Gateway bundle, a Canvas Flow runs from the same docked run panel as a JavaScript Flow.
+The panel has the same Body, Headers, Query, Path, Expect and Mock calls tabs, saved requests,
+fleet choice and Response, Activity and Trace results. See
+[Test and debug](/build/testing-debugging). A direct run uses the selected fleet's configuration
+for real connector and HTTP calls, but it runs in Studio. It does not prove a deployed gateway
+policy path. Use disposable data and connections.
+
+**Activity** lists the recorded Canvas steps above the Flow's logs and outbound calls. Choose a step
+or loop iteration to review its prepared input and output. Choosing a step also selects it on the
+canvas and opens its Properties. After a run, the canvas marks executed, failed and skipped steps
+and selects the step that failed. These bounded, redacted captures belong to the run. Ordinary
+runtime tracing does not persist an unrestricted per-task payload history.
+
+To correct a failed step, change its configuration in Properties and **Save flow**, then select
+**Run** again. The request stays in the run panel. Editing the plan clears the step marks from the
+previous run, and the next run supplies fresh evidence. For repeated steps, use **Execution
+occurrence** in Activity to compare each iteration's captured values. Choosing another
+occurrence inspects the recording and does not rerun the connector.
+
+In a Worker bundle, a Canvas Flow has the same **Test** tab as a Worker JavaScript Flow. It submits a
+durable Worker job; Studio has no direct run for Worker Flows. Save or
+discard authoring edits, select an online Worker fleet with the required dependencies, then choose
+**Submit job** in **Operator test · saved revision** mode. This pins the saved revision and does not prove deployment. **Deployed request · App API key** instead uses the fleet's public Worker endpoint and current bundle deployment with an existing scoped App key. Follow its status,
+**Open trace**, and **Review recovery in Worker**. See [Worker testing and recovery](/build/testing-debugging/flows#test-a-worker-flow).
+
+When a run fails, Activity starts with an explanation naming the failed step. For a named HTTP
+target, it can show the recorded upstream status beside the Flow response status, and it links to
+the fleet's target configuration. An ordinary call does not imply a retry. A contract validation
+failure links to **Settings → Input and output**.
+
+After a partial failure, select an earlier recorded successful step to inspect its captured
+values. A missing capture is not an empty result. **Trace** shows the recorded events for the run,
+and **Open full trace** opens the trace viewer. It shows the launch Flow, revision and fleet as
+navigation context, separately from recorded execution evidence. **Return to workspace** continues the request in the bundle. Correct the cause and run fresh
+evidence; completed external writes still require a reconciliation decision before replay.
+
+For a recorded Canvas event, **Open Canvas step** verifies the saved plan against the recorded
+source and opens it read only. **Return to execution trace** keeps the owning bundle return link.
+The plan comparison does not verify module resources, target bindings or contracts. Policy events
+have separate recorded-source verification in Event Details; a Canvas plan match does not verify
+its policies. See [policy execution evidence](/operations/traces#inspect-policy-execution).
+
+Configured Check and connector-result rejections are presented as **Request rejected by configured
+check**. Confirm the HTTP status and body match your intended business contract. Technical failures
+remain failures, and all execution evidence remains available. Native Canvas checks return `code`
+and `stepId`; a hand-written JS error body must adopt those fields if callers require matching envelopes.
+
+The save status distinguishes unsaved edits, a tab-local recovery copy, a save in progress,
+**Saved to server**, and a failed save. Deployment is separate. After reloading or signing in again,
+reopen the same Flow and choose **Restore draft**, **Download draft**, or **Discard recovery copy**.
+The Canvas copy includes the edited definition, edited module source and incomplete mapping rows;
+restoring does not save or run them. Correct incomplete mappings before saving.
+
+An expired session can reject Canvas's validation request before its save reaches the server.
+The same **Sign in again → reopen Flow → Restore draft → Save flow** sequence applies. Confirm
+**Saved to server** and reopen to verify the definition; neither sign-in nor restoration runs the Flow.
+
+If a save reports a concurrent revision change, download the draft before reloading. Automatic
+restore is blocked when the saved revision has changed: compare the downloaded recovery JSON with
+current source and reapply deliberately. **Definition read only → Export** remains a plan-only
+export and does not include module resource files. Recovery is scoped to the account, tenant,
+bundle, concrete revision and editor in this browser tab. Keep the tab open through recovery;
+signing out or explicitly discarding the edits removes the copy. Review [recovery limits](/build/flow-js/workspace#recover-unsaved-flow-edits),
+including storage failures and the exclusion of test requests/results and module fixtures.
+
+Save module edits before running. Save and export test cases for normal, absent, null, malformed,
+oversized, and rejected inputs. Mapping preview validates the supported mapping expressions without
+calling a backend; it is not proof that the complete Flow will pass authentication or deployment.
+
+The whole plan allows at most 100 unique step/body/branch IDs, nesting depth 4, and a shared budget
+of 1000 step attempts per invocation. Runtime Flow timeouts still apply. A large loop with retries
+can exhaust the budget even when each task is valid separately.
+
+For a Worker bundle, deploy the plan, then create a disabled [Worker schedule](/operations/worker-schedules)
+targeting this Flow with the synthetic payload. Leave **Target Revision** blank to resolve the deployed
+revision, deploy the schedule to the same fleet, and choose **Run now** once. Inspect the job under
+**Management → Worker operations → Jobs** and require `SUCCEEDED`, the expected result, and the admitted revision.
+Keep the test schedule disabled and account for jobs before undeploying the bundle.
+
+For an API bundle, attach the Flow to an API and test through the API Gateway with the intended credential and fleet.
+Confirm the revision, response, backend effect, and correlation ID. Follow [testing and debugging](/build/testing-debugging)
+for the distinction between Studio tests and deployed policy execution.
+
+## Retest a deployed correction
+
+A direct Canvas test does not update an active deployment. To verify a correction through the runtime:
+
+1. Inspect the failed Gateway request or Worker job and its correlation ID. Confirm the fleet and
+   recorded source revision before changing the Flow.
+2. For a sealed revision, leave expanded Canvas with **Return to flow**, then choose
+   **Edit as new revision**. Open the copied Flow and correct the failing configuration,
+   such as a loop's **Maximum items**. Review the bound against the intended workload.
+3. Choose **Save flow**, then **Return to flow → Deploy to Fleets** and deploy the corrected revision
+   to the same execution fleet. Saving the draft alone leaves the old deployment active.
+4. Send the same request to the deployed API Gateway, or submit a fresh Worker job without a pinned
+   revision. Confirm the new response/result and the saved revision recorded in its trace or job.
+   For a loop, inspect the separate iteration events; ordinary deployed traces do not necessarily
+   contain every value captured by the direct-test inspector.
+
+Worker **Replay** preserves the original job's payload and admitted revision. Redeployment does not
+make that replay use the corrected code. Submit a fresh job to verify a newly deployed revision;
+corrected input also needs a new submission. Keep the original failure for diagnosis.
+
+For a credential correction, an administrator saves and tests the connection in the executing fleet.
+Arrange the affected runtime's supported refresh or graceful restart, then verify an actual connector
+operation there. A successful Studio connection test does not establish Gateway or Worker connectivity.
+Follow the [credential rotation procedure](/plugins/adapters#tls-and-credential-rotation) when retiring
+an already-used credential or changing secret-provider values.

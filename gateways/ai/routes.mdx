@@ -1,0 +1,106 @@
+---
+title: "Configure AI routes in Studio"
+description: "Inspect and edit an AI route in Studio, and who may release it."
+icon: "route"
+---
+
+## Inspect and edit a route in Studio
+
+In the **AI routes** inventory, the fleet selector beside Search defines deployment context. Its
+adjacent runtime-health status is separate from each route’s Enabled/Disabled state and deployed
+revision. The Deployment column describes the selected fleet. The inventory shows one route count;
+provider profile identity remains visible. Use **Create route** to start a route.
+
+Routes open on **Develop**. The explorer lists named policies, the endpoint and provider targets.
+The diagram shows the actual request/response placements and the provider controls. Use **Providers**
+to edit route settings and model connections; **Overview** contains connection examples, deployment
+context, runtime health and consumer test evidence. Existing policy and model-routing links remain
+supported and open the shared configuration drawer.
+
+Click **+** on Request, Response or Provider targets, choose a compatible policy, then configure it
+in the right-side drawer. Set the policy name and settings and click **Save** once. That save creates
+the named definition and its supported attachments together. Names are validated before saving;
+unchanged policies do not create a new revision. Closing a changed policy or model editor, or leaving
+the route, asks whether to discard the draft. Browser reloads also warn about unsaved changes.
+An existing disabled definition can be
+selected again. Policies currently run in the gateway's fixed order; arbitrary reordering and
+conditional AI policy flows are not available in this workspace.
+
+Controls used in both directions share one configuration. For example, a semantic cache is displayed
+as **Lookup** on Request and **Store** on Response. Saving either edits the same cache. Buffered
+cache hits preserve the OpenAI chat envelope, model, choices, finish reasons and public token usage;
+cache/accounting metadata remains in gateway evidence. Older text-only cache entries are refetched. Turning a
+control off retains its settings and removes its active placements. Authentication strategy can be
+changed here; the Verify App policy cannot be detached through this editor. Product/App access
+remains a separate enforced boundary. Message limits measure the serialized request, including
+messages, tools and streaming options; the output character bound runs on the response.
+
+A new **Content protection** policy starts in **Enforce** mode, so it blocks matched prompts as soon
+as it is deployed; choose **Report** to only record findings. An existing policy saved without a mode
+keeps **Report**, which is what the gateway applies to it. **Custom Blocked Patterns** is empty
+unless you enter phrases; the field's text is only an example. When you add a provider target, the
+**Connection ID** follows the selected provider profile until you type your own.
+
+A route that has served requests cannot be deleted: its request records are kept as evidence, and
+Studio says so instead of deleting. Undeploy it from every fleet; an undeployed route serves no
+traffic and can stay in the route list.
+
+**Product & Plan token quotas** are inherited controls. Configure them under **Distribution → Products →
+Plan limits**; they are deliberately absent from the attach-policy picker. Existing additional route
+quotas are retained for compatibility. A **Route budget** policy controls supplementary provider
+pricing/spend and cannot replace or raise Product/Plan quotas or other applicable budgets.
+
+The header distinguishes source and deployed revisions, for example **Deployed v2 · v3 not deployed**.
+**Test**, **Deploy** / **Manage deployment**, and **More route actions → Refresh** retain their existing
+behavior. Provider selection for editing does not change the default. Model routing saves default,
+fallback order and its policy settings together; cancelling retains the saved choices.
+
+Saving models, policies or route settings creates a new source revision. Existing fleet deployments
+stay pinned until an explicit reviewed release. Studio sends the editor’s source version and rejects
+stale saves with `409`; refresh and review before applying your edits again. Check **Source vN**
+against the deployed revision. Editing does not preserve evaluation proof for a different revision.
+
+Route configuration remains editable if its analytics request is slow or fails. Metrics and fleet
+inventory load separately; an unavailable test history is not treated as missing or passing proof.
+Model editors open while provider profiles load, retain their fields after load errors and offer
+**Retry profiles**. Select the provider and model first; **Connection settings** contains the
+connection ID and timeout, while discovery/qualification details remain available separately.
+Model connections use the same right-side drawer as policies. When no approved active profile is
+available, the drawer shows **Manage approved providers** instead of empty configuration fields.
+The provider inventory's **Back to route** action returns to the originating route. Failed saves
+retain the model draft and display an inline error. Creating a provider profile still requires
+the existing approval and credential boundaries. To add a provider while connecting a route, choose
+**New provider profile** under **Provider profile**: the AI providers page opens with the create form,
+and after you create the profile it offers **Approve** and **Back to route**, where the new profile is
+listed. Test results (policy findings and the provider or deployed-route result) scroll into view when
+a run finishes.
+
+Route settings keep basic fields and **Output delivery** visible. Expand **Governance and evaluation**
+for the AI-system binding and model profile key; it opens for existing values or binding warnings.
+**Consumer endpoint** and **Delivery behavior** contain the protocol and enforcement explanations.
+
+If route settings fail to save, the editor retains the entered values and displays the error
+beside them. Correct the issue and retry; closing or reloading discards the unsaved dialog values.
+
+**Manage deployment** keeps **Review release** in the footer. Choose the fleet, release action and
+revision, then review the current evidence before confirming. Changing the selection invalidates
+the displayed review. **Review again** retries the checks; blockers keep the release action disabled.
+**Remove deployment** contains the separate undeploy action.
+
+Develop shows **Streaming** below the flow. Use **Configure** to choose
+pre-only, post-stream audit or buffering before release; attaching a policy alone does not imply
+preventive output blocking. Verify the released revision through a deployed consumer request.
+
+The consumer tester blocks unavailable fleets and clears the one-time App key after each request.
+Under **Response checks & reusable case**, add expected HTTP/JSON checks or load/download one
+synthetic case. Cases exclude keys, fleet placement, responses and runtime proof; nothing is saved
+automatically. Checks are separate from readiness and protocol success. Streaming tests do not
+create readiness proof. Decisions questions use a focused Apply/Cancel editor.
+
+## Operator release permissions
+
+An administrator can restrict route editing, evaluation review and fleet release actions through
+[Users → Release access](/security/tenant-rbac/release-access#ai-route-release-access-bounded-preview). Deploy,
+promotion, rollback and emergency undeploy are separate permissions. Bundle scope rules do not
+apply to AI routes. Release preflight and submission read current permissions, alongside the
+existing provider and evaluation gates. Product/Plan model access remains a separate authority.

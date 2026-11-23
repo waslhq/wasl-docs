@@ -9,6 +9,17 @@ it serve traffic. Studio records desired placement, and each runtime loads or re
 revision through its configured distribution mode. Promote by deploying the same reviewed
 revision to the next fleet.
 
+## In this section
+
+<CardGroup cols={2}>
+  <Card title="Event Gateway upgrade notes" icon="webhook" href="/operations/deployment-upgrades/event">
+    Event Gateway changes that affect an upgrade.
+  </Card>
+  <Card title="Platform upgrade notes" icon="list" href="/operations/deployment-upgrades/platform">
+    Portal, Worker, AI, configuration and analytics changes.
+  </Card>
+</CardGroup>
+
 ## Safe rollout
 
 1. Build an immutable bundle or AI route revision and run [preflight](/build/deployments).
@@ -17,17 +28,17 @@ revision to the next fleet.
 4. Observe analytics and logs; keep the previous revision available for rollback.
 5. Roll back by selecting the known-good revision and confirm the runtime reports and serves that revision.
 
-Bundle release actions also require any configured [action/bundle/fleet scopes](/security/tenant-rbac#bundle-release-access-bounded-preview).
+Bundle release actions also require any configured [action/bundle/fleet scopes](/security/tenant-rbac/release-access#bundle-release-access-bounded-preview).
 Promotion uses the destination's deploy scope; rollback and undeploy require their own actions.
 A fleet name alone does not grant release permission.
 
 ## Runtime upgrades
 
 Coordinate database fragments, Studio, Portal, runtime images, adapter/plugin compatibility, and
-configuration changes. Apply [migration 111](/operations/database#studio-release-scope-upgrade) before the current Studio upgrade and coordinate replicas; older binaries do not enforce release scopes. Drain or pause Worker listeners before replacing the owner. For MCP, verify
+configuration changes. Apply [migration 111](/operations/database/migrations#studio-release-scope-upgrade) before the current Studio upgrade and coordinate replicas; older binaries do not enforce release scopes. Drain or pause Worker listeners before replacing the owner. For MCP, verify
 served protocol revision and external-egress compatibility before scaling replicas.
 
-Apply [API admission migration 113](/operations/database#api-consumer-admission-upgrade) before
+Apply [API admission migration 113](/operations/database/migrations#api-consumer-admission-upgrade) before
 upgrading API Gateway replicas. Drain old replicas and upgrade them together; mixed binaries do not
 share atomic quota accounting. Roll back binaries before removing the function, and retain its
 reservation history.
@@ -58,430 +69,11 @@ bindings from another fleet. Flow JS/Worker continue using their existing named-
 Read [bundles and APIs](/build/bundles-apis), [database operations](/operations/database), and the [rollback
 section in the HTTP tutorial](/tutorials/http-api).
 
-For the App-owner OAuth code profile, explicitly apply [migration 114](/operations/database#consumer-authorization-upgrade)
+For the App-owner OAuth code profile, explicitly apply [migration 114](/operations/database/migrations#consumer-authorization-upgrade)
 before Portal/Studio upgrade and verify the unique receipt and approved binding columns. Replace
 clients with empty registrations after setting an App callback; App callback edits never rewrite existing
 client registrations. Legacy unbound codes are invalidated. Down/reapply preserves used codes and
 receipts. Upgrade the Portal/Studio binaries together; older authorize handlers retain the prior
 consent/redirect weaknesses. Production transport/capacity and external IdPs remain separate gates.
 
-For consumer Product/Plan reporting, apply [migration 115](/operations/database#consumer-usage-attribution-upgrade) before upgrading Studio, Portal and API Gateway. Verify attributed API-key/OAuth successes, errors and plan denials on each replica; change/revoke a disposable subscription and confirm historical counts do not move. Older replicas leave attribution empty, so upgrade all replicas before expecting full coverage. Downgrade retains captured history; no startup rewrite backfills old selections.
-
-
-## Portal request diagnostics (migration 116)
-
-Before installing the Portal/API Gateway build with App readiness and request diagnostics, apply
-fragment **116** after the earlier required migrations. Plan its usage-table index creation for a
-maintenance window. Restart Portal and API Gateway after the upgrade. Old requests keep an empty
-correlation ID, and mixed runtime versions provide partial ID coverage. Downgrade retains the
-additive evidence fields and indexes. See [database upgrade details](/operations/database#portal-request-diagnostics-upgrade).
-
-
-## Portal developer workspace (migration 117)
-
-Apply **117_portal_developer_workspace.sql** explicitly before upgrading Portal. It adds personal request templates, notification preferences and read receipts in a tenant/developer/managed-portal scoped table. The consolidated fresh-install schema includes it. Restart Portal after the upgrade. Variable values and secret credential values are not stored in these documents. The down fragment retains the table and its personal data for re-upgrade; older binaries simply do not use it. See [Portal workspace features](/publish/portal#saved-request-collections).
-
-## Event and Worker concurrency fixes
-
-Upgrade every Studio, Portal, Event Gateway and Worker process before relying on these fixes. Event edits carrying
-the saved version reject concurrent configuration/lifecycle changes with `409 event_endpoint_changed`;
-legacy programmatic edits without `expectedUpdatedAt` remain unguarded. Portal Event AsyncAPI
-exports apply the same Product publication and managed-Portal exposure as the catalog. Verify an
-exposed endpoint, an intentionally hidden endpoint, and the intended anonymous/sign-in behavior.
-
-Worker preserves acknowledged cancellation when a failing attempt finishes and retains observed
-unknown-write evidence on cancelled jobs. Keyed job and webhook admission continue to validate
-current access/targets without a partial receipt/job. Failed automatic schedule admission retains
-the due occurrence and delays its next eligibility by 60 seconds, with **Admission delayed** evidence.
-Verify cancellation/failure, safe duplicate admission and [schedule recovery](/operations/worker-schedules#verify-automatic-execution-and-recovery)
-with disposable work. These fixes add no schema migration; existing retry, source and unified
-configuration migration requirements still apply. Older processes retain the previous behavior.
-
-The bundled Event Helm chart now rejects multiple replicas and HPA in all profiles and uses
-`Recreate` upgrades. Plan downtime, confirm the old owner has stopped, reconnect from retained
-checkpoints and verify consumption/commit. This is not automatic HA or distributed owner fencing.
-Review [Kubernetes placement limits](/operations/kubernetes#add-runtimes-and-replicas-deliberately)
-before applying the chart to an existing installation.
-
-The follow-up requires clients to read `valueBase64`, `keyBase64` and ordered `headerEntries` when
-present; malformed/binary Event data is no longer converted to replacement text. Monitor the
-process session cap, separate SSE close metrics and Worker retention sample freshness. Verify
-strict `scheduledAt` rejection, bounded retention catch-up and a consumer's processed checkpoint
-before using its separate Commit example. Regenerate copied Event clients from the upgraded
-Studio or Portal. Treat missing App evidence as unknown and retry failed Portal loads explicitly.
-
-For webhook intake, use [typed Secret bindings and exact consumer grants](/api-reference/worker/jobs#signed-webhook-intake-preview).
-After a managed binding rotation, verify fresh new-key acceptance and old-key rejection on every
-serving Worker; no restart is required for that binding change. Existing configuration migrations
-and cutover are still prerequisites. No additional schema migration is introduced by this follow-up.
-
-## Worker retry and recovery upgrade
-
-Apply fragment **118_worker_retry_recovery.sql** explicitly before upgrading Worker or Studio.
-It adds persisted shared retry allowance/unknown-outcome/owner columns and admission receipt and
-reconciliation tables. Use the existing migration status/dryrun/apply procedure and
-`VERIFY_SCHEMA.sql`; fresh consolidated installation contains the same schema. Worker verifies
-required columns/tables at startup. No production boot-time column upgrade is introduced.
-
-Normal cleanup retains jobs referenced by receipts or reconciliation chains. Receipts have no
-automatic expiry; 50,000 per tenant is the admission cap for new keys. Plan storage retention
-before enabling keyed submission. Removing retained evidence ends the associated deduplication
-guarantee; this release adds no automatic expiry or evidence-deletion UI.
-
-The paired downgrade retains columns and recovery evidence while removing the schema-version
-marker. Re-upgrade preserves them. An older runtime does not enforce the new retry/reconciliation
-contract and must not be advertised as doing so. See [Worker jobs](/api-reference/worker/jobs).
-
-Unresolved typed unknown-write dead letters also survive routine cleanup so upstream review
-is not silently discarded. Storage retention remains an explicit operator responsibility.
-
-## Worker source admission migration119
-
-Apply `119_worker_source_admission.sql` explicitly before upgrading Worker; migration118
-remains required. The fresh consolidated schema includes both. Fragment119 preserves opaque
-polling checkpoints and adds target binding/lease fields and ordered listener watermarks.
-Check that each configured polling alias still points to the intended target before its first
-upgraded lease binds the checkpoint. Worker probes the required columns before accepting work.
-
-Downgrade retains checkpoints and watermarks. Stop upgraded source intake before a rollback;
-older runtimes do not enforce the new acknowledgment/fencing contract. Job cleanup preserves
-source watermarks. Deleting them removes deduplication protection, so review retired sources
-before any reset. Read [Worker source admission](/gateways/worker#source-acknowledgment-and-checkpoints).
-
-## Worker metric snapshot upgrade
-
-Apply fragment **120_worker_runtime_metrics.sql** explicitly before upgrading Worker or Studio. It adds nullable metric snapshots and sample timestamps to the Worker registry; old Workers remain live but do not publish counters. Take a backup, review the migration runner plan, apply pending fragments, and run `VERIFY_SCHEMA.sql`. Downgrade retains the telemetry columns. See [Worker runtime counters](/gateways/worker#retention-and-runtime-counters).
-
-
-## Event audit transaction isolation
-
-Upgrade and restart every Event Gateway replica to isolate audit transactions from its shared
-catalog connection. `WASL_EVENT_DB_POOL_SIZE` now covers both audit writes and consume quota
-reservations (default `4`, range 1–256); no new migration is required. Mixed binaries retain the
-race on old replicas.
-
-Use the [planned Event-owner restart procedure](/gateways/event#replicas-backpressure-and-rolling-restarts):
-quiesce the affected subscription, finish processing, confirm commits, close the old session and
-restore the configured owner before reopening reads. A runtime restart also closes its old JDBC
-connections and releases any stranded transaction; do not move the consume owner independently
-through each proxy or reset offsets to work around an audit lock.
-
-After rollout, check SSE reconnect plus produce/consume/commit, PostgreSQL transaction waits and
-`event_gateway_audit_dropped_total{reason="write_failed"}`. Verify historical audit chains with
-`scripts/verify-audit-chain.sh --json --table audit_log` against the intended database. The fix does
-not repair previously divergent chains or recreate missing audit rows. Preserve any such evidence
-for investigation. A produce response lost during recovery still needs application reconciliation
-before retry. See [the diagnosed failure](/gateways/event#request-timeout-after-reconnect).
-
-## Event JSON Schema enforcement
-
-Upgrade Studio and all Event Gateway replicas together. Event produce now enforces Draft 7
-(default) and explicitly declared 2020-12 constraints, including `const`, `additionalProperties`,
-local references and composition that older Event runtimes silently ignored. No database migration
-is required for this change. Review existing schemas and representative events before rollout:
-formerly accepted invalid events can now receive HTTP 400. Invalid definitions must be corrected
-before they can be saved or activated; persisted invalid definitions fail closed in Enforce mode.
-Observe mode continues to record optional schema violations while allowing traffic.
-
-During mixed-version rollout, old replicas still use the previous subset, so do not rely on uniform
-schema enforcement until every replica has been replaced and rejection/correction checks pass.
-Rolling back binaries restores the previous validation gaps. Schema-version compatibility checks,
-Avro/Protobuf validation and previously stored Kafka records remain outside this change.
-
-## Event consume quota enforcement
-
-Upgrade all Event Gateway replicas with matching core libraries before relying on consume limits.
-No new migration is added; the existing Event quota schema, including fragment **067**'s operation
-column, is required. Older replicas only account for consume usage and can bypass enforcement.
-Rollback to those binaries removes enforcement again. Do not clear retained quota counters.
-
-Review endpoint `policies.quota` and approved subscription quota snapshots before rollout: previously
-accounting-only settings now stop reads in Enforce mode. Use Observe to evaluate limits first.
-Consume counts reserved record delivery attempts; minute/day buckets are separate from produce.
-Existing per-App accepted counts remain applicable. The new endpoint aggregate begins from its
-existing consume counter (normally absent on older builds); for a complete aggregate window, finish
-upgrading before the next applicable UTC bucket starts. Historical totals are not reconstructed.
-
-The Event process uses a separate PostgreSQL pool for atomic consume reservations:
-`WASL_EVENT_DB_POOL_SIZE=4` by default (1–256). Include these connections in database capacity planning.
-Configured quotas fail closed when that pool/store is unavailable. Long-poll clients must handle
-`429`/`503`; SSE clients must handle terminal named quota events and back off. See
-[consume quotas](/api-reference/event/consume#consume-quotas) for reservation, replay and recovery limits.
-
-## Event produce failures and offset commits
-
-Upgrade Event Gateway and Studio with matching core libraries. No migration is added. Studio now
-retains an unknown-produce failure status and displays reconciliation guidance for broker timeouts
-and lost HTTP responses. Event commits wait for assignment on the consumer poll thread under one
-15-second queue/acknowledgement deadline. Clients should handle explicit `409` ownership/overlap,
-`503` readiness/closed-session and `504` ambiguous-timeout responses; see
-[the commit contract](/api-reference/event/consume#long-poll-and-commit-example).
-
-Missing/coerced offset coordinates and duplicate partitions now return `400`. Kafka remains the
-recovery source; the SQL mirror is not promoted to authoritative storage. This does not add
-cross-node coordination or monotonic-offset enforcement. Older replicas retain the request-thread
-commit race and older error responses, so update every Event replica before relying on this contract.
-
-## Event inventory and round-trip evidence
-
-Upgrade Studio with matching core libraries for native Event fleet inventory counts and
-contract-preserving round-trip verification. No migration is added. Historical evidence using
-`markerMatched` remains historical; new evidence uses `recordMatched` and
-`matchBy: "topic-partition-offset"`. A round-trip needs a complete broker receipt and the same
-record returned by consume. Counts alone do not prove runtime application or broker health.
-
-## Event client and Portal workflows
-
-Upgrade Studio and Portal backend/frontend with their matching core libraries for deployed-fleet
-examples, approved Event subscription discovery and the shared Portal request queue. Upgrade Event
-Gateway replicas for the added timeout response/audit guidance. No database migration is added by
-this follow-up. Avoid mixing newly built control-plane classes with older installed core artifacts.
-
-Review the Event fleet's **Overview → Event Gateway URL** before Studio round-trip tests. The new
-field preserves existing URL values and trusted-host checks; it does not automatically approve a
-previously rejected host. Native Event placement details show routing intent, not runtime receipts.
-An acknowledgement timeout can still deliver a record; reconcile application event IDs before retrying.
-
-## Event reconnect and audit visibility
-
-Upgrade all Event Gateway replicas for node-local SSE reader takeover and long-poll conflict
-responses. Old replicas can still let an abandoned handler drain resumed records. Retain partition
-checkpoints and verify an immediate reconnect followed by a new event on each upgraded node.
-This change requires no new database migration and does not coordinate readers across replicas.
-
-Upgrade Studio for tenant-visible Event audit evidence and timezone-labelled local display. The
-shared audit writer now explicitly stores UTC; upgrade other audit-writing runtimes too before
-relying on uniform timestamps across the installation. Mixed binaries can still write different
-time conventions. Historical rows are not rewritten or tenant-backfilled. Rollback restores the
-previous reader race and audit behavior. See [audit evidence boundaries](/security/audit-incident).
-
-
-## Event secured Kafka and rotation
-
-Upgrade Studio and every Event Gateway replica together to use the full Kafka security fields in
-Studio connection testing/discovery and to clear cached secrets during explicit Event client
-refresh. No database migration is added by this change. Older Event binaries can recreate clients
-with a stale value at the same secret reference; use a graceful restart if retaining those binaries.
-Ensure configured truststore/keystore files and secret providers exist in every consuming process.
-
-Follow [Kafka credential rotation](/gateways/event#kafka-credential-rotation): quiesce each selected
-node, preserve checkpoints, refresh its clients, verify new operations, and test retired credentials
-on fresh connections. Refresh closes consumer sessions and affects all Event client pools on that
-node; it is not a fleet broadcast. Restart Studio to clear its cached same-reference secret values.
-
-
-## Event consumer backpressure and rolling restart
-
-Upgrade every Event node for the full-buffer fix. Older binaries can stop polling when a fetched
-batch exceeds remaining queue capacity, lose group membership after `max.poll.interval.ms`, and
-time out a reconnect seek. New binaries retain the pending batch while polling in the paused state;
-reassignment preserves that pause until delivery makes room. No schema migration is required.
-
-Use the [active/passive consume handoff procedure](/gateways/event#replicas-backpressure-and-rolling-restarts).
-Preserve per-partition checkpoints, close the old owner before opening the new one, and reconcile
-unknown writes or commits. Local rolling-restart evidence uses the same build on both nodes and
-does not qualify a mixed-version upgrade. The separately tested HAProxy profile is described below. Existing Kafka, PostgreSQL and Redis
-availability requirements still apply.
-
-
-## Event load-balancer readiness and failover
-
-Upgrade every Event node to make public `/__health/ready` share the private control probe's
-PostgreSQL readiness check. Older builds can report public readiness while the database is down.
-No migration or new port is required. Configure the proxy to require HTTP `200` from that probe;
-readiness does not certify Kafka or subscription ownership.
-
-Follow the [load-balancer profile and handoff boundaries](/gateways/event#load-balancer-failover).
-Keep produce and consume routing separate, preserve one owner across every subscription operation,
-disable automatic request replay, and retain survivor affinity after a node rejoins. Confirm
-processed commits before removing the old consume route, close the old session, then reconnect.
-Qualify ingress reload/failover separately: loss of the affinity table can change the consume owner.
-
-
-## Event proxy HA and reload
-
-The single-proxy sticky-table example cannot provide ownership across independent proxies or
-loss of their tables. Use the [multi-proxy profile](/gateways/event#multiple-proxies-and-reloads)
-with the same persisted consume-owner address everywhere, one consume server without a backup,
-and all subscription operations routed there. Produce can remain balanced. No Wasl migration or
-new runtime configuration is required for this proxy configuration change.
-
-Validate before master-worker reload, keep the owner unchanged, and verify the same Kafka member
-and Event session after each proxy returns. The example limits old-worker draining to 30 seconds;
-SSE clients must reconnect if cut. Changing owner requires pausing reads across all proxies,
-confirming processed commits, closing/fencing the previous owner, and updating every proxy before
-reads resume. A proxy-local HTTP failure is not authority to select a new Event owner.
-
-
-## AI accounting and shared-state recovery
-
-Upgrade every AI Gateway replica, its matching core libraries and any standalone audit replay CLI.
-No new database migration is required; the existing AI audit, hash-chain and governed ledger schema
-must already be installed. Older replicas retain the weighted-routing outage behavior and the audit
-spool overwrite/settlement gaps. Older replayers can discard new settlement metadata, so do not use
-them on a volume containing new recovery records. Keep replica spools on separate persistent volumes.
-
-After upgrade, verify Redis fail-closed rejection and recovery, then recover a bounded database-outage
-record and check its audit, allowed usage and reservation release together. New receipts use the
-same timestamp precision as stored audit rows. Historical duplicate/mismatched receipts and missing
-or overwritten evidence are not repaired automatically. Legacy JSONL records still replay their
-audit row but lack the linkage needed to finish an old reservation automatically.
-
-See [AI accounting recovery](/operations/ai-investigation#recover-accounting-after-a-database-interruption)
-for verification and remaining durability limits. The local rolling-restart profile uses the same
-build on both nodes; qualify mixed-version and production-ingress rollout separately.
-
-## AI route release scopes
-
-The AI extension reuses migration 111; no new migration is required. Upgrade every Studio instance
-before configuring typed AI rules under **Users → Release access**. Older Studio binaries ignore
-AI scope admission and cannot parse the new rules. Existing bundle rules remain unchanged and do
-not grant AI actions, including wildcard bundle rules. Users already in scoped mode need explicit
-AI permissions; users in role mode retain their current role access.
-
-Export policies before rollback and coordinate all Studio replicas. Do not discard AI rules to make
-an older binary accept a policy. Verify permitted and denied route/action/fleet combinations using
-the user's own session, including final submission after permission revocation. Route deletion now
-requires removing all authoritative AI fleet deployments first. Generic deployed AI placement
-requires an exact positive revision and the same provider/evaluation prerequisites as route release.
-See [AI release permissions](/security/tenant-rbac#ai-route-release-access-bounded-preview).
-
-## Event endpoint fan-out schema (migration 121)
-
-Apply `121_event_worker_fanout_schema.sql` explicitly before upgrading Studio or Event Gateway.
-Fresh consolidated installs include it. It supplies the existing Worker fan-out fields before any
-Event runtime starts; otherwise Studio endpoint creation/update can fail with a missing
-`fanout_kind` column on a fresh database. Review the migration runner plan, apply pending fragments,
-and run `VERIFY_SCHEMA.sql` before starting the services.
-
-The fragment is idempotent for databases where an older Event Gateway already created the fields.
-Existing fleet, bundle, Flow, revision and ordering settings are preserved. Its downgrade removes
-only the schema-version marker and retains configuration; it does not remove columns or undo
-endpoint settings. Existing fan-out authorization and the separate Kafka/Worker writes are unchanged.
-
-## AI financial admission
-
-Apply **122_ai_finops_foundation.sql** explicitly before upgrading Studio and all AI Gateway/Worker
-processes that execute AI routes. Fresh consolidated installations include it. Preserve immutable
-price and financial evidence on downgrade, and disable metered configurations before starting
-older binaries. Missing financial storage fails new metered admission closed; no runtime auto-DDL
-or process-local money fallback is introduced. Review
-[pricing, budget and retained-exposure limits](/governance/ai-governance#metered-pricing-and-budgets)
-before enabling hard budgets. A historically hand-migrated database needs an audited migration
-baseline; do not blindly reapply unrelated pending fragments.
-
-## Unified configuration candidate (124–128)
-
-Fragments **124–128** add typed bindings, dependencies, encrypted versions/provider history,
-consumer lifecycle, fleet-member evidence and a cutover fence/journal. Apply only the reviewed
-pending fragments; do not replay unbaselined historical migrations on an existing consolidated DB.
-The schema does not convert credentials, infer grants or move deployments.
-
-Use the [reviewed offline cutover procedure](/security/secrets#migration-boundary). Its prepare step
-rehearses a restore into a disposable database; explicit source, catalog and placement steps retain
-original revisions. Stop old binaries and ingress before apply. Normal data-plane startup refuses
-pending migration; a matching verification run is temporary and does not authorize public traffic.
-Open repeats current qualification. Restore the previous release, settings, database and source
-as one unit for recovery. Synthetic qualification does not replace vendor/IAM or release-image tests.
-
-Configuration readiness follows the fleet registry lifecycle: a `registered` reader needs a heartbeat newer than 90 seconds, current process identity and active fleet membership. Registration alone does not prove serving health. Fresh registered readers block offline cutover; stale or revoked readers cannot certify a binding.
-
-## Shared Policy Sets (129–131)
-
-Apply `129_shared_api_policies.sql`, `130_shared_policy_lifecycle.sql` and
-`131_policy_set_workspace.sql` before upgrading Studio and the API Gateway, then run
-`VERIFY_SCHEMA.sql`. Fresh consolidated installations include them. They add shared policy
-releases, fleet hooks and their history, and the Policy Set drafts and fleet deployments used by
-**Design → Policy Sets**. The downgrade fragments for 129 and 131 refuse to run while
-shared policy releases, hook history, Policy Set source or deployment history exist; preserve them
-first. See
-[shared policies](/policies/shared-policies#upgrade-recovery-and-audit) for the reader
-capabilities each feature requires. Upgrade or drain every API Gateway reader before deploying a
-Policy Set or fleet hook.
-
-## Native Product operations and captures (132–133)
-
-Apply fragments **132** and **133** explicitly before the Studio/Portal/API Gateway upgrade. Preserve
-existing Product scope and reservation data. Upgrade every Product writer and drain old API readers
-before retaining the reviewed API behavior rollout fence. New Product grants require fresh reader
-capability/build/process evidence, and older Product writers are blocked from changing typed rows.
-API readers must retain consumer enforcement while typed grants exist. New reader enrollment must
-satisfy the derived Product capability requirement. Removing the last rule clears that requirement.
-
-Capture creation freezes current eligible API reader processes. Restarting a reader requires a new
-session; a saved session does not imply it was adopted or recorded. Confirm the normal API outcome,
-reader heartbeat observations and recorded session events. Downgrade refuses while typed Product
-rules remain, and capture downgrade refuses active sessions. Stop/wait for reader freshness before
-replacing binaries. See [Products](/publish/products-plans#native-api-path-and-method-access) and
-[Request traces](/operations/traces#enable-detailed-capture) for the exact first-profile boundaries.
-
-## Resource authoring access (134)
-
-Apply `134_studio_authoring_access.sql` explicitly before Studio upgrade, then verify the schema.
-Fresh core/full bootstrap includes it. Upgrade every Studio replica before configuring
-[Users → Authoring access](/security/tenant-rbac#resource-authoring-access): older binaries ignore
-these restrictions. The migration creates no permission grants and rewrites no source. Absent
-restrictions preserve current tenant-role access. Source mutations require a working permissions
-database; degraded/file-only Studio cannot bypass this requirement. Data-plane traffic is unchanged.
-
-Preserve/export restrictions before recovery. Marker-only rollback retains them; do not run an older
-Studio that ignores them. Bundle release scopes, Policy Set fleet/global-hook controls and Product/App
-consumer admission remain separate from source authoring restrictions.
-
-## Event endpoint releases (135)
-
-Apply `135_event_endpoint_releases.sql` explicitly before upgrading Studio, Event Gateway and Portal.
-Stop Event traffic and retain a private recovery backup first. Existing definitions and placements
-become revision 1 without changing subscriptions, Plan snapshots, quota counters, Worker jobs,
-receipts or reconciliation data. Run `VERIFY_SCHEMA.sql`, upgrade every serving replica and validate
-actual delivery before reopening traffic. Drain old streams/caches; the internal `released` lifecycle
-fences legacy readers and rejects old mutable-publication writes. Inventory cannot certify unregistered
-processes or load balancer membership.
-
-The downgrade fragment removes only the migration marker. Releases, pins and the old-reader fence
-remain, so it does not permit old binaries. Returning to old binaries requires a reviewed pre-upgrade
-restore. Use an exact reviewed migration plan on historically hand-migrated databases; do not apply
-unrelated pending fragments merely to clear the list. See [Event releases](/gateways/event#publish-and-deploy-revisions).
-
-## Request analytics summaries (140)
-
-Apply `140_request_rollups.sql` before upgrading any runtime or Studio, then run
-`VERIFY_SCHEMA.sql`. Fresh consolidated installations include it. It adds the per-minute summary
-tables that every runtime writes and Studio analytics read, and removes two tables the previous
-release used for the same purpose. Their contents are not converted: API metrics, error, latency,
-cache and target views and custom reports start empty after the upgrade and fill from new traffic.
-Stored traces, Developer analytics, App usage and AI request history are kept.
-
-A runtime that starts without the migration serves traffic normally but records no request
-analytics, and logs that once. Upgrade Studio and every runtime together: an older runtime writes
-only to the removed tables, so its traffic would be missing from the new views.
-
-The downgrade fragment recreates the removed tables empty and drops the summaries. Analytics
-history from either side of the change is not carried across. See
-[how request metrics are recorded](/operations/analytics#how-request-metrics-are-recorded).
-
-## Credential admission cost (141)
-
-Apply `141_consumer_admission_slices.sql` before upgrading any runtime that validates Portal
-credentials, with traffic to those runtimes stopped, then run `VERIFY_SCHEMA.sql`. Fresh
-consolidated installations include it.
-
-API-key and Plan limits are still decided by the database and still never exceeded across
-replicas. What changes is how admissions are stored and sent:
-
-- Admissions are stored as a count for each short time slice (one thousandth of the limit's
-  window) instead of one row for each request. A used slot is released up to one slice later than
-  its exact time, never earlier: up to 3.6 seconds for an hourly limit, 60 ms for a per-minute one.
-- Only admissions count towards a limit. Usage analytics recorded before the upgrade are no longer
-  added to an active window.
-- Existing admissions are kept and grouped to the next whole second, so active windows are not
-  reset by the upgrade.
-- Each gateway sends the admissions that are waiting to the database together. A request's result
-  is the same as if it had been sent alone.
-- App usage is written a moment after the response (250 ms by default). A normal stop writes what
-  is waiting; a process that is killed loses at most that interval of usage records, not admissions.
-
-Upgrade every runtime that validates Portal credentials together. The downgrade fragment restores
-one row for each admission and the earlier functions; downgrade the runtimes first. See
-[limits and quotas](/publish/products-plans) and the
-[runtime settings](/reference/environment#portal-credential-admission-and-usage).
+For consumer Product/Plan reporting, apply [migration 115](/operations/database/migrations#consumer-usage-attribution-upgrade) before upgrading Studio, Portal and API Gateway. Verify attributed API-key/OAuth successes, errors and plan denials on each replica; change/revoke a disposable subscription and confirm historical counts do not move. Older replicas leave attribution empty, so upgrade all replicas before expecting full coverage. Downgrade retains captured history; no startup rewrite backfills old selections.

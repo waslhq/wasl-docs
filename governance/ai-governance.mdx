@@ -21,6 +21,14 @@ flowchart TB
   Response --> Audit[Trace audit and cost evidence]
 ```
 
+## In this section
+
+<CardGroup cols={2}>
+  <Card title="AI prices, budgets and allowances" icon="gauge" href="/governance/ai-governance/pricing">
+    Prices, Plan allowances, metered pricing and budgets.
+  </Card>
+</CardGroup>
+
 ## The objects
 
 | Object | Purpose |
@@ -34,13 +42,13 @@ flowchart TB
 
 ## Operator and consumer authority
 
-[AI release scopes](/security/tenant-rbac#ai-route-release-access-bounded-preview) distinguish route
+[AI release scopes](/security/tenant-rbac/release-access#ai-route-release-access-bounded-preview) distinguish route
 editing, evaluation review, deployment, promotion, rollback and emergency undeployment. Evaluation
 review permission never bypasses the existing author/executor independence rule, and a preflight
 fingerprint is not deployment approval. Independent two-person deployment approval remains separate.
 
 To choose what end users can list and invoke, configure
-[AI Product and Plan model access](/gateways/ai#choose-models-consumers-can-list-and-use). Provider
+[AI Product and Plan model access](/gateways/ai/models#choose-models-consumers-can-list-and-use). Provider
 approval/discovery alone does not publish models. Product publication and App subscription permissions
 remain separate from operator release scopes.
 
@@ -129,203 +137,6 @@ buffered responses are checked again before delivery. Provider work already perf
 accounted for when output is withheld; these checks do not undo downstream work. Streaming
 continues to use its configured delivery-safety mode.
 
-## Prices, Plan allowances and App keys
-
-An App API key identifies a consumer App. Wasl resolves that App's active Product subscription
-and effective Plan before admitting an entitled model request. The key is a credential, not a
-separate token wallet or spending allowance.
-
-| Setting | Configure in Studio | Meaning |
-| --- | --- | --- |
-| Consumer model access, token quotas and daily/monthly consumer cost caps | **Distribution → Products → Plan limits** | What each subscribed App may use under that Plan |
-| Provider model prices | **Management → AI pricing & budgets → Pricing**; select the provider book in the route's **Route budget** policy | How supported provider usage is valued for operator spend |
-| Consumer model prices | Create a Consumer price book in the same workspace; select it on the route | How supported usage is valued for consumer accounting and cost-cap checks |
-| Shared spending budgets | **Management → AI pricing & budgets → Budgets** | Tenant-wide limits or limits for matching fleets, routes, providers, Apps or trusted labels |
-
-AI Plan usage is scoped by **tenant + App + Plan**. All API keys for that App share its allowance
-under the selected Plan across the entitled models/routes. Issuing or rotating a key does not
-reset usage. Another App on the same Plan has its own allowance; use a shared financial budget
-when several Apps must also fit within one operator spending ceiling.
-
-For example, a Plan with **1,000,000 total tokens per month** and a **USD 50 monthly consumer cap**
-gives App A one combined allowance for both of its API keys. App B has a separate allowance on
-that Plan. Either the token quota or the cost cap can block further requests. A matching route,
-provider or tenant budget can also block a request while the App still has allowance.
-
-A spending cap is different from a price. The Plan sets the ceiling; the selected price book
-sets the rate. **Consumer price books are currently selected on routes, not bound to Products or
-Plans.** Two Plans using the same route use its selected consumer rates even when their caps
-differ. Without an explicit consumer book, provider cost is used internally as a zero-margin
-allocation for cost-cap checks; it is not exported as a consumer tariff to Portal or public cost
-headers. These controls do not issue invoices or collect payment.
-
-Existing subscriptions retain their captured Plan terms until explicitly refreshed through the
-**Distribution → Apps → Edit app → Use current plan terms on save** action for that subscription.
-Review the current Plan first, select the checkbox, and save once. Other App edits preserve the
-captured terms. A captured Plan does not pin the serving route, its selected price books or
-future price versions; financial prices are pinned per provider attempt. Editing a Plan does not
-silently replace its captured allowance terms. Older subscriptions
-without a captured snapshot use the supported live-Plan fallback. See
-[Plan terms and metered caps](/publish/products-plans#metered-ai-plan-caps) and
-[App credentials and shared allowances](/publish/apps-subscriptions#ai-allowances-are-shared-across-app-keys).
-
-For existing Plan token/cost caps, blank or zero means no cap for that dimension. An explicit
-**zero in a new shared financial budget** permits only zero added spend. Neither convention
-disables other applicable access checks or budgets.
-
-## Metered pricing and budgets
-
-Apply database migration **122** explicitly before upgrading Studio and AI execution processes.
-As a tenant administrator, open **Management → AI pricing & budgets**. This compact workspace
-uses reviewed manual USD prices; it does not synchronize vendor catalogs or reconcile invoices.
-
-1. Create a **provider price book** and publish an immutable price version for the exact provider,
-   physical model, operation, channel, region, tier, optional profile and inclusive input-context
-   band. Enter a source/contract reference and explicit effective/expiry times.
-2. Enter input/output rates per million tokens. Cache reads and TTL-specific writes have separate
-   rates. Blank is unknown; `0` is a reviewed free rate. Strict OpenAI/Azure pricing requires cache
-   read plus 30-minute/12-hour write rates; Anthropic requires read plus 5-minute/1-hour writes;
-   Gemini/Vertex requires cache read. Embedding pricing uses input tokens.
-3. Open the route's **Route budget** policy, enable cost tracking and choose **Metered model pricing**.
-   Select a provider book or use an unambiguous exact match. Keep a finite maximum output bound;
-   the default is 4096 and a tighter request/provider bound wins. The release review reports
-   whether an active price version fully prices the route's default model; when an affected Plan
-   has a dollar cap, a missing or incomplete version blocks the release because runtime
-   admission would refuse every request.
-4. Create a **budget** with provider and/or consumer limits, a calendar/rolling/lifetime window,
-   trusted resource conditions and a Block or Alert-only action. Every matching budget applies.
-   Optional grouping creates an independent cap for each combination (up to three dimensions).
-5. Save, reopen, then run a synthetic provider configuration test. Also verify the deployed
-   consumer path for its intended App and fleet. Source tests use `studio-test` attribution and
-   do not certify consumer entitlement or deployment.
-
-### How different models are priced
-
-A price book can contain many model price versions. Create a separate matching version for each
-physical provider model and operation used by the route, including every retry/fallback candidate.
-Model discovery does not import prices. Review the provider's pricing source or your contract
-and enter the applicable USD rates manually.
-
-Wasl matches a price using:
-
-- Provider type and exact physical model ID, with an optional provider-profile restriction.
-- Operation: Chat, Responses, Decisions or Embeddings. A Chat price does not automatically price
-  the same model's Responses or embedding operation.
-- Hosting channel, region, explicit service tier and supported modality.
-- Inclusive input-context band and effective/expiry times. The actual normalized input count
-  selects one pinned band for the attempt; these are whole-attempt rates, not marginal token brackets.
-
-Native requests use the published original model ID; pricing matches that exact physical model and operation. Same-model connection failover uses the selected connection’s applicable price. Legacy alias requests retain configured cross-model fallback, and each attempt uses its actual model’s price.
-If multiple books match, select the intended book explicitly. A blocking budget requires complete,
-unambiguous active coverage; Wasl does not substitute a cheaper model's rate or invent a default.
-
-For each supported, disjoint meter:
-
-```text
-meter cost in USD = quantity used × published unit price ÷ published pricing quantity
-attempt cost     = sum of the applicable meter costs
-```
-
-Studio enters text rates as **USD per 1 million tokens**. Input, output, cache read and
-TTL-specific cache-write rates can differ. Embeddings use the embedding-input meter. Provider
-and consumer books run the same calculation independently, so their totals can differ.
-Amounts retain decimal nano-USD precision; older audit/ledger micro-USD fields are rounded
-compatibility values. The form authors text/embedding rates; additional supported fixed-call meters
-use the management API. Meter names alone do not qualify an unsupported media/tool surface for hard-budget admission.
-Decisions must satisfy its bounded pricing contract; arbitrary per-question or unbounded output
-pricing is not inferred from text-token rates.
-
-### Worked example: two models and cached input
-
-These model IDs and rates are **fictional examples**, not current vendor prices. Assume two models
-serve the same supported operation/channel/tier and the request has **10,000 input tokens**, of
-which **8,000 are cache reads**, plus **2,000 output tokens**. There are no cache writes or extra
-billable calls in this example.
-
-| Physical model | Ordinary input · USD / 1M | Cache read · USD / 1M | Output · USD / 1M |
-| --- | --- | --- | --- |
-| `example-fast-v1` | 1.00 | 0.10 | 2.00 |
-| `example-pro-v1` | 5.00 | 0.50 | 15.00 |
-
-The ordinary-input quantity is **2,000**, because the other 8,000 input tokens are already in the
-cache-read meter. Charging all 10,000 at the ordinary rate and adding cache reads would count
-those cached tokens twice.
-
-| Model | Calculation | Provider cost |
-| --- | --- | --- |
-| `example-fast-v1` | `(2,000 × 1 + 8,000 × 0.10 + 2,000 × 2) / 1,000,000` | **USD 0.0068** |
-| `example-pro-v1` | `(2,000 × 5 + 8,000 × 0.50 + 2,000 × 15) / 1,000,000` | **USD 0.044** |
-
-Both requests use 12,000 total tokens in this example, but have different monetary costs. A
-Plan's token allowance therefore does not imply a fixed dollar allowance across models.
-If a separate consumer book prices the fast model at 2.00 / 0.20 / 4.00 for the same three meters,
-its consumer amount is **USD 0.0136**, while provider cost remains **USD 0.0068**. The Plan's consumer
-cost cap checks the consumer amount; operator provider budgets check provider cost.
-
-Only rates used in this calculation are shown. A publishable version must also include its source,
-pricing scope, times and every applicable cache-write rate required for strict admission. Enter
-`0` only when reviewed as free; blank is unknown. Provider cache conventions differ, so use Wasl's
-normalized meters rather than applying this subtraction to arbitrary raw provider counters.
-Reasoning/thinking already included in reported output is not charged a second time as another
-output quantity. Missing or unsupported usage remains partial/unpriced instead of becoming free.
-
-### Reservations, routing changes and price updates
-
-Before dispatch, Wasl pins eligible price versions and reserves a conservative supported projection
-using the configured output bound. Near a cap, this reservation may reject a request whose eventual
-actual usage would have been smaller. Review the output bound and retained exposure before raising
-the cap. Complete usage settles against the pinned rates and releases only unused projection.
-
-Each actual retry/fallback attempt needs its own financial admission using its physical model's
-rates. Earlier submitted attempts with uncertain usage retain exposure. An inference cache hit
-makes no new inference charge; any paid lookup/RAG embedding is a separate priced call.
-
-Publish **Create successor** when a rate changes. Future attempts use the new effective version;
-in-flight attempts retain their pinned versions and historical costs are not recalculated. Review
-source freshness and expiry for every model. Automatic provider feeds, currency conversion and
-provider invoice reconciliation remain outside this release.
-
-### Which budgets apply
-
-Existing daily/monthly Plan consumer caps and optional metered route daily provider caps apply
-in addition to every matching shared budget. Prior Plan spend and active legacy reservations are
-preserved; rounded mirrors of precise attempts are not counted twice. PostgreSQL locks serialize
-financial admission across replicas; money enforcement has no local fallback.
-
-A shared budget belongs to the current tenant. Conditions can select fleet, route, App,
-subscription, Product/Plan, public alias, provider/profile and physical model. **Team and cost center
-attribution** binds these authenticated identities to bounded team, cost-center or feature labels.
-Request headers/body tags cannot override them; conflicting matching bindings deny admission.
-Threshold crossings appear in **Budget activity**; no email/webhook notification delivery is added.
-
-Missing/partial usage, an interrupted stream or an uncertain submitted attempt cannot refund
-unknown provider spend. Retained exposure may outlive the displayed period or diagnostic lease
-expiry. There is no automatic reconciliation/adjustment workflow in this release; preserve the
-evidence for investigation. Explicit zero usage differs from absent usage. Consumer platform/cache
-fees and Product price-book binding remain later work.
-
-### Supported bounds and evidence
-
-Hard monetary budgets require complete reviewed prices and a supported finite text projection.
-Unsupported media, automatic service tiers, missing meters and unbounded billable surfaces are
-ineligible. Model/tier mismatches and proven pricing-contract violations produce typed errors;
-a proven violation quarantines strict attempts for that provider/profile/model and price version
-until a corrected successor is reviewed and published. Qualify the exact model/provider contract.
-
-Async Jobs remain disabled-by-default Preview. Dispatch persists reservation and price-version
-references before a call; already-dispatched work is not replayed after restart or repriced with a
-newer version. Unknown exposure remains. This does not provide provider-side exactly-once delivery.
-
-Only tenant administrators can read contract rates, financial summaries or attempt price evidence.
-Route authors can select book identities. A tenant change during editing rejects stale writes;
-concurrent budget/binding edits require reopening the current revision. There is no independent
-four-eyes price-approval workflow in this release.
-
-Administrator endpoints under `/api/ai-gateway/finops` expose configuration, summary and
-`/evidence?correlationId=...`. Evidence includes normalized meters, pinned price versions/checksums,
-known amounts and retained exposure. Database failure blocks financial admission; an outage after
-provider acceptance can leave retained reservations if settlement cannot complete.
-
 ## Next steps
 
 Follow the [AI Gateway guide](/gateways/ai) for the wire surface and [production safety](/operations/production)
@@ -369,4 +180,4 @@ Each actual connection attempt uses its own exact price match and budget reserva
 Existing aliases and captured `allowedModelAliases` remain compatible. An old explicit alias allowlist
 cannot implicitly authorize newly published native IDs. Review and explicitly refresh terms to grant
 them. Publication remains live; captured Plan terms do not freeze route revisions or prices. See
-[model publication and migration 123](/gateways/ai#choose-models-consumers-can-list-and-use).
+[model publication and migration 123](/gateways/ai/models#choose-models-consumers-can-list-and-use).

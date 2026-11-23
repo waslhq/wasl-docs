@@ -1,0 +1,143 @@
+---
+title: "Run the Worker"
+description: "Drain and restart, schedules and listeners, retention, outbound policies, webhook intake and Event release handoff."
+icon: "server"
+---
+
+## Drain and restart
+
+Use SIGTERM for a planned restart. Pickup admission closes before HTTP/listener/scheduler/polling
+sources stop. With a healthy database, the internal `/health/ready` and `/control/health` return
+503 with `status: DRAINING`, `running: false`, and `db: UP`. `/health/live` remains 200 until
+accepted work finishes or is forced to stop and the control listener closes. Keep control ports private.
+
+Accepted jobs retain their per-job lease renewers and target health checks. Pending pickup and
+executions share the `WORKER_GRACEFUL_SHUTDOWN_MS` wait budget (default 30000). Source shutdown and
+cleanup IO are separate from this wait budget. An unstarted lease is requeued without an attempt
+charge, or finalized as cancelled if cancellation was requested; a newer lease is untouched.
+If the database is unavailable or a query cannot return within the window, ordinary lease expiry
+remains the recovery path.
+
+Forced stop/crash can leave an external write committed without a recorded result. The expired-lease
+reaper consumes an attempt before requeue/DLQ; it runs on a restarted process's first pickup tick and
+normally every 30s. Use upstream idempotency or reconciliation. `job.id` stays stable across attempts
+of that job; DLQ replay creates a new ID, so a business idempotency key is needed across replays.
+
+## Schedules and listeners
+
+<figure>
+  <a href="/images/studio/canvas-schedule.jpg" aria-label="Open screenshot at full size: Inline Schedule trigger Properties with Basic frequency and paused state">
+    <img src="/images/studio/canvas-schedule.jpg" alt="Inline Schedule trigger Properties with Basic frequency and paused state" width="1432" height="735" />
+  </a>
+  <figcaption>Canvas edits Schedule triggers directly in Properties with a Basic frequency picker or Advanced cron. This synthetic schedule is paused and undeployed. Save schedule is separate from Save flow and deployment. Existing fleet placement, payload, overlap and target revision are retained when timing changes. Select the image to view it at full size.</figcaption>
+</figure>
+
+Create a schedule for a specific tenant, fleet, target Flow, cron expression, and timezone. Review
+the next-fire preview before enabling it. Start with a synthetic payload, inspect the materialized
+job, and disable the test schedule after verification.
+
+Worker hosts listener workloads and can receive Event Gateway fan-out. Confirm the listener owner
+and fleet; do not accidentally run multiple independent owners for the same listener configuration.
+Event produce and Worker enqueue are separate steps. See [Event-to-Worker](/tutorials/event-worker)
+for partial success and replay decisions.
+
+## Retention and runtime counters
+
+`WORKER_DLQ_RETENTION_DAYS` defaults to **30** days and `WORKER_COMPLETED_RETENTION_DAYS` to **7** days;
+**0 disables** the corresponding cleanup. Negative or malformed retention values fail startup.
+`WORKER_DLQ_CLEANUP_BATCH` must be positive (default 500, effective maximum 10,000). While eligible
+backlog remains, each scheduler tick deletes at most one batch from each enabled job class.
+After a class drains, it is checked again after 60 seconds. Failed cycles retry on the next tick.
+Cleanup depends on the Worker scheduler being enabled; there is no shared cleanup leader.
+
+Each cleanup is constrained to the registered Worker's exact fleet. Tenant-qualified fleets also
+constrain the tenant; a platform-shared fleet can contain jobs from participating tenants. A Worker
+cannot use cleanup to remove jobs from another fleet. Unknown-write rows, idempotency receipts and
+reconciliation/replay chains remain protected. Cleanup selects the oldest eligible rows, skips
+rows another transaction holds, and uses bounded batches and query timeouts. Those limits do not
+establish production deletion throughput. Rehearse retention and recovery with your data volume
+before enabling it for historical jobs.
+
+The private control metrics expose `worker_retention_completed_` and `worker_retention_dlq_`
+series. `eligible_jobs` is exact through 10,000; `eligible_jobs_capped=1` marks a lower bound.
+`oldest_eligible_age_seconds` measures time since the oldest eligible job finished. Protected rows
+are excluded from both measures. Check `sample_available` and `sample_timestamp_seconds` before
+using them: backlog/age gauges are omitted before a successful sample or after a failed cycle.
+The last successful timestamp remains available to identify stale observations. `enabled=0`
+means cleanup is disabled, not that its backlog is empty. `deleted_total` and `cycle_errors_total`
+are process counters; fleet backlog observations overlap across replicas and must not be summed.
+
+Apply migration **120** explicitly before upgrading Worker **or Studio**. The existing Worker
+heartbeat publishes concurrency, in-flight jobs, picked/succeeded/failed counters and uptime.
+**Management → Worker operations → Runtimes** shows the sample time and labels counters as since process start.
+Restarting clears the old sample; a delayed publisher from the previous boot cannot overwrite it.
+
+Tenant users can read counters for their own tenant-qualified fleet. Shared-fleet aggregates are
+visible only to platform administrators. `—` means missing, restricted or stale data, never zero.
+Samples expire after 90 seconds even if liveness is fresh; samples over five seconds in the future
+are rejected. Older Workers keep reporting liveness without fresh metrics. Recorded zero is shown
+as zero. The UI refreshes every 30 seconds; this is sampled telemetry, not a live event stream.
+
+Job detail labels the persisted attempt counter **Recorded failures**, including
+execution failures and rejected retry reservations. A recovered job can retain its earlier error
+and retry timestamp as history. Only a queued job labels the timestamp **Next whole-job retry**.
+
+## Configure outbound Flow policies
+
+Open a saved Worker Flow on **Develop → Policies**. The diagram shows Request and Response
+attachments around outbound calls, alongside the asynchronous job lifecycle. Add a policy with **+**,
+choose an existing policy or create a compatible one, configure it in the right-side form and use
+**Save & attach**. Choose optional Policy Sets in the same view. API Flow authoring retains its
+**Settings → Outbound call policies** entry.
+
+Only supported target stages and creation types are offered. Worker Assign Message keeps JSON
+payload and response-status configuration. Use Header Transformation for header changes; API-only
+specialist policies and URL assignment are outside the Worker contract. **Request** means before an outbound HTTP/connector call;
+**Response** means after that call, not asynchronous job completion. Select all outbound calls or
+narrow the scope by alias, alias pattern or connector type. Conditions remain optional. Configure,
+detach or reorder supported attachments; the draft save boundary remains unchanged for edits made
+directly in the attachment list.
+
+**Edit attachment source** retains advanced JSON configuration. Guided edits preserve unrelated
+fields; unsupported configuration is not silently rewritten. Save, reload and reopen the same
+revision to inspect persisted values. Failed saves retain drafts and changed work requires discard
+confirmation. Sealed revisions and viewer access remain read only.
+
+Schedule creation/editing, placement, history and replay use the common right-side form. Schedule
+payload and overlap fields stay visible. A job's **Open Flow** links to its admitted revision and
+fleet; schedule links retain pinned or deployment-selected behavior. A return action restores the
+originating job/schedule context. Opening a Flow does not replay or execute it.
+
+These policies govern outbound Flow calls. Worker does not inherit API authentication or the API’s
+bundle defaults. Saving a draft does not deploy, submit a job or prove enforcement. Deploy the intended
+Worker revision and verify positive and denied calls with runtime evidence separately.
+
+## Signed webhook intake (Preview)
+
+Opt-in `POST /webhooks/{bundle}/{flow}` accepts signed JSON on the existing Worker port, using a
+Portal API key, current bundle/fleet entitlement, a typed HMAC Secret binding with an exact
+consumer grant, and a five-minute timestamp window. The server selects the active revision and stores a scoped durable admission
+receipt. Concurrent duplicates reuse one job; changed bytes conflict. Deployed integration policies
+still govern execution before external effects. This Wasl profile requires both bearer and signature
+headers; vendor-native signatures and a separate webhook editor are outside the Preview.
+See [configuration, exact signing bytes, rotation and retention limits](/api-reference/worker/jobs#signed-webhook-intake-preview).
+
+
+Signed pull upgrades refresh the Worker's Flow and control-test plugin registries and drain existing
+call leases. Owned plugin withdrawal survives restart; it does not delete locally managed installs or
+unrelated configuration. Verify an actual Worker job after convergence, and gracefully restart
+bootstrapped listeners when replacing/removing their plugin. See
+[remote plugin lifecycle](/plugins/architecture#runtime-lifecycle).
+
+For a first runnable adapter example, follow [JDBC on Worker](/tutorials/worker-jdbc).
+
+Read [Worker schedules, retries, and recovery](/operations/worker-schedules) for cron, timezone,
+overlap, cancellation, and safe DLQ replay.
+
+## Event release handoff
+
+An Event endpoint revision captures its Worker handoff target. Publishing or rolling back Event
+policies does not rewrite admitted jobs: they keep their admitted Bundle revision and existing retry,
+lease, idempotency and recovery rules. Kafka acknowledgement precedes a separate durable Worker
+admission; `fanout.status: queued` is not Flow completion. If enqueue fails after broker acceptance,
+reconcile before retrying. See [Event release configuration](/gateways/event/releases#publish-and-deploy-revisions).

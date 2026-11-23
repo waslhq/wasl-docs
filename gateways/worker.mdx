@@ -1,21 +1,24 @@
 ---
 title: "Run durable background jobs"
-description: "Deploy Worker flows, submit and inspect jobs, schedule work, and recover from failed attempts."
+description: "Deploy Worker flows, submit and follow durable jobs, and recover from failed attempts."
 icon: "clock"
 ---
 
-Use Worker when work should outlive a client request: a synchronization, scheduled import, event
-handler, or retryable integration. Worker executes FlowJS separately from request-serving gateways
-and stores job state in PostgreSQL.
+Use the Worker for work that should outlive a client request: a synchronization, a scheduled import, an event handler or a retryable integration. It runs FlowJS separately from the request-serving gateways and keeps job state in PostgreSQL.
 
-Open the Flow from its Worker bundle, use the durable Worker tester, and deploy from the bundle
-header. Inspect a fresh deployed-path job's admitted revision and terminal result separately from
-a pinned Draft test. No first-use walkthrough or setup-completion checklist is required.
+## In this section
 
-Canvas Configuration picks use the chosen test fleet; a deployed Worker job resolves those same
-logical names in its admitted execution tenant/fleet. The plan retains references rather than test
-values. This does not change durable job admission, retries or uncertain-write recovery. See
-[Canvas Configuration values](/build/flow-canvas#configuration-values).
+<CardGroup cols={2}>
+  <Card title="Test and monitor Worker jobs in Studio" icon="magnifying-glass" href="/gateways/worker/studio">
+    The durable tester, job monitoring and unknown-write review.
+  </Card>
+  <Card title="Retries, recovery and acknowledgment" icon="rotate" href="/gateways/worker/reliability">
+    Unknown writes, shared retries, source checkpoints and outbox dispatch.
+  </Card>
+  <Card title="Run the Worker" icon="server" href="/gateways/worker/operations">
+    Draining, schedules, retention, outbound policies and webhooks.
+  </Card>
+</CardGroup>
 
 ## Prepare and deploy a Flow
 
@@ -73,87 +76,6 @@ and correlation trace for the path you intend to operate:
 Use [schedule recovery](/operations/worker-schedules#verify-automatic-execution-and-recovery) and
 [Event-to-Worker recovery](/tutorials/event-worker#verify-ingestion-and-failure-recovery) to verify
 failure paths. Operator pinned-revision tests alone do not qualify these deployed entry paths.
-
-## Test from Studio
-
-Open the saved Flow in a Worker bundle and choose its **Test** tab. JavaScript and Canvas Flows use
-the same tester. The durable tester offers two explicit modes:
-
-- **Operator test · saved revision** uses Studio RBAC and pins the selected saved revision.
-  Save or discard source edits first. Configure targets, connectors and secrets in the selected fleet.
-- **Deployed request · App API key** sends a real public `POST /jobs` to the selected fleet, without
-  pinning the draft revision. It requires an existing App key in the selected tenant, an active
-  deployment and REST Product bundle/fleet access. Status polling uses the public API with that
-  key; it never falls back to operator admission or inspection.
-
-Choose an online Worker fleet and enter a JSON object in **Job payload**. In deployed mode, expand
-**Request options** for an optional idempotency key, maximum failed attempts and shared extra retry
-allowance. A repeat idempotency key identifies the same logical request only within its documented
-principal/fleet/target scope; changed request content can conflict. **Expected result** optionally
-checks a terminal state and an exact JSON result. Admission is not completion: retain the returned
-job ID, follow its status and inspect its actual admitted revision and result. The deployment
-revision shown beside the request is a pre-dispatch snapshot, not proof that an upstream operation succeeded.
-
-An administrator opens **Management → Fleets & runtimes → Worker fleet → Overview → Worker URL** to save the trusted public origin (no path/query). This uses `labels.workerGatewayUrl` for configuration-as-code.
-The default allowed hostname is `<tenant-slug>.<fleet-slug>.localhost`. Other destinations require
-an exact host in Studio's `WASL_STUDIO_WORKER_TEST_ALLOWED_HOSTS`; this does not accept browser-supplied
-URLs. `WASL_STUDIO_WORKER_TEST_ALLOW_LOCALHOST=true` enables the explicit local URL resolver on port
-8093 when a fleet URL is absent. Both settings default off/empty. Edge TLS remains the deployment
-transport boundary. Requests do not follow redirects or use ambient JVM proxies.
-
-Readiness uses the tenant-visible native Worker queue heartbeat. Management-agent health and applied-state reporting are separate signals; a heartbeat or deployment snapshot is not proof of execution.
-
-Deployed expected-result checks evaluate the actual public response before display redaction; only pass/fail messages are returned for checks. The inline preview is bounded. A larger preview retains job identity/status and explains how to inspect the full operator-visible job. Expected JSON is limited to 16 KiB.
-
-The App key stays in memory and is excluded from retained test state. Enter it again after closing and reopening the test panel
-or changing resource scope to follow a public job. Inspection masks the provided key and common secret
-fields and is bounded; no claim is made that every possible business secret can be recognized.
-A status lookup failure preserves the latest known state. Uncertain admission blocks another
-submission, including after reopening the panel, until you inspect inventory and explicitly allow a new request. A verified setup failure before dispatch says that no public request was sent; transport failures include a safe diagnostic reference. No resubmission happens
-from **Refresh**, reopening a panel or checking an expected result.
-
-**Open trace** carries job context and returns to the same job. Correct a failure's cause before
-replay; replay repeats the entire Flow. Neither mode verifies cron, listener admission, HA or
-exactly-once external writes. See [test and recovery steps](/build/testing-debugging#test-a-worker-flow).
-
-## Monitor jobs in Studio
-
-**Management → Worker operations** keeps Jobs, Dead Letter Queue and Runtimes together. Without a Worker
-fleet the page shows **Create Worker fleet**, which opens the fleet wizard with the Worker type selected
-(users without write access are sent to Fleets & runtimes); the fleet selector and tabs appear once one
-exists. Select a Worker fleet
-or **All visible Worker fleets**; the URL retains that scope across tabs and trace return.
-Use **Runtimes** to compare fleet, status, and last heartbeat. Select a runtime name to inspect
-capabilities, concurrency, uptime, and process counters. Use **Jobs** or **Dead Letter Queue** for
-execution and recovery evidence. Historical success does not establish current health.
-
-**Schedules** in the Worker header opens schedule design with the selected fleet; **Monitor jobs**
-returns to monitoring. A schedule's **View job history** action opens its most recent 20 retained
-jobs with status and links to the job inspector. Missing retained history does not establish that a
-schedule never fired. See [schedule history](/operations/worker-schedules).
-
-The dead-letter table focuses on Job, Recovery, Last error and Dead-lettered. Open the job to
-inspect target/source, failures and technical evidence. **Reconcile first** marks an unknown
-upstream write outcome; **Replacement created** links to the new job. **Review failure** is a prompt
-to investigate, not permission to replay. Unknown outcomes and originals with replacements remain
-excluded from bulk replay. Error inspection and review/replay remain available in row actions.
-
-Jobs and dead letters search retained database history. Open the **Search options** icon inside
-the search field for source, exact bundle and creation-time range; Jobs also includes status and
-exact-ID lookup. A small count indicates active filters. **Reset** clears those filters, including
-job status, while preserving the main search. The job table shows Fleet in the all-fleets view; a scoped job retains its fleet in the inspector. **Load older jobs** continues from a
-stable cursor; retention can remove settled records. **Open job** supports exact-ID lookup.
-Live refresh preserves the open inspector; opening older history pauses inventory replacement.
-The queue snapshot is tenant/fleet-scoped database evidence, separate from per-process runtime
-counters. Waiting retry is included in queued; oldest queued age includes future scheduled work.
-Expand **Queue details** for oldest queued age, sample time and retention definitions. Refresh time
-stays visible; failed reads do not become zero-count health claims. Bulk replay appears after selecting
-jobs, and still requires review before execution.
-
-The inspector puts outcome, target, friendly fleet/source, duration and result before optional
-**Execution and recovery details**. Every replay uses a review of target/revision, retry settings and
-whole-Flow effects. Bulk results retain per-job errors and replacement links. Unknown writes still
-require individual reconciliation and remain excluded from bulk replay.
 
 ## Submit a job
 
@@ -213,58 +135,6 @@ write observed while cancelling is retained for reconciliation even when the fin
 `CANCELLED`. Cancelled jobs are not eligible for DLQ replay; verify the upstream outcome before
 submitting replacement business work.
 
-## Recover an unknown HTTP write
-
-For an observed HTTP send IO failure/interruption on a method other than GET/HEAD/OPTIONS,
-`EXTERNAL_WRITE_OUTCOME_UNKNOWN` prevents another automatic attempt. Without a pending cancellation,
-the job enters DLQ; with cancellation, it finishes cancelled and retains the observed uncertainty.
-`blocks.retry` also propagates it immediately. The backend may already have committed the operation.
-Inspect `lastError` and reconcile the business operation before a reviewed DLQ replay.
-
-Sending an `Idempotency-Key` header does not enable retry. Explicit `job.retryable(...)` is appropriate
-only when the upstream's stable business key, retained result and changed-payload conflict behavior
-have been verified. Keep that key stable across new jobs/replays, not just attempts of one job.
-This guard covers observed HTTP send failures; adapter writes and successful writes followed by
-later errors still need their own recovery contract. A process crash before failure persistence
-continues through expired-lease recovery, which can replay the write.
-
-## Drain and restart
-
-Use SIGTERM for a planned restart. Pickup admission closes before HTTP/listener/scheduler/polling
-sources stop. With a healthy database, the internal `/health/ready` and `/control/health` return
-503 with `status: DRAINING`, `running: false`, and `db: UP`. `/health/live` remains 200 until
-accepted work finishes or is forced to stop and the control listener closes. Keep control ports private.
-
-Accepted jobs retain their per-job lease renewers and target health checks. Pending pickup and
-executions share the `WORKER_GRACEFUL_SHUTDOWN_MS` wait budget (default 30000). Source shutdown and
-cleanup IO are separate from this wait budget. An unstarted lease is requeued without an attempt
-charge, or finalized as cancelled if cancellation was requested; a newer lease is untouched.
-If the database is unavailable or a query cannot return within the window, ordinary lease expiry
-remains the recovery path.
-
-Forced stop/crash can leave an external write committed without a recorded result. The expired-lease
-reaper consumes an attempt before requeue/DLQ; it runs on a restarted process's first pickup tick and
-normally every 30s. Use upstream idempotency or reconciliation. `job.id` stays stable across attempts
-of that job; DLQ replay creates a new ID, so a business idempotency key is needed across replays.
-
-## Schedules and listeners
-
-<figure>
-  <a href="/images/studio/canvas-schedule.jpg" aria-label="Open screenshot at full size: Inline Schedule trigger Properties with Basic frequency and paused state">
-    <img src="/images/studio/canvas-schedule.jpg" alt="Inline Schedule trigger Properties with Basic frequency and paused state" width="1432" height="735" />
-  </a>
-  <figcaption>Canvas edits Schedule triggers directly in Properties with a Basic frequency picker or Advanced cron. This synthetic schedule is paused and undeployed. Save schedule is separate from Save flow and deployment. Existing fleet placement, payload, overlap and target revision are retained when timing changes. Select the image to view it at full size.</figcaption>
-</figure>
-
-Create a schedule for a specific tenant, fleet, target Flow, cron expression, and timezone. Review
-the next-fire preview before enabling it. Start with a synthetic payload, inspect the materialized
-job, and disable the test schedule after verification.
-
-Worker hosts listener workloads and can receive Event Gateway fan-out. Confirm the listener owner
-and fleet; do not accidentally run multiple independent owners for the same listener configuration.
-Event produce and Worker enqueue are separate steps. See [Event-to-Worker](/tutorials/event-worker)
-for partial success and replay decisions.
-
 ## Cancel and replay deliberately
 
 - `POST /jobs/{jobId}/cancel` requests cancellation. It does not reverse completed external writes.
@@ -289,196 +159,3 @@ backend. Replay only a reviewed bounded set; bulk replay can overload a recoveri
 Send `X-Correlation-ID` to join job attempts to upstream requests. Worker records payload-free
 attempt events; use **Open trace** to investigate. Continue with [job reference](/api-reference/worker/jobs)
 and [operational monitoring](/operations/analytics).
-
-## Retention and runtime counters
-
-`WORKER_DLQ_RETENTION_DAYS` defaults to **30** days and `WORKER_COMPLETED_RETENTION_DAYS` to **7** days;
-**0 disables** the corresponding cleanup. Negative or malformed retention values fail startup.
-`WORKER_DLQ_CLEANUP_BATCH` must be positive (default 500, effective maximum 10,000). While eligible
-backlog remains, each scheduler tick deletes at most one batch from each enabled job class.
-After a class drains, it is checked again after 60 seconds. Failed cycles retry on the next tick.
-Cleanup depends on the Worker scheduler being enabled; there is no shared cleanup leader.
-
-Each cleanup is constrained to the registered Worker's exact fleet. Tenant-qualified fleets also
-constrain the tenant; a platform-shared fleet can contain jobs from participating tenants. A Worker
-cannot use cleanup to remove jobs from another fleet. Unknown-write rows, idempotency receipts and
-reconciliation/replay chains remain protected. Cleanup selects the oldest eligible rows, skips
-rows another transaction holds, and uses bounded batches and query timeouts. Those limits do not
-establish production deletion throughput. Rehearse retention and recovery with your data volume
-before enabling it for historical jobs.
-
-The private control metrics expose `worker_retention_completed_` and `worker_retention_dlq_`
-series. `eligible_jobs` is exact through 10,000; `eligible_jobs_capped=1` marks a lower bound.
-`oldest_eligible_age_seconds` measures time since the oldest eligible job finished. Protected rows
-are excluded from both measures. Check `sample_available` and `sample_timestamp_seconds` before
-using them: backlog/age gauges are omitted before a successful sample or after a failed cycle.
-The last successful timestamp remains available to identify stale observations. `enabled=0`
-means cleanup is disabled, not that its backlog is empty. `deleted_total` and `cycle_errors_total`
-are process counters; fleet backlog observations overlap across replicas and must not be summed.
-
-Apply migration **120** explicitly before upgrading Worker **or Studio**. The existing Worker
-heartbeat publishes concurrency, in-flight jobs, picked/succeeded/failed counters and uptime.
-**Management → Worker operations → Runtimes** shows the sample time and labels counters as since process start.
-Restarting clears the old sample; a delayed publisher from the previous boot cannot overwrite it.
-
-Tenant users can read counters for their own tenant-qualified fleet. Shared-fleet aggregates are
-visible only to platform administrators. `—` means missing, restricted or stale data, never zero.
-Samples expire after 90 seconds even if liveness is fresh; samples over five seconds in the future
-are rejected. Older Workers keep reporting liveness without fresh metrics. Recorded zero is shown
-as zero. The UI refreshes every 30 seconds; this is sampled telemetry, not a live event stream.
-
-Job detail labels the persisted attempt counter **Recorded failures**, including
-execution failures and rejected retry reservations. A recovered job can retain its earlier error
-and retry timestamp as history. Only a queued job labels the timestamp **Next whole-job retry**.
-
-## Shared retries and keyed admission
-
-Whole-Flow attempts, inline `blocks.retry` and managed Canvas retries share a persisted allowance
-of 20 extra executions. A public submission can lower it with `retryBudget.maxRetries` (0–20).
-Initial runs/callbacks are free; existing attempt/deadline limits still apply. Studio job detail
-shows the shared allowance used. Caller data cannot reset it. Failed admission verification or
-exhaustion stops retries; ordinary calls, loops and plugin-internal retries are outside the count.
-
-Use optional `Idempotency-Key` on Worker `POST /jobs` to reuse a retained job for a canonical body
-within tenant/App-or-credential/fleet/bundle/Flow scope. Changed content conflicts; matching
-submissions reuse the original ID/status without enqueueing, even after redeployment. Keyed jobs
-and their replacements are restricted to the same App/credential on public reads/actions. Studio
-keeps existing operator RBAC. Receipts do not expire automatically; routine cleanup preserves
-these chains. The tenant cap is 50,000 receipts, then new keys receive 429. This deduplicates
-admission and does not guarantee exactly-once external effects.
-See [the full API contract](/api-reference/worker/jobs#scoped-submission-idempotency).
-
-## Review unknown writes in Studio
-
-Dead-lettered jobs with persisted unknown write outcomes offer **Review and replay** in Jobs and
-Dead Letter Queue. Cancelled jobs retain uncertainty evidence but are not eligible for that action.
-Verify either that the operation was not applied or that upstream deduplication protects replay,
-then provide a non-secret evidence reference. Wasl records your assertion, not its truth.
-Completed upstream work should be retained as evidence without replay. Unknown jobs cannot be
-selected for bulk replay; ordinary dead letters keep the existing replay action.
-
-Replay records the acting principal/reference and inserts a fresh replacement in the same
-transaction as the original link. The original failure remains visible. Job detail shows the
-recorded decision. Persisted uncertainty also prevents a crash-reclaimed job from automatically
-redispatching its Flow. A crash before that evidence is persisted retains the at-least-once
-boundary. Apply [migration 118](/operations/deployment-upgrades#worker-retry-and-recovery-upgrade)
-before Worker/Studio rollout.
-
-Unresolved typed unknown-write dead letters also survive routine cleanup so upstream review
-is not silently discarded. Storage retention remains an explicit operator responsibility.
-
-## Source acknowledgment and checkpoints
-
-Upgrade Worker after applying migration **119** (118 remains required). For listeners with
-`async: true`, successful callback return means durable job admission. Failed or unverified
-admission propagates to the source and never falls back to in-process Flow execution. Kafka
-commits a consumed batch only after all callbacks succeed. Later job retry, DLQ, cancellation
-or completion is independent of that acknowledgment.
-
-Tenant/fleet/source/partition watermarks suppress ordered Kafka redelivery after admission but
-before acknowledgment. The retained signed Kafka 0.1.0 plugin works with the upgraded host.
-Set a new trigger `sourceEpoch` after recreating a topic or intentionally starting new offset
-history; the default is `1`. Configured brokers, group, topic, bundle/Flow and fleet define the
-scope. Resetting Kafka offsets alone does not reset Wasl watermarks. Watermarks survive job
-cleanup; their last job ID is a historical reference and the job itself may be expired.
-
-Up to **10,000** partition scopes per tenant are retained. Existing redelivery works at the
-limit; new scopes fail admission. Review retired sources before removing state: deletion
-resets the corresponding protection. Changing broker DNS aliases may create a new namespace.
-
-Custom `WorkerPollable` targets remain an opt-in extension without built-in target discovery.
-One target per tenant/fleet/adapter alias obtains a **60-second** source lease. At most **1,000**
-jobs and their checkpoint commit together. Nonempty batches must advance the opaque checkpoint,
-and polling must be repeatable and non-destructive. Existing checkpoints are preserved and bound
-to the configured bundle/Flow/capability on first upgraded poll; verify that target before rollout.
-Changing the target requires an explicit checkpoint/binding review while pollers are stopped.
-
-Expired Worker owners cannot renew leases, update progress, record outcomes or reserve retries,
-even after waiting on a row lock. An unverified renewal stops cooperative execution. This
-fences database state; effects already dispatched to a downstream system still require its
-idempotency contract or reconciliation. Source checkpoints mark admission, not Flow steps or
-exactly-once execution. New listeners created in Studio default to `async: true`. With
-`async: false` (inline) the Worker runs the Flow in-process before the record is acknowledged. While
-the tenant's Flow capacity is full it waits up to `LISTENER_ADMISSION_WAIT_MS` (default 30 seconds)
-for a slot; if none frees, the record is not acknowledged and is delivered again. A Flow that fails
-is logged and its record acknowledged, without retry, DLQ or durable admission. Use `async: true`
-when records must not be lost to Flow failures.
-
-
-## Configure outbound Flow policies
-
-Open a saved Worker Flow on **Develop → Policies**. The diagram shows Request and Response
-attachments around outbound calls, alongside the asynchronous job lifecycle. Add a policy with **+**,
-choose an existing policy or create a compatible one, configure it in the right-side form and use
-**Save & attach**. Choose optional Policy Sets in the same view. API Flow authoring retains its
-**Settings → Outbound call policies** entry.
-
-Only supported target stages and creation types are offered. Worker Assign Message keeps JSON
-payload and response-status configuration. Use Header Transformation for header changes; API-only
-specialist policies and URL assignment are outside the Worker contract. **Request** means before an outbound HTTP/connector call;
-**Response** means after that call, not asynchronous job completion. Select all outbound calls or
-narrow the scope by alias, alias pattern or connector type. Conditions remain optional. Configure,
-detach or reorder supported attachments; the draft save boundary remains unchanged for edits made
-directly in the attachment list.
-
-**Edit attachment source** retains advanced JSON configuration. Guided edits preserve unrelated
-fields; unsupported configuration is not silently rewritten. Save, reload and reopen the same
-revision to inspect persisted values. Failed saves retain drafts and changed work requires discard
-confirmation. Sealed revisions and viewer access remain read only.
-
-Schedule creation/editing, placement, history and replay use the common right-side form. Schedule
-payload and overlap fields stay visible. A job's **Open Flow** links to its admitted revision and
-fleet; schedule links retain pinned or deployment-selected behavior. A return action restores the
-originating job/schedule context. Opening a Flow does not replay or execute it.
-
-These policies govern outbound Flow calls. Worker does not inherit API authentication or the API’s
-bundle defaults. Saving a draft does not deploy, submit a job or prove enforcement. Deploy the intended
-Worker revision and verify positive and denied calls with runtime evidence separately.
-
-## JDBC business transactions and outbox dispatch
-
-The separately qualified JDBC 0.1.2-rc.1 candidate can commit a finite prepared-statement batch,
-inbox receipt and outbox entries on one application database connection. See [the PostgreSQL Preview
-contract](/plugins/jdbc#bounded-transactions-and-inboxoutbox-candidate-preview) for explicit schema
-provisioning, bounds, supported operations and signing/install limits. A Worker schedule can run
-an ordinary dispatcher Flow using `outboxClaim`, a verified receiver operation, then `outboxAck`.
-The claim lease fences local acknowledgment; an expired claim can redeliver after a dispatcher crash.
-Use stable event IDs and a receiving transactional inbox to deduplicate business effects. Monitor
-attempts and apply an explicit poison-event and retention policy.
-
-Verified serialization/deadlock rollback may permit a whole-call retry. Other bounded transaction
-validation/rollback failures are terminal to Worker. Unknown commit/rollback or outer adapter-policy
-timeout follows the existing uncertain-write reconciliation path; it must not be treated as a
-verified rollback. A database inbox protects retained matching commands when Worker reclaims a
-job after commit but before its terminal job receipt. It is not a cached response or a general
-JavaScript step checkpoint, and it does not make HTTP plus DB plus Kafka a single transaction.
-
-## Signed webhook intake (Preview)
-
-Opt-in `POST /webhooks/{bundle}/{flow}` accepts signed JSON on the existing Worker port, using a
-Portal API key, current bundle/fleet entitlement, a typed HMAC Secret binding with an exact
-consumer grant, and a five-minute timestamp window. The server selects the active revision and stores a scoped durable admission
-receipt. Concurrent duplicates reuse one job; changed bytes conflict. Deployed integration policies
-still govern execution before external effects. This Wasl profile requires both bearer and signature
-headers; vendor-native signatures and a separate webhook editor are outside the Preview.
-See [configuration, exact signing bytes, rotation and retention limits](/api-reference/worker/jobs#signed-webhook-intake-preview).
-
-
-Signed pull upgrades refresh the Worker's Flow and control-test plugin registries and drain existing
-call leases. Owned plugin withdrawal survives restart; it does not delete locally managed installs or
-unrelated configuration. Verify an actual Worker job after convergence, and gracefully restart
-bootstrapped listeners when replacing/removing their plugin. See
-[remote plugin lifecycle](/plugins/architecture#runtime-lifecycle).
-
-For a first runnable adapter example, follow [JDBC on Worker](/tutorials/worker-jdbc).
-
-Read [Worker schedules, retries, and recovery](/operations/worker-schedules) for cron, timezone,
-overlap, cancellation, and safe DLQ replay.
-
-## Event release handoff
-
-An Event endpoint revision captures its Worker handoff target. Publishing or rolling back Event
-policies does not rewrite admitted jobs: they keep their admitted Bundle revision and existing retry,
-lease, idempotency and recovery rules. Kafka acknowledgement precedes a separate durable Worker
-admission; `fanout.status: queued` is not Flow completion. If enqueue fails after broker acceptance,
-reconcile before retrying. See [Event release configuration](/gateways/event#publish-and-deploy-revisions).

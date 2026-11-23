@@ -1,0 +1,106 @@
+---
+title: "Connect to Kafka securely"
+description: "Configure TLS and SASL connectivity to Kafka and rotate broker credentials."
+icon: "lock"
+---
+
+## Secure Kafka connectivity
+
+Broker credentials are separate from the App API key used by HTTP consumers. In Studio, open
+**Events → Clusters → Register Cluster** (or a cluster's **Edit** action). **Authentication** reveals
+only the settings for the selected protocol:
+
+- **SASL over TLS:** choose SCRAM-SHA-256/512. Under **Credentials**, select **Username and password**
+  with a Secret for the password, or select **JAAS configuration** with one complete Secret binding.
+- **TLS** or **SASL over TLS:** use **Certificates and trust** for truststore and client-keystore
+  paths/types, and Secret bindings for store/private-key passwords.
+- **Kafka client settings:** choose from the supported typed properties. They cannot
+  override broker, authentication or TLS bindings. Switching protocols removes fields that no
+  longer apply; review the complete connection before saving.
+
+Save, reopen and inspect the settings, then run the cluster's **Test** action. The probe runs from
+Studio; verify a deployed endpoint to establish runtime connectivity. Secret references must resolve
+in every consuming process, and referenced files must be mounted at the shown paths on Studio and
+each Event runtime. These controls do not provision broker credentials, files or a secret provider.
+
+A cluster scoped to one fleet always resolves its Values and Secrets in that fleet. A cluster
+registered for **All fleets** has no default fleet, so **Test** and **Discover** ask you to choose a
+configuration fleet for that run; the globally selected Studio fleet is not used. Through the API,
+send `{"fleetId": "<event-fleet>"}` to `POST /api/event-gateway/clusters/{clusterId}/test` or
+`/discover`; without it, the request returns `400` with code `CONFIGURATION_FLEET_REQUIRED`. A fleet
+that differs from a scoped cluster's own fleet returns `CONFIGURATION_FLEET_MISMATCH`. The
+**Discovery** column on **Clusters** shows the latest result; a failed run shows a fixed explanation,
+never broker or credential text.
+
+Tenant administrators use `POST /api/event-gateway/clusters` and
+`PUT /api/event-gateway/clusters/{clusterId}` with `expectedGeneration` (0 for a new cluster,
+the saved generation for an edit). SCRAM over TLS uses this reference-only connection:
+
+```json
+{
+  "clusterId": "secured-kafka", "displayName": "Secured Kafka",
+  "fleetId": "<event-fleet-id>", "providerType": "kafka", "expectedGeneration": 0,
+  "securityProtocol": "SASL_SSL", "saslMechanism": "SCRAM-SHA-512",
+  "connection": {
+    "bootstrapServers": {"config":"events.bootstrapServers"},
+    "timeoutMs": {"value":10000},
+    "saslUsername": {"value":"wasl-events"},
+    "saslPassword": {"secret":"events.password"},
+    "sslTruststoreLocation": {"value":"/etc/wasl/kafka/truststore.p12"},
+    "sslTruststoreType": {"value":"PKCS12"},
+    "sslTruststorePassword": {"secret":"events.truststorePassword"}
+  }
+}
+```
+
+Create the Values/Secrets in the executing fleet and allow the exact
+`event-cluster:secured-kafka` consumer. `SCRAM-SHA-256` is also supported. A complete
+`saslJaasConfig: {secret: name}` is an alternative to username/password; the two forms cannot be
+combined. Raw metadata credentials, `credentialRef` and direct provider references are rejected.
+Client tuning is limited to the typed `clientProperties` whitelist; it cannot replace broker,
+authentication or TLS settings.
+
+For client certificates, use `securityProtocol: "SSL"` and connection bindings for
+`sslKeystoreLocation`, `sslKeystoreType`, `sslKeystorePassword` and `sslKeyPassword`, with the
+server truststore. Broker policy determines whether client authentication is required. Certificate
+files remain operator-provisioned and must be available to every consuming runtime.
+
+Hostname verification defaults to `https`: every advertised broker address must match its
+certificate and be reachable from the client. Keep this enabled. `tlsProfileId` alone does not
+load a truststore or client certificate. Paths refer to local files mounted on **every Event node**
+and on **Studio** for connection testing and discovery. Protect private material with file and
+mount permissions. Studio probes, discovery, produce and consume share the same security fields.
+Studio success establishes connectivity from Studio; verify a deployed endpoint from each Event node.
+
+Only the supported typed `connection.clientProperties` settings are accepted. Retired
+`metadata.clientProperties` overrides are not a configuration bypass. Schema Registry credentials
+are a separate concern and do not authenticate Kafka connections.
+
+## Kafka credential rotation
+
+1. Provision replacement broker credentials or certificates and distribute references/files to each
+   consuming process. For certificate rotation, use an intentional overlap of broker trust while
+   moving clients to the new certificate. Environment-variable changes require a process restart.
+2. Quiesce new operations on the selected Event node and retain processed consumer checkpoints.
+   From the private control network, send authenticated
+   `POST /control/events/invalidate?refreshClients=true` to that node's control port (`8191` by
+   default), using its `CONTROL_AUTH_TOKEN` bearer token. This retires all pooled Event producers
+   and closes all Event consumer sessions on that node. Fresh clients recheck logical bindings and permissions.
+   A request without `refreshClients=true` only clears endpoint/authorization caches.
+3. In-flight producer borrowers may finish with their old client. Reconnect SSE/long-poll readers
+   with bounded backoff and resume from committed checkpoints; expect possible duplicates.
+   Verify produce, long-poll, SSE and a next-offset commit on the refreshed node, then repeat on
+   every affected replica. This action does not broadcast to a fleet or refresh Studio/Worker.
+4. Verify the saved binding generation from Studio separately where needed, then
+   repeat connection testing and discovery. A newly mounted same-path store is read by a new
+   probe, but an already-running probe can retain its previous material.
+5. Remove old broker credentials/trust only after replacement clients work. Prove rejection using
+   a **fresh** connection with the retired password/certificate, and prove the new credential still
+   works. An existing authenticated session is not evidence of revocation.
+
+Local qualification covers Apache Kafka 3.9.2, SCRAM-SHA-256/512 over TLS, PKCS12 client certificates,
+same-reference Vault-provider cache refresh, same-path client-keystore replacement, and old-client-CA
+trust removal followed by broker restart. The secret endpoint is a controlled KV-v2 response fixture.
+This does not establish Vault HA, cloud Kafka/IAM, GSSAPI/OAUTHBEARER, CRL/OCSP revocation, broker-side
+hot reload, zero-downtime rotation or distributed consumer failover. Qualify those with the actual
+provider and deployment topology.

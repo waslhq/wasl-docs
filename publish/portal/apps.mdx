@@ -1,0 +1,138 @@
+---
+title: "Apps, keys and credentials in the Portal"
+description: "Create and edit Apps, issue API keys and OAuth clients, and diagnose App readiness in the Developer Portal."
+icon: "key"
+---
+
+## Public REST connection setup
+
+The operator configures the selected API fleet's **public API Gateway URL** in Studio
+(`labels.apiGatewayUrl`), including HTTPS and any ingress prefix. References, on-page samples,
+downloaded SDKs, OpenAPI exports and the REST tester use this public connection descriptor.
+Samples send `X-Tenant-ID` and `X-Fleet`; preserve those routing headers through ingress.
+An internal tenant ID is not converted into a hostname. Missing or invalid configuration leaves
+connection unavailable. Explicitly configure a localhost URL only for local development.
+
+To enable the REST tester, the Portal operator must set `PORTAL_API_GATEWAY_ALLOWED_BASE_URLS`
+to the exact approved public bases, comma separated and including any path prefixes. The tester
+rejects an unapproved base before forwarding credentials and does not follow redirects or use an
+ambient proxy. `PORTAL_API_GATEWAY_BASE_URL` is not a public fallback. Verify a real call through
+the chosen ingress after setup. An API whose base is not approved says “Testing isn't available
+here” in **Try this API** and points to **Code samples** before asking the developer to sign in or
+set up an App; the operator reason is written only to the Portal log. The shipped tester pins validated DNS answers at connection time;
+operator-approved private gateways remain supported. This does not certify network isolation.
+
+## Editing an App and its product access
+
+The Portal calls an App's subscription to a Product its **product access**.
+
+**My apps → Create App** is one short form (name, optional description, slug) and lists the steps
+that follow: add product access, create a credential, test an API. A new App opens on its
+**Product access** tab.
+
+App section navigation (Overview, Product access, Credentials, Usage, and Diagnostics) updates the URL so a section
+can be bookmarked or restored after refresh. On desktop the five destinations appear in a left section rail. On narrow screens they wrap above
+the content. Product access and Credentials show a count of usable entries.
+
+On **Product access**, choose a Product under **Add product access** (and a Plan when the Product
+has several), then **Add access**, or **Request access** when the Plan needs approval. Each change is
+saved at once and the result stays on the page with the next step: **Create credential**, or
+**Return to API** (or to the AI route, MCP server or Event endpoint) when you came from one. **Compare products and plans** opens **Products** for
+this App; a Product opened that way shows **Access for** the App and returns to it.
+
+**Credentials → Add credential** needs product access that is active or awaiting approval. Until
+then the tab says **Add product access first** and links to the Product access tab. A new API key is
+shown once under **Copy your API key**; **Test an API** then opens a Product the App can call, or
+the API you came from.
+
+Plan summaries retain all published fields, including interval and period values when provided.
+Missing scope details do not mean unrestricted access. Dashboard limits without a positive
+credential-specific value refer you to the product plan rather than showing a zero allowance.
+
+
+Use **Edit App** for profile details; saving them does not touch product access. An unchanged Product keeps its subscription ID, captured terms, creation time and approval/denial state. Live Plan edits are not captured by adding or keeping access.
+
+Selecting a different available Plan on an active Product keeps the existing subscription ID and captures that Plan's terms; an approval-required Plan becomes pending. **Remove** asks for confirmation; the Product stays listed as **Revoked** with its history and is no longer offered under **Add product access**. Rejected, revoked or expired access cannot be restored from the Portal. Contact the administrator for an explicit decision.
+
+Concurrent changes are serialized per App; the later accepted selection wins. Profile and access use separate requests. An App created from a Product or an API adds that Product as it is created; if only that step fails, the App opens on **Product access** with the error so you can add it there.
+
+## Shared Portal approval and Event clients
+
+For requests with neither a named Portal on the request nor on its Product, administrators open
+**Distribution → Portals → Shared portal product requests → Load requests**. Review the App, Product
+and Plan before approving or rejecting. This queue is scoped to the selected tenant; named Portal
+requests stay under the corresponding Portal's **Product Requests**. Event approval materializes
+the Event subscription atomically with the Product approval.
+
+Event resources identify **API Key** authentication. On an Event endpoint's
+**Connect to this endpoint** panel, choose its deployed fleet, an owned approved Event subscription
+and an operation. The App context from Product detail selects its matching subscription when
+available. The ID is not an API-key secret; a valid key for that App is still required. Generate
+`payload.json` from the attached contract before running Produce. An acknowledgement timeout has
+an unknown delivery outcome, so reconcile before retrying.
+
+## API keys
+
+Portal-generated API keys are App credentials. Send them in `x-api-key` unless the published policy
+explicitly selects another header. Query parameters are discouraged and disabled by the default API
+key policy. A key identifier shown in Portal is not the secret value.
+
+## OAuth client credentials
+
+The Portal also hosts the `wasl_internal` authorization server for configured OAuth flows. Operators
+must set production key encryption and base URL controls before relying on it. Consumers use the
+issued bearer with the target gateway; they do not call internal control ports.
+
+```bash
+OAUTH_TOKEN="<portal-issued-access-token>"
+curl -sS "http://<tenant-slug>.<fleet-slug>.localhost:8090/<api-path>" \
+  -H "Authorization: Bearer ${OAUTH_TOKEN}"
+```
+
+## Creating Apps and credentials
+
+**My apps → Create App** starts with the required application slug. Display name, callback URL,
+and description are optional. Choose products in the optional second section, or add them later;
+use **Create App** below the form to finish. Missing required fields show feedback beside the input.
+Cancel restores existing settings and product selections. Leaving a changed form asks whether to
+discard the draft. If the App is created but product access fails to save, the existing App stays open
+for an access retry; do not create a second App. Product activation waits for the App access check
+to succeed, with an explicit retry when that check fails.
+
+Open an App’s **Credentials → Add credential** to choose an API key or OAuth client, name it, and
+set its expiry. OAuth clients also expose access-token lifetime (1–86400 whole seconds). The submit button names the selected
+credential type; approval-gated portals instead offer **Request approval**. Save errors keep the form
+values visible for correction. When a credential is issued, copy and securely store its values, then
+acknowledge storage before finishing. Leaving an unacknowledged issued credential asks for confirmation. Approval requests do not immediately issue a credential.
+
+## App readiness and request diagnostics
+
+**My apps → App → Overview → Access and testing** checks saved active product access, an active unexpired credential,
+and whether an HTTP 2xx response was recorded in the last 30 days. Each check has its own action.
+Use **Refresh checks** after an access decision or a test call. Pending access is not active access;
+loading shows **Checking** and failed reads show **Unknown**. **Access active** describes current
+subscriptions, **Available** describes active unexpired credentials, and **Observed** describes
+historical HTTP 2xx evidence in the last 30 days. A disabled App can still have an observed historical
+response. No check is a combined “Ready” guarantee. An available credential must still match the API's authentication scheme. One active subscription does not grant every API.
+
+**Diagnostics** shows the latest 50 recorded App outcomes in the last 30 days. Enter an exact
+request/correlation ID to find matching records. The ID can be copied from your client's gateway
+response headers; it may match multiple calls when a client reused it. Older rows and other runtime
+writers may show **Not recorded**. Suggested checks explain what to inspect for an HTTP status;
+they do not establish the actual failure cause. A 403 alone does not prove credentials were accepted.
+
+You must be signed in as the App owner. Results are scoped to your tenant and App and, in a managed
+portal, to that portal. The shared tenant portal includes the owner's App outcomes across its portals.
+The view excludes paths, bodies, headers, credential IDs/values, internal traces and stack traces.
+Only method, timestamp, status, latency and correlation ID are presented.
+
+These are best-effort outcome records. Requests rejected before App identification, recording
+failures, retention and uninstrumented runtime paths can leave gaps. **No matching recorded
+requests** does not prove no calls occurred, and an HTTP success does not verify business completion.
+The historical response check covers the full scoped 30-day window independently of the search.
+
+Operators must explicitly apply migration **116** before upgrading Portal and API Gateway, after
+earlier required fragments. It adds a nullable correlation-ID field and App lookup indexes. API
+Gateway records validated correlation IDs for new identified consumer outcomes; historical rows
+are not backfilled. Plan index creation for a maintenance window on large usage stores. Rollback
+retains recorded evidence and additive indexes. Other runtimes retain their current recording behavior.

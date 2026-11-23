@@ -1,0 +1,109 @@
+---
+title: "Test and monitor Worker jobs in Studio"
+description: "Test a Worker Flow, monitor jobs and review unknown writes in Studio."
+icon: "magnifying-glass"
+---
+
+Open the Flow from its Worker bundle, use the durable Worker tester, and deploy from the bundle header. Inspect a fresh deployed-path job's admitted revision and terminal result separately from a pinned Draft test. No first-use walkthrough or setup-completion checklist is required.
+
+Canvas Configuration picks use the chosen test fleet; a deployed Worker job resolves those same logical names in its admitted execution tenant/fleet. The plan retains references rather than test values. This does not change durable job admission, retries or uncertain-write recovery. See [Canvas Configuration values](/build/flow-canvas/inputs#configuration-values).
+
+## Test from Studio
+
+Open the saved Flow in a Worker bundle and choose its **Test** tab. JavaScript and Canvas Flows use
+the same tester. The durable tester offers two explicit modes:
+
+- **Operator test · saved revision** uses Studio RBAC and pins the selected saved revision.
+  Save or discard source edits first. Configure targets, connectors and secrets in the selected fleet.
+- **Deployed request · App API key** sends a real public `POST /jobs` to the selected fleet, without
+  pinning the draft revision. It requires an existing App key in the selected tenant, an active
+  deployment and REST Product bundle/fleet access. Status polling uses the public API with that
+  key; it never falls back to operator admission or inspection.
+
+Choose an online Worker fleet and enter a JSON object in **Job payload**. In deployed mode, expand
+**Request options** for an optional idempotency key, maximum failed attempts and shared extra retry
+allowance. A repeat idempotency key identifies the same logical request only within its documented
+principal/fleet/target scope; changed request content can conflict. **Expected result** optionally
+checks a terminal state and an exact JSON result. Admission is not completion: retain the returned
+job ID, follow its status and inspect its actual admitted revision and result. The deployment
+revision shown beside the request is a pre-dispatch snapshot, not proof that an upstream operation succeeded.
+
+An administrator opens **Management → Fleets & runtimes → Worker fleet → Overview → Worker URL** to save the trusted public origin (no path/query). This uses `labels.workerGatewayUrl` for configuration-as-code.
+The default allowed hostname is `<tenant-slug>.<fleet-slug>.localhost`. Other destinations require
+an exact host in Studio's `WASL_STUDIO_WORKER_TEST_ALLOWED_HOSTS`; this does not accept browser-supplied
+URLs. `WASL_STUDIO_WORKER_TEST_ALLOW_LOCALHOST=true` enables the explicit local URL resolver on port
+8093 when a fleet URL is absent. Both settings default off/empty. Edge TLS remains the deployment
+transport boundary. Requests do not follow redirects or use ambient JVM proxies.
+
+Readiness uses the tenant-visible native Worker queue heartbeat. Management-agent health and applied-state reporting are separate signals; a heartbeat or deployment snapshot is not proof of execution.
+
+Deployed expected-result checks evaluate the actual public response before display redaction; only pass/fail messages are returned for checks. The inline preview is bounded. A larger preview retains job identity/status and explains how to inspect the full operator-visible job. Expected JSON is limited to 16 KiB.
+
+The App key stays in memory and is excluded from retained test state. Enter it again after closing and reopening the test panel
+or changing resource scope to follow a public job. Inspection masks the provided key and common secret
+fields and is bounded; no claim is made that every possible business secret can be recognized.
+A status lookup failure preserves the latest known state. Uncertain admission blocks another
+submission, including after reopening the panel, until you inspect inventory and explicitly allow a new request. A verified setup failure before dispatch says that no public request was sent; transport failures include a safe diagnostic reference. No resubmission happens
+from **Refresh**, reopening a panel or checking an expected result.
+
+**Open trace** carries job context and returns to the same job. Correct a failure's cause before
+replay; replay repeats the entire Flow. Neither mode verifies cron, listener admission, HA or
+exactly-once external writes. See [test and recovery steps](/build/testing-debugging/flows#test-a-worker-flow).
+
+## Monitor jobs in Studio
+
+**Management → Worker operations** keeps Jobs, Dead Letter Queue and Runtimes together. Without a Worker
+fleet the page shows **Create Worker fleet**, which opens the fleet wizard with the Worker type selected
+(users without write access are sent to Fleets & runtimes); the fleet selector and tabs appear once one
+exists. Select a Worker fleet
+or **All visible Worker fleets**; the URL retains that scope across tabs and trace return.
+Use **Runtimes** to compare fleet, status, and last heartbeat. Select a runtime name to inspect
+capabilities, concurrency, uptime, and process counters. Use **Jobs** or **Dead Letter Queue** for
+execution and recovery evidence. Historical success does not establish current health.
+
+**Schedules** in the Worker header opens schedule design with the selected fleet; **Monitor jobs**
+returns to monitoring. A schedule's **View job history** action opens its most recent 20 retained
+jobs with status and links to the job inspector. Missing retained history does not establish that a
+schedule never fired. See [schedule history](/operations/worker-schedules).
+
+The dead-letter table focuses on Job, Recovery, Last error and Dead-lettered. Open the job to
+inspect target/source, failures and technical evidence. **Reconcile first** marks an unknown
+upstream write outcome; **Replacement created** links to the new job. **Review failure** is a prompt
+to investigate, not permission to replay. Unknown outcomes and originals with replacements remain
+excluded from bulk replay. Error inspection and review/replay remain available in row actions.
+
+Jobs and dead letters search retained database history. Open the **Search options** icon inside
+the search field for source, exact bundle and creation-time range; Jobs also includes status and
+exact-ID lookup. A small count indicates active filters. **Reset** clears those filters, including
+job status, while preserving the main search. The job table shows Fleet in the all-fleets view; a scoped job retains its fleet in the inspector. **Load older jobs** continues from a
+stable cursor; retention can remove settled records. **Open job** supports exact-ID lookup.
+Live refresh preserves the open inspector; opening older history pauses inventory replacement.
+The queue snapshot is tenant/fleet-scoped database evidence, separate from per-process runtime
+counters. Waiting retry is included in queued; oldest queued age includes future scheduled work.
+Expand **Queue details** for oldest queued age, sample time and retention definitions. Refresh time
+stays visible; failed reads do not become zero-count health claims. Bulk replay appears after selecting
+jobs, and still requires review before execution.
+
+The inspector puts outcome, target, friendly fleet/source, duration and result before optional
+**Execution and recovery details**. Every replay uses a review of target/revision, retry settings and
+whole-Flow effects. Bulk results retain per-job errors and replacement links. Unknown writes still
+require individual reconciliation and remain excluded from bulk replay.
+
+## Review unknown writes in Studio
+
+Dead-lettered jobs with persisted unknown write outcomes offer **Review and replay** in Jobs and
+Dead Letter Queue. Cancelled jobs retain uncertainty evidence but are not eligible for that action.
+Verify either that the operation was not applied or that upstream deduplication protects replay,
+then provide a non-secret evidence reference. Wasl records your assertion, not its truth.
+Completed upstream work should be retained as evidence without replay. Unknown jobs cannot be
+selected for bulk replay; ordinary dead letters keep the existing replay action.
+
+Replay records the acting principal/reference and inserts a fresh replacement in the same
+transaction as the original link. The original failure remains visible. Job detail shows the
+recorded decision. Persisted uncertainty also prevents a crash-reclaimed job from automatically
+redispatching its Flow. A crash before that evidence is persisted retains the at-least-once
+boundary. Apply [migration 118](/operations/deployment-upgrades/platform#worker-retry-and-recovery-upgrade)
+before Worker/Studio rollout.
+
+Unresolved typed unknown-write dead letters also survive routine cleanup so upstream review
+is not silently discarded. Storage retention remains an explicit operator responsibility.

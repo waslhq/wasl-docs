@@ -21,17 +21,16 @@ recent activity and configuration context. Status colors, stale/missing evidence
 between management-agent health and Worker queue heartbeats remain visible. Saving a Gateway/Worker
 URL is configuration; it does not verify a governed consumer request.
 
-## Revoke a runtime enrollment
+## In this section
 
-An administrator opens the fleet's **Runtimes** tab and chooses **Revoke enrollment**.
-Confirming revokes every credential held by that runtime and marks its registration revoked,
-including access through other fleets. Registration and history remain visible, and the action
-records `RUNTIME_REVOKE` audit evidence. This is a credential cutoff, not credential rotation.
-
-Stop or isolate the runtime process separately: revocation cuts off control-plane authentication;
-it does not stop its public traffic or erase cached data. **Remove** changes fleet membership only
-and does not revoke credentials. The previous placeholder Drain action is no longer shown in this
-tab; supported Worker recovery and drain operations remain separate.
+<CardGroup cols={2}>
+  <Card title="Register and revoke runtimes" icon="server" href="/operations/fleets/runtimes">
+    Runtime registration and enrollment revocation.
+  </Card>
+  <Card title="Fleet dependencies and placements" icon="sliders" href="/operations/fleets/configuration">
+    Dependencies, AI placements and policy hooks.
+  </Card>
+</CardGroup>
 
 ## What a registered gateway serves
 
@@ -121,167 +120,6 @@ curl --fail-with-body -b "${STUDIO_COOKIE_JAR}" "${STUDIO_URL}/api/fleets/${FLEE
 
 Keep cookie files private. Management sessions differ from consumer App keys; `x-api-key` is not a
 replacement for an authorized Studio management session.
-
-## Register a runtime
-
-In the fleet's **Runtimes** tab, choose **Register runtime** and select the supported launch platform.
-The generated instructions provide the control-plane URL, runtime type, fleet placement, and a
-fresh enrollment token. Use the runtime image/package appropriate for your installed Wasl version.
-
-The generated registration-snippet endpoint is:
-
-```bash
-curl --fail-with-body -b "${STUDIO_COOKIE_JAR}" \
-  "${STUDIO_URL}/api/fleets/${FLEET_ID}/runtimes/registration-snippet?platform=docker&ttlMinutes=30"
-```
-
-<Warning>
-This request issues a fresh enrollment token. Its response and generated command contain a secret.
-Generate it only when registering a runtime, keep it out of logs/commits/screenshots, and hand it
-to the intended process through your private deployment configuration.
-</Warning>
-
-The runtime claims the token and obtains its runtime credential. Enrollment tokens expire and are
-single-use; runtime credentials authenticate subsequent heartbeat and desired-state communication.
-Use the generated workflow rather than inventing a manual registration record and assuming it
-establishes runtime connectivity.
-
-For remote/container runtimes, the advertised control-plane URL must be reachable from that runtime.
-`localhost:9090` inside a container points to the container itself. Configure the control-plane
-public URL to an approved reachable address and follow the deployment's authenticated/TLS boundary.
-
-Verify the new member appears with the expected runtime ID/type, version, and declared capabilities.
-Registration establishes identity and placement; readiness and workload application are separate checks.
-
-### Verify pull distribution
-
-For runtimes with separate disks, set `WASL_DEFAULT_DISTRIBUTION_MODE=pull` on Studio, configure
-artifact signing, and pin the runtime trust anchor with `WASL_ARTIFACT_SIGNATURE_REQUIRED=true`.
-Use a verified HTTPS Studio URL for enrollment, heartbeats and artifact downloads. Configure the
-Studio canonical public origin to the operator's HTTPS URL. Keep runtime control listeners private.
-The current DB-required profile still needs data-plane database access and shared Redis for clustered
-enforcement; separate disks do not establish a database-independent runtime.
-
-Artifact digests identify content. They do not grant download access. Each download checks current
-runtime placement/capability eligibility and desired deployments. Installed tenant/global plugins
-are available only for tenants with eligible bundle deployments. Foreign, unplaced, superseded or
-undeployed bundle content returns a generic unavailable response even when its digest is known.
-Revoked credentials cannot fetch desired state or artifacts. After a successful authoritative
-read, withdrawn Gateway placements remove only that tenant/fleet/bundle's serving routes.
-Revision files remain available for pinned work and rollback. Failed reads and malformed deployment
-records retain cached state; removal is reconciled, not an immediate ingress kill switch.
-
-Start a disposable runtime with an empty bundle/plugin tree, deploy through an authorized Studio
-session, and verify the fleet hostname, real API request and Worker job. Check required signatures,
-connector configuration and publisher trust on the destination. Gateway Applied requires verified
-activation. Worker Applied requires verified artifact bytes, parse-only script/policy validation
-and loaded Flow definitions. It does not prove job completion or listener/scheduler health; verify
-a real job separately. Older Workers without revision confirmation remain pending. An outage may
-preserve cached serving state.
-Credential revocation is a control-plane access fence: remove the instance from ingress or stop it
-when serving must end immediately.
-
-Signed pull also qualifies plugin upgrade/downgrade and owned removal on API Gateway/Worker Flow
-calls and control tests. A private scoped ownership receipt protects unrelated installations and
-fences interrupted removal across restart. Pre-existing stores without receipts are preserved;
-provision an empty dedicated remote store or explicitly reseed after draining. Offline, malformed or
-incomplete inventory reads cannot authorize removal. Verify real operations after each native
-60-second poll, and coordinate graceful restart of bootstrapped source listeners. See
-[plugin lifecycle](/plugins/architecture#runtime-lifecycle).
-
-The local qualification uses two Gateway JVMs, a Worker and TLS Nginx with isolated PostgreSQL/Redis
-and pinned JDBC candidate 0.1.2-rc.1. Fixture TLS/transport keys, shared local dependencies and
-single-host execution do not qualify a customer perimeter, Kubernetes or multi-host deployment.
-Repeat the failure/recovery matrix on the intended production topology.
-
-
-### Place an already registered runtime
-
-When an existing authorized runtime must join a compatible fleet:
-
-```bash
-RUNTIME_ID='<existing-runtime-id>'
-curl --fail-with-body -b "${STUDIO_COOKIE_JAR}" \
-  "${STUDIO_URL}/api/fleets/${FLEET_ID}/members" \
-  -H 'content-type: application/json' \
-  --data "{\"runtimeId\":\"${RUNTIME_ID}\",\"status\":\"active\"}"
-```
-
-Verify the type and tenant scope before placing it. Fleet membership is control-plane placement;
-it does not create an ingress, configure DNS, open a firewall, or start a process.
-
-## Configure dependencies for the executing fleet
-
-| Dependency | Configure | Verify |
-|---|---|---|
-| HTTP backend | Fleet target server plus logical bundle target | Real named target call, credentials, TLS, and egress. |
-| JDBC/Kafka/Redis | Installed plugin and fleet-specific named connections | Plugin health followed by a real allowed operation. |
-| Configuration | Typed fleet Values/Secrets with exact consumer grants | Current generation applied and a real operation by each serving process. |
-| Identity Provider | Tenant provider plus required fleet/runtime configuration | Issuer/audience/scopes and actual auth-policy request. |
-| Native TLS/mTLS | Required trust/certificate references | Valid and invalid certificate cases from the intended transport boundary. |
-| Gateway shared state | Redis and clustering configuration | All replicas share the intended state and fail as documented during outage. |
-
-Use the Workbench's **Target Servers** and **Adapters** tabs and its shared **Configuration** link.
-Identity Providers retain their Security workspace. Avoid placing passwords in Flow source or
-copying development connection values into production.
-
-When entering Target Server configuration from a Bundle's **Configure server** action, the
-workbench opens the selected server and shows **Back to Bundle** in the server drawer as well as the fleet header. That link restores the Bundle,
-revision, resource and Target endpoint. Unsaved fleet edits still require save or discard.
-
-For JDBC, configure `ordersDb` in both sandbox and production with their appropriate endpoints and
-accounts. The [same script](/plugins/jdbc#query-rows-with-bound-parameters) still references
-`connection:'ordersDb'`. For HTTP calls, the script keeps `crm-target` while each fleet resolves the
-appropriate target server. For Kafka, confirm the permitted topic and connection security in the
-new fleet before promotion.
-
-### Set the API Gateway URL for consumer testing
-
-In an API fleet's **Configuration** tab, set **API Gateway URL** to the tenant/fleet data-plane
-ingress reachable from Studio, with an explicit port. This is saved as `labels.apiGatewayUrl`.
-Use HTTPS for non-local ingress and have the operator approve its host on Studio. A registered
-runtime's control URL serves management traffic; it does not replace this consumer URL.
-
-Verify membership, heartbeat, deployed revision, publication, and App subscription separately.
-Follow [call the deployed API](/build/testing-debugging#call-the-deployed-api) for a complete
-consumer request check.
-
-### Event placement and Gateway URL
-
-Event inventory cards show **Endpoint placements** and **Last placement** from the native Event
-placement store; the table's **Placements** column uses the same count. Tenant-scoped inventory
-counts only that tenant's endpoints, including on a platform-shared fleet. Super admins see the
-aggregate across visible tenants. Removing a placement updates its count and latest remaining
-placement time. Event placements now include the desired endpoint revision; they do not create applied-runtime receipts or certify revision drift.
-
-Event fleet Overview and Deployments read the native Event endpoint placements. These rows show
-the desired immutable revision pin, not per-runtime receipts or a successful broker operation. Use the
-endpoint’s Deployments form to deploy the same revision to another fleet or select an earlier revision
-for rollback. Every active, non-revoked Event member must report fresh release support; offline readers
-require upgrade or explicit revocation. **Open Events** leads to
-Event authoring; use the endpoint **Test & evidence** action to check serving behavior.
-
-An administrator saves **Event Gateway URL** on the Event fleet's **Overview**. The setting is
-`labels.eventGatewayUrl`; existing unrelated labels are retained. For local testing use
-`http://<tenant-slug>.<fleet-slug>.localhost:8091`. Studio still checks trusted hosts, and custom
-hosts require an explicit operator allowance. The field does not weaken that validation.
-Generated client examples use this address with tenant/fleet routing headers.
-
-### Set the MCP Gateway URL
-
-In an MCP fleet's **Overview**, set **MCP Gateway URL** to the consumer-facing base URL reachable
-from Studio. It is saved as `labels.mcpGatewayUrl` and can include an ingress base path. Keep the
-internal control port private. A recent heartbeat proves a non-revoked member is alive; it does
-not supply the ingress URL. Studio distinguishes missing endpoint configuration from absent runtime
-capacity. Verify a governed request after configuring the URL.
-
-### Configuration values and secrets
-
-Open the fleet's **Configuration** link to **Management → Configuration** with that fleet selected.
-Create typed non-sensitive Values and write-only Secrets, then bind logical names in supported
-component fields. The retired fleet Variables editor/API does not populate Flow settings.
-`flow.config.get(name)` reads non-sensitive values; credentials stay inside supported host operations.
-See [binding grammar, permissions, rotation and the candidate cutover limits](/security/secrets).
 
 ## Deploy and verify a revision
 
@@ -382,35 +220,3 @@ state. Review those dependencies explicitly rather than treating deletion as a r
 
 Use [deployment lifecycle](/build/deployments), [adapter connection guides](/plugins/adapters),
 [clustering](/operations/clustering), and [runtime upgrade procedures](/operations/deployment-upgrades).
-
-## AI route placements
-
-An AI Gateway fleet's **Overview** and **Applied state** show AI route release intent and revision
-from the AI deployment store. A **Desired** row is not a per-runtime application receipt. Healthy
-runtime capacity also does not prove the selected route serves traffic. Open the AI route and run
-a deployed consumer test to verify the serving revision and request outcome. Empty AI fleets link
-to **AI Routes** for authoring.
-
-## External configuration capacity
-
-Configuration provider admission is process-local, with a separate tenant allowance inside each
-process's ceiling. More replicas increase potential provider concurrency and quota use. Calibrate
-`WASL_CONFIGURATION_EXTERNAL_MAX_CONCURRENT`, `WASL_CONFIGURATION_EXTERNAL_MAX_PER_TENANT` and
-`WASL_CONFIGURATION_EXTERNAL_TIMEOUT_MS` using measured load, vendor quotas and rollout bursts.
-Monitor `wasl_configuration_external_*` on each process. See [external lookup operations](/security/secrets#scaling-and-operating-external-lookups)
-for defaults, draining behavior, metadata projection and qualification limits.
-
-## API policy hooks and shared deployments
-
-**Design → Policy Sets** independently deploys immutable versions to tenant-owned API fleets.
-On a fleet's **Policy hooks** page, select **Deployed version** to follow that set's fleet deployment,
-or **Pinned version** to retain an exact snapshot. The four positions are Before Proxy, Before Target,
-After Target and After Proxy. Administrators use **Review changes → Apply hooks**; Bundle policies
-cannot detach these controls. Hook history restores configuration, while Policy Set deployment history
-records shared version changes. A restored deployed binding follows the set's current fleet version.
-
-Apply migrations 129–131 explicitly. Dynamic calls and hooks require DB-backed eligible API Gateway
-readers and buffered native consumers; legacy/Flow JS/streaming placements block non-empty hooks.
-Incompatible/missing dependencies and reader evidence block changes. Reader observation is separate
-from execution proof; idle readers may await requests. Use actual requests and Observability traces.
-See [Policy Sets and hooks](/policies/shared-policies) for review fencing, rollback and support boundaries.

@@ -8,6 +8,14 @@ Use the `wasl-jdbc` plugin for relational queries and updates. This walkthrough 
 `GET /adapter-demo/orders` and `POST /adapter-demo/order-status`. The scripts use one named
 connection, `ordersDb`, whose endpoint and credentials are configured separately in each fleet.
 
+## In this section
+
+<CardGroup cols={2}>
+  <Card title="JDBC transactions and outbox" icon="database" href="/plugins/jdbc/transactions">
+    Bounded transactions and inbox/outbox (candidate Preview).
+  </Card>
+</CardGroup>
+
 ## Before you begin
 
 You need an editable bundle revision, permission to configure the plugin, and a reachable test
@@ -29,7 +37,7 @@ ordered parameters. **Open SQL editor → Quick test** runs the current SQL and 
 parameter values from Studio without saving or running the rest of the Flow. Updates affect real
 data; no automatic rollback or retry is added. This is distinct from the administrator's connection
 health check. Results appear below the statement in a horizontally scrolling **Table** or **JSON**
-view. Open long or structured cells to inspect their values in a read-only popup. See [SQL quick tests](/build/flow-canvas#quickly-test-jdbc-sql) for sample, display and
+view. Open long or structured cells to inspect their values in a read-only popup. See [SQL quick tests](/build/flow-canvas/connectors#quickly-test-jdbc-sql) for sample, display and
 execution boundaries. Continue to verify the deployed Gateway or Worker separately.
 
 ## Configure the connection
@@ -279,157 +287,6 @@ your database's normal change procedure.
 
 Publish an event with [Kafka](/plugins/kafka), add a [Redis cache](/plugins/redis), or combine the
 operations using [Flow adapter recipes](/build/flow-js-adapters).
-
-
-## Bounded transactions and inbox/outbox (candidate Preview)
-
-The locally qualified **0.1.2-rc.1 JDBC candidate** adds PostgreSQL 17+ transactions. The signed
-Marketplace **0.1.0** release supports the query/update recipes above; upgrading Wasl alone does
-not add these candidate operations to that installed archive. Promote the separately versioned
-candidate through your approved install workflow before using it outside a test fixture. The
-production-signed archive is available through the separate `connectors-jdbc-v0.1.2-rc.1` prerelease
-in your trusted distribution channel; verify its publisher signature and full content inventory.
-
-One `adapters.invoke` call uses one exact named connection and commits all steps together:
-
-```javascript
-const result = adapters.invoke('wasl-jdbc', {
-  operation: 'transaction',
-  connection: 'ordersDb',
-  timeoutMs: 5000,
-  isolation: 'read_committed',
-  steps: [
-    {operation: 'update',
-     sql: 'UPDATE wasl_doc_orders SET status = ? WHERE id = ?',
-     params: ['SHIPPED', 101], expectedUpdated: 1},
-    {operation: 'query',
-     sql: 'SELECT id, status FROM wasl_doc_orders WHERE id = ?',
-     params: [101]}
-  ]
-}).attributes;
-response.json(result);
-```
-
-`results` follows step order with `{updated}` or `{rows,rowCount}`. A count mismatch or failed
-statement rolls back the whole call. Ordinary separate `query`/`update` calls keep their separate
-transaction boundaries. No connection handle or JavaScript callback escapes the operation.
-
-| Bound | Supported value |
-|---|---|
-| Transaction deadline after connection acquisition | `timeoutMs`: 1–30000 ms; default 5000. Pool opening/borrowing retains its own configured waits. |
-| Steps | 1–50 prepared SELECT queries or INSERT/UPDATE/DELETE updates. |
-| SQL and parameters | At most 16384 characters and 256 scalar parameters per step; no semicolons, comments, dollar quoting, CTEs, DDL, CALL, nested transactions or session control. |
-| Input commands / output column data | 1 MiB each; at most 1000 returned rows across the call. |
-| Isolation | `read_committed` (default), `repeatable_read`, `serializable`. |
-
-PostgreSQL transaction/statement/lock/idle timeouts and the qualified JDBC network deadline bound
-work on the leased connection. Keep SQL functions free of external/nontransactional side effects
-when relying on atomic business writes, and restrict the database principal. This API is not a SQL
-security sandbox. PostgreSQL 17.10 with the candidate's qualified driver is the local tested profile;
-other JDBC drivers and production deployment configurations require separate evidence.
-The local candidate profile also exercised PostgreSQL 17.10 with PGJDBC 42.7.12 over verified TLS,
-two hosts selected with `targetServerType=primary`, synchronous `remote_apply` replication and manual
-standby promotion. Replicated inbox/outbox receipts and recovery through the same adapter passed.
-That controlled test passed first with an isolated test publisher and then with the exact
-production-signed candidate. It does not provide automatic HA, failback or a guarantee for every
-database topology. The separately published, production-signed candidate remains Preview.
-
-### Provision application messaging tables
-
-Inbox/outbox state belongs in the **same application database** as the business mutation. The
-operator must create a dedicated schema and apply the candidate's `sql/001_inbox_outbox.sql` with
-that schema on `search_path`. The file is included in the candidate JAR under `sql/` and maintained
-in the source plugin's `sql/` directory. No Wasl platform migration or automatic table creation
-performs this step. Review table privileges and apply the script with SQL error handling enabled.
-Then add these fields to the selected connection:
-
-```json
-{
-  "transactionSchema": "integration_messages",
-  "transactionNamespace": "orders-v1"
-}
-```
-
-Use a schema identifier containing lowercase letters, digits and underscores, beginning with a
-letter (maximum 63 characters). Keep the namespace stable. Wasl combines it and the exact connection
-name with the trusted tenant, fleet slug and bundle to scope receipts and events. Caller-supplied
-message attributes cannot select another scope. A renamed namespace/connection/fleet/bundle creates
-a new scope; moving the database endpoint or messaging schema requires an explicit state migration.
-
-### Commit a business write with a receipt and an event
-
-```javascript
-const orderId = Number(input.orderId);
-const result = adapters.invoke('wasl-jdbc', {
-  operation: 'transaction', connection: 'ordersDb', timeoutMs: 5000,
-  inbox: {key: 'ship-order-' + orderId},
-  steps: [{operation: 'update',
-    sql: 'UPDATE wasl_doc_orders SET status = ? WHERE id = ?',
-    params: ['SHIPPED', orderId], expectedUpdated: 1}],
-  outbox: [{id: 'order-shipped-' + orderId, destination: 'order-events',
-    payload: JSON.stringify({orderId, status: 'SHIPPED'})}]
-}).attributes;
-response.json(result);
-```
-
-Validate input and authorization before constructing the command. Include the correct business or
-principal identity in the key for your workload. Inbox admission, business changes and events commit
-atomically. A repeated key with identical canonical commands returns `duplicate:true` and empty
-`results`/`outboxIds`; a changed command conflicts. SQL text and step order matter. Duplicate admission
-is not a cached business response; read current state separately when needed. Stable event IDs are
-required. Reusing an event ID without a retained inbox receipt rejects the whole transaction.
-
-Each scope is capped at 100000 retained inbox receipts and separately 100000 outbox records,
-including delivered ones. New entries fail at capacity; known inbox duplicates remain available.
-There is no automatic deletion. Archive/remove only under your declared redelivery window: deleting
-a receipt removes deduplication protection. Missing tables fail the call.
-
-### Deliver using an existing Worker Flow
-
-Run a dispatcher through your existing Worker schedule or job. Claim one destination:
-
-```javascript
-const claim = adapters.invoke('wasl-jdbc', {
-  operation: 'outboxClaim', connection: 'ordersDb', destination: 'order-events',
-  limit: 10, leaseSeconds: 60
-}).attributes;
-```
-
-`events` contains `event_id`, `destination`, `payload`, `attempts` and `lease_expires_at`; `leaseId`
-is the current token. Limits are 1–100 records and 1–300 seconds. Large payloads may require a
-smaller batch to fit the result byte bound. Parallel dispatchers skip locked records. Deliver the
-payload under the receiver's proven stable-event-ID contract, then acknowledge each successful
-receiver response:
-
-```javascript
-const receipt = adapters.invoke('wasl-jdbc', {
-  operation: 'outboxAck', connection: 'ordersDb',
-  eventId: event.event_id, leaseId: claim.leaseId
-}).attributes;
-```
-
-`acknowledged:false` means the record/token/state/expiry no longer permits that acknowledgment.
-Expired claims can redeliver; delivered records remain retained and cannot be claimed again.
-A receiver should commit its own inbox receipt and business write together. If delivery succeeds
-but the dispatcher dies before acknowledgment, that receiving inbox suppresses the repeated effect.
-Wasl does not create a hidden dispatcher or impose an automatic poison-event cutoff; inspect attempts
-and manage your dispatcher/reconciliation policy.
-
-### Handle rollback and uncertainty
-
-Unverified cleanup never restores auto-commit or returns an unfinished transaction to the pool.
-No automatic retry happens inside a transaction. A verified rollback after serialization/deadlock
-can be eligible for a whole-call retry; other transaction validation/rollback errors are terminal to
-Worker. `blocks.retry` remains an explicit author choice for known failures and shares the existing
-retry budget. An unverified COMMIT/rollback reply or an outer circuit-policy timeout produces
-`EXTERNAL_WRITE_OUTCOME_UNKNOWN`: inline retry stops and an uncaught Worker error requires
-[reconciliation](/gateways/worker#recover-an-unknown-http-write).
-
-Do not treat a network timeout as proof of rollback. Retained inbox receipts can protect replay after
-a confirmed commit followed by a JVM crash. Catching the failure or failing later in a flow still
-requires deliberate recovery design. A local outbox lease fences acknowledgment, not an HTTP request
-already sent. HTTP, JDBC and Kafka do not share a distributed ACID transaction; receivers without
-verified deduplication retain at-least-once side-effect risk.
 
 ## Rotation and outage checks
 
