@@ -1,0 +1,102 @@
+---
+title: "Retries, failures and events"
+description: "Retries and circuit breakers, combined retry limits, failure modes, policy context and WebSocket events."
+icon: "rotate"
+---
+
+## Retry and circuit breakers
+
+`blocks.retry({attempts, delayMs}, fn)` makes a bounded number of attempts for thrown failures.
+It immediately propagates typed unknown HTTP write outcomes, explicit terminal Worker signals,
+and execution interruption/cancellation. Permanent declarative REST/GraphQL/SOAP validation/configuration errors also stop retry. Other thrown failures retain the existing retry behavior;
+it does not supply a general business or connector-aware classifier. A returned HTTP `500` is not an exception until your
+code turns it into one. Restrict it to operations where all retried outcomes are safe and classified.
+
+A script-level circuit breaker can wrap a dependency:
+
+```javascript
+const upstream = blocks.circuitBreaker('crm-read', {
+  failureThreshold: 3,
+  resetMs: 60000
+}, () => {
+  const result = http.get('crm-target', {path: '/health'});
+  return http.expectSuccess(result);
+});
+response.json({upstream: upstream.body});
+```
+
+The script circuit is process-local and named; use names that avoid unintended sharing between
+unrelated integrations. It counts thrown failures, so the success check matters. It is distinct
+from attached circuit policies and a plugin's own breaker. Review total retry attempts and timeout
+budgets across every layer. Never retry non-idempotent writes solely because they timed out.
+
+`blocks.auth` checks a configured request header and optional expected literal; it does not replace
+Portal App validation, OAuth/JWT verification, or Product/Plan enforcement. Use
+[authentication policies](/policies/authentication) for those controls.
+
+## Bound combined retries
+
+`blocks.retry`, managed Canvas tasks and parallel branches share one automatic retry allowance,
+default 20 extra executions. Worker persists this allowance across additional whole-Flow attempts;
+a public job submission may lower it with `retryBudget.maxRetries` (0–20). Initial callbacks/job
+runs are free. Exhaustion stops before another automatic execution. Ordinary calls and guest loops
+are outside this count; external writes still need their own verified idempotency/reconciliation
+contract. See [shared retry admission](/reference/flow/blocks#shared-automatic-retry-allowance).
+
+## Failure modes
+
+When an ordinary Flow test includes a bundle script location, its source shortcut opens
+that file and selects the reported line and column. Unavailable coordinates are omitted
+or bounded to the loaded file. Editor checks and runtime failures remain separate evidence;
+correct and save the script before a fresh test. **Cmd/Ctrl+S** saves an edited script in
+the focused Flow pane when your role can edit the selected Draft. Viewers and Sealed
+revisions retain source inspection.
+
+| Symptom | Check and action |
+|---|---|
+| Undefined module/binding | Correct bundle resource name and documented Flow API; remove assumptions about Node.js APIs. |
+| Target not found | Logical name, bundle target, selected fleet target server. Editor checks warn about these names before a test. |
+| Studio test: **Refused by Studio's outbound settings** | Studio tests make outbound calls from the Studio process, so Studio's `WASL_GATEWAY_ALLOW_INSECURE_EGRESS`, `WASL_GATEWAY_ALLOW_LOOPBACK_EGRESS`, `WASL_GATEWAY_ALLOW_PRIVATE_EGRESS` and `WASL_GATEWAY_EGRESS_ALLOWLIST` apply. The API Gateway and Worker read these from their own environment and can answer differently; verify through the deployed API. |
+| Adapter/connection not found | Installed alias, tenant scope, explicit connection, executing fleet. |
+| Wrong result shape | Adapter helper versus general envelope; inspect the documented attributes. |
+| Script timeout | Bound loops, backend calls, retry delay, and `FLOW_EXECUTION_TIMEOUT_MS`. |
+| Policies absent from trace | Direct Flow tests bypass API policies; repeat an API/gateway test. |
+| Editor works, deployed call fails | Revision, runtime placement, secrets/network access, hostname routing and entitlements. |
+
+## Policy and Flow context
+
+```javascript
+context.setVariable('integration.orderCount', 2);
+const count = context.getVariable('integration.orderCount');
+response.json({count});
+```
+
+Variables are request-scoped. Their existence does not establish verified identity. Attach policies
+at the appropriate [stage and target scope](/policies/model), and inspect the effective chain.
+Keep operational settings in [Configuration](/security/secrets). Read non-sensitive named values
+with `flow.config.get(name)`; bind credentials to host-supported fields. Retired `flow.env`/`flow.kvm`
+reads need explicit source redesign before upgrading an existing integration.
+
+## WebSocket Flow events
+
+For API Gateway WebSocket events, `flow.ws` exposes read-only `event` (`connected`, `message`,
+`close`), `sessionId`, `protocol`, `closeCode` and `closeReason`. It is null for ordinary HTTP and
+Worker invocations. The request path, path parameters, query and headers come from the authorized
+upgrade; text message payload is `request.content`.
+
+```javascript
+if (flow.ws.event === 'close') {
+  response.content = '';
+} else if (request.content === 'bye') {
+  response.content = '';
+  flow.ws.close(1000);
+} else {
+  response.json({event: flow.ws.event, sessionId: flow.ws.sessionId,
+    id: request.pathParams.id, received: request.content});
+}
+```
+
+`flow.ws.frameType` accepts `text` or `binary`; `flow.ws.close(code)` accepts 1000, 1001, 1008,
+1011 or application codes 3000–4999 and works without a response payload. Guest JS cannot access
+Java Session or trusted identity objects through this binding. See [API Gateway](/gateways/api)
+for authorization, limits and the current transport support boundary.

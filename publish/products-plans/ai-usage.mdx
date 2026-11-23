@@ -1,0 +1,55 @@
+---
+title: "AI caps and usage reporting"
+description: "Metered AI Plan caps and historical consumption reporting."
+icon: "chart-line"
+---
+
+## Historical consumption reporting
+
+API Gateway records the request-time subscription/Product/Plan selection in its existing consumer usage row. Changing a Plan or revoking/removing a subscription does not reassign previous recorded requests. Studio's authenticated `/api/analytics/consumer` report and `/api/analytics/consumer/export` filters use those stored Product/Plan IDs; a combined Product/Plan filter refers to the same recorded request. Portal shows the corresponding App breakdown under **Usage**.
+
+Old rows are not inferred from current subscriptions. Unknown selections stay **Unattributed**, and planless selections have no captured Plan. Names use current tenant catalog labels or retained IDs. Reporting remains best effort, with bounded top lists and request/error outcomes; quota reservations and commercial billing remain separate. See [analytics](/operations/analytics#consumer-product-and-plan-reports).
+
+Continue with [App/subscription management](/publish/apps-subscriptions) for approval, snapshot
+changes, credential verification, and revocation.
+
+AI/MCP gateway setup links preserve the resource and a return action in Products and Apps. Choose
+an existing Product first; creation alone grants no access. Review the published AI operation/public
+alias or MCP server/tool filter, the Plan, and the App subscription before issuing a credential.
+
+## Metered AI Plan caps
+
+For an **AI Gateway Product**, configure consumer model access, total/input/output token quotas
+with a day/month period, and daily/monthly consumer USD caps in its Plan limits. These are
+allowances, not per-token model prices. For AI accounting, the scope is **tenant + App + selected
+Plan**, shared across the App's API keys and entitled models/routes. Another App on the same Plan
+has its own allowance; a shared financial budget can impose an additional aggregate ceiling.
+
+For example, an App subscribed to a Plan granting 1,000,000 tokens/month and USD 50/month has
+one combined allowance for all its keys under that Plan. Rotating a key does not reset it. Both
+token and cost dimensions apply; either may stop admission before the other is exhausted.
+Blank/zero in existing Plan caps means unlimited for that dimension. New shared financial budgets
+instead treat an explicit zero as zero added spend. Existing subscription snapshots retain their
+captured terms until intentionally refreshed. A Plan snapshot does not pin the serving route or
+its future price-book versions; each financial attempt pins its own eligible prices.
+
+Model rates are selected through the route's provider and optional consumer price books under
+**Management → AI pricing & budgets**. Different models can cost different amounts for the same token
+count, and caching can change the amount. Two Plans using the same route use its route-selected
+consumer rates today; the Plans can still have different allowances. Read
+[the model pricing calculation and example](/governance/ai-governance/pricing#how-different-models-are-priced).
+
+For routes using [metered pricing](/governance/ai-governance/pricing#metered-pricing-and-budgets), daily/monthly
+Plan consumer caps are checked with precise attempt exposure in addition to matching shared budgets.
+Existing captured Plan terms, prior spend and active legacy reservations remain effective; rounded
+compatibility ledger mirrors are excluded from duplicate financial counting. Each retry/fallback
+needs another reservation. Provider and consumer books are separate; without an explicit consumer
+book, the provider cost is an internal zero-margin allocation and is not exported as a contract
+rate to Portal or public headers. Product-to-price-book binding and commercial chargeback remain
+later work; creating a price book does not modify App entitlement or captured Plan terms.
+
+
+**View AI Manifest** previews saved consumer model IDs and their operation endpoint, alongside Plan
+limits. `modelIds` carries the published native IDs and retained aliases permitted by this Plan;
+`endpoint` gives the canonical `/v1/*` operation. The legacy manifest `path` field is retained for
+existing clients. Unsaved edits are not included in the preview.

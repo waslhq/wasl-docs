@@ -64,13 +64,13 @@ Separately operated, qualified Event produce topologies support active/active no
 consumer group: a node-local buffer and HTTP reader are not shared through Redis. Keep a
 subscription's SSE, long-poll and commits on its intended owner, and close that owner's session
 before routing to a replacement. Warming a passive consumer can join the Kafka group and change
-partition ownership. Use [Event rolling restart and backpressure guidance](/gateways/event#replicas-backpressure-and-rolling-restarts).
+partition ownership. Use [Event rolling restart and backpressure guidance](/gateways/event/operations#replicas-backpressure-and-rolling-restarts).
 
 The local secured three-broker qualification covers one broker failure at a time and explicit
-handoffs between two Event JVMs. A separate [HAProxy failover profile](/gateways/event#load-balancer-failover)
+handoffs between two Event JVMs. A separate [HAProxy failover profile](/gateways/event/proxies#load-balancer-failover)
 qualifies one TLS proxy with balanced produce and a shared sticky consume backend, crash recovery,
 retained survivor affinity and same-build rolling restart. Use `/__health/ready` for admission.
-A separate [multi-proxy profile](/gateways/event#multiple-proxies-and-reloads) uses the same persisted
+A separate [multi-proxy profile](/gateways/event/proxies#multiple-proxies-and-reloads) uses the same persisted
 consume owner on every proxy. Local tests cover proxy failures and reloads without changing Kafka
 ownership; loss of owner reachability fails closed. Operator-coordinated owner changes require
 quiescence and closing the old session. VIP/director HA, inconsistent proxy configurations, automatic
@@ -86,7 +86,7 @@ on a persistent private volume and reconcile it after database recovery.
 Drain one replica at ingress, leave another ready replica serving, and disable automatic inference
 POST retries. Local same-build restart and failure tests do not qualify production ingress capacity,
 cross-host failover, Redis persistence loss or final provider charges. Follow
-[AI replica boundaries](/gateways/ai#replicas-and-recovery) and
+[AI replica boundaries](/gateways/ai/operations#replicas-and-recovery) and
 [accounting recovery](/operations/ai-investigation#recover-accounting-after-a-database-interruption).
 
 ## Worker drain
@@ -97,7 +97,7 @@ until drain ends. The default execution/pickup wait is 30s; source shutdown and 
 separate. Two local Worker JVMs qualify graceful lease protection and expired-lease crash recovery;
 this does not qualify a production rolling restart or listener failover. An uncertain write may be
 repeated after crash recovery, so use upstream idempotency or reconcile before replay. See
-[Worker drain and restart](/gateways/worker#drain-and-restart).
+[Worker drain and restart](/gateways/worker/operations#drain-and-restart).
 
 ## What clustering does not provide
 

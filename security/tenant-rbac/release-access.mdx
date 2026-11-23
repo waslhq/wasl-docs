@@ -1,0 +1,127 @@
+---
+title: "Release, automation and approval access"
+description: "Bundle and AI route release scopes, automation principals and independent release approval."
+icon: "rocket"
+---
+
+## Bundle release access (bounded Preview)
+
+As an administrator in the selected tenant, open **Users** and choose **Release access** from an ordinary user's row menu.
+Choose **Only allow listed rules** and specify action (`deploy`, `rollback`, `undeploy`), bundle name
+and fleet slug. Each selector is an exact safe name or `*` for all names in this tenant. An empty
+scoped list denies every bundle release. **Use tenant role** restores existing role access.
+
+Rules restrict existing roles; they cannot authorize a viewer, expired/revoked grant or inactive
+account/tenant. Without a policy, existing role access remains. Platform administrators retain
+recovery authority and cannot be scope targets, but bundle releases still use their selected tenant.
+Policies survive revoking and re-granting the same user's tenant access.
+
+This stage covers API Gateway/Worker bundle release preflight, deploy/promotion, rollback and
+undeploy. Bundle source editing, Event/MCP releases, secrets, Product publication and runtime/fleet
+infrastructure administration retain their existing privileges. AI route scopes are described below. These rules are not two-person release approval; that is the separate
+[release approval](#release-approval-bounded-preview) setting. Pipelines use separate
+[automation access](#automation-access-bounded-preview), not a user's release rules.
+
+Apply [migration 111](/operations/database/migrations#studio-release-scope-upgrade) before upgrading Studio.
+Every admission reads current database permissions; an unavailable store denies access. Scope
+changes affect the next admission, while already admitted work can finish and running traffic
+continues. Successful changes use the existing RBAC audit category and best-effort audit contract.
+
+## Automation access (bounded Preview)
+
+An automation principal lets a pipeline plan, deploy, roll back and undeploy bundles without a
+person's password. It is not a user: it cannot sign in to Studio and has no tenant role.
+
+1. As an administrator in the selected tenant, open **Users** and choose **Automation access**.
+2. Enter a name and create the principal. It starts with no rules and can do nothing.
+3. Add one rule per allowed action (`deploy`, `rollback`, `undeploy`), bundle name and fleet slug.
+   Use `*` for all bundles or all fleets in this tenant. Save the principal.
+4. Choose a lifetime and issue a token. Copy it immediately: it is shown once and Studio keeps only
+   a hash. Store it in your pipeline's secret store as `WASL_STUDIO_TOKEN`.
+5. Run one permitted release and one that should be refused, using the pipeline's own token.
+
+Tokens always expire, by default within 90 days at most. A principal can hold two active tokens, so
+you can issue a replacement, switch the pipeline and then revoke the old token. Disabling a
+principal refuses all of its tokens; deleting it removes them. Rule changes, revocation and expiry
+apply to the next request; a release already admitted can finish.
+
+A token can reach only bundle release preflight, deploy, rollback, undeploy and the related status
+reads. It cannot edit source, read or change secrets, manage users, or release AI routes, Event
+endpoints or MCP servers. Policy baselines and other release checks still apply, and a baseline that
+requires an administrator refuses a principal. Releases are audited under the principal's name.
+
+Apply migration 136 before upgrading Studio. Treat a token like a password: Studio does not
+rate-limit failed token attempts, and a leaked token works until it expires or is revoked.
+Short-lived tokens from a CI provider's identity and independent release approval are not available.
+
+## Release approval (bounded Preview)
+
+A tenant administrator can require a second person's approval before a bundle is deployed to, or
+rolled back on, a fleet. Nothing changes until a fleet is set to require it.
+
+1. As a tenant administrator open **Deployments → Release approvals**. Under **Fleets that require
+   approval**, enter a fleet slug (or `*` for all fleets) and choose Deploy, Roll back, or both.
+2. The person releasing opens the same panel, fills in **Request approval** with the bundle,
+   revision and fleet, and adds a note for the approver.
+3. A different person who is allowed to make that release opens the panel and chooses **Approve**
+   or **Reject**. Your own requests show **Withdraw** instead; you cannot approve them.
+4. The requester deploys or rolls back that revision as usual.
+
+An approval covers one release of one exact revision by the person who asked for it:
+
+- It is used up when the release is made. A second release needs a new request.
+- If the revision's content changes after approval, the approval no longer applies.
+- A request that is not used expires 24 hours after it was made (operators can change this).
+- A release attempted without a usable approval is refused with `RELEASE_APPROVAL_REQUIRED` and
+  changes nothing.
+
+Undeploy never needs approval, so you can always withdraw traffic. A pipeline using
+[automation access](#automation-access-bounded-preview) can request approval and release with it,
+but can never approve. A platform administrator can release without approval in an emergency by
+giving a written reason through the API; that is recorded in the audit log.
+
+Apply migration 139 before upgrading Studio. Approval currently covers bundles only, needs one
+approver, and sends no notifications: approvers look in the panel. A tenant administrator can
+remove a fleet's requirement, which is audited, so limit who holds that role.
+
+## AI route release access (bounded Preview)
+
+In **Users → Release access**, add a rule with resource type **AI route**, an exact route ID or `*`,
+an action, and a fleet slug or `*`. Bundle wildcard rules never grant AI permissions. Existing users
+with **Only allow listed rules** therefore need explicit AI rules. No policy or **Use tenant role**
+preserves existing role access. An empty scoped list denies bundle releases and covered AI actions.
+
+| Action | What it permits |
+| --- | --- |
+| Create / edit route | Create or edit the selected route and its plugins across fleets. |
+| Delete undeployed route | Delete the selected route after removing all its AI fleet deployments; still requires an administrator role. |
+| Review evaluation evidence | Approve, reject or revoke this route's evaluation evidence. Executor/suite-author self-approval remains prohibited. |
+| Deploy | Deploy to the selected fleet. |
+| Promote to fleet | Promote a source revision to the permitted destination fleet. |
+| Roll back | Roll back the selected fleet. Deploying or promoting an older revision also requires rollback permission. |
+| Undeploy / emergency stop | Withdraw the selected fleet placement independently of deploy permission. |
+
+Editing, deletion and evaluation review are route-wide, so their fleet selector is fixed to `*`.
+Evaluation review is bound to a route revision/model and does not constitute independent deployment
+approval. Other actions match the tenant-resolved fleet slug, even when an API caller supplies a
+fleet ID. Shared fleets still use the selected tenant's route permissions.
+
+**Review release** checks the selected action. Submitting a previously successful review rereads
+current permissions; the review fingerprint cannot bypass revocation. Legacy AI release endpoints
+and generic AI runtime placement use the same scope gate. Generic deployed AI placement also
+requires an exact positive revision and the provider/evaluation release prerequisites.
+
+On `403 RELEASE_SCOPE_DENIED`, ask the selected tenant's administrator to review the route, action
+and destination fleet under **Users → Release access**. On `503 RELEASE_SCOPES_UNAVAILABLE`, restore
+the permission database; do not remove the policy as a workaround. Scope changes affect the next
+admission; they do not cancel admitted work or automatically remove running traffic. Undeployment
+is placement withdrawal, not an instantaneous cancellation of active provider calls.
+
+The extension reuses migration 111. Upgrade every Studio replica before configuring AI rules:
+older binaries ignore AI restrictions and cannot parse new rules. Existing scoped bundle users are
+restricted from AI actions until explicitly granted them. Preserve/export policies before a binary
+rollback. These scopes do not grant machine principals a Studio session, replace infrastructure
+administration privileges, or implement two-person deployment approval.
+
+Consumer model entitlement is configured separately under
+[AI Product and Plan model access](/gateways/ai/models#choose-models-consumers-can-list-and-use).

@@ -1,18 +1,28 @@
 ---
 title: "AI Gateway"
-description: "The AI Gateway routes OpenAI-shaped requests through an approved provider profile, an AI route, a Product and Plan, and the consumer's App credential"
+description: "Route OpenAI-shaped requests through approved providers, AI routes, Products and Plans on port 8092."
 icon: "sparkle"
 ---
 
-The AI Gateway is a dedicated data plane on port `8092` with an internal control port `8192`. It
-routes an OpenAI-shaped request through an approved provider profile, an AI route, a Product and
-Plan, and the consumer's App credential.
+The AI Gateway runs on port `8092`, with an internal control port `8192`. It accepts OpenAI-shaped requests and sends each one through an approved provider profile, an AI route, the consumer's Product and Plan, and their App credential.
 
-For reviewed model/cache prices and shared spending caps, use
-[AI metered pricing and budgets](/governance/ai-governance#metered-pricing-and-budgets).
-Migration 122 is explicit. Metered accounting separates provider contracts from consumer allocation,
-keeps unknown usage partial/unpriced and reserves before every billable attempt. Legacy blended
-rate cards remain labeled estimates; no default price is fabricated.
+<Note>
+For reviewed model and cache prices and shared spending caps, use [AI metered pricing and budgets](/governance/ai-governance/pricing#metered-pricing-and-budgets). Migration 122 is explicit. Metered accounting separates provider contracts from consumer allocation, keeps unknown usage partial and unpriced, and reserves before every billable attempt. Legacy blended rate cards remain labeled estimates; no default price is fabricated.
+</Note>
+
+## In this section
+
+<CardGroup cols={2}>
+  <Card title="Models and provider support" icon="brain" href="/gateways/ai/models">
+    Qualified SDKs and providers, native operations, and published models.
+  </Card>
+  <Card title="Configure AI routes in Studio" icon="route" href="/gateways/ai/routes">
+    Inspect and edit a route, and release permissions.
+  </Card>
+  <Card title="Run the AI Gateway" icon="server" href="/gateways/ai/operations">
+    Readiness, deadlines and concurrency, replicas and recovery.
+  </Card>
+</CardGroup>
 
 ## Understand AI costs and allowances
 
@@ -25,8 +35,8 @@ and shared operator budgets. Rates are matched to the physical provider model an
 with separate input, output and cache meters. The route selects the price books; Plan caps do not
 set model rates, and Product/Plan-specific price-book binding is not yet provided.
 
-Follow [prices, Plan allowances and App keys](/governance/ai-governance#prices-plan-allowances-and-app-keys)
-and the [two-model pricing example](/governance/ai-governance#worked-example-two-models-and-cached-input).
+Follow [prices, Plan allowances and App keys](/governance/ai-governance/pricing#prices-plan-allowances-and-app-keys)
+and the [two-model pricing example](/governance/ai-governance/pricing#worked-example-two-models-and-cached-input).
 Use **Analytics → Usage & cost → AI spend** for provider costs/exposure and **App usage** for
 recorded consumer charges and traffic. Internal provider-cost allocation without a consumer book
 is not a published consumer tariff or an invoice.
@@ -46,216 +56,6 @@ Choose **Responses** for native OpenAI requests or **Decisions** for OpenAI/Type
 audio, realtime, batch/files, and fine-tuning are outside the current surface. Provider and model support is qualification-specific: OpenAI, Anthropic, and Gemini have
 qualification evidence for specific tested provider/model combinations; TypeSafe Jev is a Decisions-only Preview, while Azure OpenAI, Vertex, and Bedrock remain Preview until
 their contracts are qualified. Confirm the installed build and provider/model capability before selecting a model.
-
-## SDK and provider qualification
-
-The tested Python client is **`openai==2.45.0`**. Its deterministic WASL checks cover chat and
-stream usage, entitled model listing, typed client errors, OpenAI structured-output parsing,
-embeddings and Preview Responses. Parallel tool calls, streamed argument assembly and matching
-tool-result conversations are checked through the OpenAI, Anthropic and Gemini adapters using
-mock upstreams. This does not establish compatibility with every SDK version or schema.
-
-Live evidence is separate. The reviewed October 12, 2026 protected baseline tested
-`gpt-4.1-mini-2025-04-14`, `claude-haiku-4-5-20251001`, and `gemini-3.5-flash` for chat, streaming
-and tool calls. An October 14 local OpenAI check additionally passed a small structured schema and
-tool-result follow-up. These results do not qualify a later release automatically: obtain the full
-protected provider result and pinned SDK result for your release candidate. Live embeddings,
-other model families, cloud IAM and a combined live-provider SDK matrix need separate evidence.
-
-Discovery and a successful Studio provider test do not replace deployed consumer qualification.
-See [provider evidence](/governance/ai-providers#qualification-evidence) and
-[the pinned Python example](/api-reference/ai/chat-completions#python-client).
-
-## Native operations (Preview)
-
-**Decisions** sends named predicate, choice or ordered-score questions to OpenAI’s
-`/v1/decisions` with `gpt-6-luna`, or to TypeSafe Jev’s `/v1/systemone` through a Preview adapter. Consumers send the provider-native ID published by the Product as `model`; existing aliases remain compatible. Answers are model judgments, not Wasl authorization grants.
-
-**Responses** sends `/v1/responses` payloads directly and preserves typed output items, reasoning,
-caller-executed function requests and native `response.*` SSE. These routes accept stateless
-text/JSON. Storage, previous-response IDs, background execution, hosted tools and multimodal input
-are rejected. Prompt management, RAG and semantic cache are chat-only policies in this Preview.
-Provider-specific reasoning/output controls still depend on the selected physical model.
-
-A native response needing buffered redaction is withheld; provider usage is still recorded.
-For streams, **Output delivery** determines whether post checks occur before release. The default
-post-stream audit cannot retract output. Deterministic local contracts establish implementation,
-not live-provider or pinned SDK qualification. See [native requests and limits](/api-reference/ai/responses).
-
-## Choose models consumers can list and use
-
-This configuration is under **Distribution → Products**, rather than the route's provider picker. The
-**AI Routes** page has a **Model access** popover with **Configure model access in Products** as a shortcut.
-
-1. Open an **AI Gateway Product** and choose **Edit Product**. Under **Published AI models**, use **Add Model**
-   to add a deployed route on the intended fleet. Select its **Provider model IDs**, using the original,
-   exact IDs configured in that deployed revision. Discovery and draft changes do not publish models.
-2. In **Consumer model access**, select the published IDs that the Plan permits. Empty selection allows
-   all IDs published by this Product. The saved selector is `allowedModelIds`; it does not publish other
-   provider models or grant access to another Product.
-3. **Backing provider models (advanced)** optionally restricts provider connections/profile models.
-   These restrictions and route governance still apply in addition to consumer model access.
-4. Save and reopen the Product. Subscribe an App to the intended active Plan through the existing
-   approval workflow. Existing captured Plan terms remain unchanged until explicitly refreshed in Studio.
-5. Call `GET /v1/models` with that App credential and send a returned ID in the OpenAI-compatible
-   `model` field to the endpoint matching its route operation. IDs are case-sensitive. Unknown and
-   non-entitled models return the same `404 model_not_found`.
-
-A native ID pins routing to approved connections configured for **that same model**. Same-model
-connection failover is allowed; another model is not substituted through fallback, canary or shadow
-execution. If several Products publish the same route, admission selects a subscription permitting
-this model and applies that Plan's limits. The endpoint selects the operation. The same model can be published for both Chat and Responses; ambiguous mappings within one operation return `409`. Retained Responses-to-chat translation applies when no entitled native Responses route exists.
-Listing a model establishes entitlement, not provider readiness or live-provider qualification.
-
-### Existing aliases and subscription terms
-
-Existing publications keep their alias and remain callable. The Product shows **Legacy alias** beside
-its native model selection; alias calls retain their configured routing/fallback behavior. New native
-publications do not invent a route-name alias. An alias is optional compatibility metadata, rather
-than a required identifier for a new integration.
-
-Old captured `allowedModelAliases` restrictions continue to permit those aliases only; they do not
-implicitly grant newly published native IDs. New Plans use `allowedModelIds` (including an explicit
-empty list for all published IDs). Review the Plan and explicitly refresh subscription terms to adopt
-new model grants. Legacy unrestricted terms still allow all published models. No existing publication
-or subscription is automatically rewritten by the upgrade.
-
-Cancelling edits restores saved publications and Plan controls. Provider discovery remains an operator
-capability list. App credentials, Product publication, captured Plan access, tenant/fleet placement and
-provider approval are separate checks.
-
-### Route authentication
-
-Every route must verify its callers. Add the **Verify App** policy (Request **+** → Verify App)
-before you publish a route. Without it the AI Gateway refuses the route's requests with HTTP 401,
-and Products refuse to publish it (`ai_route_authentication_missing`). The release review shows the
-route's real authentication and warns when a revision has no Verify App policy or when a deploy or
-rollback removes it. The Product editor marks such routes **Needs Verify App**.
-
-Anonymous access is never implied. A route serves callers without credentials only when its
-definition sets `allowAnonymous: true`; such routes sit outside the App/Plan entitlement boundary.
-Older routes saved without an auth policy may carry a `public` flag; it is no longer treated as
-consent and is dropped the next time the route is saved.
-
-Route authentication is required by default and always in production
-(`AI_GATEWAY_REQUIRE_ROUTE_AUTH`). For local development only, `WASL_DEV_INSECURE=true` relaxes it,
-so routes without an auth policy serve anonymously again.
-
-Apply migration **123** before upgrading Studio, Portal and AI Gateway. Upgrade these together;
-older binaries do not understand native grants. Withdraw native publications and reconcile affected
-Plans/subscriptions before downgrading. The migration refuses an unsafe downgrade and retains data.
-
-## Inspect and edit a route in Studio
-
-In the **AI routes** inventory, the fleet selector beside Search defines deployment context. Its
-adjacent runtime-health status is separate from each route’s Enabled/Disabled state and deployed
-revision. The Deployment column describes the selected fleet. The inventory shows one route count;
-provider profile identity remains visible. Use **Create route** to start a route.
-
-Routes open on **Develop**. The explorer lists named policies, the endpoint and provider targets.
-The diagram shows the actual request/response placements and the provider controls. Use **Providers**
-to edit route settings and model connections; **Overview** contains connection examples, deployment
-context, runtime health and consumer test evidence. Existing policy and model-routing links remain
-supported and open the shared configuration drawer.
-
-Click **+** on Request, Response or Provider targets, choose a compatible policy, then configure it
-in the right-side drawer. Set the policy name and settings and click **Save** once. That save creates
-the named definition and its supported attachments together. Names are validated before saving;
-unchanged policies do not create a new revision. Closing a changed policy or model editor, or leaving
-the route, asks whether to discard the draft. Browser reloads also warn about unsaved changes.
-An existing disabled definition can be
-selected again. Policies currently run in the gateway's fixed order; arbitrary reordering and
-conditional AI policy flows are not available in this workspace.
-
-Controls used in both directions share one configuration. For example, a semantic cache is displayed
-as **Lookup** on Request and **Store** on Response. Saving either edits the same cache. Buffered
-cache hits preserve the OpenAI chat envelope, model, choices, finish reasons and public token usage;
-cache/accounting metadata remains in gateway evidence. Older text-only cache entries are refetched. Turning a
-control off retains its settings and removes its active placements. Authentication strategy can be
-changed here; the Verify App policy cannot be detached through this editor. Product/App access
-remains a separate enforced boundary. Message limits measure the serialized request, including
-messages, tools and streaming options; the output character bound runs on the response.
-
-A new **Content protection** policy starts in **Enforce** mode, so it blocks matched prompts as soon
-as it is deployed; choose **Report** to only record findings. An existing policy saved without a mode
-keeps **Report**, which is what the gateway applies to it. **Custom Blocked Patterns** is empty
-unless you enter phrases; the field's text is only an example. When you add a provider target, the
-**Connection ID** follows the selected provider profile until you type your own.
-
-A route that has served requests cannot be deleted: its request records are kept as evidence, and
-Studio says so instead of deleting. Undeploy it from every fleet; an undeployed route serves no
-traffic and can stay in the route list.
-
-**Product & Plan token quotas** are inherited controls. Configure them under **Distribution → Products →
-Plan limits**; they are deliberately absent from the attach-policy picker. Existing additional route
-quotas are retained for compatibility. A **Route budget** policy controls supplementary provider
-pricing/spend and cannot replace or raise Product/Plan quotas or other applicable budgets.
-
-The header distinguishes source and deployed revisions, for example **Deployed v2 · v3 not deployed**.
-**Test**, **Deploy** / **Manage deployment**, and **More route actions → Refresh** retain their existing
-behavior. Provider selection for editing does not change the default. Model routing saves default,
-fallback order and its policy settings together; cancelling retains the saved choices.
-
-Saving models, policies or route settings creates a new source revision. Existing fleet deployments
-stay pinned until an explicit reviewed release. Studio sends the editor’s source version and rejects
-stale saves with `409`; refresh and review before applying your edits again. Check **Source vN**
-against the deployed revision. Editing does not preserve evaluation proof for a different revision.
-
-Route configuration remains editable if its analytics request is slow or fails. Metrics and fleet
-inventory load separately; an unavailable test history is not treated as missing or passing proof.
-Model editors open while provider profiles load, retain their fields after load errors and offer
-**Retry profiles**. Select the provider and model first; **Connection settings** contains the
-connection ID and timeout, while discovery/qualification details remain available separately.
-Model connections use the same right-side drawer as policies. When no approved active profile is
-available, the drawer shows **Manage approved providers** instead of empty configuration fields.
-The provider inventory's **Back to route** action returns to the originating route. Failed saves
-retain the model draft and display an inline error. Creating a provider profile still requires
-the existing approval and credential boundaries. To add a provider while connecting a route, choose
-**New provider profile** under **Provider profile**: the AI providers page opens with the create form,
-and after you create the profile it offers **Approve** and **Back to route**, where the new profile is
-listed. Test results (policy findings and the provider or deployed-route result) scroll into view when
-a run finishes.
-
-Route settings keep basic fields and **Output delivery** visible. Expand **Governance and evaluation**
-for the AI-system binding and model profile key; it opens for existing values or binding warnings.
-**Consumer endpoint** and **Delivery behavior** contain the protocol and enforcement explanations.
-
-If route settings fail to save, the editor retains the entered values and displays the error
-beside them. Correct the issue and retry; closing or reloading discards the unsaved dialog values.
-
-**Manage deployment** keeps **Review release** in the footer. Choose the fleet, release action and
-revision, then review the current evidence before confirming. Changing the selection invalidates
-the displayed review. **Review again** retries the checks; blockers keep the release action disabled.
-**Remove deployment** contains the separate undeploy action.
-
-Develop shows **Streaming** below the flow. Use **Configure** to choose
-pre-only, post-stream audit or buffering before release; attaching a policy alone does not imply
-preventive output blocking. Verify the released revision through a deployed consumer request.
-
-The consumer tester blocks unavailable fleets and clears the one-time App key after each request.
-Under **Response checks & reusable case**, add expected HTTP/JSON checks or load/download one
-synthetic case. Cases exclude keys, fleet placement, responses and runtime proof; nothing is saved
-automatically. Checks are separate from readiness and protocol success. Streaming tests do not
-create readiness proof. Decisions questions use a focused Apply/Cancel editor.
-
-## Operator release permissions
-
-An administrator can restrict route editing, evaluation review and fleet release actions through
-[Users → Release access](/security/tenant-rbac#ai-route-release-access-bounded-preview). Deploy,
-promotion, rollback and emergency undeploy are separate permissions. Bundle scope rules do not
-apply to AI routes. Release preflight and submission read current permissions, alongside the
-existing provider and evaluation gates. Product/Plan model access remains a separate authority.
-
-## Readiness and outbound connectivity
-
-Use public `GET /__health/ready` for load-balancer readiness and keep control port `8192` private.
-The public and private readiness checks use the same PostgreSQL monitor: an unavailable database
-returns `503`, including DB-less development startup. Liveness is separate and does not establish
-readiness. This check does not certify provider health or every deployed route.
-
-AI outbound HTTP now uses direct connections and ignores ambient JVM proxies. Review direct
-network reachability and [egress configuration](/security/egress#ai-gateway-transport), then restart
-all AI Gateway replicas after upgrading. No migration is required for these fixes.
 
 ## Call shape
 
@@ -281,88 +81,6 @@ Per-request sampling, stop sequences and output limits now follow the same
 Explicit request values override provider defaults while plan reservations retain their output
 bounds. Check that every intended fallback supports the fields your client sends; unsupported
 adapter fields return an explicit client error.
-
-## Deadlines and concurrent requests
-
-AI requests have one execution budget: `WASL_AI_REQUEST_TIMEOUT_MS`, **120000 ms** by default.
-It covers policy/provider work, retries and backoff, fallback, embedding inputs, buffered Responses
-MCP turns, and streamed delivery. Active chunks do not reset it. Before response commitment,
-expiry returns `504` with `error.code: request_deadline_exceeded`; after commitment the response is
-aborted. Treat a stream without its expected terminal event as incomplete.
-
-The gateway cancels work when Jetty observes a client failure or the deadline expires. A silent
-HTTP/1 stream may not expose a disconnect until the next write or transport failure; the request
-deadline still bounds it. Cancellation interrupts
-execution, closes tracked provider connections, and prevents subsequent attempts. Unwritten stream
-bodies also release their slots and reservations. Observed partial usage remains accounted;
-disconnecting does not prove the provider stopped inference or cancelled its charges.
-
-Each replica also enforces immediate admission ceilings:
-
-| Environment variable | Default | Scope / overload code |
-|---|---:|---|
-| `WASL_AI_MAX_CONCURRENT_REQUESTS` | 256 | Global compatibility executions; `gateway_concurrency_limit` |
-| `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_TENANT` | 32 | Authorized route executions for one tenant across credentials, routes and fleets; `tenant_concurrency_limit` |
-| `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_PROVIDER` | 64 | Active primary chat/embedding calls and streams for one provider vendor type, across tenants; `provider_concurrency_limit` |
-
-Saturation returns `429` and `Retry-After: 1` without queuing. Use bounded backoff with jitter.
-Tenant admission follows authorization and precedes quota reservation. A provider slot lasts for
-one attempt or stream; request/tenant slots remain occupied through stream cleanup or buffered
-HTTP completion. Changing App credentials does not give a tenant a new allowance.
-
-These are node-local ceilings. Replicas multiply capacity; there is no fleet-wide semaphore or
-weighted fairness guarantee. Shared request/token/cost quotas remain separate. Model catalog and
-other compatibility control reads use the global budget but do not acquire route tenant/provider
-slots. Auxiliary guard/RAG calls share the deadline, but are outside the primary-provider ceiling.
-All four settings require positive integers and a restart of every affected AI replica. No schema
-migration is required.
-
-The budget starts after the inbound body has been read and parsed. Keep finite edge/Jetty upload
-and idle limits. Cancellation is cooperative: JDBC/native/custom work that ignores interruption
-can delay completion and cleanup, so dependency timeouts still matter. Preview background work
-gets a fresh admitted budget at execution; queue wait and completion callbacks are outside it.
-This change does not promote Preview features or certify production-ingress capacity.
-
-## Replicas and recovery
-
-Use shared PostgreSQL and Redis with `GATEWAY_CLUSTER_MODE=true` on every replica. With
-`AI_GATEWAY_FALLBACK_MODE=FAIL_CLOSED`, unavailable Redis circuit reads or weighted routing counters
-reject provider admission with `503 shared_state_unavailable`. A recovered backend is retried on
-subsequent requests; restarting every replica is unnecessary. Optional cache misses and the
-node-local concurrency ceilings remain separate.
-
-Drain a replica from ingress before stopping it, keep another ready replica serving, then restore
-traffic after the replacement is ready. Disable automatic replay of inference POSTs at ingress.
-A disconnected stream is incomplete, and a provider may still charge for it. Keep a persistent,
-private `WASL_DATA_ROOT` for each replica so database-outage accounting can survive its restart.
-See [accounting recovery](/operations/ai-investigation#recover-accounting-after-a-database-interruption).
-
-The local two-replica profile uses one build, a deterministic provider and a simple HTTP ingress.
-It does not qualify mixed versions, a production TLS/HTTP2 ingress, cross-host availability,
-Redis data loss, a sustained soak or provider invoices. Verify those boundaries for your deployment.
-
-## Operator order
-
-<figure>
-  <a href="/images/studio/ai-route-create.jpg" aria-label="Open screenshot at full size: New AI route form with identity and endpoint type">
-    <img src="/images/studio/ai-route-create.jpg" alt="New AI route form with identity and endpoint type" width="1432" height="776" />
-  </a>
-  <figcaption>Define the route and endpoint type, then configure Providers and attach policies in Develop before deployment. Creating the route alone does not make it serve traffic. Select the image to view it at full size.</figcaption>
-</figure>
-
-Follow [Connect an AI application](/tutorials/ai-application) for the complete worked example.
-
-1. Approve a provider profile, keep its credential in a secret reference and test discovery.
-2. Register/review an AI System when binding governed use, including owners, purpose and risk.
-3. Create a route with the profile/model, App authentication, plugins and bounded limits.
-4. Record required evaluation evidence for the exact revision/model and run the provider test.
-5. Review release and deploy that revision to the selected AI fleet.
-6. Publish the deployed provider model ID through an active Product and Plan on the same fleet.
-7. Subscribe/approve an App, issue its credential, then run the deployed consumer test and investigate it.
-
-Deployment or promotion can be rejected when required evaluation evidence is missing, stale, revoked,
-future-dated, failed, or for a different revision. See [AI governance](/governance/ai-governance)
-for the lifecycle and evidence model.
 
 ## Next steps
 

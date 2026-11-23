@@ -8,7 +8,7 @@ This tutorial publishes a synthetic order-status feed over HTTP and consumes it 
 or SSE. You configure Event Gateway without a Worker or Flow. Add asynchronous business processing
 later with [Event to Worker](/tutorials/event-worker).
 
-For a secured broker, provision [Kafka SASL/TLS metadata and local trust/key stores](/gateways/event#secure-kafka-connectivity)
+For a secured broker, provision [Kafka SASL/TLS metadata and local trust/key stores](/gateways/event/kafka#secure-kafka-connectivity)
 on Studio and each Event node before testing or discovery. Kafka credentials authenticate the
 broker connection; the App API key below authenticates the HTTP caller.
 
@@ -28,7 +28,7 @@ broker connection; the App API key below authenticates the HTTP caller.
 <Warning>
 Event contracts use Draft 7 by default; declare `$schema` to select 2020-12. `const`,
 `additionalProperties`, local references and composition are enforced. External references are
-rejected. Compatibility settings remain metadata, not a gate against incompatible changes. The [support boundary](/gateways/event#contract-and-governance-limits)
+rejected. Compatibility settings remain metadata, not a gate against incompatible changes. The [support boundary](/gateways/event/limits#contract-and-governance-limits)
 lists the implemented checks and other limits.
 </Warning>
 
@@ -36,7 +36,7 @@ lists the implemented checks and other limits.
 
 1. In Studio, select the tenant and open **Design → Events** (the Events workbench).
 2. Select **Clusters**, create a cluster such as `orders-demo-kafka`, and enter its bootstrap
-   servers. Choose the broker type and **Authentication**. For SASL/TLS, complete the conditional username, secret-reference and trust/client-certificate fields; see [secure Kafka setup](/gateways/event#secure-kafka-connectivity).
+   servers. Choose the broker type and **Authentication**. For SASL/TLS, complete the conditional username, secret-reference and trust/client-certificate fields; see [secure Kafka setup](/gateways/event/kafka#secure-kafka-connectivity).
 3. Save and run **Test**. Check the broker/topic result and latency. Correct TLS, SASL, network
    or secret errors before proceeding. Use PLAINTEXT only for an isolated local broker.
 4. Choose **Discover**. Open **Topics & sources**, find `orders.status.demo`, and choose **Activate source** from its row actions.
@@ -134,13 +134,13 @@ requests to a deployed managed endpoint return 401.
 Migration **135** and all-reader Studio/Event Gateway/Portal upgrade are required before this workflow.
 Stop Event traffic and keep a recovery backup during the upgrade. Existing placements become revision 1.
 
-After completing the Product/App authorization in step 5, open **Test & evidence**, select the approved test subscription and supply its App key and the same contract-valid JSON. Tenant admins can instead select **Create test access**, which issues a 60-minute key for the tenant's **Studio test access** App through the same Product and selects its subscription; see [repeatable checks](/gateways/event#repeatable-checks-in-studio). Studio preserves its fields and
+After completing the Product/App authorization in step 5, open **Test & evidence**, select the approved test subscription and supply its App key and the same contract-valid JSON. Tenant admins can instead select **Create test access**, which issues a 60-minute key for the tenant's **Studio test access** App through the same Product and selects its subscription; see [repeatable checks](/gateways/event/clients#repeatable-checks-in-studio). Studio preserves its fields and
 matches the broker acknowledgement's topic, partition and offset to the consumed record. Confirm
 **Round-trip test passed** and **Record match: Matched**, then reopen the endpoint’s **App access** tab to inspect its
-dated passing evidence and its trace link. Add positive and expected-rejection snapshots under **Reusable test cases**; see [repeatable checks](/gateways/event#repeatable-checks-in-studio). If Studio reports an unknown delivery outcome, reconcile the application
+dated passing evidence and its trace link. Add positive and expected-rejection snapshots under **Reusable test cases**; see [repeatable checks](/gateways/event/clients#repeatable-checks-in-studio). If Studio reports an unknown delivery outcome, reconcile the application
 `eventId` before retrying; a failed acknowledgement is not proof that Kafka rejected the write.
 On hosts where `*.localhost` does not resolve in Java, the supported exact
-`localhost` allowance described in the [Event guide](/gateways/event#studio-round-trip-setup) can be
+`localhost` allowance described in the [Event guide](/gateways/event/clients#studio-round-trip-setup) can be
 used for an isolated local runtime; browser DNS behavior alone does not prove Studio can connect.
 
 ## 5. Publish a Product and approve the App
@@ -265,7 +265,7 @@ with durable processing before using these examples for business work.
 
 SSE emits an `id`; on reconnect send that last successfully processed ID in `Last-Event-ID`. It is
 not a complete multi-partition checkpoint. See the [consume reference](/api-reference/event/consume)
-for the format and commit failures, and [generated-client limits](/gateways/event#generated-clients)
+for the format and commit failures, and [generated-client limits](/gateways/event/clients#generated-clients)
 for timeouts, terminal quota events and explicit reconnect behavior.
 
 On the same runtime node, a new SSE request replaces the old reader before seeking to your

@@ -1,0 +1,146 @@
+---
+title: "Test APIs in the Portal"
+description: "Send interactive test requests, save request collections and compare imported contract versions."
+icon: "flask"
+---
+
+## Interactive testing
+
+REST API details open as documentation: operation navigation on the left, the published reference in
+the center, and **Try this API** beside it. Operations are grouped only within the same tenant,
+fleet, and bundle. The **Reference** shows the HTTP request, declared parameters, request body,
+and response contracts. The renderer resolves local OpenAPI references only; external references
+remain references and are never fetched. A missing type or response contract is identified explicitly.
+Loading or failed OpenAPI reads have their own status and retry action.
+
+The REST tester shows its fleet, selected App and one contextual next action. It distinguishes
+unavailable runtimes, App status, checking/failed access reads, pending or rejected approval,
+authentication setup and the last response. A selected App's unverified access does not become
+ready merely because a key was entered. Existing externally supplied credentials can still be
+entered directly; the gateway makes the authorization decision. APIs declaring no authentication
+do not require an App subscription to send a public request. Browser mTLS requires an external client.
+
+Select a credential or enter its value in **Authentication**. App selection stays in the URL;
+values stay in page memory and clear when changing Apps or leaving. A late response for the
+previous App cannot restore its credentials. Reloading restores only the owned App context,
+rechecks access and requires credential values again. **Last response: HTTP …** describes the last
+sent request, not a readiness guarantee for edited inputs. Only HTTP 2xx records a successful
+first call; redirects do not. Local recent-resource hints are scoped separately by tenant, portal
+and account. Older hints are not migrated and are never authorization evidence.
+
+**Code samples** and **OpenAPI** change the central content while the request composer remains
+available. Legacy `section=try` links still open the reference and tester. On narrower screens the
+tester moves below the reference. On desktop, drag the dividers to resize navigation, reference and
+testing space. Focus a divider and use Left/Right arrows (Shift for larger steps), Home/End for
+minimum/maximum width, or Enter/double-click to reset that panel. Widths are saved in this browser
+and shared across documentation pages; they contain no request or account data. Smaller screens
+use the stacked layout and hide dividers. Method badges use green for GET, blue for POST, amber for PUT,
+purple for PATCH, and red for DELETE. Success responses use green; error responses and required
+field markers use red. Text labels carry the meaning alongside color in both themes.
+
+When you own one App, or an App has one usable key, **Try this API** selects it for you. Otherwise
+the Access line asks you to **Choose key**: pick the App and key, or paste a saved secret the Portal
+does not hold. Enter path parameters, headers or body values before sending. Responses appear below
+the request editor. **Request URL**, **Saved requests**, and **Request history** expand when needed.
+Saving stores the reusable structure and variable placeholders, not entered values or credentials.
+Section selection is reflected in the URL. Runtime and subscription requirements still govern testing;
+the documentation layout does not grant access or create credentials.
+
+For a selected App, **Refresh access** rereads product subscriptions without leaving the tester.
+Use it after an operator changes access or a call returns `403`. The badge is the last loaded status;
+the Gateway checks current authorization on every call. If matching access is no longer active,
+refreshing disables **Send request** while retaining request and credential input.
+
+AI route details keep **Overview** and **Code samples** in the reference navigation, with **Try this
+route** (connection, composer and response) beside them. Choosing a credential does not verify live
+access. MCP details provide **Overview**, **Tool contract**, and **Code samples**, with **Try a tool**
+for credentials, arguments and response. Select a tool from its contract to update the tester without
+leaving the contract. Legacy Playground and Test a tool section links remain supported. An unavailable
+MCP gateway leaves retained definitions clearly unverified and calls disabled.
+
+In the AI tester, selecting an App whose key Portal stored uses that saved key on the server; the key is
+not sent to the browser. Apps without a stored key require pasting the key for the call.
+
+For an AI route that verifies App API keys, a signed-in developer without a usable key sees **Get an
+API key** in **Try this route**. It opens the same drawer as on API pages: it creates or reuses an App,
+adds the route's Product subscription, issues an App API key named after the route and selects it for
+the next request. When the Portal is not allowed to call the route's AI Gateway (its fleet base is
+not in `PORTAL_AI_GATEWAY_ALLOWED_BASE_URLS`), **Try this route** says so before any setup, points to
+**Code samples**, and disables sending. Product links show each Product's display name.
+
+AI testing uses the published route operation: Chat, Embeddings, Responses or Decisions. Native
+Responses and Decisions use their own input/question controls, public endpoint and result view;
+Preview limits and App/model access still apply. Decisions displays probability answers, while
+Responses displays native output and usage. Changing routes clears the previous result.
+
+Event endpoint details provide **Overview**, **AsyncAPI contract**, and **Code samples**. Deployed
+fleet, approved subscription and operation controls stay in **Connect to this endpoint** beside the
+reference. Switching sections keeps those choices; reloading starts a fresh connection selection.
+If Portal details, sign-in status or the endpoint cannot load, the page identifies the failed stage
+and offers **Retry**. An endpoint-specific `404` is shown as **Event endpoint not found in this portal**.
+Correct access or connectivity and retry; a failed read is not an empty contract or confirmed access.
+
+The Event reference and direct AsyncAPI download follow the same publication visibility as the
+catalog. A published endpoint alone does not grant access to a contract excluded from this Portal.
+When active Product publications govern the shared tenant catalog, only active public Products'
+published endpoints appear; signing in does not reveal private Products there. Managed Portals
+use their active Product exposure, with sign-in still required for Private, Internal and Partner
+Portals. Hidden, archived or wrong-tenant endpoints return `404`; an unavailable visibility lookup
+returns an error instead of exposing the contract. Approved subscription choices remain limited
+to the signed-in developer's own Apps. Gateway invocation still requires its separate App credential
+and subscription checks.
+
+A2A remains discovery-only: its preview accompanies the reference navigation and code examples.
+Detail pages retain endpoint facts, Product access, required warnings and credential boundaries.
+Service status displays `—` when uptime or latency measurements are absent.
+
+The Portal tester uses the published OpenAPI spec and a CORS proxy where configured. It is useful for
+checking a subscription and response shape, but it does not replace a production client or verify
+backend performance.
+
+<Warning>
+  Do not paste real production secrets into a browser form unless the operator's security policy
+  explicitly permits it.
+</Warning>
+
+App **Credentials** shows each credential’s current health, dates and management actions. Expand
+**Credential details** for masked IDs and any retained secret controls. An expired credential is
+labeled **Expired** even if its stored administrative status is active; expired OAuth clients
+cannot mint from this view. No-expiry warnings remain visible. The App ID is in Overview and
+**Application management** contains Delete App. Expanding a section does not issue or revoke access.
+
+## Saved request collections
+
+Signed-in developers can save requests from the REST tester into named collections and load them into the composer for review. Loading does not send a request. Saved templates contain field names, JSON structure, variables and optional credential references. All entered values become variables; authentication headers and query fields are omitted. Credential references are checked against current App ownership, status and expiry when loaded.
+
+Development, Staging and Production value sets stay only in the current browser component's memory and disappear on reload or context change. Labels and field names are saved, so do not put secrets into names. Each tenant/developer/managed-portal workspace supports 50 requests, 200 variables per request and 256 KiB. Concurrent edits show a reload conflict instead of silently replacing another tab's changes. Use **Edit details** to rename a request or change its collection. **Duplicate** creates a separate template; current environment values are copied only in memory and are never persisted.
+
+### Export and import templates
+
+Choose **Export templates** to download all saved templates for the current API/method or MCP tool.
+The WASL JSON export includes names, field structure and variable declarations, with credential/App
+references and entered values removed. Names and field names are visible; review them before sharing.
+
+Choose **Import templates**, select a WASL export of at most 256 KiB, review its names and structures,
+and confirm **Import templates**. It adds new copies without replacing existing requests. Files must
+match the current API/method or MCP tool; other collection formats and cross-tenant remapping are
+unsupported. The combined workspace remains limited to 50 requests and 256 KiB. Select credentials
+again and enter variable values before loading a request. Import does not send it. On a concurrent
+save conflict, reload and review again. Changing context clears the pending review.
+
+## Imported API contract versions
+
+OpenAPI import retains info.version as the API version displayed by the existing catalog/version view. Imported operation deprecated: true appears as a notice and in generated OpenAPI export. API IDs use fleet slugs; export resolves them to the tenant-owned fleet ID. Wasl bundle revision numbers are separate from API version labels. Import does not automatically retire traffic or notify consumers, and generated Portal specs remain a simplified view rather than a lossless copy of the source OpenAPI document. Review and communicate changes before publishing a replacement version.
+
+### Author lifecycle notices in Studio
+
+API Gateway bundle **Bundle actions (⋮) → Bundle governance → API lifecycle** edits API version, bundle deprecation, planned
+sunset date and an HTTPS migration guide on a saved editable Draft. Deploy and publish that revision
+through the existing workflow. The catalog displays the deployed notices; generated OpenAPI prefers
+an explicit bundle API version over imported source metadata. A bundle notice marks its operations
+deprecated alongside independent imported operation notices. Withdrawing the bundle notice does
+not clear an imported operation's deprecation.
+
+Sunset is a communication notice, with no automatic retirement, 410 responses, HTTP Sunset headers
+or new email/push guarantee. Use existing deployment and publication controls to retire access.
+See [Bundles and APIs](/build/bundles-apis/advanced#api-lifecycle-notices) for the editing and recovery steps.

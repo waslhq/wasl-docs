@@ -12,6 +12,17 @@ authoring edits, select the intended fleet and run deliberately. After deploymen
 [call the deployed API](#call-the-deployed-api) or use the deployed Worker path to verify the runtime boundary. A passing Studio test is separate
 from runtime proof; no tutorial completion state is recorded.
 
+## In this section
+
+<CardGroup cols={2}>
+  <Card title="Test Worker, Canvas, AI and MCP" icon="list-check" href="/build/testing-debugging/flows">
+    Worker and Canvas Flows, Canvas SQL, AI and MCP checks.
+  </Card>
+  <Card title="Test sessions, saved cases and replay" icon="clipboard-check" href="/build/testing-debugging/sessions">
+    Sessions, saved cases, command-line replay and policy diagnosis.
+  </Card>
+</CardGroup>
+
 ## Choose a test
 
 | Test | Proves | Does not prove |
@@ -90,98 +101,6 @@ choose **Open full trace**, then **Return to workspace**
 to continue with the same request. After correcting a read-only upstream failure, run a fresh
 test and compare the new result and correlation ID. Do not replay an uncertain write without reconciliation.
 
-## Diagnose a policy occurrence
-
-In **Trace**, open the policy event and compare its recorded reference, attachment, stage,
-condition, occurrence and target-call identity. Ran, skipped and not reached are separate states;
-missing evidence does not establish success. Use **Inspect executed source** to verify the file
-in the recorded revision before editing. A changed draft is rejected as executed-source evidence.
-Change summaries expose affected field categories without values; capture and privacy limits remain
-visible. See [policy execution evidence](/operations/traces#inspect-policy-execution).
-
-For a sealed release, create a new revision, correct and validate its policy/resource, save and
-reopen it, then deploy it to the intended fleet. Repeat the public request and inspect its new
-correlation and served revision. Rollback deploys the earlier compatible revision; verify a fresh
-public response after convergence. A successful Studio test or deployment response alone does not
-prove the serving revision or reverse an earlier external write.
-
-## Keep a test session
-
-In an API bundle, a JavaScript Flow's run panel stays beside the code; there is no separate Test
-tab. The panel moves below the editor in narrow panes; its divider supports dragging and keyboard
-resizing, and **Hide run panel** collapses it to a **Run** strip without losing the session. When the panel is too small to show both, it switches between **Request** and **Result**,
-showing a new result when a run completes. Use **Settings** for fleet and execution mode, **Saved**
-for saved requests, revision samples and recent runs, and the **Mock calls** request tab for
-optional dependency simulation in direct mode.
-
-Save or discard unsaved source and contract edits before **Run** or **Submit job**. These actions
-execute the saved revision. Earlier evidence does not prove unsaved changes.
-
-Within the current bundle session, switching editor tabs or splitting panes retains the request
-body, headers, query, path values, mode, fleet, expected-response checks and earlier result. State is scoped
-to tenant, bundle, concrete revision and Flow; another scope never inherits that request or evidence.
-Returning to a retained scope restores its session, including stale-result warnings. Simulation
-real-call permission must be enabled again after remounting.
-
-This is temporary memory, separate from **Saved requests**. Reloading Studio, changing the bundle
-or authentication session clears it. Studio keeps at most 12 Flow sessions and omits a session
-larger than two million serialized characters. A run in flight is not automatically replayed when
-you return; submit another request only when its effects are understood.
-
-Flow authoring recovery is separate from this test-session cache. Source, Canvas, validation and
-authored sample-input edits can have a tab-local recovery copy; test requests, headers and prior
-results do not. **Saved to server** describes authoring state, not a successful test or deployed
-runtime. See [recover unsaved Flow edits](/build/flow-js#recover-unsaved-flow-edits).
-
-## Test a Worker Flow
-
-Open a Worker bundle and select a saved revision, then choose the Flow's **Test** tab. JavaScript
-and Canvas Flows use the same tab; Studio has no direct run for Worker Flows.
-Select an online **Worker fleet**, enter a JSON object in **Job payload**, then
-choose **Submit job**. This creates a durable job; leaving the panel does not
-cancel it. Inspect the submitted fleet/revision, job ID, status, and correlation,
-then use **Open in Worker** or **Open trace** for diagnosis.
-
-Save or discard source, validation and sample-input edits first. The selected Worker fleet needs
-an online runtime and its own target, adapter and secret bindings. Use **Review fleets and runtimes** to inspect
-that configuration; **Reload Worker fleets** refreshes readiness while retaining your payload.
-
-Invalid JSON or a non-object payload prevents submission. If fleet discovery
-fails, use **Reload Worker fleets**; your edited payload remains available.
-A status lookup failure keeps the latest known job. **Refresh** checks that job
-again without submitting another. Changing the payload or fleet marks the result
-as evidence of the earlier request. Changing tenant, bundle, Flow, or revision
-shows only evidence retained for the selected scope. Returning to the same retained session restores
-the payload and last job, refreshes its status, and resumes polling if needed without resubmitting it.
-**Use example** deliberately replaces the current payload with the chosen
-contract example. Job polling stops when the panel closes or the job reaches a
-terminal state; the durable job continues independently.
-
-If submission reports **Job admission not confirmed**, inspect the Worker job inventory before
-submitting again: the request may have arrived. The panel preserves any prior job as earlier
-evidence. It blocks another submission while its tracked job is active. A failed lookup is not
-a confirmed failed execution.
-
-For a dead-letter job, use **Review recovery in Worker**. Correct the input or fleet dependency
-identified by the error and trace before replay. Replay creates a new job with the original
-payload and target and repeats the whole Flow; completed side effects are not rolled back.
-Unknown upstream outcomes require the recorded reconciliation workflow. Follow the replacement
-job to its final status and result. **Open trace** retains the job, Flow, saved revision and fleet;
-**Open Worker job** returns to that job for inspection and recovery.
-
-This Studio action requires a developer or administrator role. Viewers can inspect
-permitted evidence, but **Submit job** is disabled with role guidance. **Operator test** uses the saved
-revision. To verify published consumer access in the same panel, choose **Deployed request · App API key**.
-Use an existing scoped key, select the deployed fleet and submit a synthetic payload. The request uses
-public admission and public status lookup, with no operator fallback. See [Worker test modes and trusted
-endpoint configuration](/gateways/worker#test-from-studio).
-
-**Request options** in deployed mode expose idempotency and bounded retry settings. **Expected result**
-checks the chosen terminal state and optional exact JSON result. The key is never saved in the retained
-session; reopening requires entering it again for public polling. Treat **HTTP 202** as admission, then
-verify the terminal outcome. If admission is uncertain, inspect inventory before using **I checked
-admission; allow a new request**. That acknowledgement does not itself submit work.
-
 ## Call the deployed API
 
 Studio's Flow tests run the saved revision inside Studio. To prove what the gateway actually serves,
@@ -200,60 +119,6 @@ call the deployed endpoint as a consumer would:
 A successful deployment response does not prove a consumer request passes. Repeat the call without
 a credential and with an operation the Plan excludes, and expect the documented rejections. Verify
 downstream side effects separately.
-
-## Save cases you can trust
-
-In the run panel, **Saved** opens one drawer with three sections.
-
-**Revision samples** holds reusable inputs saved with the Flow revision. Each sample has its own JSON
-editor. Choose **Save sample inputs**, then **Use input** to populate the request without executing
-it. These samples contain input only; expected responses belong in saved requests. Worker and Canvas
-testers expose samples under **Requests · Sample inputs**. Source and schema edits must be saved or
-discarded before saving samples. Unsaved sample edits prevent execution.
-
-**Saved requests** stores a named request with its fleet, mode, linked API, path values and
-expected-response checks: enter a name and choose **Save current**. Saved requests are browser-local
-for the tenant, bundle, Flow, and revision. **Recent runs** lists this session's runs.
-
-Use **Export JSON** to share a versioned `.flow-tests.json` file. **Import JSON** reviews the source
-and destination revision, does not overwrite an existing case name, and never runs a request.
-Loading a case whose linked API is missing leaves the current request unchanged and explains why.
-
-Credential-like headers/query values are omitted and credential-like JSON fields are redacted.
-Review the rest of the data before sharing: arbitrary personal or business data is not automatically
-anonymized. Supply required credentials again after loading a case.
-
-## Replay from the command line
-
-From a Wasl **source checkout**, with Node.js 22 or later:
-
-```bash
-node scripts/flow-test.mjs --file examples.flow-tests.json --validate-only
-```
-
-This validates a file offline. It does not install a bundle or execute a request. To replay against
-a prepared Studio instance:
-
-```bash
-node scripts/flow-test.mjs \
-  --file examples.flow-tests.json \
-  --studio-url http://localhost:9090 \
-  --tenant '<tenant-id>' --fleet '<fleet-slug>' --revision 3 \
-  --junit flow-results.xml --report flow-results.json \
-  --login --username '<studio-username>'
-```
-
-The runner prompts for the password without echoing it. It selects the named tenant, keeps the
-session in memory, and logs out after the run. CI can inject `WASL_STUDIO_PASSWORD` through its
-secret environment; do not put a password in a checked-in command.
-
-Provide runtime request credentials separately through `WASL_FLOW_TEST_HEADERS`, a JSON object
-in the secret environment. The fixture does not contain those credentials. Explicit fleet and
-revision flags override saved provenance. Cases run sequentially without automatic retries,
-because a Flow can create downstream data.
-
-The target bundle, Flow, linked API, targets, and policies must already exist. Replay calls
-Studio's authenticated execution path; it is not a deployed gateway ingress test.
 
 ## Verify the deployed path before promotion
 
@@ -295,38 +160,6 @@ tests after source changes.
 
 Continue with [traces](/operations/traces), then [deployment verification](/build/deployments).
 
-## Test a Canvas Flow
-
-A Canvas Flow in an API Gateway bundle uses the same docked run panel as a JavaScript Flow:
-requests, saved requests, Expect checks, Mock calls, and Response, Activity and Trace. A direct run
-makes real connector calls in the selected fleet. In **Activity**, inspect a step or iteration's
-bounded, redacted captures; choosing a step selects it on the canvas. See
-[Canvas testing](/build/flow-canvas#test-inspect-and-release). Save module edits before running
-and save the requests you need to retain. Field-mapping preview is local expression verification;
-it does not invoke the backend or establish that deployed API policies accepted a request.
-
 ## Start from a complete project
 
 Use [runnable example bundles](/build/examples) for importable YAML source, backend configuration templates, deterministic inputs/outputs, and cleanup steps. Follow a [recovery playbook](/operations/troubleshooting#follow-a-recovery-playbook) when a configured example fails in your fleet.
-
-
-## Test one Canvas SQL statement
-
-Use [Canvas SQL quick tests](/build/flow-canvas#quickly-test-jdbc-sql) to execute the current JDBC
-statement from its expanded editor, including unsaved SQL edits. This is a real operation from
-Studio under write permission, separate from the saved whole-Flow test above. Other steps, Flow
-contracts and API policies are skipped. Explicit test parameters and displayed results are temporary.
-A connection or SQL change invalidates the displayed result. Verify deployed runtime access separately.
-
-## AI and MCP single-case checks
-
-AI consumer and MCP tool tests include **Response checks & reusable case**. Use synthetic data and
-export one request/argument case with expected HTTP status and JSON Pointer checks. The case omits
-credentials, deployment placement, responses and readiness proof. Load it, review the current scope,
-then supply a fresh one-time credential. No automatic dispatch occurs on import. AI checks inspect
-the bounded JSON runtime result; MCP checks inspect the JSON-RPC envelope. Pending approval is not
-tool completion. Streaming remains separate and does not update readiness proof.
-
-MCP cases bind arguments to the actual MCP endpoint and an operation `name` (the tool). A case for
-one tool is rejected by a different tool editor. MCP JSON checks fail closed for invalid/oversized
-JSON or integer values outside JavaScript’s safe range; use backend evidence for those values.

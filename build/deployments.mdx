@@ -8,6 +8,14 @@ A bundle revision contains the APIs, Flows, resources, targets, policies and tri
 candidate. Editing source and choosing which revision a fleet serves are separate actions.
 This guide covers bundle revisions; [AI routes](/tutorials/ai-application) have their own workflow.
 
+## In this section
+
+<CardGroup cols={2}>
+  <Card title="Automate deployments" icon="terminal" href="/build/deployments/automation">
+    The management API and the repository deployment client.
+  </Card>
+</CardGroup>
+
 ## Target connection promotion
 
 Native TargetEndpoints can contain a full URL or name a Target Server with an optional path. A literal
@@ -25,7 +33,7 @@ backend records. [Connection configuration](/build/target-servers#native-targete
 Before deploying a Canvas plan that uses query/header field builders, upgrade Studio and every
 API Gateway or Worker that will execute it to a build supporting internal plan version 3.
 Older runtimes reject that version. Preserve a compatible earlier revision for rollback; do not
-manually downgrade the plan version while retaining the fields. See [HTTP request authoring](/build/flow-canvas#build-an-http-request).
+manually downgrade the plan version while retaining the fields. See [HTTP request authoring](/build/flow-canvas/connectors#build-an-http-request).
 
 ## Select the revision before editing
 
@@ -117,7 +125,7 @@ not evidence of stored changes.
 
 ## Check release permission
 
-Bundle releases require developer/admin access plus any configured [release scopes](/security/tenant-rbac#bundle-release-access-bounded-preview).
+Bundle releases require developer/admin access plus any configured [release scopes](/security/tenant-rbac/release-access#bundle-release-access-bounded-preview).
 Deploy/promotion, rollback and undeploy are separate actions. A deploy rule for a test fleet does
 not authorize production or rollback. Preflight also checks permission; its default action is
 `deploy`. A scope change does not stop already deployed traffic or undo source changes.
@@ -192,235 +200,6 @@ routing the operation and review consumer publication dependencies.
 
 Undeployment never unlocks Sealed source. Create a Draft copy to attach policies, delete routes or
 change resources after undeployment.
-
-## Management API automation
-
-Use the authenticated [Studio session flow](/authentication), including tenant selection. These
-management routes do not accept a consumer App key as the Studio session. Studio supplies the
-following context automatically; custom clients must preserve the selected source explicitly.
-
-Read `GET /api/policies/context?bundle=orders-api&revision=2` to obtain the source token. JSON asset
-mutations include it as `_edit`; raw resource/legacy target writes use `X-Wasl-Edit` containing that
-JSON token. Flow reads also return `_edit`, and raw resource reads return the header. Read fresh
-context after an acknowledged write or sealing; do not manufacture or reuse a stale token.
-
-To copy the selected saved source, send `POST /api/revisions`:
-
-```json
-{
-  "bundleName": "orders-api",
-  "sourceRevisionNumber": 2,
-  "description": "Add validation",
-  "requestId": "936fc40a-ea8b-4269-8430-22b5911efc10",
-  "_edit": { "revisionNumber": 2, "etag": "<source-token>" }
-}
-```
-
-Use a fresh UUID for a new copy operation; reuse its request ID and arguments if retrying that same
-operation after an unknown outcome. Do not use a request ID from another copy.
-
-Run `POST /api/deployments/preflight` for one fleet at a time:
-
-```json
-{ "bundleName": "orders-api", "revisionNumber": 3, "fleetSlug": "test" }
-```
-
-When reviewing a rollback, preflight can include `"action":"rollback"`; actual release endpoints enforce their own fixed action. Studio checks this rollback action before offering confirmation, so deploy permission alone cannot produce a passed rollback preflight.
-
-Review `ready` and `checks`, then pass its returned `_edit` unchanged to `POST /api/deployments`.
-Set `expectedCurrentRevision` to preflight's observed `currentRevision`, or `0` when none is active:
-
-```json
-{
-  "bundleName": "orders-api",
-  "revisionNumber": 3,
-  "fleetSlug": "test",
-  "expectedCurrentRevision": 2,
-  "_edit": { "revisionNumber": 3, "etag": "<preflight-token>" }
-}
-```
-
-HTTP deployment clients must supply the current `_edit` source context; missing proof returns 428.
-Internal service compatibility does not authorize tokenless HTTP deployment.
-Promotion uses this same deploy route with the destination fleet. There is no separate bundle
-`/deploy` or `/promote` route. Rollback uses `POST /api/deployments/rollback`; the expected numbers
-check fleet history rather than selecting an arbitrary destination:
-
-```json
-{
-  "bundleName": "orders-api",
-  "fleetSlug": "test",
-  "expectedFromRevision": 3,
-  "expectedToRevision": 2
-}
-```
-
-Undeploy uses `POST /api/deployments/undeploy` with a revision and 1–100 fleet entries. Every fleet is authorized before placement changes; duplicate slugs are processed once:
-
-```json
-{
-  "bundleName": "orders-api",
-  "revisionNumber": 3,
-  "fleetSlugs": ["test"],
-  "reason": "Retire test placement"
-}
-```
-
-Check returned outcomes for each fleet and verify actual routing. Keep session cookies and runtime
-credentials out of saved examples, source control and shared logs.
-
-## Repository deployment client
-
-From a current Wasl source checkout, Node.js 22+ can run the existing Studio APIs through a reviewed
-client. No npm installation is required. The distribution's `bin/wasl` remains the component
-launcher; this client does not add packaging, webhooks or continuous GitOps reconciliation.
-
-```bash
-node scripts/deployment.mjs plan --studio-url http://localhost:9090 --tenant tenant_default \
-  --bundle orders --fleet default --revision 2 --plan orders.plan.json --login --username alice
-
-node scripts/deployment.mjs check --studio-url http://localhost:9090 --tenant tenant_default \
-  --bundle orders --fleet default --revision 2 --plan orders.plan.json --login --username alice
-
-node scripts/deployment.mjs apply --studio-url http://localhost:9090 --tenant tenant_default \
-  --bundle orders --fleet default --revision 2 --plan orders.plan.json --login --username alice \
-  --report orders.intent.json
-```
-
-Plan reviews the saved selected revision and one fleet using preflight, placement reads and source
-comparison. It changes no source, revision, bindings or deployment intent. JSON records scope,
-source digest, check statuses and changed file names/statuses, without source previews, diagnostic
-payloads or credentials. Check rereads source/placement drift and current preflight without deploying.
-Plans are at most 1 MiB; deployment read responses are bounded. A plan is review data, not a signed artifact or
-release approval. Investigate failed check IDs in Studio.
-
-Apply requires matching explicit Studio/tenant/bundle/fleet/revision flags, ready reviewed/current
-preflight and the reviewed source/placement. It sends one normal deployment with source and
-placement conditions, replaces previous placement and disables binding auto-copy. Studio still
-rechecks current release permissions and governance. A configuration race can still be refused
-by admission; existing sealing-before-placement behavior remains.
-
-If the revision is already selected, apply observes it without submitting again. It retains source
-drift explicitly and exits 1 when the digest differs. Sealing changes manifest metadata and can
-change the digest; the client does not infer why or assert old bytes still match. Review a fresh
-plan. Accepted/already-selected intent does not establish Applied or consumer success: inspect the
-fleet's runtime activation and test an authenticated request separately.
-
-`--login --username` prompts without echo; `WASL_STUDIO_PASSWORD` optionally supplies a secret
-environment input, never a password flag. The run owns and logs out its temporary tenant session, including a known cookie returned with a
-malformed or unsuccessful selection acknowledgement.
-Alternatively `WASL_STUDIO_SESSION` is an existing selected-tenant cookie value; it is verified and
-not logged out by the client. Release commands require Developer/Admin role and current release scope;
-read-only `status` also permits Viewer access.
-For an unattended pipeline, set `WASL_STUDIO_TOKEN` to an automation token (Preview) issued under
-**Users → Automation access** instead. It is sent as a bearer credential without a cookie, is never
-written to plan or report files, and is limited to its principal's bundle, fleet and action rules.
-Use exactly one of `WASL_STUDIO_TOKEN`, `--login` and `WASL_STUDIO_SESSION`. See
-[automation access](/security/tenant-rbac#automation-access-bounded-preview).
-When the destination fleet requires [release approval](/security/tenant-rbac#release-approval-bounded-preview),
-`apply` and `rollback-apply` exit 2 with `HTTP 409 (RELEASE_APPROVAL_REQUIRED)` until the same
-identity holds an approved request. `request-approval` asks for it (optional `--note`, and
-`--action rollback` for a rollback); `approval-status` exits 0 once another person has approved in
-Studio and 1 while it is pending, missing, rejected, withdrawn, used or expired. Then run `apply`
-again with the same credential. Neither command sends a deployment or takes `--plan`.
-HTTPS is required except literal loopback HTTP development. Plans cannot choose an implicit
-credential destination; check/apply validate explicit binding before login.
-
-Redirects and retries are disabled; `--timeout-ms` bounds each request to at most 120000 milliseconds.
-A lost/invalid acknowledgement or HTTP 5xx after submission is an unknown outcome: inspect existing
-intent/history/runtime state before checking or replanning. There is no new durable idempotency
-receipt or deployment/report transaction. A logout failure can coexist with accepted intent and
-never causes a replay.
-
-Outputs are reserved privately and exclusively before requests; choose fresh paths. A failed
-operation may leave an empty reserved output, which is not a valid plan. If local writing fails
-after a result returns, stdout retains the result and the error explains the file failure.
-For plan/check/apply and rollback variants, exit 0 means a ready plan, unchanged ready check, or accepted/already-selected intent without source
-drift. Exit 1 means blocked plan/check, detected drift or already-selected source drift. Exit 2
-means setup/request/refused-apply/file/logout failure or unknown submission. This is a repository
-session client; machine credentials, approval automation and rollout qualification remain separate.
-
-### Observe current activation from the repository
-
-After apply or rollback, read the selected fleet's current intent and activation coverage:
-
-```bash
-node scripts/deployment.mjs status --studio-url http://localhost:9090 --tenant tenant_default \
-  --bundle orders --fleet default --revision 2 --deployment-id 42 --login --username alice \
-  --report orders.status.json
-```
-
-Replace example `42` with the authoritative `deploymentId` from accepted apply/rollback, when
-available. This optional flag binds that specific intent even if a newer intent selects the same
-revision. Without it, status observes the current intent selecting the requested revision. An
-`already-selected` result does not identify who deployed it; inspect intent/history when attribution
-matters. No plan is used. Viewer, Developer and Admin can read status through a selected-tenant
-Studio session. Owned login and private/exclusive output rules remain the same.
-
-The `wasl.deployment-status` version-1 JSON contains requested/current revision, authoritative
-intent ID, derived runtime deployment ID, match flags, state, `applied` and coverage counts.
-It excludes raw runtime messages, metadata and credentials. Status matches the tenant, bundle,
-fleet, revision and projection intent generation, then rereads intent after fleet coverage.
-Replacement during this read returns `intent-changed` without Applied.
-
-For matched intent/projection, Studio's existing fleet evidence determines coverage. Applied
-requires a nonempty expected fleet, current-generation/revision observations, fresh member
-heartbeats, required capabilities, verified activation/serving revision and matching content digest
-for every expected member. Register and place runtimes before expecting fleet coverage. Empty
-fleets, staging, stale heartbeat, wrong digest/generation and partial/failed activation do not
-qualify. The artifact digest differs from the source edit token; use `check` for source/preflight drift.
-
-| Status result | Meaning and exit |
-|---|---|
-| `applied` with matching intent/projection | Studio coverage qualifies the selected current intent; exit 0. |
-| `accepted`, `applying`, `partial`, `failed` | Activation is incomplete; exit 1. |
-| `not-deployed`, `intent-mismatch`, `intent-changed` | The requested intent is missing or changed; exit 1. |
-| `projection-missing`, `projection-drift`, `unverified` | Current derived placement or activation evidence cannot qualify; exit 1. |
-| Invalid, contradictory, ambiguous or unavailable evidence | No activation claim; exit 2. Setup/request/file/logout failure also exits 2. |
-
-Status takes one observation without waiting or continuous monitoring. Separate reads are not
-an atomic database snapshot, and state can change afterward. Applied does not prove public ingress,
-future health, consumer entitlement, production topology or reversal of external effects. Verify
-a fresh authenticated deployed request separately. A failed status read never retries deployment.
-
-### Promotion and reviewed rollback from the repository
-
-Promotion uses normal `plan/check/apply` for the same Sealed revision in the destination fleet.
-Review destination bindings and preflight; no separate promotion command or bundle endpoint is needed.
-
-For rollback, explicitly select the previous distinct revision from the same fleet's deployment
-history. For example, when revision 2 is active and revision 1 is its previous distinct deployment:
-
-```bash
-node scripts/deployment.mjs rollback-plan --studio-url http://localhost:9090 --tenant tenant_default \
-  --bundle orders --fleet default --revision 1 --plan rollback.plan.json --login --username alice
-
-node scripts/deployment.mjs rollback-check --studio-url http://localhost:9090 --tenant tenant_default \
-  --bundle orders --fleet default --revision 1 --plan rollback.plan.json --login --username alice
-
-node scripts/deployment.mjs rollback-apply --studio-url http://localhost:9090 --tenant tenant_default \
-  --bundle orders --fleet default --revision 1 --plan rollback.plan.json --login --username alice \
-  --report rollback.intent.json
-```
-
-Each stage uses rollback-action preflight. Deploy-only release access cannot authorize recovery.
-A rollback plan must match the previous distinct revision reported by the selected active placement;
-this bounded history selection does not establish that it is healthy. To restore another reviewed
-number, use normal deployment under deploy permission. Planning/checking changes neither source
-nor intent. Check reports source, placement and previous-history drift.
-
-Rollback and deployment plans have separate format identifiers and cannot cross actions. Apply
-rechecks readiness/source/history and sends one rollback with reviewed source proof and expected
-from/to numbers. Studio honors supplied `_edit` under the bundle lock, rechecks governance and
-rollback permission, and uses atomic placement conditions. Existing Studio/API rollback clients
-without proof remain supported; supplying stale/mismatched proof returns 409. The repository client
-always supplies it. HTTP normal deployment still requires proof (428 when missing).
-
-If the requested revision is already selected, apply observes it without another rollback or toggling
-history. It does not prove who selected it. Source drift remains explicit. Accepted intent does not
-mean Applied: verify fleet activation and a fresh authorized consumer request. Rollback does not
-reverse database migrations, downstream writes/events or edited fleet bindings. Private outputs,
-unknown outcomes and no automatic retries follow the repository client rules above.
 
 ## Deployment failures
 

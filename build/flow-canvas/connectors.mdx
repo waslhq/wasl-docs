@@ -1,0 +1,170 @@
+---
+title: "HTTP requests and connectors"
+description: "Build HTTP requests, set up saved connector connections and test JDBC SQL from a Canvas Flow."
+icon: "plug"
+---
+
+## Build an HTTP request
+
+Select **Call REST API**, choose a **Connection**, then choose the **Method**. **Connection** lists
+only the names a Flow can call: the Flow's HTTP connections and the bundle's Target endpoints that
+have a Target Server and no policy steps or fault rules. This is the same rule the JavaScript editor
+applies to `http.get('name')`. If a saved step names anything else, Properties and **Problems**
+show the same warning the JavaScript editor shows, for example an unknown target or a Target
+endpoint without a Target Server. The current value is labelled *cannot be called from a Flow*.
+Warnings do not block saving. Before a run, the run panel also checks that the chosen fleet binds
+each target's Target Server. **Path** is relative to that connection and accepts plain text,
+for example `/prices`, or text combined with variables:
+
+```text
+/customers/{input.customerId}/orders/{state.order.id}
+```
+
+Use **Insert variable** to search available values and insert one at the cursor. Each placeholder
+is encoded as a single path segment: a customer ID of `C/100` becomes `C%2F100`. Fixed slashes stay
+as written. Put query values in **Query parameters** rather than appending them to Path.
+
+Use the field's **JavaScript** control for a custom expression, such as a variable containing an
+entire path. Existing custom expressions remain intact when opened. **Use path** returns supported
+literal/encoded combinations to the plain field; **Replace with path** explicitly replaces an
+unsupported expression with `/`. Incomplete placeholders block Save and remain in Undo and draft
+recovery. Literal braces must be URL-encoded as `%7B` and `%7D`.
+
+Add named **Query parameters** and **Request headers**. Enter a value directly, or open **Variable**
+to choose an available value, another literal type or a custom expression. Query values are encoded
+by the target client.
+
+Each table supports up to 50 entries. Names must be non-empty and unique; header names are checked
+case-insensitively. Incomplete or duplicate rows block Save and remain available for correction,
+Undo and draft recovery. A retry policy with upstream deduplication owns **Idempotency-Key**;
+remove any custom header with that name before enabling that policy.
+
+For POST, PUT or PATCH, **Request body** summarizes recognized mappings by destination field. Use
+**Edit mapping** beside it to edit the fields and transformation chain, or **Map fields** to start
+a mapping from another body value. Custom expressions remain editable in place. Sealed revisions retain
+**View request body** for inspection. Query/header rows
+show **Name** and **Value** columns, with **Add** beside their heading. GET and DELETE keep their
+existing no-body behavior. Authentication
+and servers remain in target/fleet configuration; use governed credentials rather than literal
+secrets. Prepared query values, headers, body and retry key are reused across managed attempts.
+
+Adding query/header rows upgrades the internal Canvas plan to **version 3, structured execution**.
+Upgrade Studio and every API Gateway or Worker that executes it before deployment. Older runtimes
+reject plan version 3; they must not be used to test or deploy these plans. Existing version 1/2
+plans retain their behavior. This change adds no database migration or runtime port; Canvas remains
+Preview. For rollback, retain a compatible earlier revision rather than manually lowering the plan
+version while leaving HTTP fields in place.
+
+## Set up a saved connector connection
+
+In **Steps / Connectors → Connectors**, choose an **Installed** connector to add its step
+immediately. A missing connection does not block adding the step. Recognizable connector marks are shared with Marketplace and step cards; JDBC, SOAP, generic storage
+and unknown connectors use neutral symbols. Grey entries keep their marks muted. Maturity labels distinguish
+**Production**, **Beta**, **Preview** and **Unspecified**; installation alone is not production qualification.
+
+**Available to install** entries are grey. Selecting one opens a small setup guide without adding
+or selecting a canvas step. **Install and configure** opens its Marketplace review in a new tab.
+An administrator chooses the scope and completes the existing trust, compatibility and maturity
+review, then configures the connector. Source templates and roadmap entries are collapsed under
+**Not yet installable**, rather than presented as ready connectors. A catalog listing does not
+bypass artifact verification or guarantee a successful installation.
+
+<figure>
+  <a href="/images/studio/canvas-connector-discovery.jpg" aria-label="Open screenshot at full size: Canvas installed and grey available connectors with a small setup guide">
+    <img src="/images/studio/canvas-connector-discovery.jpg" alt="Canvas installed and grey available connectors with a small setup guide" width="1432" height="735" />
+  </a>
+  <figcaption>Installed connectors add a step immediately. Grey catalog entries show maturity and setup guidance without changing the Flow. This synthetic draft has no deployed entry point. Select the image to view it at full size.</figcaption>
+</figure>
+
+In step Properties, **Connector** lists the connectors this Flow declares first, then other installed
+connectors marked **fleet connector**. A fleet connector name is resolved from the executing fleet
+at runtime. Properties and **Problems** show the JavaScript editor's warning for it: the call works
+only where the fleet has a connector of that name. Unavailable current values remain visible
+without rewriting saved source. The **Fleet** field is shared with the run panel's fleet. Select **Fleet**, then a saved
+**Connection**. Unconfigured names are not offered or created by this dropdown. The small **Configure and test** link opens the administrator page in a new tab with the
+fleet selected when it is available to that tenant. If the saved selection is missing from that
+fleet, it stays visible as **not configured**, with guidance to select or configure a connection.
+The dropdown does not offer that missing name as a new choice. A failed metadata refresh preserves
+the selection and reports that the list could not be loaded; it does not declare the connection missing. Custom connector Properties provide
+**Configure connector** for their configuration schema.
+
+Returning to Canvas refreshes the installed inventory and visible connection list. Reopening the
+connection dropdown also refreshes its saved names. Refreshing metadata does not save the Flow,
+select a connection or deploy anything. Save and reopen the Flow to retain the chosen connector,
+SQL/operation fields and connection. The fleet remains a temporary authoring selection.
+
+JDBC **Query** and **Update** show SQL and parameter fields. **Open SQL editor** provides the full
+SQL workspace and **Browse tables**; applying a table starter explicitly replaces SQL and parameters.
+Redis, Kafka, MongoDB, RabbitMQ, MQTT, OpenSearch, object storage, pgvector and AWS messaging show
+fields for their supported operations, with **Optional settings** grouped separately. Changing an
+operation retains shared argument values. The installed connector still determines actual backend
+support. Custom operations, third-party connectors and existing custom expressions remain editable
+as **Options · JavaScript**; opening a task never converts them automatically.
+
+Step Properties show the relevant configuration and output. Module inputs, loop collections,
+conditions and return values use the same **Variable** picker. Full mapping, JavaScript and SQL
+editors hold detailed logic. **Advanced → Input options** retains additional binding controls.
+
+Developers can select saved connection names for the active tenant and selected fleet without
+reading the connection configuration or credentials. Viewers can inspect names but cannot save or
+execute a Flow. Connection creation, configuration/history access and connection testing require
+an administrator. An available name does not prove that the connection is healthy.
+
+## Quickly test JDBC SQL
+
+<figure>
+  <a href="/images/studio/canvas-sql-test.jpg" aria-label="Open screenshot at full size: Canvas SQL editor with a parameterized query and Studio quick-test result">
+    <img src="/images/studio/canvas-sql-test.jpg" alt="Canvas SQL editor with a parameterized query and Studio quick-test result" width="1432" height="735" />
+  </a>
+  <figcaption>Synthetic JDBC query with parameter 42 and a real Studio quick-test result. Results are temporary and do not save the Flow. This does not execute other Flow steps or establish deployed Gateway or Worker connectivity. Select the image to view it at full size.</figcaption>
+</figure>
+
+In **Open SQL editor**, choose the fleet and connection, then use **Run query** or **Run update**
+in **Quick test**. This executes the current SQL, including unsaved SQL edits, from Studio. It does
+not save the Flow, execute other tasks, apply the Flow's input/result contract or run API policies.
+SQL changes affect real data; a quick test is not a rollback or dry-run mode.
+
+The SQL workspace uses searchable **Fleet** and **Connection** selectors. The **Database** sidebar
+contains table discovery; the statement, parameters and results share the main authoring area.
+Hide the Variables panel to give SQL more space. Use **Variables** beside Fleet to restore it
+without leaving the editor or clearing the current quick-test result.
+
+Parameter samples start from supported literal/binding expressions and the current test input/local
+values. Earlier tasks are not executed to produce sample values. Enter unavailable or custom
+parameters explicitly as a **Test parameters (JSON)** array, in SQL placeholder order. Test values
+and results are temporary; they are not saved into the Flow.
+
+Query results appear below the SQL statement across the authoring area. **Table** keeps column
+headers readable and supports horizontal scrolling, with row numbers and column headers retained
+while scrolling. Long or structured cells open a read-only value popup. **JSON** shows the returned
+payload, including driver-specific representations; the viewer does not convert their types. A query
+with no rows explicitly says **No rows returned**. Update results and errors appear below the controls.
+
+The table displays at most 100 rows and 30 columns. JSON and individual value viewers display up to
+64,000 characters and label any truncation. These are display limits, not database query limits:
+use suitable SQL limits and the connector's existing timeout controls. Changing SQL, parameters, connection or fleet
+clears the displayed evidence; an older in-flight result cannot replace evidence for the new scope.
+There are no automatic retries. After an uncertain write, reconcile before running it again.
+
+Quick tests use the write-protected `POST /api/flow/sql-test` endpoint and the session's tenant,
+selected bundle revision, saved Flow identity and connector bindings. Upgrade Studio frontend and
+backend together. An older backend rejects this endpoint; it must not fall back to whole-Flow
+execution. A Studio result does not establish Gateway or Worker connectivity. Save the Flow and
+verify its deployed entry point separately.
+
+## Validate a connector result
+
+For a JDBC customer lookup, configure the connector's `query` operation with a parameterized SQL
+statement. In its result checks, use `result.length === 1`, status `404`, and code
+`CUSTOMER_NOT_FOUND`. Then map the raw row with an expression such as
+`({customerId: result[0].id, name: result[0].name})` and name the output `customer`.
+
+For JDBC `update`, **Add result check** starts with `result.updated > 0`, status `409`, and
+`NO_ROWS_UPDATED`. Adjust the condition and public error code for the operation; for example,
+require `result.updated === 1` for exactly one affected row. Changing the operation does not rewrite
+existing checks. Queries retain the non-empty result-array default.
+
+Checks run before output mapping. A false result check is a business rejection and bypasses
+technical retries and recovery; it does not undo an update or publish that already completed.
+A connector task accepts at most 10 result checks. See the [JDBC guide](/plugins/jdbc) for helper
+options, prepared parameters, and connection configuration.

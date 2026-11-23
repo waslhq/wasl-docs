@@ -21,7 +21,7 @@ export function generatePolicyReference(catalog) {
     ...Object.entries(catalog.aliases).map(([alias, canonical]) => `| ${code(alias)} | ${code(canonical)} |`), '',
     'Use canonical keys for new definitions. Compatibility wrappers and stages are documented per type below; they do not create additional execution hooks.', '',
     '## Important configuration boundaries', '',
-    '- IP filtering/reputation, IP rate/quota keys and telemetry use the runtime-verified client address. `GATEWAY_TRUSTED_PROXY_CIDRS` is empty by default; raw forwarding headers cannot establish identity. The IP policy `trustProxyHeaders` flag selects verified client versus socket peer and never expands proxy trust. Read [API Gateway](/gateways/api#client-address-trust).',
+    '- IP filtering/reputation, IP rate/quota keys and telemetry use the runtime-verified client address. `GATEWAY_TRUSTED_PROXY_CIDRS` is empty by default; raw forwarding headers cannot establish identity. The IP policy `trustProxyHeaders` flag selects verified client versus socket peer and never expands proxy trust. Read [API Gateway](/gateways/api/proxy#client-address-trust).',
     '- `auth.apikey` uses Portal App keys. Its legacy `enforceProductPlan` value is accepted in existing documents but does not control authorization; App subscription checks belong to the gateway.',
     '- `security.jsonschema` supports a structural subset: types, required properties, enum, item schemas/counts, string lengths, and numeric bounds. Do not assume `additionalProperties`, formats, or every JSON Schema keyword is enforced.',
     '- `security.data-masking` changes data only where its hook executes. It cannot retract earlier trace events or logs.',

@@ -8,6 +8,14 @@ PostgreSQL holds tenants, deployment intent, credentials, durable jobs, and oper
 Schema migration is an explicit operator action; application startup does not silently upgrade it.
 Run the following commands from the WASL application repository for the version being deployed.
 
+## In this section
+
+<CardGroup cols={2}>
+  <Card title="Database migration notes" icon="list-check" href="/operations/database/migrations">
+    Per-migration upgrade notes, in release order.
+  </Card>
+</CardGroup>
+
 ## Fresh installation
 
 Provision the database and role. Configure `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE` for
@@ -43,75 +51,6 @@ The runner applies pinned `NNN_*.sql` fragments in order and records filenames a
 applied; use it only after proving the database already contains those changes. It does not apply SQL.
 Rollback is available only for fragments with the corresponding reviewed `.down.sql`; restoring
 application binaries does not automatically undo schema or data changes.
-
-## Control-plane audit receipt upgrade
-
-Before rolling out Studio with the audit journal, apply fragment `107_control_audit_replay.sql`.
-It adds nullable legacy-compatible `audit_log.event_id` and a unique receipt index; chain-v1 is also
-required. Fresh consolidated installs include it. Missing prerequisites leave new Studio audit
-events pending locally rather than delivering a non-idempotent replay.
-
-The fragment has no automatic down script. An older binary can retain the additive column, but
-removing receipts while unresolved or copied journal records remain loses duplicate protection.
-Preserve the private journal volume alongside database backups and resolve backlog before receipt
-retention. Follow [audit recovery](/security/audit-incident) to verify reconciliation.
-
-## Studio credential-generation upgrade
-
-Apply `108_studio_credential_generation.sql` before rolling out the new Studio binaries, using the
-explicit migration procedure above. It adds a required UUID generation to accounts, pending login
-proofs and sessions. Existing sessions are backfilled and retained; pending tenant-selection logins
-without a generation are removed, so those users must sign in again. Fresh consolidated installs
-include this idempotent change. Application constructors do not create the pre-auth schema at boot.
-
-Coordinate all Studio instances during the upgrade. Older binaries do not supply the new required
-columns, so mixed versions cannot reliably issue login proofs or sessions. Apply, verify and roll
-out compatible Studio instances together, then test login, password reset, old-cookie denial and
-fresh login. Gateway traffic credentials are unaffected.
-
-The paired `.down.sql` purges **all** pending login proofs and sessions before dropping generation
-columns. Coordinate application rollback and require a fresh sign-in for every operator. Restoring
-an older binary alone does not undo the schema; reapplying creates new account generations.
-See [access lifecycle](/security/tenant-rbac#access-lifecycle) for the validation and in-flight limits.
-
-## Studio OIDC schema upgrade
-
-Apply `109_studio_oidc.sql` explicitly before upgrading Studio, **even with SSO disabled**. Local
-proof/session queries use its nullable identity columns. Existing local proofs and sessions retain
-their duration and null link. The new schema supports explicit issuer/subject links and shared
-five-minute browser state. Fresh consolidated installs include it; boot does not auto-apply it.
-Run the migration runner and `VERIFY_SCHEMA.sql`, then coordinate all Studio instances. Older
-binaries ignore link validation, so mixed versions must not serve SSO admission or sessions.
-
-The paired down fragment removes federated proofs/sessions and identity/browser state before
-restoring the local-only schema. Local proofs/sessions remain. Coordinate application and schema
-rollback. Disabling SSO alone does not revoke existing sessions; revoke links before removing
-configuration when access must end. See [Studio sign-in](/security/studio-sso) for the profile.
-
-Apply `110_studio_oidc_sessions.sql` before the current Studio upgrade, **even with SSO disabled**.
-It adds hashed provider-session bindings/revocation markers and UUID bindings on pending proofs
-and tenant sessions, with indexes for session-scoped purges. The first upgrade invalidates legacy
-SSO credentials lacking provider-session tracking; local credentials and explicit links remain.
-SSO users must sign in again. Repeating the fragment preserves current tracked credentials; fresh
-consolidated installs include it. Run the explicit runner and verifier and coordinate all replicas.
-The provider must support signed session-required back-channel logout. Mixed old/new binaries must
-not serve federated credentials. The 110 down fragment removes SSO credentials and provider bindings
-while retaining local credentials and identity links; coordinate binary/schema rollback.
-
-## Studio release scope upgrade
-
-Apply `111_studio_release_scopes.sql` before upgrading Studio. Fresh consolidated installations
-include the table; startup rejects a missing migration even if no user scopes are configured.
-The fragment creates optional versioned tenant/user release policies without rewriting
-existing grants. The AI route extension reuses this table and needs no additional migration; upgrade
-all Studio binaries before storing typed AI rules. Missing policies preserve role access. Run the explicit runner and schema verifier,
-then coordinate Studio replicas so an older role-only binary cannot bypass newly configured scopes.
-
-Policies survive grant revoke/regrant; deletion of their user or tenant cascades their own rows.
-The down fragment removes all restrictive policies. Export them and coordinate an explicit binary
-and schema rollback; an older binary restores broader role access. Restoring binaries alone does
-not undo schema. See [release access](/security/tenant-rbac#bundle-release-access-bounded-preview).
-
 
 ## Make a backup
 
@@ -154,26 +93,6 @@ Database recovery is one part of platform recovery. Preserve the bundle/artifact
 keys, external secret access, configuration, and connector dependencies required to use the restored
 rows. A green database drill alone does not prove a complete service recovery.
 
-## API consumer admission upgrade
-
-Apply fragment **113_consumer_api_plan_admission.sql** before upgrading API Gateway replicas.
-Fresh consolidated bootstrap includes it. It adds `consumer_api_plan_admit` over migration 104's
-reservation tables; it does not delete analytics, subscriptions or existing reservations.
-Use the explicit migration runner and `VERIFY_SCHEMA.sql`; startup does not auto-apply migrations.
-
-The function atomically admits managed API business quota and plan-rate reservations. API quota
-history is tenant/App-wide across managed API subscriptions and credentials, including uncapped
-plans. Managed API attempts use reservations; since [migration 141](#credential-admission-cost-141)
-usage analytics are never added to a window. Post-cutover AI/Event/MCP and unmanaged activity are outside this API quota.
-Admitted attempts count even if execution fails; no uncertain dispatch is refunded. Windows and
-history retention are bounded to 366 days; this is admission accounting, not financial billing.
-Review ambiguous older timestamp data before relying on historical windows.
-
-Drain old API replicas and upgrade them together. A mixed fleet cannot enforce atomic API quotas:
-older binaries still use delayed analytics and do not record quota reservations. Missing function
-or storage returns `503` before dispatch. Roll back binaries before removing the function. Its down
-fragment retains reservation tables/history, so reapplying does not reset active windows.
-
 ## Diagnose failures
 
 | Signal | Action |
@@ -189,252 +108,8 @@ Studio's hot paths and data-plane stores use separate pools. Event consume quota
 Event catalog connection. Include that pool in connection capacity planning. Reservations lock
 endpoint/App minute/day counters in one transaction; configured quotas fail closed when that
 transaction cannot be confirmed. No new migration is added beyond the existing Event quota schema
-including fragment 067. See [consume rollout](/operations/deployment-upgrades#event-consume-quota-enforcement). Production PgBouncer configuration
+including fragment 067. See [consume rollout](/operations/deployment-upgrades/event#event-consume-quota-enforcement). Production PgBouncer configuration
 must preserve tenant isolation and prepared-statement safeguards; use the deployment chart's
 settings rather than placing an arbitrary pooling proxy in front of the database.
 
 Continue with [deployment upgrades](/operations/deployment-upgrades) and [clustering](/operations/clustering).
-
-## Consumer authorization upgrade
-
-Apply fragment **114_consumer_oauth_authorization.sql** explicitly before upgrading Portal/Studio.
-It adds owner/App/client bindings and a unique consent receipt to `oauth2_auth_codes`, plus the
-client redirect registration column. Fresh consolidated installs include these fields. Run the custom
-migration runner and `VERIFY_SCHEMA.sql`; boot does not apply pending fragments.
-
-The upgrade marks legacy unconsumed codes without approved bindings/receipts as used. It never
-creates an owner, grant or consent record on their behalf. Clients with empty redirect registrations
-need replacement issuance from an App with a valid callback before using the code grant. Existing
-client-credentials clients and developer subscriptions are not rewritten.
-
-The down fragment preserves code rows, bindings, denial receipts and used state. Downgrade code
-first; down/reapply must not resurrect legacy or consumed grants. Roll out current Portal/Studio
-code together; older Portal authorize handlers retain the earlier consent/redirect gaps. API Gateway
-bearer admission still uses the current ledger lifecycle rules. Approval/consumption are atomic
-individually; code consumption and token mint are not one transaction.
-
-## Consumer usage attribution upgrade
-
-Explicitly apply **115_consumer_usage_attribution.sql** before upgrading Studio, Portal and API Gateway, then run `VERIFY_SCHEMA.sql`. It adds nullable subscription, Product and Plan IDs to `consumer_api_usage`, plus a tenant/Product/Plan/time index. Existing rows, quotas, credentials and subscriptions remain unchanged. No historical selection is guessed or backfilled. The full consolidated fresh-install path includes the columns.
-
-The down fragment retains fields, rows and the index so older writers can continue omitting these values and re-upgrade preserves attribution. Downgrade binaries first. Review lock/build time for the usage table and partitions during a production upgrade; local qualification does not establish a production migration duration. Mixed old/new API replicas produce partial attribution. This migration does not replace the atomic admission function from fragment 113, add durable outcome receipts or establish billing reconciliation.
-
-
-## Portal request diagnostics upgrade
-
-Apply **116_portal_request_diagnostics.sql** explicitly before upgrading Portal and API Gateway,
-after earlier required fragments. It adds nullable `consumer_api_usage.correlation_id` and App/time
-and App/correlation/time indexes. Schedule index creation for a maintenance window on large stores.
-Historical IDs are not backfilled; older binaries and other runtime writers may omit them. The down
-fragment retains the evidence and indexes. See [Portal diagnostics](/publish/portal#app-readiness-and-request-diagnostics)
-for ownership boundaries, retained-window limits and best-effort recording semantics.
-
-
-## Portal developer workspace (migration 117)
-
-Apply **117_portal_developer_workspace.sql** explicitly before upgrading Portal. It adds personal request templates, notification preferences and read receipts in a tenant/developer/managed-portal scoped table. The consolidated fresh-install schema includes it. Restart Portal after the upgrade. Variable values and secret credential values are not stored in these documents. The down fragment retains the table and its personal data for re-upgrade; older binaries simply do not use it. See [Portal workspace features](/publish/portal#saved-request-collections).
-
-## Worker retry and recovery upgrade
-
-Apply fragment **118_worker_retry_recovery.sql** explicitly before upgrading Worker or Studio.
-It adds persisted shared retry allowance/unknown-outcome/owner columns and admission receipt and
-reconciliation tables. Use the existing migration status/dryrun/apply procedure and
-`VERIFY_SCHEMA.sql`; fresh consolidated installation contains the same schema. Worker verifies
-required columns/tables at startup. No production boot-time column upgrade is introduced.
-
-Normal cleanup retains jobs referenced by receipts or reconciliation chains. Receipts have no
-automatic expiry; 50,000 per tenant is the admission cap for new keys. Plan storage retention
-before enabling keyed submission. Removing retained evidence ends the associated deduplication
-guarantee; this release adds no automatic expiry or evidence-deletion UI.
-
-The paired downgrade retains columns and recovery evidence while removing the schema-version
-marker. Re-upgrade preserves them. An older runtime does not enforce the new retry/reconciliation
-contract and must not be advertised as doing so. See [Worker jobs](/api-reference/worker/jobs).
-
-Unresolved typed unknown-write dead letters also survive routine cleanup so upstream review
-is not silently discarded. Storage retention remains an explicit operator responsibility.
-
-## Worker source admission migration119
-
-Apply `119_worker_source_admission.sql` explicitly before upgrading Worker; migration118
-remains required. The fresh consolidated schema includes both. Fragment119 preserves opaque
-polling checkpoints and adds target binding/lease fields and ordered listener watermarks.
-Check that each configured polling alias still points to the intended target before its first
-upgraded lease binds the checkpoint. Worker probes the required columns before accepting work.
-
-Downgrade retains checkpoints and watermarks. Stop upgraded source intake before a rollback;
-older runtimes do not enforce the new acknowledgment/fencing contract. Job cleanup preserves
-source watermarks. Deleting them removes deduplication protection, so review retired sources
-before any reset. Read [Worker source admission](/gateways/worker#source-acknowledgment-and-checkpoints).
-
-## Worker metric snapshot upgrade
-
-Apply fragment **120_worker_runtime_metrics.sql** explicitly before upgrading Worker or Studio. It adds nullable metric snapshots and sample timestamps to the Worker registry; old Workers remain live but do not publish counters. Take a backup, review the migration runner plan, apply pending fragments, and run `VERIFY_SCHEMA.sql`. Downgrade retains the telemetry columns. See [Worker runtime counters](/gateways/worker#retention-and-runtime-counters).
-
-## Event endpoint fan-out upgrade
-
-Apply **121_event_worker_fanout_schema.sql** before upgrading Studio or Event Gateway. It supplies
-the existing fan-out fields independently of runtime startup, so Studio can configure endpoints on
-a fresh database. Consolidated installs include the fields. Run `VERIFY_SCHEMA.sql` after migration.
-Repeated application preserves existing settings; downgrade retains the columns and configured
-values while removing only the version marker. See [rollout details](/operations/deployment-upgrades#event-endpoint-fan-out-schema-migration-121).
-
-
-## AI native model publication upgrade
-
-Apply `123_ai_native_model_publications.sql` explicitly before upgrading Studio, Portal and AI
-Gateway together. It adds an explicit `ai_model_ids` publication list; existing aliases default to
-an empty native list and captured subscriptions are not rewritten. Fresh Core-then-Portal bootstrap
-includes it. Review Product **Provider model IDs** and Plan **Consumer model access** after upgrade.
-
-New Plans use `allowedModelIds`; an explicit empty array permits all Product-published IDs.
-Legacy captured `allowedModelAliases` restrictions remain alias-only. Review and explicitly refresh
-subscription terms to adopt native grants. Native model calls keep routing/fallback on that exact
-model. This upgrade does not publish provider discovery automatically or change existing App access.
-
-Older binaries do not understand native grants. Before downgrade, withdraw native publications
-and reconcile new selectors in both live Plans and captured subscriptions. The paired down fragment
-refuses unsafe downgrade and retains publication data. See [AI model access](/gateways/ai#choose-models-consumers-can-list-and-use).
-
-## Unified configuration candidate (124–128)
-
-Fragments **124–128** add typed definitions/bindings, dependency and resource versions,
-per-process evidence, immutable encrypted provider history and the cutover fence and journal. They are additive preparation,
-not credential conversion or permission approval. The current candidate retires old runtime lookup
-forms; do not upgrade existing serving fleets until the replacement manifest, source revisions,
-fencing/draining and coordinated recovery have been reviewed and qualified. Do not run unbaselined
-historical migrations against an existing consolidated database. Preview the exact pending files.
-See [Configuration and its migration boundary](/security/secrets#migration-boundary).
-
-## Shared Policy Sets (129–131)
-
-Apply `129_shared_api_policies.sql`, `130_shared_policy_lifecycle.sql` and
-`131_policy_set_workspace.sql` before upgrading Studio and the API Gateway, then run
-`VERIFY_SCHEMA.sql`. Fresh consolidated installations include them. They add shared policy
-releases, fleet hooks and their history, and the Policy Set drafts and fleet deployments used by
-**Design → Policy Sets**. The downgrade fragments for 129 and 131 refuse to run while
-shared policy releases, hook history, Policy Set source or deployment history exist; preserve them
-first. See
-[shared policies](/policies/shared-policies#upgrade-recovery-and-audit) for the reader
-capabilities each feature requires.
-
-## Native Product operations and captures (132–133)
-
-Apply `132_api_product_operations.sql` and `133_api_diagnostic_captures.sql` before the
-Studio, Portal and API Gateway upgrade. See the
-[rollout order and downgrade limits](/operations/deployment-upgrades#native-product-operations-and-captures-132133).
-
-## Studio resource authoring upgrade
-
-Apply migration `134_studio_authoring_access.sql` before Studio upgrade and run `VERIFY_SCHEMA.sql`.
-Fresh core/full bootstrap includes `studio_authoring_access`. Existing users keep role access until
-an administrator saves restrictions in [Users → Authoring access](/security/tenant-rbac#resource-authoring-access).
-Upgrade all Studio replicas before use; older binaries ignore these restrictions. Missing or corrupt
-storage denies source mutation admission rather than restoring role-wide access. The migration’s
-marker-only rollback preserves restrictions for coordinated recovery.
-
-## Event endpoint releases (135)
-
-Apply `135_event_endpoint_releases.sql` explicitly before upgrading Studio, Event Gateway and Portal.
-Stop Event traffic and retain a private recovery backup first. Existing definitions and placements
-become revision 1 without changing subscriptions, Plan snapshots, quota counters, Worker jobs,
-receipts or reconciliation data. Run `VERIFY_SCHEMA.sql`, upgrade every serving replica and validate
-actual delivery before reopening traffic. Drain old streams/caches; the internal `released` lifecycle
-fences legacy readers and rejects old mutable-publication writes. Inventory cannot certify unregistered
-processes or load balancer membership.
-
-The downgrade fragment removes only the migration marker. Releases, pins and the old-reader fence
-remain, so it does not permit old binaries. Returning to old binaries requires a reviewed pre-upgrade
-restore. Use an exact reviewed migration plan on historically hand-migrated databases; do not apply
-unrelated pending fragments merely to clear the list. See [Event releases](/gateways/event#publish-and-deploy-revisions).
-
-## Studio automation principals (136)
-
-Apply `136_studio_automation_principals.sql` before upgrading Studio and run `VERIFY_SCHEMA.sql`.
-Fresh consolidated installations include it. Studio refuses to start without the two new tables,
-including on installations that never create a principal. The fragment adds tables only and
-changes no existing user, grant or release rule. Upgrade every Studio replica before issuing
-tokens: an older replica does not recognize them and answers 401.
-
-The downgrade fragment removes only the migration marker. Principals and tokens are retained, and
-an older Studio ignores automation tokens, so pipelines stop authenticating while human access is
-unchanged. See [automation access](/security/tenant-rbac#automation-access-bounded-preview).
-
-## Studio organization group access (137)
-
-Apply `137_studio_oidc_group_access.sql` before setting `WASL_STUDIO_OIDC_GROUPS_CLAIM`. Studio
-refuses to start when that variable is set and the schema is absent. Installations that leave it
-unset can start without the fragment. It adds group mappings, tracking for access granted from a
-mapping, and a marker on accounts created at first sign-in. Existing links and grants are unchanged.
-
-The downgrade fragment removes only the migration marker. An older Studio ignores group mappings,
-so access already granted from a mapping stays as ordinary access and is no longer removed at
-sign-in. Review those grants before downgrading. See
-[group mapping](/security/studio-sso#map-provider-groups-to-roles-optional-bounded-preview).
-
-## Developer Portal organization sign-in (138)
-
-Apply `138_portal_oidc_sign_in.sql` before setting `WASL_PORTAL_OIDC_ISSUER`. The Portal refuses to
-start when the issuer is set and the schema is absent; installations that leave it unset can start
-without the fragment. It adds short-lived sign-in state and the links between provider identities
-and developer accounts. Existing developer accounts, sessions, Apps and credentials are unchanged.
-
-The downgrade fragment removes the migration marker and pending sign-in state. Links and accounts
-are retained, but an older Portal has no organization sign-in, and accounts created through it have
-no usable password, so those developers cannot sign in until the newer Portal is restored. See
-[Developer Portal](/publish/portal#sign-in-with-your-organization-optional-bounded-preview).
-
-## Studio release approval (139)
-
-Apply `139_studio_release_approvals.sql` before upgrading Studio and run `VERIFY_SCHEMA.sql`.
-Fresh consolidated installations include it. Studio refuses to start without the two new tables,
-including on installations that never require approval, because every release consults them. The
-fragment adds tables only; releases are admitted as before until a fleet is set to require
-approval. Upgrade every Studio replica before setting that: an older replica does not enforce it.
-
-The downgrade fragment removes only the migration marker. Requirements and approval history are
-retained, but an older Studio admits releases on role and release rules alone, so review that
-before downgrading. See [release approval](/security/tenant-rbac#release-approval-bounded-preview).
-
-## Request analytics summaries (140)
-
-Apply `140_request_rollups.sql` before upgrading any runtime or Studio, then run
-`VERIFY_SCHEMA.sql`. Fresh consolidated installations include it. It adds the per-minute summary
-tables that every runtime writes and Studio analytics read, and removes two tables the previous
-release used for the same purpose. Their contents are not converted: API metrics, error, latency,
-cache and target views and custom reports start empty after the upgrade and fill from new traffic.
-Stored traces, Developer analytics, App usage and AI request history are kept.
-
-A runtime that starts without the migration serves traffic normally but records no request
-analytics, and logs that once. Upgrade Studio and every runtime together: an older runtime writes
-only to the removed tables, so its traffic would be missing from the new views.
-
-The downgrade fragment recreates the removed tables empty and drops the summaries. Analytics
-history from either side of the change is not carried across. See
-[how request metrics are recorded](/operations/analytics#how-request-metrics-are-recorded).
-
-## Credential admission cost (141)
-
-Apply `141_consumer_admission_slices.sql` before upgrading any runtime that validates Portal
-credentials, with traffic to those runtimes stopped, then run `VERIFY_SCHEMA.sql`. Fresh
-consolidated installations include it.
-
-API-key and Plan limits are still decided by the database and still never exceeded across
-replicas. What changes is how admissions are stored and sent:
-
-- Admissions are stored as a count for each short time slice (one thousandth of the limit's
-  window) instead of one row for each request. A used slot is released up to one slice later than
-  its exact time, never earlier: up to 3.6 seconds for an hourly limit, 60 ms for a per-minute one.
-- Only admissions count towards a limit. Usage analytics recorded before the upgrade are no longer
-  added to an active window.
-- Existing admissions are kept and grouped to the next whole second, so active windows are not
-  reset by the upgrade.
-- Each gateway sends the admissions that are waiting to the database together. A request's result
-  is the same as if it had been sent alone.
-- App usage is written a moment after the response (250 ms by default). A normal stop writes what
-  is waiting; a process that is killed loses at most that interval of usage records, not admissions.
-
-Upgrade every runtime that validates Portal credentials together. The downgrade fragment restores
-one row for each admission and the earlier functions; downgrade the runtimes first. See
-[limits and quotas](/publish/products-plans) and the
-[runtime settings](/reference/environment#portal-credential-admission-and-usage).
