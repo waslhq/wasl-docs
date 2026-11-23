@@ -268,7 +268,7 @@ ${chips ? `<div class="chips">${chips}</div>` : ''}${lead ? `<p class="descripti
   const footerColumns = [
     ['Get started', [['introduction', 'Welcome'], ['quickstart', 'Your first API'], ['authentication', 'Authentication']]],
     ['Build and run', [['build/overview', 'Build an integration'], ['operations/troubleshooting', 'Troubleshooting'], ['operations/runbook', 'Operations runbook']]],
-    ['Reference', [['api-reference/introduction', 'API reference'], ['reference/release-notes', 'Release notes'], ['reference/documentation-map', 'Documentation map']]]
+    ['Reference', [['api-reference/management/overview', 'Management API'], ['api-reference/introduction', 'Gateway requests'], ['reference/release-notes', 'Release notes'], ['reference/documentation-map', 'Documentation map']]]
   ].map(([name, links]) => `<div><h2>${name}</h2>${links.filter(([route]) => routeExists(route)).map(([route, label]) => `<a href="${escape(pageLink(route))}">${label}</a>`).join('')}</div>`).join('');
   return `<!doctype html>
 <html lang="en" data-base="${escape(base)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
