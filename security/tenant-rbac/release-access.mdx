@@ -36,13 +36,18 @@ person's password. It is not a user: it cannot sign in to Studio and has no tena
 2. Enter a name and create the principal. It starts with no rules and can do nothing.
 3. Add one rule per allowed action (`deploy`, `rollback`, `undeploy`), bundle name and fleet slug.
    Use `*` for all bundles or all fleets in this tenant. Save the principal.
-4. Choose a lifetime and issue a token. Copy it immediately: it is shown once and Studio keeps only
-   a hash. Store it in your pipeline's secret store as `WASL_STUDIO_TOKEN`.
+4. Choose a credential type and a lifetime, then issue it. Copy it immediately: it is shown once
+   and Studio keeps only a hash.
+   - **Bearer token**: store it in your pipeline's secret store as `WASL_STUDIO_TOKEN`.
+   - **OAuth client secret**: for tools that speak OAuth 2.0. Store the client
+     ID (the principal ID) and the secret; the tool exchanges them for
+     [access tokens that last an hour](/api-reference/management/overview#oauth-client-credentials).
 5. Run one permitted release and one that should be refused, using the pipeline's own token.
 
-Tokens always expire, by default within 90 days at most. A principal can hold two active tokens, so
-you can issue a replacement, switch the pipeline and then revoke the old token. Disabling a
-principal refuses all of its tokens; deleting it removes them. Rule changes, revocation and expiry
+Tokens and client secrets always expire, by default within 90 days at most. A principal can hold two
+active ones in total, so you can issue a replacement, switch the pipeline and then revoke the old
+one. Revoking a client secret also ends the access tokens issued from it. Disabling a principal
+refuses all of its credentials; deleting it removes them. Rule changes, revocation and expiry
 apply to the next request; a release already admitted can finish.
 
 A token can reach only bundle release preflight, deploy, rollback, undeploy and the related status
@@ -50,9 +55,10 @@ reads. It cannot edit source, read or change secrets, manage users, or release A
 endpoints or MCP servers. Policy baselines and other release checks still apply, and a baseline that
 requires an administrator refuses a principal. Releases are audited under the principal's name.
 
-Apply migration 136 before upgrading Studio. Treat a token like a password: Studio does not
-rate-limit failed token attempts, and a leaked token works until it expires or is revoked.
-Short-lived tokens from a CI provider's identity and independent release approval are not available.
+Apply migrations 136 and 144 before upgrading Studio. Treat a token or client secret like a
+password: a leaked one works until it expires or is revoked. Client secret exchanges are limited per
+client, but bearer token attempts are not rate-limited. Tokens from a CI provider's own identity
+(workload identity federation) are not available.
 
 ## Release approval (bounded Preview)
 

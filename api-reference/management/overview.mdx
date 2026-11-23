@@ -19,12 +19,13 @@ and subscriptions are managed in Studio.
 
 ## Authenticate
 
-Use one of two kinds of token, sent as a bearer token. The API refuses Studio session cookies.
+Send a bearer token. The API refuses Studio session cookies.
 
 | Token | Issue it in Studio | Acts as |
 | --- | --- | --- |
 | Personal access token (`wasl_pat_…`) | **Profile settings → Access tokens** | You, in the organization you issued it in, with your current role. |
 | Automation token (`wasl_at_…`) | **Users → Automation access** | A pipeline identity limited to its release rules. See [automation principals](/security/tenant-rbac/release-access#automation-access-bounded-preview). |
+| OAuth access token (`wasl_at_…`) | Exchanged for a client secret at `/mgmt/oauth2/token` | The same automation principal and rules, for up to an hour. |
 
 A personal token stops working as soon as your account is disabled, your access to the
 organization is removed or expires, your password is reset, or your organization sign-in link is
@@ -48,6 +49,30 @@ Every other path starts with `/mgmt/v1/tenants/{tenant}`, where `{tenant}` is th
 An automation token reads only the bundles and fleets its rules name, and lists show only those. It
 can never change bundle source or decide a release approval. A personal token can do what your role
 allows, including copying a revision to edit it (subject to [authoring access](/security/tenant-rbac/authoring-access)).
+
+### OAuth client credentials
+
+Tools that speak OAuth 2.0 can use the client credentials grant instead of a long-lived token.
+Create a client secret for the automation principal under **Users → Automation access** (choose
+**OAuth client secret**). The client ID is the principal ID (`ap_…`). Exchange them for an access
+token, and request a new one when it expires:
+
+```bash
+curl -s https://studio.example.com/mgmt/oauth2/token \
+  -u "${WASL_CLIENT_ID}:${WASL_CLIENT_SECRET}" -d grant_type=client_credentials
+```
+
+```json
+{"access_token":"wasl_at_…","token_type":"Bearer","expires_in":3600}
+```
+
+The access token acts as the principal under its rules, so it has the same release-only reach. It
+lasts an hour at most and never outlives the secret. Revoking or deleting the secret, disabling the
+principal or deleting it ends every access token issued from it at the next request. The client
+secret itself is never accepted as a bearer token. Errors use OAuth's format (`invalid_client`,
+`unsupported_grant_type`, `invalid_scope`), not problem details; scopes are not used. Each client
+can exchange its secret up to 60 times a minute per Studio replica; failed attempts with a wrong
+secret don't count toward it.
 
 ## Release a revision
 
