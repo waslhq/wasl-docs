@@ -1,6 +1,6 @@
 ---
 title: "Management API"
-description: "Release bundles from CI with a versioned /mgmt/v1 API on Studio, authenticated with an automation token."
+description: "Manage releases, publishing, fleet configuration and gateways from CI and tools with the versioned /mgmt/v1 API on Studio."
 icon: "terminal"
 ---
 
@@ -24,7 +24,7 @@ Send a bearer token. The API refuses Studio session cookies.
 | Token | Issue it in Studio | Acts as |
 | --- | --- | --- |
 | Personal access token (`wasl_pat_…`) | **Profile settings → Access tokens** | You, in the organization you issued it in, with your current role. |
-| Automation token (`wasl_at_…`) | **Users → Automation access** | A pipeline identity limited to its release rules. See [automation principals](/security/tenant-rbac/release-access#automation-access-bounded-preview). |
+| Automation token (`wasl_at_…`) | **Users → Automation access** | A pipeline identity limited to its rules. See [automation principals](/security/tenant-rbac/release-access#automation-access-bounded-preview). |
 | OAuth access token (`wasl_at_…`) | Exchanged for a client secret at `/mgmt/oauth2/token` | The same automation principal and rules, for up to an hour. |
 
 A personal token stops working as soon as your account is disabled, your access to the
@@ -46,8 +46,10 @@ curl -s https://studio.example.com/mgmt/v1/whoami \
 Every other path starts with `/mgmt/v1/tenants/{tenant}`, where `{tenant}` is the tenant slug that
 `whoami` returns, the same name used in gateway hostnames. A different tenant answers `404`.
 
-An automation token reads only the bundles and fleets its rules name, and lists show only those. It
-can never change bundle source or decide a release approval. A personal token can do what your role
+An automation token can do only what its principal's rules allow: bundle releases, and with area
+rules, fleet configuration, publishing, MCP, Event endpoints and AI routes. It reads only what its
+rules name, and lists show only those. It can never change bundle source, decide a release approval,
+or read reports or the audit log. A personal token can do what your role
 allows, including copying a revision to edit it (subject to [authoring access](/security/tenant-rbac/authoring-access)).
 
 ### OAuth client credentials
@@ -66,7 +68,7 @@ curl -s https://studio.example.com/mgmt/oauth2/token \
 {"access_token":"wasl_at_…","token_type":"Bearer","expires_in":3600}
 ```
 
-The access token acts as the principal under its rules, so it has the same release-only reach. It
+The access token acts as the principal under its rules, so it reaches exactly what they allow. It
 lasts an hour at most and never outlives the secret. Revoking or deleting the secret, disabling the
 principal or deleting it ends every access token issued from it at the next request. The client
 secret itself is never accepted as a bearer token. Errors use OAuth's format (`invalid_client`,
@@ -117,8 +119,9 @@ To undeploy, send `DELETE` to `…/revisions/{revision}/deployment`, optionally 
 
 ## Publish to consumers
 
-Products, plans, developers, Apps and credentials need a personal access token; automation tokens
-are release-only. Your role decides what you can change, as in Studio's **Distribution** screens:
+Products, plans, developers, Apps and credentials need a personal access token, or an automation
+token whose principal has a `publishing` rule. Your role decides what you can change, as in Studio's
+**Distribution** screens:
 creating and changing products, plans and Apps needs a tenant administrator.
 
 ```bash
@@ -142,8 +145,9 @@ secret. Studio generates each developer's temporary password; a password in the 
 
 ## Configure fleets
 
-Target servers, Values and Secrets belong to a fleet and need a personal access token. The same rules
-as **Operate → Configuration** apply: Values need write permission; Secrets, their grants, deleting a
+Target servers, Values and Secrets belong to a fleet and need a personal access token, or an
+automation token whose principal has a `configuration` rule for that fleet. The same rules as
+**Operate → Configuration** apply: Values need write permission; Secrets, their grants, deleting a
 target server and changing a target that uses a secret need an administrator.
 
 ```bash
@@ -185,7 +189,7 @@ Audit entries come newest first, with RFC 3339 timestamps; filter by `category`,
 
 AI Gateway routes and their releases use the same review-then-release pattern as bundles, with a
 personal access token. Your role and AI route release access decide what you can do, exactly as in
-Studio; automation tokens cannot manage AI routes.
+Studio. An automation token needs `ai-route` rules for the route and action.
 
 A route's `ETag` is its source revision. Send it in `If-Match` to change the route; fields you send
 replace the stored ones and fields you leave out are kept. Each change creates a new revision, and
@@ -214,7 +218,7 @@ revision to the next fleet. Delete a route only after undeploying it from every 
 MCP servers have no release step: saving a server serves it at `POST /mcp/{slug}` on its MCP fleet.
 Its tools are the APIs you select (`apis`), as deployed to its API Gateway fleet (`apiFleet`); to
 change a tool, deploy a new bundle revision. Use a personal access token; your role decides what you
-can change, exactly as in Studio. Automation tokens cannot manage MCP.
+can change, exactly as in Studio. An automation token needs an `mcp` rule.
 
 ```bash
 M="$WASL/mgmt/v1/tenants/acme"
@@ -239,8 +243,8 @@ removes them. Product Apps are listed as agents too, but their tool access comes
 ## Event endpoints
 
 An Event endpoint has an editable draft and published revisions that never change. Fleets serve a
-revision, not the draft. An administrator's personal access token is needed for changes; automation
-tokens cannot manage Event endpoints.
+revision, not the draft. Changes need an administrator's personal access token, or an automation
+token with `event-endpoint` rules for the endpoint and action.
 
 ```bash
 E="$WASL/mgmt/v1/tenants/acme"
@@ -333,7 +337,7 @@ Errors are `application/problem+json` with a stable `code`:
 | `RELEASE_SCOPE_DENIED` | The token's rules do not cover this bundle, fleet or action (`403`). |
 | `RELEASE_APPROVAL_REQUIRED` | The fleet needs an approved request for this exact release (`403`). |
 | `AUTOMATION_CANNOT_AUTHOR` | Automation tokens cannot change bundle source (`403`). |
-| `AUTOMATION_SCOPE_DENIED` | Automation tokens cannot manage products, developers, Apps, fleet configuration, AI routes, MCP or Event endpoints, or read reports and the audit log (`403`). |
+| `AUTOMATION_SCOPE_DENIED` | The automation principal has no rule for this area, fleet, route or endpoint; reports and the audit log are never available to it (`403`). |
 | `RELEASE_BLOCKED` | The AI route release review has blockers; run preflight to see them (`422`). |
 | `TARGET_CATALOG_ALIAS_REQUIRED` | The target server alias is not in the tenant target catalog (`409`). |
 | `PASSWORD_NOT_ACCEPTED` | Developer passwords are generated by Studio, not sent (`400`). |
