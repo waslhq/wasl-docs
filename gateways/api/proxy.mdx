@@ -60,7 +60,10 @@ directProxy:
   maxResponseBytes: 67108864
 ```
 
-The target is an existing bundle target/fleet target server. Total timeout includes upstream headers
+The target is an existing bundle target/fleet target server. If the fleet serving the call has no
+active target server for it (missing or disabled), the call returns **503** with
+`detailsCode: TARGET_NOT_CONFIGURED`, as a Flow's `http.*` call does; the response does not name the
+target. Total timeout includes upstream headers
 and relay. Idle timeout is 100–600000 ms (default 30000); maximum response bytes is 1–2147483647.
 An omitted/null byte budget uses `WASL_GATEWAY_MAX_RESPONSE_BYTES` (16 MiB by default). Set a larger
 finite budget explicitly for large downloads. `GATEWAY_MAX_RESPONSE_STREAMS` bounds active/pending
