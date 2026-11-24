@@ -82,8 +82,14 @@ received bytes cannot be recalled and a 200 header alone does not prove completi
 retry after emission. Stream bodies are not accumulated/captured in target traces; completion
 records report outcome and bytes accepted by the writer.
 
-Transport-detected disconnects close the upstream. An HTTP/1.1 client close while the upstream is
-idle may only become visible on the next write; the idle deadline bounds cleanup in that case.
+If the client closes or resets its connection, or cancels its HTTP/2 stream, while the gateway is still
+waiting for the upstream response (or, in buffered mode, its body), the gateway cancels the upstream
+call and closes its connection. Analytics record **499** with `detailsCode: CLIENT_CLOSED`; it does not
+count against the target's circuit breaker. Behind a load balancer this needs the balancer to close its
+connection to the gateway; over TLS terminated by the gateway itself an HTTP/1.1 close is not detected
+while waiting. Once a streamed response has started, transport-detected disconnects close the upstream;
+an HTTP/1.1 client close while the upstream is idle may only become visible on the next write, and the
+idle deadline bounds cleanup in that case.
 Immediate passive detection, production ingress/drain/replica sizing, request upload streaming,
 WebSocket proxying and gRPC streaming remain outside this Preview qualification.
 
