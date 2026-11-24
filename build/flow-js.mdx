@@ -203,6 +203,14 @@ write may have been applied. Invalid connector arguments, invalid SQL, missing c
 configuration and integration-policy rejections are Flow or setup defects and keep the generic
 **500**. If your Flow catches the error and throws its own, the response is **500**.
 
+When the caller goes away first (it closes or resets the connection, or cancels its HTTP/2 stream), the
+API Gateway stops the Flow, including a backend call it is waiting on, and frees its execution slot. A
+request whose caller left while it waited for a slot never starts. Analytics and traces record **499**
+with `detailsCode: FLOW_CLIENT_CLOSED`; the caller receives nothing. Writes completed before that point
+are not undone. Behind a load balancer this happens only if it closes its connection to the gateway when
+the caller leaves. Over TLS terminated by the gateway itself, an HTTP/1.1 disconnect is not detected and
+the Flow runs to completion. A direct proxy is not stopped this way.
+
 These mappings cover outbound HTTP and connector failures. A Flow stopped by its execution ceiling
 (`FLOW_EXECUTION_TIMEOUT_MS`, default 30 seconds) returns **504** with `detailsCode: FLOW_TIMEOUT`,
 the same code Canvas uses for its deadline. Writes the Flow completed before the deadline are not
