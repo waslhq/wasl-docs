@@ -38,6 +38,14 @@ The runtime uses `WASL_CONTROL_PLANE_URL`, `WASL_RUNTIME_TOKEN` for initial enro
 `WASL_RUNTIME_DISPLAY_NAME` when configured. Persist the issued credential in a protected location
 using `WASL_RUNTIME_CREDENTIAL_FILE`. Each process instance needs its own credential path, including
 two replicas of the same runtime type. Do not clone a persisted identity onto another host/replica.
+When several saved credentials for the same runtime type exist in one checkout and none is selected,
+the API Gateway and Worker refuse to start and name the files: select one with
+`WASL_RUNTIME_CREDENTIAL_FILE` (or the per-type `WORKER_RUNTIME_CREDENTIAL_FILE`,
+`API_GATEWAY_RUNTIME_CREDENTIAL_FILE`). A Worker started with an explicit `WORKER_FLEET_ID` serves that
+fleet and skips this check, but its runtime agent still needs one selected identity to register. The saved identity decides which fleet a runtime serves, so it
+is never chosen by file date. On first boot with a registration token, a Worker takes no jobs until the
+token is claimed and its fleet is known; it waits up to `WORKER_CLAIM_WAIT_MS` (10 minutes by default)
+for Studio, then exits with the reason.
 
 The generated snippet is the recommended starting point. For manual source-checkout startup, an
 API Gateway example using secret environment injection is:
