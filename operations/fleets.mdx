@@ -202,6 +202,8 @@ Membership state alone does not guarantee the external load balancer stopped tra
 finished in-flight work. Removing membership does not stop the process. Deleting a fleet that is in
 use is normally refused with `409`; forced deletion can remove dependent deployment/configuration
 state. Review those dependencies explicitly rather than treating deletion as a routine rollback.
+Deleting a fleet also deletes its configuration history, including the retained versions of target
+servers, Values and Secrets that were deleted earlier; it cannot be recovered from Studio afterwards.
 
 ## Troubleshooting
 
@@ -214,7 +216,7 @@ state. Review those dependencies explicitly rather than treating deletion as a r
 | Wrong fleet serves requests | Hostname/ingress preservation, selected fleet slug, default placement and entitlement. |
 | Studio connection test passes, runtime fails | Separate network, secret environment, installed driver/plugin and fleet config. |
 | Configuration unavailable to Flow | Logical Value name/type/state and the trusted execution fleet; `flow.config.get` does not read Secrets. |
-| Fleet deletion returns 409 | Existing memberships and deployments; plan retirement first. |
+| Fleet deletion returns 409 | Existing memberships and deployments; plan retirement first. With code `FLEET_HAS_DEPENDENT_RECORDS`, apply [migration 145](/operations/database/migrations#fleet-deletion-removes-configuration-145). |
 
 ## Next steps
 

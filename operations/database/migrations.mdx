@@ -344,6 +344,15 @@ Without the table, the Management API still serves every request; only requests 
 `Idempotency-Key` answer `503` with `IDEMPOTENCY_UNAVAILABLE`. The down script drops the table;
 downgrade Studio first.
 
+## Fleet deletion removes configuration (145)
+
+Apply `145_fleet_delete_removes_configuration.sql`, then run `VERIFY_SCHEMA.sql`. Fresh consolidated
+installations include it. Without it, a fleet that ever held a target server, Value or Secret cannot be
+deleted: Studio answers `409` with code `FLEET_HAS_DEPENDENT_RECORDS`. The migration makes the fleet's
+configuration bindings, heads, grants, components and their retained versions, dependencies,
+deployment mappings and runtime evidence cascade from the fleet, so deleting a fleet also deletes that
+history. It changes no data on its own. The down script removes the cascade again.
+
 ## Studio automation OAuth clients (144)
 
 Apply `144_studio_automation_oauth_clients.sql` before upgrading Studio, then run `VERIFY_SCHEMA.sql`.
