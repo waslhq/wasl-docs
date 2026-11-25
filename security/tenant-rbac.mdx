@@ -118,6 +118,23 @@ Use the supported user and tenant management operations for lifecycle changes:
 - Tenant-service suspension or soft deletion removes sessions bound to that tenant. Reactivation
   requires a fresh session. An active session in another tenant is unaffected.
 
+### Edit, suspend or delete a tenant
+
+Only a platform super admin creates, edits or deletes tenants, in **Management → Organization
+settings**. A tenant administrator sees their own tenant there and receives `403` for these changes.
+
+- **Edit** changes the name, plan (`free`, `pro`, `enterprise`), quotas and status. A status of
+  **Suspended** signs the tenant's users out; they cannot select it until it is **Active** again.
+  Clearing every quota removes them.
+- **Delete** marks the tenant deleted and signs its users out. Its bundles, fleets, configuration
+  and records are kept, not removed; a deleted tenant can no longer be edited.
+- The default tenant (`tenant_default`) holds the platform administrators' sessions: its status
+  cannot change and it cannot be deleted. Nor can the tenant your current session is in; switch
+  tenant first. These requests return `409`.
+
+Each edit and deletion is recorded in the [audit log](/security/audit-incident) as `TENANT_UPDATE`
+or `TENANT_DELETE`.
+
 A credential-purge failure rolls back its associated database operation. Profile-only edits retain
 sessions. Direct database edits bypass these purge operations, so they are not a supported recovery
 workflow. Apply [migration 108](/operations/database/migrations#studio-credential-generation-upgrade) before
