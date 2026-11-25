@@ -344,6 +344,17 @@ Without the table, the Management API still serves every request; only requests 
 `Idempotency-Key` answer `503` with `IDEMPOTENCY_UNAVAILABLE`. The down script drops the table;
 downgrade Studio first.
 
+## Configuration change log (146)
+
+Apply `146_configuration_change_log.sql` before upgrading Studio or any runtime, then run `VERIFY_SCHEMA.sql`.
+Fresh consolidated installations include it. Studio refuses to start without it, and a runtime refuses to
+serve without it. It adds two tables: `configuration_changes`, where every configuration change records
+which tenant changed, and the one-row `configuration_change_sequence` counter that orders those records.
+Serving runtimes follow this log to keep configuration and grants in memory instead of reading them on
+every call. Old records are removed automatically after `WASL_CONFIGURATION_CHANGE_RETENTION_HOURS`
+(24 hours by default; the latest 100,000 are always kept). It changes no existing data. The down script
+drops both tables; downgrade Studio and every runtime first.
+
 ## Fleet deletion removes configuration (145)
 
 Apply `145_fleet_delete_removes_configuration.sql`, then run `VERIFY_SCHEMA.sql`. Fresh consolidated
