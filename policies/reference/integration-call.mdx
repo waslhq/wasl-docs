@@ -16,7 +16,7 @@ Run a Flow from the same revision during the proxy request and store its `status
 
 - **Normal:** Call a Flow that returns JSON and read a field of the result variable in a later step.
 - **Negative:** Make the Flow fail, or return a result too large to store, and match the fault code in a Proxy fault rule.
-- **Evidence and limits:** A Flow failure stops the chain with `INTEGRATION_CALL_FAILED` (or the Flow's own failure code), an oversized result with `INTEGRATION_CALL_RESULT_TOO_LARGE`, and a runtime that cannot run Flows with `INTEGRATION_CALL_UNAVAILABLE`; all return 500. Only `proxy.request` is supported, and the Flow reference must be `flows/<name>.yaml` in the same revision.
+- **Evidence and limits:** A Flow failure stops the chain with `INTEGRATION_CALL_FAILED` (or the Flow's own failure code) and keeps the Flow's error status, as a Flow target does: a rejection the Flow returns with 422 stays 422, and a failure without an error status returns 500. An oversized result fails with `INTEGRATION_CALL_RESULT_TOO_LARGE`, and a runtime that cannot run Flows with `INTEGRATION_CALL_UNAVAILABLE`; both return 500. Only `proxy.request` is supported, and the Flow reference must be `flows/<name>.yaml` in the same revision.
 - **Minimal example:** `{"type":"integration.call","flow":"flows/customer-lookup.yaml","variable":"customer"}`
 
 ## Configuration
@@ -58,7 +58,7 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 |---|---|
 | Normal | Call a same-revision Flow at proxy.request and read a field of the result variable in a later step. |
 | Negative or degraded | Make the Flow fail or return an oversized result and match the INTEGRATION_CALL_* code in a Proxy fault rule. |
-| Evidence | The request message is unchanged; failures return 500 with INTEGRATION_CALL_FAILED, INTEGRATION_CALL_RESULT_TOO_LARGE or INTEGRATION_CALL_UNAVAILABLE. |
+| Evidence | The request message is unchanged; a Flow failure keeps the Flow's error status (a 422 rejection stays 422) with its code or INTEGRATION_CALL_FAILED; INTEGRATION_CALL_RESULT_TOO_LARGE and INTEGRATION_CALL_UNAVAILABLE return 500. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
