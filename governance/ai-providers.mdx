@@ -134,6 +134,30 @@ security review and deployment-topology evidence.
 A stable public alias does not override a Plan's physical-model restriction. Coordinate changes
 with consumer owners if the replacement model is outside their subscription terms.
 
+## Block a provider in an incident
+
+An emergency block stops matching AI requests with `451 vendor_blocked`, whatever the profile's
+governance mode. Blocks are managed through the Studio API (there is no Studio page yet), with a
+signed-in Studio session:
+
+```bash
+curl -X POST https://studio.example.com/api/ai-gateway/emergency-blocks \
+  -H 'Content-Type: application/json' -b studio.cookies \
+  -d '{"providerType":"anthropic","reason":"Vendor incident","expiresAt":"2026-12-01T00:00:00Z"}'
+```
+
+- Match on `providerType`, `profileId`, `modelId` or any combination; an omitted field matches all.
+- Tenant administrators block for their own tenant. Only platform administrators can send
+  `"scope": "platform"` to block for every tenant.
+- `expiresAt` is optional; without it the block stays until removed.
+- `GET /api/ai-gateway/emergency-blocks` lists your tenant's and platform-wide blocks;
+  `DELETE /api/ai-gateway/emergency-blocks/{blockId}` removes one.
+
+A block applies to the next request on every serving AI Gateway within about a second; calls already
+in flight are not cancelled. Each change appears in the audit log (`AI_EMERGENCY_BLOCK_CREATED`,
+`AI_EMERGENCY_BLOCK_REMOVED`). Insert blocks through this API only: a row written directly in the
+database is not seen until the gateway's next full configuration reload (up to 5 minutes).
+
 ## Troubleshoot
 
 | Failure | Check |
