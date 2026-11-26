@@ -45,6 +45,11 @@ Tool calls configured for human approval use the [per-call approval workflow](/g
 Pending approval is not execution success. The shipped MCP Helm chart currently allows one
 replica and no HPA, despite the stateless served transport; see [clustering](/operations/clustering).
 
+MCP requests need PostgreSQL: tokens, grants, caps and audit are checked on every authenticated
+request. While the database is unreachable they are refused within a few seconds instead of
+waiting, and the private control health reports the database down until it returns. Size `WASL_MCP_DB_POOL_SIZE` so normal bursts do not wait 3 seconds
+for a connection.
+
 ## Browser origins and service measurements
 
 Configure `MCP_ALLOWED_ORIGINS` with exact browser origins such as `https://agents.example.com`,
