@@ -112,6 +112,11 @@ ownership still requires one process to own a trigger path.
 - Inconsistent rate limits: one node is not in cluster mode or uses a different Redis namespace.
 - Cache/circuit appears reset: inspect Redis persistence, key scope, and runtime version before
   replaying requests.
+- PostgreSQL unreachable: the API Gateway keeps serving requests that need no credential check from
+  the configuration it last loaded. Requests that need the database (API keys, subscriptions, AI
+  provider governance, quotas) are refused within a few seconds instead of waiting, and every
+  runtime reconnects within a few seconds of the database returning. Connection setup is bounded
+  (5 s connect, 10 s login) unless your JDBC URL sets `connectTimeout` or `loginTimeout`.
 
 ## Next steps
 

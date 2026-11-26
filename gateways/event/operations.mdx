@@ -61,6 +61,16 @@ traffic in that disposable fixture uses PLAINTEXT on an isolated Docker network.
 multi-host/zone, sustained capacity, mixed-version upgrade, zero-error rollout or
 exactly-once qualification. Verify those separately for your deployment.
 
+## While PostgreSQL is unreachable
+
+Event requests need PostgreSQL: API keys, subscriptions and quotas are checked on every request, and
+policy denials are audited before the response. While the database is unreachable, requests are
+answered within a few seconds instead of waiting: credentialed produce and consume are refused with
+`503`, and a request denied by policy (for example a missing key) still gets its denial. Endpoint
+definitions and fleet placements already loaded keep serving, so the answer for a known endpoint
+does not change. Requests serve normally within about a second of the database returning. Size
+`WASL_EVENT_DB_POOL_SIZE` so normal bursts do not wait 3 seconds for a connection.
+
 ## Request timeout after reconnect
 
 Older builds could stall a request immediately after an SSE reconnect because concurrent stream
