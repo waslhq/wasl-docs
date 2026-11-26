@@ -64,8 +64,10 @@ reject provider admission with `503 shared_state_unavailable`. A recovered backe
 subsequent requests; restarting every replica is unnecessary. Optional cache misses and the
 node-local concurrency ceilings remain separate.
 
-AI requests need PostgreSQL: provider approvals, profile status and emergency blocks are checked
-on every request so a revocation applies at once. While the database is unreachable, new requests
+Routes, provider profiles, approvals and emergency blocks are held in memory on each AI Gateway and
+updated within about a second of a change in Studio, so a revocation applies to the next request.
+Admission (budgets, quota reservations and governed records) still needs PostgreSQL on every
+request. While the database is unreachable, new requests
 are refused with `503` within about 3 seconds instead of waiting, and serve again as soon as it
 returns. A request that was already reading from the database when it became unreachable can still
 wait. Size `WASL_AI_DB_POOL_SIZE` so normal bursts do not wait 3 seconds for a connection.
