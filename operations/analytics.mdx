@@ -124,6 +124,28 @@ separate and still receives every request.
 Developer analytics, App usage and AI request history have their own records and are not changed
 by this.
 
+### Sending analytics through Studio
+
+By default each runtime writes its summaries, stored request records and App usage to the database itself. A runtime
+that should not write to the analytics tables can send them to Studio instead: set `WASL_TELEMETRY_DELIVERY=control-plane`
+on the runtime, with `WASL_CONTROL_PLANE_URL` and a [registered runtime](/operations/runtime-registration). Apply
+[migration 148](/operations/database/migrations#telemetry-batch-receipts-148) to Studio's database first.
+
+The runtime keeps what it records in a local folder (`WASL_TELEMETRY_DIR`, default `data/telemetry/<runtime type>`) and
+sends it to Studio every second. Studio stores each delivery once, even when the runtime resends it after a lost
+answer, so counts stay exact. Figures appear a second or two later than with direct writes.
+
+| Situation | What happens |
+| --- | --- |
+| Studio unreachable | Records wait in the folder and are sent oldest first when Studio answers. Requests are not slowed or refused. |
+| Folder full (`WASL_TELEMETRY_JOURNAL_MAX_BYTES`, default 256 MiB) | The oldest records are dropped and the runtime logs how many. |
+| A record for a tenant the runtime does not serve | Studio refuses that delivery; the runtime moves it to `rejected/` in the folder and logs it. |
+| Runtime not registered yet | Records wait until it has its credential. |
+
+Give each runtime process its own folder. AI Gateway route and provider metrics and MCP tool usage travel the same
+way. Audit evidence uses a separate folder that never drops records; see
+[evidence sent through Studio](/security/audit-incident#evidence-sent-through-studio).
+
 ## Studio workflow
 
 <figure>
