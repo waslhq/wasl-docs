@@ -131,6 +131,20 @@ journal. Older Event binaries could leave an idle transaction holding an audit-c
 SSE reconnect; see [diagnosis](/gateways/event/operations#request-timeout-after-reconnect). Upgrading releases
 that connection-sharing failure mode but does not repair historical missing or divergent evidence.
 
+### Evidence sent through Studio
+
+A runtime started with `WASL_TELEMETRY_DELIVERY=control-plane` does not write audit evidence to the database itself.
+MCP Gateway audit events, Event Gateway denial audit, AI request audit and AI provenance are written to a local
+evidence folder (`WASL_EVIDENCE_DIR`, default `data/evidence/<runtime type>`) before the request completes, and sent to
+Studio, which adds them to the tenant's audit chain once each, even when a delivery is resent. Governed AI provenance
+and the request ledger are still written to the database directly.
+
+| Situation | What happens |
+| --- | --- |
+| Studio unreachable | Evidence waits in the folder and is sent oldest first when Studio answers. Nothing is dropped. |
+| Folder full (`WASL_EVIDENCE_JOURNAL_MAX_BYTES`, default 1 GiB) | AI, Event and MCP Gateways answer `503` with `Retry-After: 30` until Studio has stored older evidence. AI requests that are already admitted write their audit row to the database instead. |
+| Evidence for a tenant the runtime does not serve | Studio refuses that delivery; it stays in the folder's `rejected/` directory for review. |
+
 ## Failure modes
 
 - No audit row: verify tenant selection and admin scope, then inspect the control-plane database and
