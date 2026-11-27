@@ -344,6 +344,18 @@ Without the table, the Management API still serves every request; only requests 
 `Idempotency-Key` answer `503` with `IDEMPOTENCY_UNAVAILABLE`. The down script drops the table;
 downgrade Studio first.
 
+## Credential change triggers (147)
+
+Apply `147_credential_change_triggers.sql` after 146 and before upgrading Studio, the Developer Portal or any
+runtime, then run `VERIFY_SCHEMA.sql`. Fresh consolidated installations include it. It adds database triggers to the
+Portal key, App, subscription, product, publication, plan, OAuth client and signing key tables, Event Gateway
+subscriptions, and access-token revocation: every change to them, from any writer, records one `credentials` entry per tenant in the configuration
+change log, in the same transaction. Serving runtimes use these to keep API keys, App status, subscriptions and
+OAuth clients in memory, verify access tokens with the tenant's public keys, and apply a revocation within about a
+second. Usage counters on API keys (`last_used_at`, `request_count`) and issuing an access token record nothing. Without the triggers, runtimes keep
+checking keys in PostgreSQL on every request. It changes no existing data. The down script drops the triggers and
+their functions; downgrade every runtime first.
+
 ## Configuration change log (146)
 
 Apply `146_configuration_change_log.sql` before upgrading Studio or any runtime, then run `VERIFY_SCHEMA.sql`.
