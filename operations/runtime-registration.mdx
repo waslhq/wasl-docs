@@ -89,19 +89,30 @@ Until the first configuration arrives from Studio (or from its disk cache), the 
 bundles must use pull distribution (`WASL_DEFAULT_DISTRIBUTION_MODE=pull` on Studio); deploy preflight fails the
 **Runtimes without database access** check otherwise. An MCP Gateway without database access receives the deployed API
 bundles its servers list tools from the same way, and the request ledger rows of AI and MCP calls are sent to Studio
-with their audit evidence. Some features keep their state in the database and are refused on such a gateway:
-AI plan token and cost caps, budgets and async jobs; MCP tools that need approval, idempotency keys, Worker tools and
-federated identity-provider tokens; Event Worker fan-out; API diagnostic captures. `/health/ready` on the control port
-lists them under `unavailableFeatures`. This is a Preview. On a multi-host lab with each gateway's database traffic
+with their audit evidence. Some features keep their state in the database and are refused on such a gateway with
+`503` and code `requires_database`:
+
+- AI plan token and cost caps, metered pricing, requests that an AI budget applies to, and async jobs (AI requests no
+  budget applies to are served);
+- MCP plans with request, token or cost caps, MCP tools that need approval, idempotency keys, Worker tools and
+  federated identity-provider tokens (MCP plans without caps are served);
+- Event Worker fan-out and API diagnostic captures.
+
+`/health/ready` on the control port lists them under `unavailableFeatures`. This is a Preview. On a multi-host lab with each gateway's database traffic
 blocked, it has been checked for:
 
 - starting without the database;
 - receiving configuration and bundles from Studio;
 - serving API traffic, with exact analytics at Studio;
 - applying a key revocation in about 0.2 seconds;
-- serving from its cached configuration while Studio was stopped.
+- serving from its cached configuration while Studio was stopped;
+- serving keyed AI, Event and MCP requests, with their audit evidence reaching Studio and the audit chain verified;
+- applying an AI emergency block and an MCP emergency stop within about 0.1 seconds;
+- holding a plan rate limit exactly across two API Gateway replicas.
 
-Keyed AI, Event and MCP traffic, and the audit chain, are not yet qualified there.
+Studio and its gateways must run the same release: a gateway older than Studio cannot read the configuration Studio
+sends. MCP tool calls that delegate to an API with an exchanged agent token have not been checked without database
+access.
 
 ## Replace or maintain a replica
 
