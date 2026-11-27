@@ -18,6 +18,24 @@ the bundled Event and MCP Helm deployments each require one replica with autosca
 3. Start one replica, verify readiness and shared policy state, then scale out.
 4. Exercise a rate limit, quota, circuit, and cache path from two replicas and compare decisions.
 
+## Rate and quota admission on Redis
+
+By default every replica decides Portal key rate limits, plan rates and quotas, AI plan quotas, Event quotas, MCP
+per-server minute limits, AI tenant per-minute limits and AI tenant daily token and cost limits in PostgreSQL.
+Plan token and cost caps and AI budgets stay in PostgreSQL either way. To decide them in Redis instead, set `WASL_ADMISSION_STORE=redis` on every gateway replica and on Studio:
+
+1. Use a Redis that persists its data (`appendonly yes`, `appendfsync everysec`). A runtime refuses to start the Redis
+   store otherwise; for a managed Redis that persists but hides `CONFIG`, set `WASL_ADMISSION_REDIS_PERSISTENCE=external`.
+   Up to one second of admissions can be lost if Redis crashes.
+2. Stop admission traffic, then run `scripts/admission-migrate.sh copy --confirm-drained` and
+   `scripts/admission-migrate.sh verify`, so open quota windows carry over.
+3. Start the replicas with the new setting and resume traffic.
+
+Decisions are the same as in PostgreSQL and exact across replicas. While Redis is unreachable, requests that need an
+admission are refused with `503` and succeed again when it returns. Redis Cluster is not supported for admission; use a
+single Redis or a Sentinel-managed primary. For Sentinel, set `REDIS_SENTINELS` (`host:port,…`) and
+`REDIS_MASTER_NAME` instead of `REDIS_URL`; connections follow a failover.
+
 ## API Gateway ingress
 
 Use the shipped `nginx/cluster.conf` with the cluster Compose overlay. It preserves the request
