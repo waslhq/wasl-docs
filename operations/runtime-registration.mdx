@@ -32,9 +32,37 @@ Use an authorized operator account and a non-production fleet for the first enro
 Enrollment tokens are one-time and expire. If startup misses the window, issue a new token; repeated
 restarts with the same already-claimed token are not a re-enrollment strategy.
 
+## Enroll many replicas with an enrollment key
+
+An **enrollment key** enrolls any number of runtimes into one fleet, each with its own runtime identity and
+credential. Use one for every replica of a Kubernetes StatefulSet, including replicas added by autoscaling.
+
+1. In the fleet's **Runtimes** tab, under **Enrollment keys**, choose **Create enrollment key**.
+2. Set how many days it stays valid (1–365, default 90) and, optionally, the most active runtimes it may create.
+3. Copy the key. Studio shows it once and keeps only its hash.
+4. Give it to the runtimes as `WASL_ENROLLMENT_KEY`, for example in the Secret named by the Helm chart's
+   `dataPlane.enrollment.existingSecret`.
+
+Each runtime claims with the key only while it holds no saved credential; afterwards it uses, and rotates, its own
+credential, so the key can stay in the environment. A key never replaces a credential a runtime already holds.
+A key is bound to one fleet and runtime type: claims for another type are refused. Claims per key are limited to
+30 a minute on each Studio replica.
+
+Revoking a key (**Revoke** in the same list) stops new claims at once. Runtimes it already enrolled keep working
+unless you also choose to revoke them. Revoked runtimes no longer count toward the key's limit.
+
+A runtime enrolled with a key that sends no heartbeat for 7 days (Studio setting `WASL_RUNTIME_RETIRE_AFTER`, for
+example `36h`, or `off`) is **retired**: its credentials are revoked and it no longer counts toward the key's limit,
+while its record and fleet membership stay. This typically follows a pod whose volume was lost and which enrolled
+again as a new runtime. The fleet's **Runtimes** tab counts retired runtimes rather than listing them. If a retired
+runtime starts again with its saved credential and the key still in its environment, it enrolls again as a new
+runtime. Runtimes enrolled with one-time tokens are never retired. Creating and revoking
+keys needs a tenant administrator, and every key action and claim is recorded in the audit log. Enrollment keys need
+database migration 150.
+
 ## Persist a distinct runtime identity
 
-The runtime uses `WASL_CONTROL_PLANE_URL`, `WASL_RUNTIME_TOKEN` for initial enrollment, and
+The runtime uses `WASL_CONTROL_PLANE_URL`, `WASL_RUNTIME_TOKEN` (or `WASL_ENROLLMENT_KEY`) for initial enrollment, and
 `WASL_RUNTIME_DISPLAY_NAME` when configured. Persist the issued credential in a protected location
 using `WASL_RUNTIME_CREDENTIAL_FILE`. Each process instance needs its own credential path, including
 two replicas of the same runtime type. Do not clone a persisted identity onto another host/replica.
