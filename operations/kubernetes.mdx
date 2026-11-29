@@ -16,7 +16,9 @@ image version accessible to your cluster; the examples do not assume a public im
 Before installing, provision:
 
 - A Kubernetes namespace and an account permitted to manage the release.
-- PostgreSQL with the [schema bootstrap or migrations](/operations/database) already applied.
+- PostgreSQL with the [schema bootstrap or migrations](/operations/database) already applied. The chart does not
+  deploy PostgreSQL: rendering fails without `externalDatabase.host` when Studio, Portal, the Worker or a
+  database-backed gateway is enabled, and refuses `postgresql.enabled`.
 - A production PgBouncer endpoint configured to preserve tenant isolation and prepared-statement
   compatibility. The example uses an externally managed endpoint and leaves chart PgBouncer disabled.
 - An ingress controller, DNS, and TLS certificates for gateway, Studio, and Portal hostnames.
@@ -31,15 +33,17 @@ required by your APIs. An ingress route to a gateway alone does not select the c
 ## Supply Secrets outside values files
 
 Create the referenced Secrets in the release namespace using your secret-management workflow.
-Each enabled component's `envFromSecret` must provide its actual `POSTGRES_PASSWORD` when using an
-external database. A database Secret name is not a database password; do not rely on
-`externalDatabase.existingSecret` alone to populate component credentials in this chart version.
+`externalDatabase.existingSecret` names the Secret that holds the database password, under the key
+`externalDatabase.existingSecretPasswordKey` (default `postgres-password`). Every component that uses the database,
+and the chart's PgBouncer, reads `POSTGRES_PASSWORD` from it. The production profile requires it;
+`externalDatabase.password` is accepted for development only.
 
 | Secret in this example | Required contents |
 | --- | --- |
-| `wasl-runtime-secrets` | `POSTGRES_PASSWORD`, `CONTROL_AUTH_TOKEN`, external `WASL_SECRET_ENCRYPTION_KEY`, and `WASL_ARTIFACT_TRUST_PUBLIC_KEY` or a mounted trust certificate |
-| `wasl-studio-secrets` | `POSTGRES_PASSWORD`, `WASL_SECRET_ENCRYPTION_KEY`, `WASL_ARTIFACT_SIGNING_KEY` or a mounted signing-key file; temporary bootstrap admin password for a new installation |
-| `wasl-portal-secrets` | `POSTGRES_PASSWORD`, `PORTAL_KEY_ENCRYPTION_KEY`, and `PORTAL_ADMIN_TOKEN` |
+| `wasl-postgres` | `postgres-password`: the database user's password |
+| `wasl-runtime-secrets` | `CONTROL_AUTH_TOKEN`, external `WASL_SECRET_ENCRYPTION_KEY`, and `WASL_ARTIFACT_TRUST_PUBLIC_KEY` or a mounted trust certificate |
+| `wasl-studio-secrets` | `WASL_SECRET_ENCRYPTION_KEY`, `WASL_ARTIFACT_SIGNING_KEY` or a mounted signing-key file; temporary bootstrap admin password for a new installation |
+| `wasl-portal-secrets` | `PORTAL_KEY_ENCRYPTION_KEY` and `PORTAL_ADMIN_TOKEN` |
 | TLS Secrets referenced by ingress | Certificate and private key matching the configured hostname |
 
 Use matching encryption/signing settings across processes that share protected state. The secret
@@ -65,8 +69,6 @@ artifactSigning:
   signatureRequired: true
   signingKeyId: release-key-1
   signingAlgorithm: SHA256withRSA
-postgresql:
-  enabled: false
 pgbouncer:
   enabled: false
 externalDatabase:
@@ -74,6 +76,7 @@ externalDatabase:
   port: 6432
   database: wasl
   username: wasl
+  existingSecret: wasl-postgres
 gateway:
   replicaCount: 1
   autoscaling:
