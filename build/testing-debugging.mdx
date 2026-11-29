@@ -106,17 +106,33 @@ test and compare the new result and correlation ID. Do not replay an uncertain w
 ## Call the deployed API
 
 Studio's Flow tests run the saved revision inside Studio. To prove what the gateway actually serves,
-call the deployed endpoint as a consumer would:
+send a request to the deployed endpoint as a consumer would. Studio can send it for you:
 
 1. Deploy the revision and confirm the fleet's API Gateway runtime is healthy in
    **Management → Fleets & runtimes**.
-2. Publish an active Product for this bundle and fleet, and subscribe a test App to an active Plan.
-3. In the bundle, open **Overview → Details → Endpoint URLs** and choose **Copy URL** for the
-   deployed endpoint.
-4. Send a deterministic request with the App's credential, from your HTTP client or the API's
-   **Try this API** panel in the Developer Portal. Expect the documented status and stable response fields.
-5. Note the response's correlation ID and open it in **Analytics → Request traces** to confirm the
-   fleet, serving revision, policy steps and target calls.
+2. In the bundle, open **Overview → Details → Endpoint URLs**, expand the fleet and choose **Test**
+   beside the endpoint. You need the Admin or Developer role.
+3. Fill in path parameters, the rest of the path for a base-path proxy, query parameters and, for
+   POST, PUT and PATCH, a JSON body.
+4. Choose the App key:
+   - **Create test access** (tenant admins) issues a key for the tenant's Studio test App through an
+     active Product that publishes this bundle or one of its operations. The key expires after 60
+     minutes and replaces earlier test keys.
+   - Or paste an App key from your own Product subscription.
+   - Leave both empty only for an API with no client authentication.
+5. Choose **Send request**. Studio shows the status, the serving revision and runtime, the response body
+   (secret-looking fields masked) and the correlation ID. Choose **Open trace** to see the policy steps
+   and target calls. A failed request always has a trace; a successful one has a trace only while
+   tracing or an API capture is on.
+
+The request is real: it reaches the backend and can change data. Studio sends it to the fleet's
+**API Gateway URL** (fleet **Configuration** tab), never to an address typed in the test form, and only
+when that URL's host is `<tenant-slug>.<fleet-slug>.localhost` or is listed in Studio's
+`WASL_STUDIO_API_TEST_ALLOWED_HOSTS`. Without a URL, the test explains what to configure.
+
+You can also send the request from your own HTTP client or the API's **Try this API** panel in the
+Developer Portal: choose **Copy URL** beside the endpoint and use an App credential from an active
+Product subscription.
 
 A successful deployment response does not prove a consumer request passes. Repeat the call without
 a credential and with an operation the Plan excludes, and expect the documented rejections. Verify
