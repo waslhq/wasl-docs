@@ -190,8 +190,12 @@ endpoint** starts on **Target Server** and can create the Target Server in a fle
 ([Target Servers](/build/target-servers#native-targetendpoint-connection)).
 
 An uncaught outbound HTTP send failure at the API Gateway returns **502**; an upstream request or
-buffered-body timeout returns **504**. Public errors omit backend details and include
-`correlationId` plus `detailsCode: UPSTREAM_UNAVAILABLE` or `UPSTREAM_TIMEOUT`. Use the correlation
+buffered-body timeout returns **504**. An upstream error status that `http.getJson`, `http.postJson` or
+`http.expectSuccess` throws and the Flow does not catch returns **502** with `detailsCode: UPSTREAM_STATUS` and
+the message `Upstream service returned HTTP <status>`; the upstream body is not passed on. Catch the error to
+answer differently. Public errors omit backend details and include
+`correlationId` plus `detailsCode: UPSTREAM_UNAVAILABLE`, `UPSTREAM_TIMEOUT` or `UPSTREAM_STATUS`. Any other
+uncaught Flow error returns **500** with `detailsCode: EXECUTION_FAILED` and the message `Internal server error`. Use the correlation
 ID to find the cause in traces. A call to a target whose fleet target server is missing or disabled in
 the executing fleet returns **503** with `detailsCode: TARGET_NOT_CONFIGURED`, as a direct proxy does;
 the response does not name the target, and Studio tests still name it. A failed HTTP write keeps its 502/504 status but uses

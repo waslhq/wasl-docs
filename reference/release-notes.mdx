@@ -4,6 +4,17 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## One error body for API Gateway failures — November 29, 2026
+
+A Flow that failed without handling the error answered `{"error":true,"message":"Internal server error (ref: …)","statusCode":500}`,
+unlike every other API Gateway error. It now answers like the rest: `error` (the HTTP reason), `message`, `status`,
+`correlationId`, `statusCode` and `detailsCode: EXECUTION_FAILED`. Code that checked `error === true` should check
+the HTTP status instead; see [error shape](/api-reference/authentication#error-shape).
+
+An upstream error status that a Flow's `http.getJson` call throws and the Flow does not catch was answered as that
+`500`. The backend failed, not the Flow, so it is now **502** with `detailsCode: UPSTREAM_STATUS` and the message
+`Upstream service returned HTTP <status>`; see [Call a named HTTP target](/build/flow-js#call-a-named-http-target).
+
 ## Deploying one bundle no longer reloads the others — November 29, 2026
 
 When an API Gateway that pulls its bundles from Studio received a new revision, it loaded that revision and then, a
