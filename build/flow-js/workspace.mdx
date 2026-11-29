@@ -8,68 +8,95 @@ icon: "terminal"
 
 A JavaScript Flow has two tabs:
 
-- **Code** — the entry script and the Flow's other script files, with the run panel beside it.
+- **Code** — the entry script and the Flow's other script files, with the run panel to its right.
 - **Settings** — **Input and output**, **Outbound call policies**, **Modules** and **Used by** on one page.
 
 A Worker Flow also has a **Test** tab, because its tester submits jobs rather than HTTP requests.
 Switching tabs never discards edits; each section saves on its own, and the file name shows a dot
 while that file has unsaved changes.
 
+For more room, **«** at the top of Studio's navigation shrinks it to icons (**»** opens it again),
+and **«** in the bundle explorer hides the explorer (**»** shows it again).
+
+### Files
+
+The file name above the code opens the Flow's file list: the entry script (marked **entry**), its
+helper modules (marked **unsaved** while they have unsaved edits) and **New file…**. On a helper
+file, administrators also see **Delete**. A red **missing** link beside the name opens the entry
+file when it imports a module that does not exist.
+
+### Save
+
+Save writes the open file to the revision. A deployed or otherwise Sealed revision is read-only, but
+you can still type in its code: the button reads **Save as new revision**, and saving copies the
+revision, saves your edit into the copy and opens it. The original revision is unchanged. Only
+script edits are carried this way; save or discard other changes (settings, schemas, samples) first,
+or use **Edit as new revision** in the bundle header.
+
 ### Run panel
 
-In an API bundle the run panel sits to the right of the code, or below it in a narrow workspace.
+In an API bundle the run panel always sits to the right of the code. It starts collapsed to a thin
+**Run** strip each time you open a Flow, so the code has the full width. Select the strip, or the
+**«** button beside the Flow name, to open it; **»** collapses it again. Once opened, it stays open while
+you move between files, tabs and Flows in the same session; your request and last result are kept.
 Drag the divider to resize it; with the divider focused, arrow keys resize it and Home/End select
 its limits.
 
-To give the code more room, use the toolbar buttons beside the Flow name:
+**Expand editor** (Alt+Shift+Z) fills the browser window with the Flow workspace, hiding the
+Studio and bundle headers. Press Esc, Alt+Shift+Z or the button again to return; switching to
+**Settings** also returns.
 
-- **Hide run panel** collapses the panel to a thin **Run** strip; select the strip to reopen it. Your
-  request and last result are kept, and Studio remembers the choice for other Flows in this browser.
-- **Expand editor** (Alt+Shift+Z) fills the browser window with the Flow workspace, hiding the
-  Studio and bundle headers. Press Esc, Alt+Shift+Z or the button again to return; switching to
-  **Settings** also returns.
+Under the method, path and **Run**, the panel shows where the run goes:
 
-The summary line shows the fleet, the execution path and the revision, and states that the test
-runs in Studio. **Settings** changes the fleet and execution path:
+- **Fleet** — the fleet whose configuration the run uses.
+- **With API policies** runs the linked API's request and response policies around the Flow.
+  **Flow only** runs only the Flow. When the Flow has more than one API, a third box selects the API.
+- **Add API** (when the Flow has no API yet), **Saved** and **Reset**, which clears the request and
+  the last result.
 
-- **API policies + flow** runs the linked API's request and response policies around the Flow.
-- **Direct · flow only** runs only the Flow.
+Hover over the row to see the revision being run; a test always runs in Studio, not on a gateway.
 
-**Reset request and result** in the same drawer clears the request and the last result.
+A new Flow starts with a short script that reads `input.name` and one saved sample input, so its
+first run needs no setup: the run panel opens with that sample as a `POST` body. Without a body,
+the method defaults to `GET`. For an API bound to every method (`*`), choose the method to send.
 
 The request has these tabs:
 
 | Tab | Use it for |
 |---|---|
 | **Body**, **Headers**, **Query** | The request a caller would send. |
-| **Path** (direct only) | Values for the route's `{name}` placeholders, read with `request.pathParams`. Placeholders from the linked API are prefilled. |
+| **Path** (Flow only) | Values for the route's `{name}` placeholders, read with `request.pathParams`. Placeholders from the linked API are prefilled. |
 | **Expect** | **Expected response** checks, such as status or a body field. **Add check** adds one. |
-| **Mock calls** (direct only) | Replace named target calls with fixed responses so the Flow runs without its backends. |
+| **Mock calls** (Flow only) | Replace named target calls with fixed responses so the Flow runs without its backends. |
 
-Choose **Run**. The result has three views:
+Choose **Run**. The result shows, in one view:
 
-- **Response** shows the status, any expected-response checks and the body. A status the Flow chose
+- **Response** — the status, any expected-response checks and the body. A status the Flow chose
   itself, such as `404`, is shown as a normal response, not as a failure. Headers are under a
   collapsible section.
-- **Activity** lists `console` output and outbound calls. A failed connector call shows why, as a
-  short reason and a code such as `CONNECTOR_NOT_FOUND` or `CONFIGURATION_REJECTED`; this includes
-  calls refused before they were made (an unknown connector name, configuration not available in the
-  fleet, an integration policy or an open circuit). An HTTP call refused before it was sent appears
-  in the response error instead. A call that fails in transit, or a status that `http.expectSuccess`,
-  `getJson` or `postJson` rejects, is listed even when the Flow catches the error, marked *Recorded even
-  if the Flow caught the error*; transit failures show a fixed code such as
-  `UPSTREAM_CONNECTION_FAILED`, never the exception text. When the run has a trace, each HTTP call, connector
-  call and integration-policy step has **View in trace**, which opens **Trace** with that call's event
-  expanded. Detailed call events are kept only when tracing is on for the run or the call failed, so
-  a step can be missing from the trace; Trace says so and you can refresh it.
-- **Trace** opens the correlated trace.
+- **Logs and calls**, under the response — `console` output and outbound calls. A failed connector
+  call shows why, as a short reason and a code such as `CONNECTOR_NOT_FOUND` or
+  `CONFIGURATION_REJECTED`; this includes calls refused before they were made (an unknown connector
+  name, configuration not available in the fleet, an integration policy or an open circuit). An HTTP
+  call refused before it was sent appears in the response error instead. A call that fails in
+  transit, or a status that `http.expectSuccess`, `getJson` or `postJson` rejects, is listed even
+  when the Flow catches the error, marked *Recorded even if the Flow caught the error*; transit
+  failures show a fixed code such as `UPSTREAM_CONNECTION_FAILED`, never the exception text. When
+  the run has a trace, each HTTP call, connector call and integration-policy step has **View in
+  trace**, which opens **Trace** with that call's event expanded. Detailed call events are kept only
+  when tracing is on for the run or the call failed, so a step can be missing from the trace; Trace
+  says so and you can refresh it.
+
+When the run recorded a trace, **Response** and **Trace** tabs sit at the top of the result;
+**Trace** opens the correlated trace.
 
 **Saved** opens one drawer with **Saved requests** (save the current request, import or export),
 **Revision samples** (the Flow's saved sample inputs) and **Recent runs**.
 
-Save or discard code changes before running; a test runs the saved revision. The request, fleet and
-last result survive tab changes and pane remounts in the current bundle session, but not a page
-reload. See [test session limits](/build/testing-debugging/sessions#keep-a-test-session).
+A test runs the saved revision. With only script edits unsaved, **Run** becomes **Save and run**:
+it saves the script first (as a new revision when the current one is read-only), then runs. The
+request, fleet and last result survive tab changes and pane remounts in the current bundle session,
+but not a page reload. See [test session limits](/build/testing-debugging/sessions#keep-a-test-session).
 
 ### Editor checks
 
@@ -154,7 +181,7 @@ preserved by schema and sample saves. Rejection rules belong in your Flow code o
 
 **Modules** selects a reusable module and exported function, can make it the Flow entry with
 **Use as flow entry**, and saves and runs **Module fixtures** against it. The module files themselves
-are ordinary scripts in the Code tab's file list. See [reusable modules](/build/flow-modules).
+are ordinary scripts in the Code tab's file menu. See [reusable modules](/build/flow-modules).
 
 New Flows are created as JavaScript. Existing [Canvas](/build/flow-canvas) Flows keep opening in
 Canvas, inside the same Code/Settings workspace and run panel.
