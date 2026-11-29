@@ -344,6 +344,16 @@ Without the table, the Management API still serves every request; only requests 
 `Idempotency-Key` answer `503` with `IDEMPOTENCY_UNAVAILABLE`. The down script drops the table;
 downgrade Studio first.
 
+## App API keys without a hidden rate limit (151)
+
+Apply `151_consumer_key_rate_limit_default.sql`, then run `VERIFY_SCHEMA.sql`. Fresh consolidated installations include
+it, and it can be applied before or after upgrading runtimes. Every App API key used to be created with its own limit of
+1,000 requests an hour, enforced on top of its Product Plan but not shown anywhere, so a key on an unlimited Plan was
+refused (`429`) after 1,000 requests in an hour. The migration makes the Plan the only limit: new keys have no limit of
+their own, and existing keys holding the old 1,000 are cleared (a deliberately chosen 1,000 cannot be told apart). Other
+values are kept and shown on the App page in Studio. Serving gateways apply the change within seconds; no restart is
+needed. The down script restores the old default for new keys only.
+
 ## Bundle deployment change triggers (149)
 
 Apply `149_bundle_deployment_change_triggers.sql` after 147, before upgrading Studio and MCP Gateways, then run
