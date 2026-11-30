@@ -53,7 +53,11 @@ rules configured on the selected tenant provider. Specify the issuer and audienc
 optional settings are not an implicit claim that every installation checks the same values. OAuth2 introspection or JWKS refresh is bounded by the provider
 configuration; an unavailable verifier must fail closed for protected routes. Portal client
 credentials produce tokens whose issuer is `PORTAL_BASE_URL`; the signing key is protected by the
-Portal key-encryption configuration.
+Portal key-encryption configuration. To rotate a tenant's signing key, an operator sends
+`POST /oauth/keys/rotate?tenantId=<tenant>` to the Portal with `Authorization: Bearer <PORTAL_ADMIN_TOKEN>`. Rotation is
+disabled while `PORTAL_ADMIN_TOKEN` is unset, and a developer sign-in never admits it. The previous key stays published
+until tokens signed with it expire. Studio's **Rotate key** dialog shows this command; it does not rotate from the
+browser.
 
 JWKS refresh, token introspection, and Studio OAuth discovery/tests use direct connections and
 never auto-follow redirects. Ambient JVM proxies do not receive these requests or their client
