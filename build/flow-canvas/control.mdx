@@ -61,6 +61,13 @@ Set variable, Validate, Log and Delay are not allowed inside Parallel branches.
 Canvas upgrades a plan to at least version 2 when structured tasks or error handling require it. HTTP query/header field builders require version 3 as described above. Configure
 error handling on the individual executable task, rather than assuming that every failure retries.
 
+Each step's **Error handling** section in Properties edits this in place, with no separate dialog. Its
+summary shows the current choice (**Stop on failure**, **Configured**, **Fallback result** or **Error
+handler**), and its first line says what a failure does. Turn on **Configure failure handling** for
+attempts and backoff, **Stop calling after repeated failures**, **Return a fallback result** or **Run an
+error handler**. When a step cannot retry, the section says why. **How failures and retries behave**
+lists the limits described below.
+
 | Operation | Automatic retry eligibility |
 |---|---|
 | HTTP GET | Retryable response statuses are `429`, `502`, `503`, and `504`. |
@@ -88,7 +95,7 @@ failure opens it again.
 One circuit covers every step that calls the same connection or connector in the bundle and fleet.
 It is kept in memory on each runtime, so every replica decides on its own and a restart closes it.
 
-A recovery expression or handler receives safe error metadata such as step ID, category, attempts,
+A fallback result or handler receives safe error metadata such as step ID, category, attempts,
 and HTTP status where available. It does not receive unrestricted exception text or a downstream
 payload. Cancellation and the execution deadline are not recoverable failures. Check rejection and
 connector result-check rejection have different handling boundaries: do not use a fallback to hide
