@@ -101,6 +101,19 @@ payload. Cancellation and the execution deadline are not recoverable failures. C
 connector result-check rejection have different handling boundaries: do not use a fallback to hide
 a missing required business record.
 
+When nothing recovers a failure, the Flow stops and later steps do not run. The caller receives the same error as from
+a JavaScript Flow that does not catch it, in the gateway's [error shape](/api-reference/authentication#error-shape):
+
+| Failure | Status | `detailsCode` |
+|---|---|---|
+| The target answered with an error status | `502`, message `Upstream service returned HTTP <status>` | `UPSTREAM_STATUS` |
+| The target could not be reached or timed out | `502`, `503` or `504` | `UPSTREAM_UNAVAILABLE` or `UPSTREAM_TIMEOUT` |
+| The fleet has no Target Server for the step's target | `503` | `TARGET_NOT_CONFIGURED` |
+| An expression, script, mapping or module failed | `500`, message `Internal server error` | `EXECUTION_FAILED` |
+
+The response does not name the step. The execution trace, Studio's run activity and a Worker job's error do. A check
+or result-check rejection keeps its own code and status.
+
 Canvas is not a durable workflow checkpoint or compensation engine. Worker can run the Flow as a
 durable job, but restarting that job starts the Flow again; completed external actions are not
 rolled back. See [Worker operations](/gateways/worker).
