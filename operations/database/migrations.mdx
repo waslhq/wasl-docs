@@ -344,6 +344,17 @@ Without the table, the Management API still serves every request; only requests 
 `Idempotency-Key` answer `503` with `IDEMPOTENCY_UNAVAILABLE`. The down script drops the table;
 downgrade Studio first.
 
+## Limits counted where they are configured (153)
+
+Apply `153_limiter_counter_scope.sql` before upgrading Studio, the AI Gateway or the Event Gateway, then run
+`VERIFY_SCHEMA.sql`. Fresh consolidated installations include it. It adds `route_id` to `ai_gateway_rate_limit_minute`
+and `ai_gateway_usage_daily`, and `fleet_slug` to `event_quota_minute` and `event_quota_daily`, and makes each part of
+its table's primary key: an AI route's quota now counts only that route, and an Event endpoint's quota counts per fleet
+(App subscription quotas still span fleets). Existing rows keep an empty value, stay in usage reports, and are not
+counted toward the new scoped limits, so counting starts from zero at the upgrade. Upgraded runtimes write the new
+columns, so they must exist first. The down script adds the scoped rows back together and restores the previous keys;
+downgrade the runtimes and Studio first.
+
 ## Bundle revision in request analytics (152)
 
 Apply `152_request_rollup_revision.sql` before upgrading any runtime or Studio, then run `VERIFY_SCHEMA.sql`. Fresh
