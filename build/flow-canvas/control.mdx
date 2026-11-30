@@ -1,6 +1,6 @@
 ---
 title: "Conditions, loops and recovery"
-description: "Branch, loop, read in parallel and recover from technical errors in a Canvas Flow."
+description: "Branch, loop, read in parallel, set variables, validate, log, wait and recover from technical errors in a Canvas Flow."
 icon: "code-branch"
 ---
 
@@ -29,6 +29,33 @@ Results are joined by declared branch ID, independent of completion order. A bra
 siblings on a best-effort basis; it cannot undo a backend request already received by a service.
 Parallel contexts also share the runtime's admission limit and the invocation deadline.
 
+## Set variables, validate, log and wait
+
+Add these from **Steps / Connectors**.
+
+| Step | What it does | Limits |
+|---|---|---|
+| Set variable | Assigns a new value to a declared local variable. | The value must match the variable's type; `null` clears it. A wrong type fails the step. |
+| Validate | Checks a value against a JSON Schema. A valid value continues, optionally kept under an output name. | An invalid value stops the Flow with the configured error code (default `VALIDATION_FAILED`) and a 4xx status (default `422`). |
+| Log | Writes a message at `info`, `warn` or `error` to the Flow log and the execution timeline. Objects are written as JSON. | Do not log secrets or personal data. |
+| Delay | Waits before the next step. | 1–10,000 ms. The wait counts toward the Flow's execution timeout and stops if the request is cancelled. |
+
+Create the variable first with **Create local variable**. A Set variable step inside a condition
+branch, loop body or error handler changes only that branch's copy, like any other output there:
+return the value in the branch result to use it afterwards.
+
+A Validate rejection lists each failing field's path and rule, never the submitted values:
+
+```json
+{"code":"ORDER_INVALID","stepId":"check","issues":[{"path":"$/id","keyword":"required"},{"path":"$/qty","keyword":"minimum"}]}
+```
+
+Write the schema by hand or use **Generate from a sample** to start from example JSON, then
+tighten it (for example, add `required` fields and `minimum` values). This step validates any value
+in the Flow; the Flow input contract still validates the incoming request before any step runs.
+
+Set variable, Validate, Log and Delay are not allowed inside Parallel branches.
+
 ## Retry and recover technical errors
 
 Canvas upgrades a plan to at least version 2 when structured tasks or error handling require it. HTTP query/header field builders require version 3 as described above. Configure
@@ -41,10 +68,25 @@ error handling on the individual executable task, rather than assuming that ever
 | Adapter query | Requires the explicit read-only declaration and a retryable adapter error; a method named query alone is insufficient. |
 | Check, mapping, script, or module | No automatic repeat; use an eligible fallback or error-handler body for recovery. |
 
-Attempts are bounded to 1–3 total, including the first attempt; configured backoff is 0–1000 ms.
+Attempts are bounded to 1–5 total, including the first attempt; configured backoff is 0–1000 ms.
+With **Fixed**, every retry waits that long. With **Exponential, with jitter**, the wait doubles
+after each failed attempt, up to 8 seconds, and is randomized by up to half so that many callers do
+not retry at the same moment.
 HTTP `Retry-After` is respected within the invocation's time budget. A delay above the supported
 60-second bound stops retry rather than being shortened into an earlier request. HTTP write keys
 are computed once and sent as `Idempotency-Key`; the upstream must actually deduplicate them.
+
+### Circuit breaker
+
+On Call REST API and Call connector steps, **Stop calling after repeated failures** opens a circuit
+after 1–20 consecutive failures and keeps it open for 1–300 seconds. Network errors, timeouts, `429`
+and `5xx` responses count as failures; other `4xx` responses do not. While the circuit is open, the
+step fails at once without calling, and its fallback or error handler receives `error.code`
+`CIRCUIT_OPEN`. After the open period the next call is a trial: success closes the circuit, and
+failure opens it again.
+
+One circuit covers every step that calls the same connection or connector in the bundle and fleet.
+It is kept in memory on each runtime, so every replica decides on its own and a restart closes it.
 
 A recovery expression or handler receives safe error metadata such as step ID, category, attempts,
 and HTTP status where available. It does not receive unrestricted exception text or a downstream
@@ -59,7 +101,7 @@ rolled back. See [Worker operations](/gateways/worker).
 ## Shared retry allowance
 
 Managed task retries, declarative connector read transport retries, nested `blocks.retry` callbacks and parallel branches share a default
-allowance of 20 additional executions. A task's 1–3 attempts remain a narrower bound. Exhaustion
+allowance of 20 additional executions. A task's 1–5 attempts remain a narrower bound. Exhaustion
 or inability to verify a Worker reservation stops before another task attempt and is not handled
 as a recoverable technical failure. API/Studio invocations use an in-memory allowance; Worker
 persists it across whole-Flow attempts. Job submissions may lower it using

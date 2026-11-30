@@ -198,7 +198,8 @@ A cancellation request does not undo an already completed backend write. See
 Canvas-generated source also uses `flow.step(id, kind, fn, rejectionCode?)`,
 `flow.iteration(id, index, fn)`, `flow.resilientStep(id, kind, options, fn, recoverFn)`,
 `flow.parallel(id, branchesJson, snapshotJson, concurrency)`, `flow.inspectInput(id, value)`, `flow.inspectContext(id, value)`,
-`flow.rejectResult(id, code, status)`, and `flow.rejectCollection(id, exceeded, actualItems, maxItems)`.
+`flow.rejectResult(id, code, status)`, `flow.rejectCollection(id, exceeded, actualItems, maxItems)`,
+`flow.validate(id, schemaJson, code, status, valueJson)`, and `flow.delay(ms)`.
 These carry step diagnostics and bounded execution metadata. Configure them through
 [Flow Canvas](/build/flow-canvas) and retain the generated signatures and limits when editing source;
 they are not unrestricted thread or background-task APIs.
@@ -207,12 +208,14 @@ they are not unrestricted thread or background-task APIs.
 | --- | --- |
 | `step` | Stable ID (1–64 characters, starting with a letter), kind up to 32 characters, callback; returns its result and records step outcome. |
 | `iteration` | Index 0–99 and nesting up to four levels; returns callback result with iteration metadata. |
-| `resilientStep` | `maxAttempts` 1–3, `backoffMs` 0–1000; generated recovery options select the recovery callback. Preserve generated classification and outcome handling. |
+| `resilientStep` | `maxAttempts` 1–5, `backoffMs` 0–1000, optional `backoff: "exponential"` and `circuitBreaker` (`failureThreshold` 1–20, `openMs` 1000–300000); generated recovery options select the recovery callback. Preserve generated classification and outcome handling. |
 | `parallel` | JSON branch descriptors with unique `id` and generated `source`, JSON input snapshot, 2–8 branches, concurrency 1–4. Returns JSON text keyed by branch ID. Isolated branches use a bounded execution scope; this is not shared-state concurrency. |
 | `inspectInput` | Returns the input value while recording bounded inspection evidence. |
 | `inspectContext` | Records bounded context inspection evidence. |
 | `rejectResult` | Rejection code and 4xx status; sets the rejection response. |
 | `rejectCollection` | Collection-limit diagnostic with `maxItems` 1–100; validate collections before iteration. |
+| `validate` | JSON Schema text, business code, 4xx status and JSON value text. Returns `true`, or rejects with the code, status and payload-free issues (path and keyword). |
+| `delay` | Waits 1–10000 ms without holding a script turn; stops on cancellation or the execution deadline. |
 
 Treat the saved Canvas plan as the source for these generated calls. Review its bounds and response
 outcomes in preview, then verify the same plan in deployed API and Worker execution as applicable.
