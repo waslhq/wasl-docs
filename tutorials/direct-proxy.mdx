@@ -55,7 +55,7 @@ Choose **Direct proxy** as its execution mode and fill these fields:
 | Path Rewrite | `/catalog` | Explicit downstream path |
 | Strip Request Path | Off | Not needed with an explicit rewrite |
 | Propagate Query | On | Forwards parameters such as `?limit=2` |
-| Propagate Headers | Off | Avoids forwarding the consumer's credentials to the upstream |
+| Propagate Headers | Off | Forwards no caller headers; switch it on only for headers the upstream contract needs |
 | Response delivery | Buffered | Allows the normal buffered policy lifecycle |
 | Timeout (ms) | `5000` | Bounds this outbound call |
 
@@ -67,9 +67,10 @@ of `/v2/customers/{id}` forwards the matched `id`. Values are percent-encoded as
 values are rejected. Studio save and deployment preflight reject undeclared placeholders, unmatched
 braces and invalid URL characters. Use a Flow for custom path logic or combining responses.
 
-If you later enable header propagation, explicitly strip `x-api-key`, `authorization`, `cookie`
-and any other caller-only headers unless the upstream contract deliberately requires them.
-Hop-by-hop filtering alone does not remove all credentials. Review any configured target headers
+The Wasl App key the gateway validated never reaches the upstream: the proxy always removes the `x-api-key`
+header and the `apikey` query parameter. With header propagation on, other caller headers, including
+`authorization` and `cookie`, are forwarded; list caller-only ones in **Strip Headers** unless the upstream
+contract deliberately requires them. Hop-by-hop filtering alone does not remove credentials. Review any configured target headers
 separately. **Stream · Preview** has additional policy/contract restrictions; keep Buffered for
 this tutorial and see [HTTP gateway behavior](/gateways/api) before using streaming.
 
