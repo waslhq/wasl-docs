@@ -60,8 +60,10 @@ This change does not promote Preview features or certify production-ingress capa
 
 Use shared PostgreSQL and Redis with `GATEWAY_CLUSTER_MODE=true` on every replica. With
 `AI_GATEWAY_FALLBACK_MODE=FAIL_CLOSED`, unavailable Redis circuit reads or weighted routing counters
-reject provider admission with `503 shared_state_unavailable`. A recovered backend is retried on
-subsequent requests; restarting every replica is unnecessary. Optional cache misses and the
+reject provider admission with `503 shared_state_unavailable`. After a failed Redis call, requests are
+decided at once for two seconds without contacting Redis (refused, or served from node-local state
+under `DEGRADED_LOCAL`); then one request tries Redis again. A recovered backend is used again as soon
+as that request succeeds; restarting every replica is unnecessary. Optional cache misses and the
 node-local concurrency ceilings remain separate.
 
 Routes, provider profiles, approvals and emergency blocks are held in memory on each AI Gateway and
