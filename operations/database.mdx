@@ -105,6 +105,16 @@ first. Requests that need no database (an API without an App key, for example) k
 API requests and Worker job submissions succeeded again within about a second of promotion, without a restart. Asynchronous replication can lose the last commits of a primary that fails; synchronous
 replication or your provider's failover guarantees decide that, not Wasl.
 
+Fence the old primary when you promote a standby. A primary cut off from its standbys by a network partition keeps
+accepting writes from every Wasl runtime that can still reach it, and the URL cannot tell two primaries apart. If a
+standby is promoted while the old primary still runs, both write, and rebuilding the old primary as a standby discards
+what it accepted: in a lab drill, Worker jobs that had been accepted and run, and API usage records. Your failover tooling
+or managed service must stop the old primary, or cut it off from clients, before or as it promotes a standby; or use
+synchronous replication (`synchronous_standby_names`, for example `ANY 1 (pg2, pg3)`), so a primary that reaches no
+standby cannot commit. Where partitions are possible, also add `socketTimeout=30&tcpKeepAlive=true` to `POSTGRES_URL`,
+so queries on a connection to an unreachable server give up instead of waiting; keep `socketTimeout` (seconds) above
+your slowest legitimate query, such as a large report.
+
 `POSTGRES_EXPECTED_STANDBYS` reports missing or lagging standbys in each runtime's `/health/ready` details.
 `POSTGRES_REQUIRE_REPLICATION_HEALTH=true` also makes every runtime report not ready while a standby is missing or
 lagging, which takes every replica of every runtime out of a load balancer at once, even though they can still serve,
