@@ -4,6 +4,20 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Outbound requests from policies, provider tests and alert settings are guarded — December 1, 2026
+
+- **Alert notification channels** (webhook, Slack, PagerDuty and email) are one platform-wide configuration. A tenant
+  administrator could read, change and test them, so alerts from every tenant could be sent to a tenant's address. Only
+  a platform administrator can now do so.
+- **`security.ip-reputation`** fetched its `feedUrls` without the API Gateway's egress guard and followed redirects.
+  Feeds now go through the guard: `https`, loopback or private addresses only when allowed, never cloud metadata, and no
+  redirects. Feed URLs are logged without their query string.
+- **AI route provider tests in Studio** connected to the provider profile's endpoint without a guard and followed
+  redirects. They now use the AI Gateway's egress rules.
+
+Check that IP reputation feeds and provider test endpoints are `https` and public, or allow the internal ones
+explicitly with the `WASL_GATEWAY_ALLOW_*` or `WASL_AI_ALLOW_*` settings.
+
 ## MCP tools are served APIs only — November 30, 2026
 
 The MCP Gateway no longer carries Flow, Worker or connector tool bindings. No served tool could use them: served tools
