@@ -32,7 +32,9 @@ Plan token and cost caps and AI budgets stay in PostgreSQL either way. To decide
 3. Start the replicas with the new setting and resume traffic.
 
 Decisions are the same as in PostgreSQL and exact across replicas. While Redis is unreachable, requests that need an
-admission are refused with `503` and succeed again when it returns. Redis Cluster is not supported for admission; use a
+admission are refused with `503` and succeed again when it returns. After a failed Redis connection, each runtime
+stops contacting Redis for two seconds and answers at once (rate limits, quotas and similar policies fall back as
+configured; admission answers `503`), then retries once, so an outage does not add Redis timeouts to every request. Redis Cluster is not supported for admission; use a
 single Redis or a Sentinel-managed primary. For Sentinel, set `REDIS_SENTINELS` (`host:port,…`) and
 `REDIS_MASTER_NAME` instead of `REDIS_URL`; connections follow a failover.
 
