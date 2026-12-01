@@ -4,6 +4,15 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## MCP Gateways get their tool bundles on any host; new Workers wait for their bundles — December 1, 2026
+
+- An MCP Gateway with database access received the API bundles its servers list tools from only through a filesystem
+  shared with Studio. On its own host (or without the chart's shared volume) it listed no tools for them. Studio now
+  sends those bundles to every MCP Gateway, as it already did to one without database access.
+- A new MCP Gateway reported ready before those bundles were in place; it now waits for them, as the API Gateway does.
+- A new Worker leased jobs before its bundles were in place, and such a job failed its attempt with "Flow not found"
+  and was retried later. Job pickup now waits for the bundles (at most 60 seconds); the Worker's health shows `pickup`.
+
 ## Rolling restarts no longer drop API requests — December 1, 2026
 
 - Every data-plane Deployment in the Helm chart now keeps serving for `preStopSleepSeconds` (default 5) after
