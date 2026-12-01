@@ -93,6 +93,24 @@ Database recovery is one part of platform recovery. Preserve the bundle/artifact
 keys, external secret access, configuration, and connector dependencies required to use the restored
 rows. A green database drill alone does not prove a complete service recovery.
 
+## Run with a replicated PostgreSQL
+
+Wasl does not promote a standby itself; use your PostgreSQL failover tooling or managed service. List every node in
+`POSTGRES_URL` with `targetServerType=primary`, for example
+`jdbc:postgresql://pg1:5432,pg2:5432,pg3:5432/wasl?targetServerType=primary&hostRecheckSeconds=5&connectTimeout=5`,
+so every runtime and Studio reconnect to whichever node is primary without a restart.
+
+While no node is primary, requests that need the database fail with `503`; some wait for the connection timeout
+first. Requests that need no database (an API without an App key, for example) keep working. In a lab drill, keyed
+API requests and Worker job submissions succeeded again within about a second of promotion, without a restart. Asynchronous replication can lose the last commits of a primary that fails; synchronous
+replication or your provider's failover guarantees decide that, not Wasl.
+
+`POSTGRES_EXPECTED_STANDBYS` reports missing or lagging standbys in each runtime's `/health/ready` details.
+`POSTGRES_REQUIRE_REPLICATION_HEALTH=true` also makes every runtime report not ready while a standby is missing or
+lagging, which takes every replica of every runtime out of a load balancer at once, even though they can still serve,
+until the standby returns. Leave it `false` (the default) unless that is the intended behavior, and alert on the
+replication details instead.
+
 ## Diagnose failures
 
 | Signal | Action |
