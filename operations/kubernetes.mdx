@@ -233,6 +233,13 @@ For runtimes whose chart supports multiple replicas, provision Redis and set
 `cluster.clusterMode:true` and `cluster.redisHost`; do not only raise replica counts. MCP also retains
 its one-replica/no-HPA chart limit. See [clustering](/operations/clustering).
 
+During a rolling update each data-plane Pod keeps serving for `preStopSleepSeconds` (default 5) after Kubernetes
+starts terminating it, so the Service stops sending it new connections before `SIGTERM` starts the drain. Keep
+`terminationGracePeriodSeconds` above that delay plus the 30-second drain. A new API Gateway Pod reports ready only
+after it has applied its fleet's deployments from Studio (or its cached copy), so it is not sent traffic before its
+APIs are loaded; a fleet with nothing deployed is ready at once. If no deployment state can be applied within 60
+seconds of start, the Pod reports ready with what it has loaded and logs a warning.
+
 ## Diagnose and upgrade
 
 | Signal | First check |
