@@ -64,9 +64,10 @@ issuance fails after consumption, obtain a fresh client-credentials token.
 
 `POST /oauth/introspect` requires an active confidential client in the token's tenant. An altered,
 inactive or foreign-tenant token returns `200 {"active": false}`. Matching a JWT `jti` alone is
-insufficient. `POST /oauth/revoke` accepts possession of the exact access or refresh secret and
-returns `revoked: false` for an unknown/altered value; it does not authenticate a caller using client
-credentials. Introspection and revocation responses prohibit caching and omit internal failures.
+insufficient. `POST /oauth/revoke` requires the confidential client the token was issued to (HTTP Basic, or
+`client_id` and `client_secret` in the form) and the exact access or refresh secret. Missing or wrong client
+credentials return `401 {"error": "invalid_client"}`; an unknown or altered token, or one issued to another client,
+returns `200 {"revoked": false}`. Introspection and revocation responses prohibit caching and omit internal failures.
 
 Signed single-hop exchange keeps the subject App and actor client distinct. Both Apps and clients
 must remain active with coherent ownership, and the new token cannot exceed current subject grants.
