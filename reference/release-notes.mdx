@@ -4,6 +4,14 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Studio and gateways keep each database transaction to one request — December 1, 2026
+
+Studio and each gateway share one database connection for some of their work, such as deployments, runtime registration,
+AI route saves and AI audit writes. Requests running at the same time could interleave their transactions on it, and in
+rare cases leave the connection inside a transaction that was never committed, so later changes were not seen by other
+components. A transaction on that connection now has it to itself until it finishes; other work waits (at most 30
+seconds, then fails with a clear error).
+
 ## Worker fan-out from the Event Gateway uses the Event database pool — December 1, 2026
 
 Jobs that Event endpoints fan out to the Worker were written through the Event Gateway's single shared database
