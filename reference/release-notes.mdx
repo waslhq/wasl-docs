@@ -4,6 +4,17 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Rolling restarts no longer drop API requests — December 1, 2026
+
+- Every data-plane Deployment in the Helm chart now keeps serving for `preStopSleepSeconds` (default 5) after
+  Kubernetes starts terminating the Pod, so the Service stops sending it new connections before the gateway drains.
+  Without it, a rolling restart lost the requests routed in the first second of shutdown. Set the value to 0 to turn it
+  off.
+- A new API Gateway Pod reported ready before it had loaded its fleet's APIs and answered `404` for a few seconds
+  after it was admitted. Readiness now waits until the fleet's deployments are applied (from Studio or the runtime's
+  cached copy); a fleet with nothing deployed is ready at once, and a Pod that cannot apply any deployment state within
+  60 seconds reports ready with what it has.
+
 ## A Redis outage no longer delays requests in cluster mode — December 1, 2026
 
 With `GATEWAY_CLUSTER_MODE=true`, every gateway added each completed request to a shared Redis counter before serving
