@@ -71,8 +71,10 @@ updated within about a second of a change in Studio, so a revocation applies to 
 Admission (budgets, quota reservations and governed records) still needs PostgreSQL on every
 request. While the database is unreachable, new requests
 are refused with `503` within about 3 seconds instead of waiting, and serve again as soon as it
-returns. A request that was already reading from the database when it became unreachable can still
-wait. Size `WASL_AI_DB_POOL_SIZE` so normal bursts do not wait 3 seconds for a connection.
+returns. The body is the OpenAI error shape with `type` and `code` `service_unavailable` and the message "Service
+temporarily unavailable; retry later"; OpenAI clients retry it. A request that was already reading from the database
+when it became unreachable can still wait. Usage and ledger records of requests served before the outage wait in memory
+and are written when the database returns. Size `WASL_AI_DB_POOL_SIZE` so normal bursts do not wait 3 seconds for a connection.
 
 Drain a replica from ingress before stopping it, keep another ready replica serving, then restore
 traffic after the replacement is ready. Disable automatic replay of inference POSTs at ingress.
