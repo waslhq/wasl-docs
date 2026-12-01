@@ -4,6 +4,13 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## MCP calls during a database outage answer 503, not 401 — December 1, 2026
+
+While the MCP Gateway could not reach PostgreSQL, requests with a Portal OAuth token answered `401 Unauthorized`, as if
+the token were invalid, so a client could discard a good token. They now answer `503` with `credential_status_unavailable`
+and `Retry-After`. Calls at the start of an outage, which could wait 10 seconds each on the server's rate limit, now
+wait at most 2 seconds there. See [MCP operations](/gateways/mcp/operations).
+
 ## Rollback to a revision a runtime already holds — December 1, 2026
 
 Studio could change a deployed revision's `bundle.yaml` after runtimes had received it: when a revision without
