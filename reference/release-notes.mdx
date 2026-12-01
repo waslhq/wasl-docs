@@ -4,6 +4,14 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Worker fan-out from the Event Gateway uses the Event database pool — December 1, 2026
+
+Jobs that Event endpoints fan out to the Worker were written through the Event Gateway's single shared database
+connection. Under concurrent use, that connection could be left inside a transaction that was never committed, and jobs
+written through it afterwards would not have been seen by the Worker (found in a Worker test; not observed on an Event
+Gateway). Fan-out now uses the `WASL_EVENT_DB_POOL_SIZE` pool; size it for
+the fan-out rate as well as audit and consume quotas.
+
 ## AI, Event, MCP and Worker runtimes cannot hang on their first request — December 1, 2026
 
 These runtimes set up their analytics on the first request they served, and that set-up opened database connections
