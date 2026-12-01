@@ -4,6 +4,23 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## A Redis outage no longer delays requests in cluster mode — December 1, 2026
+
+With `GATEWAY_CLUSTER_MODE=true`, every gateway added each completed request to a shared Redis counter before serving
+the next request on the same connection. While Redis was unreachable, those requests waited about two seconds (the
+Redis socket timeout) although they succeeded. Requests and errors are now counted in memory and added to Redis every
+5 seconds from a background thread, so a Redis outage no longer delays requests. The cluster totals in Studio can lag by
+up to 5 seconds, and counts recorded during an outage are added once Redis answers again.
+
+## Replicas no longer miss each other's cache changes — December 1, 2026
+
+In cluster mode, each process was identified by `gw-` and the first 8 characters of its hostname, so replicas whose
+names share a prefix (such as `wasl-api-gateway-0` and `wasl-api-gateway-1`) had the same identity. A process ignored
+cache-change messages carrying its own identity, so those replicas missed each other's changes, and a gateway on the
+same host as Studio could miss Studio's bundle reloads. Each process now recognises only its own messages, and the node
+label uses the whole hostname, so per-node request counts are no longer merged across hosts. `GATEWAY_NODE_ID` still
+sets the label.
+
 ## Event subscriptions follow a Studio plan change — December 1, 2026
 
 Changing an active Event subscription's Plan in Studio (**Apps**, subscription Plan) captured the new Plan for the App but
