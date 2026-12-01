@@ -65,6 +65,13 @@ read, withdrawn Gateway placements remove only that tenant/fleet/bundle's servin
 Revision files remain available for pinned work and rollback. Failed reads and malformed deployment
 records retain cached state; removal is reconciled, not an immediate ingress kill switch.
 
+A bundle revision's artifact and digest cover what runtimes run. Studio's own records in the revision's
+`bundle.yaml` (the `revision` block written when the revision is first deployed, and the `assets` list) are left out,
+so they never change a deployed revision's digest. A runtime that already holds a revision keeps it on rollback;
+it is not downloaded again. If a runtime reports "Existing local artifact digest does not match desired revision",
+its copy differs in content: it does not replace a populated revision directory, so move that directory aside and
+the runtime downloads the revision again.
+
 Start a disposable runtime with an empty bundle/plugin tree, deploy through an authorized Studio
 session, and verify the fleet hostname, real API request and Worker job. Check required signatures,
 connector configuration and publisher trust on the destination. Gateway Applied requires verified
