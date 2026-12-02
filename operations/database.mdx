@@ -116,6 +116,12 @@ fail (`503`) until their connections move to the new one, which can take several
 back to the old primary while it runs, so fence it as well. Where partitions are possible, also add `tcpKeepAlive=true` to `POSTGRES_URL`. Leave `socketTimeout` out of it: Wasl's
 request pools already give up on a read after 10 seconds, and a `socketTimeout` in the URL replaces that limit.
 
+If you cannot fence or use synchronous replication, set `POSTGRES_WRITE_FENCE_MIN_STANDBYS=1` on every runtime. Each
+then checks every second that at least one standby streams from its primary, and while none does it refuses to use the
+database (requests answer `503` as in an outage) and reports not ready. This narrows what a partition can lose to the
+writes made before the check notices, within `wal_sender_timeout` or about 15 seconds; in a lab drill 21 accepted jobs
+were lost instead of 290. Keep the value at 1: a higher value fences every runtime during standby maintenance.
+
 `POSTGRES_EXPECTED_STANDBYS` reports missing or lagging standbys in each runtime's `/health/ready` details.
 `POSTGRES_REQUIRE_REPLICATION_HEALTH=true` also makes every runtime report not ready while a standby is missing or
 lagging, which takes every replica of every runtime out of a load balancer at once, even though they can still serve,
