@@ -61,6 +61,42 @@ Path `{id}` values come from invoke parameters. `${input.field}` resolves input 
 `${input.body}` can carry the operation's request body. `${config.field}` reads saved configuration.
 Read the backend response from `payload`, not `body`; JSON becomes an object and XML/text remains text.
 
+## Describe operation inputs for Canvas
+
+Canvas builds a form for each operation from the definition. It finds the fields a caller sends
+from the operation's templates: path `{x}` and `${path.x}` are required parameters, `${query.x}`,
+`${params.x}` and other bare references are optional parameters, `${input.x}` is a field of the
+request `payload`, and `${input}` is the whole payload (required for POST, PUT and PATCH).
+`${config.*}` and `${secret.*}` are connection configuration and never appear in the form.
+
+Add `params` to an operation to give a field a type, mark it required, or add help text. Declared
+fields replace inferred ones with the same name and location and are listed first:
+
+```yaml
+  - name: getOrder
+    connection: default
+    method: GET
+    path: /orders/{id}
+    description: Read one order
+    query:
+      expand: ${query.expand}
+    params:
+      - name: id
+        in: path
+        required: true
+        type: string
+        description: Order ID
+      - name: expand
+        in: query
+        type: string
+        description: Related records to include
+```
+
+`in` is `path`, `query`, `header` or `payload`; `type` is `string`, `integer`, `number`, `boolean`,
+`object` or `array`. Names must be unique within the operation. `params` describes the form only: it
+does not validate requests at run time, and `header` values still need a template such as
+`${params.X-Request-Id}` to be sent.
+
 ## Authentication options
 
 | Type | Parameters |
