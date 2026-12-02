@@ -111,11 +111,10 @@ standby is promoted while the old primary still runs, both write, and rebuilding
 what it accepted: in a lab drill, Worker jobs that had been accepted and run, and API usage records. Your failover tooling
 or managed service must stop the old primary, or cut it off from clients, before or as it promotes a standby; or use
 synchronous replication (`synchronous_standby_names`, for example `ANY 1 (pg2, pg3)`), so a primary that reaches no
-standby cannot commit. Synchronous replication alone loses no accepted write, but runtimes still connected to the old
-primary keep failing (`503`) until it is stopped, so fence it as well. Where partitions are possible, also add `socketTimeout=30&tcpKeepAlive=true` to `POSTGRES_URL`,
-so queries on a connection to an unreachable server give up instead of waiting (this does not move a runtime off an
-old primary that is still running); keep `socketTimeout` (seconds) above
-your slowest legitimate query, such as a large report.
+standby cannot commit. Synchronous replication alone loses no accepted write, but runtimes connected to the old primary
+fail (`503`) until their connections move to the new one, which can take several seconds, and nothing stops them going
+back to the old primary while it runs, so fence it as well. Where partitions are possible, also add `tcpKeepAlive=true` to `POSTGRES_URL`. Leave `socketTimeout` out of it: Wasl's
+request pools already give up on a read after 10 seconds, and a `socketTimeout` in the URL replaces that limit.
 
 `POSTGRES_EXPECTED_STANDBYS` reports missing or lagging standbys in each runtime's `/health/ready` details.
 `POSTGRES_REQUIRE_REPLICATION_HEALTH=true` also makes every runtime report not ready while a standby is missing or
