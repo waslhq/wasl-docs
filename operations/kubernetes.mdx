@@ -134,6 +134,14 @@ For externally managed transaction-mode PgBouncer, supply a compatible `POSTGRES
 protected environment configuration. This explicit URL retains the prepared-statement safeguard.
 Validate the pooler's reset behavior with your database operator.
 
+Studio reaches the Portal at the release's Portal Service (`STUDIO_PORTAL_URL`, set by the chart) to flush the
+Portal's cached Product and model listings after plan, profile and approval changes. The Portal accepts those calls
+only with the token both read from the `<release>-portal-internal` Secret, which the chart generates once and keeps
+across upgrades; to supply your own, name a Secret with the key `WASL_INTERNAL_TOKEN` in `portal.internalTokenSecret`
+(not in `envFromSecret`, which the chart's value overrides). `helm template` cannot look up the existing Secret and
+renders a new token each time, so GitOps tools that apply rendered manifests should use `portal.internalTokenSecret`.
+A missed flush is not lost: the Portal's cache expires within 60 seconds.
+
 Image pulls from a private registry may require `global.imagePullSecrets`. For another topology,
 start from the matching overlay under `helm/wasl/examples` and review its values. Hybrid/data-plane-only
 installations use `cluster.distributionMode:pull`, a reachable control-plane URL, runtime enrollment,
