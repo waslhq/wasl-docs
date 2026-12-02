@@ -128,7 +128,8 @@ export LOG_EXPORT_DATADOG_TIMEOUT_MS='30000'
 
 Supply `LOG_EXPORT_DATADOG_API_KEY` as a secret. Use the site for your Datadog account; an EU
 account, for example, uses `datadoghq.eu`. In Datadog Logs, filter on
-`service:wasl-integration-platform`. Exported records have `ddsource:wasl-gateway` and include
+the runtime's service: `service:wasl-api-gateway`, `wasl-event-gateway`, `wasl-ai-gateway`,
+`wasl-worker` or `wasl-mcp-gateway` (or `OTEL_SERVICE_NAME` when set). Exported records have `ddsource:wasl-gateway` and include
 Wasl event fields under the `wasl` attribute. Allow time for intake and indexing before retrying.
 
 ## Grafana Loki
@@ -148,8 +149,12 @@ collector/proxy when your destination requires authentication.
 In Grafana Explore, choose the Loki data source and query:
 
 ```text
-{service="wasl-integration-platform"} | json
+{job="wasl-gateway"} | json
+{service="wasl-event-gateway"} | json
 ```
+
+`job` selects every Wasl runtime. `service` selects one: `wasl-api-gateway`, `wasl-event-gateway`,
+`wasl-ai-gateway`, `wasl-worker` or `wasl-mcp-gateway`, or `OTEL_SERVICE_NAME` when it is set.
 
 Select the matching Loki tenant and a time range including your request.
 
