@@ -29,6 +29,26 @@ surface, or the [Management API](/api-reference/management/overview#reports-and-
 `GET /auditLogs` with a personal access token. Secret audit rows record the action and identity, never the secret value. Restrict export
 permissions and set retention to the tenant's legal and operational need.
 
+### What Studio records
+
+Every change made in Studio or through the Management API writes an audit row with the person or automation
+principal, the tenant and the time. Most changes have their own event, in these categories:
+
+| Category | Changes |
+| --- | --- |
+| Deployment | bundle deploy, rollback and undeploy; release approval requests and decisions |
+| Publishing | Products, Plans, publications, Portals, developers, Apps, credential issue and revoke, access and subscription decisions |
+| AI Gateway | route create, update and delete; route deploy, promote, rollback and undeploy; rate cards; provider profiles; model approvals |
+| Configuration | Values and Secrets and their grants, target servers, identity providers and their credentials, secret providers, certificates, alert channels |
+| Bundle | bundle create, delete and import; listeners |
+| Runtime fleet, MCP, Event Gateway, Policy, RBAC, AI governance | fleets, runtimes and enrollment keys; MCP servers, agents and grants; Event clusters and endpoints; policies; users, access rules, automation principals and tokens; AI emergency blocks and oversight |
+
+Event details name what changed (IDs, fleet, revision, status), never a credential, secret value or certificate
+body. Any other successful change, such as saving a Flow, writes a row in category **API write** naming the method,
+path and result status; it does not include the request body or query string. Sign-in is recorded under
+**Auth**. A Flow or target edit inside a bundle revision is not recorded field by field: the deploy row records the
+revision and its content digest.
+
 New governed Event Gateway produce/consume rows carry the tenant from the resolved endpoint and
 are visible under category **Event Gateway**. Runtime writes are best-effort and do not use Studio's
 local recovery journal. Governance `off` bypasses those runtime audit events. Older Event rows
