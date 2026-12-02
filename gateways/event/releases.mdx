@@ -34,8 +34,16 @@ Stop Event traffic, retain a private recovery backup, upgrade every serving repl
 reopening traffic. Existing definitions and placements become revision 1. The old-reader fence rejects
 legacy mutable serving/publication. Marker-only rollback retains releases and cannot support old
 binaries; use a reviewed pre-upgrade restore for that path. Deployment requires fresh enrolled
-`event.endpoint-releases.v1` evidence from every active, non-revoked fleet member. Upgrade or revoke
-stale readers; inventory does not certify unregistered processes or load balancer membership.
+`event.endpoint-releases.v1` evidence from every active, non-revoked fleet member: enrolled for the
+tenant, holding an unexpired credential and seen in the last two minutes. Inventory does not certify
+unregistered processes or load balancer membership.
+
+When a member blocks a deployment, Studio lists each such runtime with its name and reason (not
+online, needs an upgrade, credential expired, no longer registered) and the time it was last seen. A
+runtime enrolled with a one-time token is never retired automatically, so a stopped one blocks every
+release to its fleet until you bring it back, remove it from the fleet or revoke it in **Fleets &
+runtimes** → the fleet → **Runtimes**. The API answers `409` with `code: event_fleet_readers_not_ready`,
+a `blockers` list (`runtimeId`, `displayName`, `reason`, `detail`, `lastSeenAt`) and an `action`.
 
 Programmatic source edits retain `expectedUpdatedAt` (epoch milliseconds). Publication requires it.
 Deployments require `revisionNumber` and `expectedDeploymentRevision` (null for a new placement);
