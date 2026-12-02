@@ -97,12 +97,13 @@ rows. A green database drill alone does not prove a complete service recovery.
 
 Wasl does not promote a standby itself; use your PostgreSQL failover tooling or managed service. List every node in
 `POSTGRES_URL` with `targetServerType=primary`, for example
-`jdbc:postgresql://pg1:5432,pg2:5432,pg3:5432/wasl?targetServerType=primary&hostRecheckSeconds=5&connectTimeout=5`,
+`jdbc:postgresql://pg1:5432,pg2:5432,pg3:5432/wasl?targetServerType=primary&hostRecheckSeconds=1&connectTimeout=5`,
 so every runtime and Studio reconnect to whichever node is primary without a restart.
 
 While no node is primary, requests that need the database fail with `503`; some wait for the connection timeout
 first. Requests that need no database (an API without an App key, for example) keep working. In a lab drill, keyed
-API requests and Worker job submissions succeeded again within about a second of promotion, without a restart. Asynchronous replication can lose the last commits of a primary that fails; synchronous
+API requests and Worker job submissions succeeded again within about a second of promotion, without a restart. Keep `hostRecheckSeconds=1`: the driver skips a host it found to be a standby for that many seconds, so a larger
+value delays reaching a newly promoted primary (5 seconds took 5–8 seconds in the same drill). Asynchronous replication can lose the last commits of a primary that fails; synchronous
 replication or your provider's failover guarantees decide that, not Wasl.
 
 Fence the old primary when you promote a standby. A primary cut off from its standbys by a network partition keeps
