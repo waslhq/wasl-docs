@@ -75,7 +75,10 @@ one thousandth of the window later than its exact time (3.6 seconds for an hourl
 earlier, so a cap is not exceeded. Usage on a dimension with no cap is recorded in one-day slices
 (86.4 seconds), so a short quota enabled later counts recent usage without counting it twice. A Plan
 refusal (`429`) carries `Retry-After` with the length of the refused window, the longest a caller
-must wait before that window admits again. The quota counts managed API admissions, rather than AI/Event/MCP
+must wait before that window admits again. An admitted request through the API Gateway carries
+`X-RateLimit-Limit` and `X-RateLimit-Remaining` for the Plan dimension (quota or rate) with the fewest
+requests left, after [migration 155](/operations/database/migrations#remaining-plan-allowance-155); an
+uncapped Plan sends neither. A limiter policy that sets these headers keeps its own values. The quota counts managed API admissions, rather than AI/Event/MCP
 activity or unmanaged calls. An AI Plan's request limit and rate are reserved the same way and
 are equally exact across gateway replicas, but in their own count for the App: AI requests do not
 use up the API quota, and API calls do not use up the AI request limit. Admitted AI requests count
