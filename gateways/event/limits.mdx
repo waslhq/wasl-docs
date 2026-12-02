@@ -32,6 +32,10 @@ icon: "shield"
   SSE and replicas. The endpoint quota is counted per fleet, because each fleet runs its own endpoint
   revision; the App subscription's quota spans fleets. Empty polls and `max=0` warm-up cost no records.
   See [quota behavior and recovery](/api-reference/event/consume#consume-quotas).
+- A produce request counts against the endpoint quota once it is authenticated, whether it is then
+  accepted or refused (for example by the quota itself or the schema). A request refused by the
+  endpoint's `auth` key check is not counted, so callers without a valid key cannot use up the quota
+  of the producers that have one. Under `observe` such a request is produced, so it is counted.
 - Compatibility is metadata; schema changes are not compared automatically. Existing broker records
   are not revalidated. Avro/Protobuf, field filters and replay-window enforcement are not supported.
 - Consumers must handle at-least-once delivery and partition-local offsets. There is no global
