@@ -344,6 +344,14 @@ Without the table, the Management API still serves every request; only requests 
 `Idempotency-Key` answer `503` with `IDEMPOTENCY_UNAVAILABLE`. The down script drops the table;
 downgrade Studio first.
 
+## Remaining Plan allowance (155)
+
+Apply `155_consumer_admission_allowance.sql`, then run `VERIFY_SCHEMA.sql`. Fresh consolidated installations include
+it. It adds one function, `consumer_admission_used`, and lets `consumer_admit_batch` report what a Plan has left after an
+admission; the API Gateway sends that as `X-RateLimit-Limit` and `X-RateLimit-Remaining`. No data changes. Runtimes of
+any version work with or without it: older runtimes do not ask for the allowance, and newer runtimes without it send no
+allowance headers. The down script restores the previous `consumer_admit_batch` and drops the function.
+
 ## Newest-first index on request events (154)
 
 Apply `154_observability_events_time_index.sql`, then run `VERIFY_SCHEMA.sql`. Fresh consolidated installations include
