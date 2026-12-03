@@ -6,8 +6,9 @@ icon: "cloud"
 
 <Note>
 The `wasl-salesforce` connector is a **Preview** [declarative connector](/plugins/declarative). It has
-been qualified against a Salesforce-shaped mock service; qualification against a real Salesforce org
-and its signed [Marketplace](/plugins/marketplace) package follow. Until the signed package is
+been qualified against a Salesforce-shaped mock service and against a real Salesforce org (JWT bearer
+sign-in, records, SOQL, describe, errors and key rotation); its signed [Marketplace](/plugins/marketplace)
+package follows. Until the signed package is
 published, it cannot be installed from Marketplace. Qualify it against your own org and workload
 before production use.
 </Note>
@@ -26,12 +27,16 @@ Use a sandbox or Developer Edition org with synthetic data first.
 2. Create a certificate and private key for the connected app. Wasl needs the key in PKCS#8 PEM
    form (`-----BEGIN PRIVATE KEY-----`); convert an older RSA key with
    `openssl pkcs8 -topk8 -nocrypt -in server.key -out server-pkcs8.key`.
-3. In Setup, create a connected app (or an external client app) with OAuth enabled, upload the
-   certificate under **Use digital signatures**, and select the `api` and
-   `refresh_token, offline_access` scopes.
-4. Set **Permitted Users** to *Admin approved users are pre-authorized* and add the integration
-   user's profile or permission set. JWT sign-in fails until the user is pre-authorized.
-5. Note the connected app's consumer key and your org's **My Domain** URL.
+3. In Setup, open **External Client App Manager** and create an external client app (or, where your
+   org still allows it, a connected app). Enable OAuth with any callback URL, such as
+   `http://localhost:1717/OauthRedirect` (JWT sign-in never redirects), select the `api` and
+   `refresh_token, offline_access` scopes, enable **JWT Bearer Flow** and upload the certificate
+   (on a connected app: **Use digital signatures**).
+4. In the app's **Policies**, set **Permitted Users** to *Admin approved users are pre-authorized* and
+   add the integration user's profile or permission set. JWT sign-in fails until the user is
+   pre-authorized.
+5. Note the consumer key (the app's **Settings → OAuth Settings → Consumer Key and Secret**; Salesforce
+   asks for a verification code) and your org's **My Domain** URL.
 
 For the client credentials connection instead, enable the client credentials flow on the connected
 app, choose its **Run As** user, and note the consumer secret.
