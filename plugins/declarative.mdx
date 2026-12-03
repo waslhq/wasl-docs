@@ -145,8 +145,11 @@ lasts `lifetimeSeconds` (default 180, at most 3600), and `scope` goes in the ass
 | Salesforce | `tokenUrl` `https://login.salesforce.com/services/oauth2/token`, `issuer` the connected app's consumer key, `subject` the integration user's username, `audience` `https://login.salesforce.com` (use `test.salesforce.com` for sandboxes). Set `baseUrl` to your My Domain URL. |
 | Google service account | `tokenUrl` `https://oauth2.googleapis.com/token`, `issuer` the key file's `client_email`, `privateKey` its `private_key`, `scope` the API scopes; `subject` only for domain-wide delegation. |
 
-Wasl reuses a token until it expires (15 minutes when the provider does not say) and requests a new one
-when any setting or the key changes.
+Wasl reuses an OAuth2 token across calls until it expires (15 minutes when the provider does not say) and
+requests a new one when any setting or the key changes. If the provider refuses a token early with `401`,
+Wasl requests a new token and sends the request once more; a refusal is not applied, so this also holds for
+writes. A second `401` is returned to the Flow. Static `bearer`, `basic` and `apikey` credentials are never
+retried.
 
 Reference saved secret configuration instead of embedding credential values in YAML. Query API keys
 can enter URL logs; prefer a header when the upstream supports one. Protocols also include GraphQL
@@ -160,6 +163,9 @@ Supply the provider-specific SOAP envelope, operation/action and fault contract;
 WS-Security, MTOM and attachments are not supplied by this template. REST/OpenAPI and GraphQL
 interpreters also require the actual provider contract, approved egress and fleet credentials.
 A configured health check does not qualify every provider operation.
+
+Calls in a tenant and fleet share each connection's `maxConcurrentRequests` limit and circuit breaker.
+A call that takes longer than the connection's `timeoutMs` fails with `DECLARATIVE_HTTP_TIMEOUT`.
 
 A dispatched write with a lost or incomplete response can have an unknown outcome. Do not repeat
 it merely because the response failed; reconcile the upstream result or use a verified stable-key
