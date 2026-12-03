@@ -97,6 +97,31 @@ fields replace inferred ones with the same name and location and are listed firs
 does not validate requests at run time, and `header` values still need a template such as
 `${params.X-Request-Id}` to be sent.
 
+## Page through list results
+
+A REST `GET` operation can collect every page into one result: `{"items": [...], "pageCount": n}`.
+
+```yaml
+  - name: listUsers
+    connection: default
+    path: /users
+    pagination:
+      type: next-url
+      params: { nextField: "@odata.nextLink", itemsField: value }
+```
+
+| Type | Next page |
+| --- | --- |
+| `cursor` | Sends the body's `nextField` value as the `cursorParam` query parameter. |
+| `offset` / `page` | Increments `offsetParam` or `pageParam` until a page has no items. |
+| `link-header` | Follows the `Link: <...>; rel="next"` header. |
+| `next-url` | Follows the URL in the body's `nextField`, such as Microsoft Graph `@odata.nextLink` or Salesforce `nextRecordsUrl` (items in `records`). |
+
+`itemsField` names the array on each page (default `items`). At most `maxPages` pages are read (default
+50, up to 100), and at most 16 MiB or 100,000 items in total. A failed or malformed page, a repeated
+link or cursor, a next URL on another host, or reaching a limit fails the call instead of returning a
+partial list.
+
 ## Authentication options
 
 | Type | Parameters |
@@ -106,6 +131,22 @@ does not validate requests at run time, and `header` values still need a templat
 | `apikey` | `in` (`header` or `query`), `name`, `value` |
 | `basic` | `username`, `password` |
 | `oauth2-client-credentials` | `tokenUrl`, `clientId`, `clientSecret`, optional `scope` |
+| `oauth2-jwt-bearer` | `tokenUrl`, `issuer`, `privateKey`; optional `subject`, `audience`, `scope`, `scopeIn`, `keyId`, `lifetimeSeconds` |
+
+`oauth2-jwt-bearer` signs a short-lived RS256 assertion with your private key and exchanges it for an
+access token, for server-to-server access such as Salesforce connected apps and Google service accounts.
+Save the key as a Secret in unencrypted PKCS#8 form (`-----BEGIN PRIVATE KEY-----`); convert an
+`RSA PRIVATE KEY` with `openssl pkcs8 -topk8 -nocrypt`. `audience` defaults to `tokenUrl`, the assertion
+lasts `lifetimeSeconds` (default 180, at most 3600), and `scope` goes in the assertion unless `scopeIn` is
+`form`.
+
+| Provider | Settings |
+| --- | --- |
+| Salesforce | `tokenUrl` `https://login.salesforce.com/services/oauth2/token`, `issuer` the connected app's consumer key, `subject` the integration user's username, `audience` `https://login.salesforce.com` (use `test.salesforce.com` for sandboxes). Set `baseUrl` to your My Domain URL. |
+| Google service account | `tokenUrl` `https://oauth2.googleapis.com/token`, `issuer` the key file's `client_email`, `privateKey` its `private_key`, `scope` the API scopes; `subject` only for domain-wide delegation. |
+
+Wasl reuses a token until it expires (15 minutes when the provider does not say) and requests a new one
+when any setting or the key changes.
 
 Reference saved secret configuration instead of embedding credential values in YAML. Query API keys
 can enter URL logs; prefer a header when the upstream supports one. Protocols also include GraphQL
