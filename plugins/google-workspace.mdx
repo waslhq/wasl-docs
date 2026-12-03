@@ -1,0 +1,176 @@
+---
+title: "Google Sheets and Drive"
+description: "Read and write Google Sheets, and find, create, copy, move and share Drive files, from Flows and Canvas"
+icon: "google"
+---
+
+<Note>
+The `wasl-google-workspace` connector is a **Preview** [declarative connector](/plugins/declarative). It
+has been qualified against a Google-shaped mock service; qualification against a real Google Cloud project
+and its signed [Marketplace](/plugins/marketplace) package follow. Until the signed package is published,
+it cannot be installed from Marketplace. Qualify it against your own project and workload before
+production use.
+</Note>
+
+The connector calls the Google Sheets API and the Google Drive API as a Google Cloud **service account**.
+In Sheets it reads, writes, appends and clears cell values, and reads, creates and changes spreadsheets. In
+Drive it finds files (every page), reads their details, creates folders and empty Google files, copies,
+renames, moves, trashes and shares them.
+
+## Prepare Google Cloud
+
+Use a test project and test spreadsheets and folders first.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), choose or create a project, and
+   enable the **Google Sheets API** and the **Google Drive API** (**APIs & Services → Library**).
+2. Create a service account (**IAM & Admin → Service Accounts**). It needs no project roles to use Sheets
+   and Drive.
+3. On the service account, open **Keys → Add key → Create new key**, choose **JSON**, and keep the file
+   safe. If key creation is blocked, your organization's policy forbids service account keys; ask its
+   administrator.
+4. Give the service account access to what it will use, by its email address
+   (`name@project.iam.gserviceaccount.com`):
+   - share each spreadsheet or folder with it, as you would with a person, or
+   - add it to a shared drive, as **Content manager** if it will create files there.
+
+A service account has no Drive storage of its own, so it cannot create files outside a shared drive. To
+create files, either create them in a shared drive (`createFile` or `copyFile` with a shared drive folder
+as the parent and `supportsAllDrives: true`), or have it act as a Workspace user through domain-wide
+delegation. `createSpreadsheet` creates the spreadsheet in the acting account's own Drive, so it needs
+delegation; in a shared drive, use `createFile` with the spreadsheet type, or copy a template.
+
+### Optional: act as a Workspace user
+
+With domain-wide delegation the connector acts as a user in your Google Workspace domain: it sees that
+user's files, and what it creates belongs to that user. A Workspace super administrator authorizes it in
+the Admin console (**Security → Access and data control → API controls → Manage Domain Wide Delegation**)
+with the service account's client ID (`client_id` in the JSON key) and the scopes below. Then set
+**Impersonated user** to the user's email. Delegation lets the service account act as any user in the
+domain for those scopes, so keep the scopes narrow and the key well protected.
+
+## Configure the connector
+
+Open the connector's configuration for the tenant and fleet that will run the Flow. The first four values
+come from the JSON key.
+
+| Field | Value |
+| --- | --- |
+| Service account email | `client_email` |
+| Private key | `private_key`, the whole value from `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----`; stored as a Secret. You can paste it with its `\n` escapes |
+| Private key ID | `private_key_id` (optional) |
+| Token URL | `token_uri`: `https://oauth2.googleapis.com/token` |
+| Impersonated user | A Workspace user's email, with domain-wide delegation; otherwise empty |
+| Scopes | Space-separated; see below |
+| Sheets API URL | `https://sheets.googleapis.com` |
+| Drive API URL | `https://www.googleapis.com` |
+
+Choose the narrowest scopes your Flows need:
+
+| Scope | Allows |
+| --- | --- |
+| `https://www.googleapis.com/auth/spreadsheets` | Read and write spreadsheets the account can access |
+| `https://www.googleapis.com/auth/spreadsheets.readonly` | Read them only |
+| `https://www.googleapis.com/auth/drive` | Every Drive operation, on files the account can access |
+| `https://www.googleapis.com/auth/drive.readonly` | Drive reads only |
+| `https://www.googleapis.com/auth/drive.file` | Only files the account created or was given through this app |
+
+Grant the Secret to the connector before testing; see
+[Configuration and its cutover limits](/security/secrets). Run the connection test from the same
+fleet. It signs in, reads who the token acts as from Drive, and reaches the Sheets service; it creates
+no data. It needs a Drive scope; with Sheets scopes only, its Drive check fails while Sheets calls work.
+
+## Call it from a Flow
+
+`adapters.invoke` returns an envelope with `attributes.statusCode` and the decoded `payload`. The
+spreadsheet ID is the part of its URL between `/d/` and `/edit`. Ranges use A1 notation; quote a sheet
+name that has spaces: `'Q1 Sales'!A1:D`.
+
+```javascript
+const appended = adapters.invoke('google', {
+  operation: 'appendValues', spreadsheetId: input.spreadsheetId, range: 'Orders!A:E',
+  valueInputOption: 'USER_ENTERED', insertDataOption: 'INSERT_ROWS',
+  payload: { values: [[input.orderId, input.customer, input.total, new Date().toISOString()]] }
+});
+if (appended.attributes.statusCode !== 200) {
+  response.status = 502;
+  response.json({ error: appended.payload.error.status, message: appended.payload.error.message });
+}
+
+const rows = adapters.invoke('google', {
+  operation: 'getValues', spreadsheetId: input.spreadsheetId, range: 'Orders!A2:E',
+  valueRenderOption: 'UNFORMATTED_VALUE'
+});
+// rows.payload.values: an array of rows; absent when the range is empty
+```
+
+`valueInputOption` is required for writes: `RAW` stores values as given, `USER_ENTERED` parses them as if
+typed, so `'120'` becomes a number and `'=SUM(C2:C9)'` a formula.
+
+Copy a template into a shared drive folder and share it:
+
+```javascript
+const copy = adapters.invoke('google', {
+  operation: 'copyFile', fileId: input.templateId, supportsAllDrives: true,
+  fields: 'id,name,webViewLink',
+  payload: { name: `Invoice ${input.invoiceNumber}`, parents: [input.folderId] }
+});
+adapters.invoke('google', {
+  operation: 'shareFile', fileId: copy.payload.id, supportsAllDrives: true, sendNotificationEmail: false,
+  payload: { role: 'reader', type: 'user', emailAddress: input.customerEmail }
+});
+```
+
+In [Canvas](/build/flow-canvas/connectors), choose the operation from the connector step's
+**Operation** list; its fields and help come from the connector definition.
+
+## Operations
+
+| Operation | Inputs | Success |
+| --- | --- | --- |
+| `getValues` | `spreadsheetId`, `range`, optional `majorDimension`, `valueRenderOption`, `dateTimeRenderOption` | 200; `payload.values` |
+| `updateValues` | `spreadsheetId`, `range`, `valueInputOption`, `payload.values` | 200; `updatedRange`, `updatedCells` |
+| `appendValues` | `spreadsheetId`, `range` (the table), `valueInputOption`, optional `insertDataOption`, `payload.values` | 200; `payload.updates.updatedRange` |
+| `clearValues` | `spreadsheetId`, `range` | 200; formatting is kept |
+| `batchUpdateValues` | `spreadsheetId`, `payload.valueInputOption`, `payload.data` (`[{range, values}]`) | 200; `totalUpdatedCells` |
+| `getSpreadsheet` | `spreadsheetId`, optional `fields`, `ranges`, `includeGridData` | 200; properties and `sheets` |
+| `createSpreadsheet` | `payload.properties.title`, optional `payload.sheets` | 200; `spreadsheetId`, `spreadsheetUrl` |
+| `batchUpdateSpreadsheet` | `spreadsheetId`, `payload.requests` | 200; `payload.replies`, one per request |
+| `listFiles` | optional `q`, `fields`, `orderBy`, `pageSize`, `corpora`, `driveId`, `includeItemsFromAllDrives`, `supportsAllDrives` | 200; `payload.items` with every file |
+| `getFile` | `fileId`, optional `fields`, `supportsAllDrives` | 200; the file's details |
+| `createFile` | `payload.name`, `payload.mimeType`, optional `payload.parents`, `fields`, `supportsAllDrives` | 200; the file |
+| `copyFile` | `fileId`, optional `payload.name`, `payload.parents`, `fields`, `supportsAllDrives` | 200; the copy |
+| `updateFile` | `fileId`, optional `payload.name`, `payload.description`, `payload.trashed`, `addParents`, `removeParents` | 200; the file |
+| `shareFile` | `fileId`, `payload.role`, `payload.type`, `payload.emailAddress` or `payload.domain`, optional `sendNotificationEmail` | 200; the permission |
+
+`batchUpdateSpreadsheet` takes Sheets API requests such as `addSheet`, `repeatCell` or `sortRange`; they
+apply together or not at all. Drive queries (`q`) use Drive's search syntax, for example
+`'<folderId>' in parents and trashed = false`. Items in shared drives need `supportsAllDrives: true` (and,
+to list them, `includeItemsFromAllDrives: true`); without it Drive answers 404.
+
+## Errors and limits
+
+- Google errors come back to the Flow unchanged: `attributes.statusCode` is the HTTP status, and the
+  payload has `error.code`, `error.message`, and `error.status` (Sheets) or `error.errors[].reason`
+  (Drive). Examples: 400 `INVALID_ARGUMENT` for a missing `valueInputOption` or `Unable to parse range`,
+  404 for a spreadsheet or file the account cannot see, 403 `ACCESS_TOKEN_SCOPE_INSUFFICIENT` when the
+  scopes do not allow the call, and 403 `storageQuotaExceeded` when a service account creates a file
+  outside a shared drive. Check the status before using the result.
+- If Google refuses the sign-in, the call fails with the OAuth error code, for example
+  `OAuth2 token request failed (status 400, invalid_grant)` for a deleted or wrong key, or
+  `unauthorized_client` when domain-wide delegation is not authorized for the client ID and scopes.
+- If you set `fields` on `listFiles`, include `nextPageToken`, or only the first page is read. A list reads
+  at most 50 pages and 16 MB; a page that fails after the first fails the call instead of returning a
+  partial list.
+- Google limits Sheets requests per minute per project and per user. Reads are retried up to three times
+  on `429` and 5xx after a short backoff. Writes are never retried: a `429` on a write is returned to the
+  Flow, and a write whose response is lost has an unknown outcome; check the sheet before repeating an
+  append, which would add the rows twice. `updateValues` to a fixed range is safe to repeat.
+- The connector does not upload or download file contents, export Google files, delete files permanently
+  (use `trashed: true`), watch for changes, or use Docs, Slides, Gmail or Calendar.
+- Each connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.
+
+## Rotate the key
+
+Create a new JSON key for the service account, replace the private key Secret (and the private key ID),
+then delete the old key in Google Cloud. The next call signs in with the new key, with no restart. Access
+tokens already issued with the old key keep working until they expire, within an hour.
