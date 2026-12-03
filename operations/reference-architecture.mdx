@@ -1,0 +1,255 @@
+---
+title: "Production reference architecture"
+description: "How Wasl recommends deploying the control plane, gateways and shared services for regulated production"
+icon: "sitemap"
+---
+
+This page is Wasl's recommended production layout: where each component runs, how requests reach several replicas,
+what holds state, and how the layout changes for telecommunications, financial services and the public sector. It
+links to the pages that configure each part. Features marked Preview, and the limits in
+[What Wasl does not provide](#what-wasl-does-not-provide), apply to every layout here.
+
+## Design principles
+
+- **Separate management from traffic.** Studio and Portal are the control plane and sit in a management zone. The API,
+  AI, Event, MCP Gateways and the Worker are the data plane and sit next to the traffic. Consumer requests never pass
+  through Studio, and a Studio outage does not stop serving (see [Control-plane availability](#control-plane-availability)).
+- **Keep shared state outside the gateways.** Rate, quota and Plan admission, circuit state, jobs and deployments live in
+  PostgreSQL, Redis and Kafka, so any replica of a gateway that supports several can serve any request.
+- **Fail closed.** Run every data plane with `WASL_PROFILE=production` (see [Production safety](/operations/production)):
+  external encryption keys, control-plane authentication, required database, egress allowlists, and no
+  `WASL_DEV_INSECURE`. A gateway that cannot check a credential or a limit answers `503`; it does not serve ungoverned.
+- **Terminate TLS at the edge.** Gateways serve HTTP behind your ingress, load balancer or mesh. Use native TLS or mTLS
+  only for direct exposure or internal mutual authentication (see [Security baseline](/operations/security#transport-and-egress)).
+- **One fleet per placement and configuration boundary.** A [fleet](/operations/fleets) owns its runtimes, target
+  servers, Secrets and deployments. Separate regulated traffic, regions or sites into their own fleets rather than
+  sharing one fleet's credentials.
+
+## Reference layout
+
+One region with three availability zones. Each box is a separate network zone with its own firewall rules.
+
+```mermaid
+flowchart TB
+  Clients[Consumers, partners, agents] --> Edge
+  subgraph Edge[Edge zone]
+    WAF[WAF and L7 load balancer, TLS 1.3, mTLS for partners]
+  end
+  subgraph DP[Data-plane zone: Kubernetes or OpenShift namespace per fleet]
+    API[API Gateway x3+]
+    AI[AI Gateway x2+]
+    Worker[Worker x2+]
+    Event[Event Gateway x1]
+    MCP[MCP Gateway x1, Preview]
+  end
+  subgraph State[State zone]
+    PGB[PgBouncer] --> PG[(PostgreSQL primary + 2 standbys)]
+    Redis[(Redis with Sentinel, AOF on)]
+    Kafka[(Kafka, 3+ brokers)]
+  end
+  subgraph Mgmt[Management zone]
+    Studio[Studio]
+    Portal[Portal and OAuth server]
+    Vault[Vault or cloud secret manager, KMS/HSM]
+    SIEM[SIEM, metrics, alerting]
+  end
+  WAF --> API & AI & Event & MCP & Worker
+  WAF -->|developer ingress| Portal
+  API & AI & Worker & Event & MCP --> PGB
+  API & AI & Event & MCP --> Redis
+  Event & Worker --> Kafka
+  Studio --> PGB
+  Portal --> PGB
+  DP -.runtime agents pull desired state.-> Studio
+  DP -.logs and metrics.-> SIEM
+```
+
+| Zone | Components | Network rules |
+| --- | --- | --- |
+| Edge | WAF, L7 load balancer, one listener (host name) per gateway type | Public or partner networks in; only gateway HTTP ports (`8090`–`8094`) out |
+| Data plane | Gateways and Workers, one namespace per fleet | Control ports `8190`–`8194` reachable only from Studio's network and your monitoring; egress only to the state zone, Studio and allowlisted upstreams |
+| State | PgBouncer, PostgreSQL, Redis, Kafka | Reachable only from the data plane and management zone |
+| Management | Studio, Portal backend, secret manager, SIEM | Studio reachable only by operators (VPN or authenticated operator ingress); Portal's developer site through its own HTTPS ingress |
+
+Check every port against the [ports reference](/reference/ports) before writing firewall rules.
+
+## How requests reach several replicas
+
+Wasl does not balance requests itself. Your load balancer spreads them; each gateway's design decides how many
+replicas it can have and what keeps their decisions consistent.
+
+| Runtime | Replicas | What keeps replicas consistent |
+| --- | --- | --- |
+| API Gateway | Several, any balancing method | `GATEWAY_CLUSTER_MODE=true` and Redis on every replica (rate limits, quotas, circuit state); Portal key and Plan admission in PostgreSQL by default, or Redis (see [Clustering](/operations/clustering#rate-and-quota-admission-on-redis)) |
+| AI Gateway | Several | Plan token and cost caps reserved in PostgreSQL under one lock per App and Plan; route limits in PostgreSQL or Redis |
+| Worker | Several | Jobs are leased from the job table by fleet and capability, so each job runs on one Worker; exactly one process owns the Kafka listeners |
+| Event Gateway | One per fleet in the shipped chart | Consume sessions need a single owner; the chart refuses more replicas and autoscaling (see [Event Gateway operations](/gateways/event/operations#replicas-backpressure-and-rolling-restarts)) |
+| MCP Gateway (Preview) | One in the shipped chart | The served protocol is stateless, but the chart keeps one replica and no autoscaling until multi-replica governance and failover are qualified |
+| Studio, Portal | Off the request path | Gateways keep serving while they are unavailable |
+
+Start one replica, verify readiness and shared decisions, then scale out, as described in
+[Clustering](/operations/clustering#rollout-checklist). Spread replicas across zones with pod anti-affinity or topology
+spread constraints, and add pod disruption budgets for the gateways that run several replicas. For a single-replica
+gateway, plan maintenance windows: a pod disruption budget then blocks node drains until you accept the gap.
+
+## Shared services
+
+### PostgreSQL
+
+- Use a managed service or your own failover tooling: Wasl does not promote a standby. Run a primary with two
+  standbys in different zones.
+- List every node in `POSTGRES_URL` with `targetServerType=primary&hostRecheckSeconds=1`, so runtimes follow a
+  promotion without a restart.
+- Fence the old primary on failover, or use synchronous replication (`ANY 1 (...)`). If you can do neither, set
+  `POSTGRES_WRITE_FENCE_MIN_STANDBYS=1` on every runtime.
+- Front it with PgBouncer in transaction mode with the chart's tenant-reset and prepared-statement safeguards.
+- Apply migrations explicitly before each upgrade.
+
+Details: [Run with a replicated PostgreSQL](/operations/database#run-with-a-replicated-postgresql),
+[Install on Kubernetes](/operations/kubernetes#prepare-infrastructure), [Migrations](/operations/database/migrations).
+
+### Redis
+
+- Use one Redis primary managed by Sentinel (`REDIS_SENTINELS`, `REDIS_MASTER_NAME`). Redis Cluster is not supported
+  for admission.
+- Turn persistence on (`appendonly yes`, `appendfsync everysec`) before you move admission to Redis.
+- While Redis is unreachable, requests that need an admission answer `503`, and a clustered node refuses to start.
+
+### Kafka
+
+- Run at least three brokers with a replication factor of three and `min.insync.replicas=2` for topics the Event
+  Gateway and Worker listeners use.
+- Give Wasl its own credentials per fleet, scoped to that fleet's topics (see [Kafka](/gateways/event/kafka)).
+
+### Secrets and keys
+
+- Keep `WASL_SECRET_ENCRYPTION_KEY` and `PORTAL_KEY_ENCRYPTION_KEY` in your KMS or HSM and inject them as Kubernetes
+  Secrets; the chart's production profile requires runtime keys and the database password to come from Secrets.
+- Store tenant credentials as Wasl Secrets backed by Vault, AWS Secrets Manager or SSM, or Azure Key Vault (see
+  [Secrets](/security/secrets#choose-a-source)). Grant each Secret only to the components that use it.
+
+## Control-plane availability
+
+Gateways take their deployments and configuration from Studio and keep a local copy:
+
+- With the default database feed, gateways read configuration from PostgreSQL, so Studio can be down without
+  affecting serving; deploys and configuration changes wait until it returns.
+- With the control-plane feed (`WASL_CONFIGURATION_FEED=control-plane`), a gateway serves its last configuration for
+  up to `WASL_CONTROL_PLANE_MAX_DISCONNECT` (default 24 hours) while Studio is unreachable, and restarts from its disk
+  cache.
+
+Run Studio and Portal with the same care as any management system: back them up, monitor them, and keep them off
+the public internet (Portal's developer site excepted). Studio keeps bundle source on its data volume, not only in
+PostgreSQL, so back up both together (see [Back up and rehearse recovery](/operations/runbook#back-up-and-rehearse-recovery)).
+
+## Deployment patterns
+
+### Single region, high availability
+
+The reference layout above. Use it for most installations. Scale the API Gateway, AI Gateway and Worker
+horizontally; give the Event and MCP Gateways their own fleets if one gateway's load or failure domain must not affect
+another's.
+
+### Segmented data planes without database access (Preview)
+
+For a DMZ that must hold no database credentials, run the API, AI, Event or MCP Gateways with
+`WASL_DATA_PLANE_DATABASE=none` (see [Gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)).
+They take configuration and bundles from Studio, decide admission in Redis, and send analytics and audit evidence to
+Studio. The chart runs them as StatefulSets that enroll from one key and can limit their egress to Studio, Redis and
+your upstreams ([Install on Kubernetes](/operations/kubernetes#gateways-without-database-access-preview)).
+
+Features that keep state in the database answer `503` with `requires_database` on such a gateway: AI Plan token and
+cost caps, AI budgets and async jobs, capped MCP Plans, MCP approvals and idempotency keys, and Event Worker fan-out.
+Serve those from database-connected gateways in an inner zone.
+
+### Hub and sites
+
+One control plane (Studio and Portal) serves many fleets in regional sites, branches or edge locations. Each site
+runs its own data planes and enrolls them with an [enrollment key](/operations/runtime-registration#enroll-many-replicas-with-an-enrollment-key).
+Sites either reach the central database or run without database access as above. Studio and the gateways must run the
+same release, so upgrade sites in step with Studio.
+
+### Disaster recovery (active–passive)
+
+Wasl has one write primary, so run a second region as a warm standby rather than active–active:
+
+1. Replicate PostgreSQL to the standby region asynchronously and accept its recovery point.
+2. Replicate Studio's data volume (bundle source) and your secret manager to the standby region.
+3. Mirror the Kafka topics you need with your Kafka tooling.
+4. Keep rate and quota admission in PostgreSQL (the default) if counters must survive a region switch: Wasl does not
+   replicate Redis, and a fresh Redis starts its windows empty.
+5. Keep the standby gateways stopped or out of the load balancer until you promote the standby database, then switch
+   DNS or the global load balancer.
+6. Rehearse it: restore into a separate database with `scripts/dr-drill.sh`, which measures recovery time and checks
+   restored row counts ([Rehearse recovery](/operations/database#rehearse-recovery)), and run a representative
+   consumer request in the recovered region.
+
+## Recommendations by sector
+
+Wasl provides controls that support these requirements; your auditors and regulators decide whether your deployment
+meets them.
+
+### Telecommunications
+
+- **Hub and sites** for regional or edge points of presence, one fleet per site, enrolled from per-site keys.
+- **Event Gateway on Kafka** for high-volume event flows. Plan its single-owner limit per fleet and put independent
+  event domains in separate fleets.
+- **Redis admission** (`WASL_ADMISSION_STORE=redis`) for very high per-key request rates, with persistence on.
+- **Partner APIs** through the API Gateway with mTLS at the edge and Plans per partner App.
+- **Capacity:** size from your own load tests. Start from the chart's resource limits, measure at your target rate,
+  and leave headroom for a zone failure.
+
+### Financial services
+
+- **Separate fleets** for regulated flows (for example payments or core banking), each with its own runtimes, target
+  servers, Secrets and egress allowlist.
+- **Separation of duties:** require a second person's approval for production releases, restrict who may release to
+  which fleet, and give pipelines automation principals instead of personal credentials (see
+  [Release, automation and approval access](/security/tenant-rbac/release-access), bounded Preview).
+- **Transport:** mTLS to core systems through outbound certificates (see [mTLS and certificates](/security/mtls-certificates)),
+  verified client certificates for partners.
+- **Evidence:** export structured logs to your SIEM ([Log export](/operations/log-export)) and review the tenant audit
+  log; audit rows for Secrets never contain the value.
+- **Resilience:** synchronous PostgreSQL replication within the region and the active–passive pattern across regions,
+  with scheduled recovery rehearsals.
+- **AI:** keep AI Gateways that enforce Plan cost caps and budgets database-connected; approve only the providers and
+  models your policy allows.
+
+### Government and public sector
+
+- **On-premises or sovereign cloud:** OpenShift or Kubernetes with the chart, or RHEL VMs with systemd, with every
+  dependency in-country.
+- **Segmented data planes without database access** in the DMZ, with the database, Studio and secret manager in an
+  inner zone.
+- **Signed artifacts only:** keep signature checks on and require signatures (`artifactSigning.signatureRequired: true`)
+  with a pinned trust key; do not install unsigned plugins.
+- **Isolation:** one tenant per agency or department, and a separate installation where classification levels must
+  not share infrastructure.
+- **Identity:** connect Studio to your identity provider only after qualifying it ([Studio sign-in with OIDC](/security/studio-sso),
+  bounded Preview), and keep a local platform-administrator recovery account.
+
+## Production checklist
+
+1. `WASL_PROFILE=production` on every data plane; `WASL_DEV_INSECURE` unset everywhere.
+2. Encryption keys and database credentials from Secrets backed by your KMS or HSM.
+3. Cluster mode and Redis on every replica of a gateway that runs several.
+4. PostgreSQL with failover, fencing or synchronous replication, PgBouncer, and the migrations for your release applied.
+5. Control ports private; Studio reachable only by operators.
+6. AI and MCP egress allowlists set separately; target certificates configured.
+7. Logs exported, alerts configured ([Alerts](/operations/alerts)), and audit reviewed.
+8. Backups of PostgreSQL, Studio's data volume and keys, with a measured recovery rehearsal.
+9. A consumer request verified through the production ingress for each gateway you run.
+
+## What Wasl does not provide
+
+- **Active–active across regions:** one PostgreSQL primary accepts writes.
+- **Redis Cluster** for admission: use a single primary with Sentinel.
+- **More than one Event or MCP Gateway replica** in the shipped chart.
+- **Standby promotion:** your PostgreSQL tooling or managed service promotes and fences.
+- **Qualified identity-provider integrations:** Studio and Portal OIDC sign-in, release access, approval and
+  automation access are bounded Previews; qualify them with your provider and MFA policy.
+
+## Next steps
+
+Install with [Install on Kubernetes](/operations/kubernetes), apply [Production safety](/operations/production) and the
+[Security baseline](/operations/security), then set up [Clustering](/operations/clustering) before adding replicas.

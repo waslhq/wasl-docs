@@ -344,6 +344,17 @@ Without the table, the Management API still serves every request; only requests 
 `Idempotency-Key` answer `503` with `IDEMPOTENCY_UNAVAILABLE`. The down script drops the table;
 downgrade Studio first.
 
+## Live plan reservations (159)
+
+Apply `159_governed_request_reservations.sql` before upgrading AI and MCP Gateways, then run `VERIFY_SCHEMA.sql`. Fresh
+consolidated installations include it. It adds `governed_request_reservations`, one row for each plan reservation still
+in flight, and copies in the reservations that are live when it runs. The request ledger is unchanged.
+
+Plan-cap admission now reads only these rows and the allowed usage inside the windows the Plan caps, instead of the
+App's whole reservation history, so it no longer slows down as an App's usage grows. Without the table, AI and MCP
+Gateways answer requests that a Plan caps as temporarily unavailable (`503`); requests without Plan caps are unaffected.
+The down script drops the table; roll the gateways back first.
+
 ## Connector webhook subscriptions (158)
 
 Apply `158_connector_webhook_subscriptions.sql` before upgrading Workers and Studio that serve connector webhook
