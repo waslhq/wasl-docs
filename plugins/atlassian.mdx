@@ -1,0 +1,155 @@
+---
+title: "Jira and Confluence"
+description: "Search, create, update, comment on and transition Jira issues, and read and write Confluence pages, from Flows and Canvas"
+icon: "atlassian"
+---
+
+<Note>
+The `wasl-atlassian` connector is a **Preview** [declarative connector](/plugins/declarative). It has been
+qualified against a Jira- and Confluence-shaped mock service; qualification against a real Atlassian Cloud
+site and its signed [Marketplace](/plugins/marketplace) package follow. Until the signed package is
+published, it cannot be installed from Marketplace. Qualify it against your own site and workload before
+production use.
+</Note>
+
+The connector calls Jira Cloud (REST API v3) and Confluence Cloud (REST API v2) on one Atlassian Cloud site,
+signing in with an Atlassian account's email and API token. In Jira it searches issues with JQL (every page),
+reads, creates and updates issues, comments, moves issues through their workflow, assigns them, finds users
+and lists projects. In Confluence it lists spaces and pages, and reads, creates and updates pages.
+
+## Prepare Atlassian
+
+Use a test site or a test project and space with synthetic data first.
+
+1. Choose the account the integration acts as. Everything it creates, comments on or changes shows that
+   account as the author, and it can see and change only what that account can. Atlassian recommends a
+   dedicated account for integrations; give it only the Jira project roles and Confluence space permissions
+   your Flows need. `findUsers` needs the **Browse users and groups** global permission.
+2. Signed in as that account, open **Account settings → Security → API tokens**
+   (`id.atlassian.com/manage-profile/security/api-tokens`) and choose **Create API token** (not the scoped
+   token option). Give it a name and an expiry date, and copy the token.
+
+The connector does not support scoped API tokens or OAuth 2.0 apps, which use a different API address.
+
+## Configure the connector
+
+Open the connector's configuration for the tenant and fleet that will run the Flow.
+
+| Field | Value |
+| --- | --- |
+| Site URL | `https://<your-site>.atlassian.net`, without a trailing slash |
+| Account email | The email of the account that owns the token |
+| API token | The token; stored as a Secret |
+
+Grant the Secret to the connector before testing; see
+[Configuration and its cutover limits](/security/secrets). Run the connection test from the same
+fleet: it reads the account's own profile (`/rest/api/3/myself`), which creates no data.
+
+## Call it from a Flow
+
+`adapters.invoke` returns an envelope with `attributes.statusCode` and the decoded `payload`. Jira issue
+descriptions and comments use [Atlassian Document Format](https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/)
+(ADF), a JSON document, not plain text or wiki markup.
+
+```javascript
+const adf = text => ({ type: 'doc', version: 1,
+  content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+
+const created = adapters.invoke('atlassian', {
+  operation: 'createIssue',
+  payload: { fields: {
+    project: { key: 'OPS' }, issuetype: { name: 'Task' },
+    summary: `Disk full on ${input.host}`, description: adf(input.detail)
+  } }
+});
+if (created.attributes.statusCode !== 201) {
+  response.status = 502;
+  response.json({ errors: created.payload.errors, messages: created.payload.errorMessages });
+} else {
+  const key = created.payload.key;
+  adapters.invoke('atlassian', { operation: 'addComment', issueKey: key, payload: { body: adf('Alert acknowledged') } });
+
+  // Transition IDs differ per workflow: look one up by name.
+  const transitions = adapters.invoke('atlassian', { operation: 'listTransitions', issueKey: key });
+  const start = transitions.payload.transitions.find(t => t.name === 'In Progress');
+  if (start) adapters.invoke('atlassian', { operation: 'transitionIssue', issueKey: key, payload: { transition: { id: start.id } } });
+}
+```
+
+Search with a bounded JQL query; the connector follows every page:
+
+```javascript
+const open = adapters.invoke('atlassian', {
+  operation: 'searchIssues',
+  jql: 'project = OPS AND statusCategory != Done AND updated >= -1d ORDER BY updated DESC',
+  fields: 'summary,status,assignee', maxResults: 100
+});
+// open.payload.items: every matching issue; open.payload.pageCount: pages read
+```
+
+Confluence page bodies use the storage format (XHTML). To change a page, send its next version number:
+
+```javascript
+const page = adapters.invoke('atlassian', { operation: 'getPage', pageId: input.pageId, bodyFormat: 'storage' });
+adapters.invoke('atlassian', {
+  operation: 'updatePage', pageId: input.pageId,
+  payload: {
+    id: input.pageId, status: 'current', title: page.payload.title,
+    body: { representation: 'storage', value: '<p>Updated by Wasl</p>' },
+    version: { number: page.payload.version.number + 1 }
+  }
+});
+```
+
+In [Canvas](/build/flow-canvas/connectors), choose the operation from the connector step's
+**Operation** list; its fields and help come from the connector definition.
+
+## Operations
+
+| Operation | Inputs | Success |
+| --- | --- | --- |
+| `searchIssues` | `jql`, optional `fields`, `maxResults`, `expand` | 200; `payload.items` with every issue |
+| `getIssue` | `issueKey`, optional `fields`, `expand` | 200; the issue |
+| `createIssue` | `payload.fields` (`project`, `issuetype`, `summary`, …) | 201; `id`, `key`, `self` |
+| `updateIssue` | `issueKey`, `payload.fields` or `payload.update` | 204 |
+| `addComment` | `issueKey`, `payload.body` (ADF) | 201; the comment |
+| `listTransitions` | `issueKey` | 200; `payload.transitions` with each `id` and `name` |
+| `transitionIssue` | `issueKey`, `payload.transition.id`, optional `payload.fields` | 204 |
+| `assignIssue` | `issueKey`, `payload.accountId` (`null` to unassign) | 204 |
+| `findUsers` | `query`, optional `maxResults` | 200; an array of users with `accountId` |
+| `listProjects` | optional `query`, `maxResults` | 200; `payload.items` with every project |
+| `listSpaces` | optional `keys`, `limit` | 200; `payload.items` with every space and its `id` |
+| `listPages` | optional `spaceId`, `title`, `bodyFormat`, `limit` | 200; `payload.items` with every page |
+| `getPage` | `pageId`, optional `bodyFormat` (`storage` or `atlas_doc_format`) | 200; the page with `version.number` |
+| `createPage` | `payload.spaceId`, `payload.title`, `payload.body`, optional `payload.parentId`, `payload.status` | 200; the page |
+| `updatePage` | `pageId`, `payload` with `id`, `status`, `title`, `body`, `version.number` | 200; the page |
+
+Jira identifies people by `accountId`, not by email or username: find it with `findUsers`. Confluence v2
+identifies spaces by their numeric `id`: find it with `listSpaces`.
+
+## Errors and limits
+
+- Atlassian errors come back to the Flow unchanged: `attributes.statusCode` is the HTTP status. Jira
+  payloads have `errorMessages` and `errors` (one message per field), for example 400 with
+  `errors.summary` for a missing summary, and 404 `Issue does not exist or you do not have permission to see
+  it.` Confluence payloads have `errors[]` with `status`, `code` and `title`, for example 409 `CONFLICT` when
+  `version.number` is not the current version plus one. Check the status before using the result.
+- A wrong, expired or revoked token returns 401 with a plain-text payload. After several failed sign-ins
+  Atlassian may require a CAPTCHA for the account; sign in once in a browser to clear it.
+- Jira rejects unbounded JQL (for example only `ORDER BY created`): add a restriction such as a project
+  or an `updated` range.
+- A list reads at most 50 pages and 16 MB. Search returns at most 100 issues per page (more when you ask
+  only for `id` and `key`). A page that fails after the first fails the call instead of returning a
+  partial list.
+- Atlassian limits requests per account and site. Reads are retried up to three times on `429` and 5xx,
+  waiting for `Retry-After` (up to 5 seconds) or a short backoff otherwise. Writes are never retried: a
+  `429` on a write is returned to the Flow, and a write whose response is lost has an unknown outcome;
+  check Jira or Confluence before repeating it.
+- The connector does not use Jira Data Center or Confluence Data Center, webhooks, attachments, or the Jira
+  Software (boards and sprints) and Jira Service Management APIs.
+- The connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.
+
+## Rotate the token
+
+API tokens expire on the date you chose. Before that, create a new token for the same account, replace
+the API token Secret, then revoke the old token. The next call uses the new token, with no restart.
