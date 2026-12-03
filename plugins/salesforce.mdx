@@ -1,0 +1,130 @@
+---
+title: "Salesforce"
+description: "Query, read and write Salesforce records from Flows and Canvas with a connected app"
+icon: "cloud"
+---
+
+<Note>
+The `wasl-salesforce` connector is a **Preview** [declarative connector](/plugins/declarative). It has
+been qualified against a Salesforce-shaped mock service; qualification against a real Salesforce org
+and its signed [Marketplace](/plugins/marketplace) package follow. Until the signed package is
+published, it cannot be installed from Marketplace. Qualify it against your own org and workload
+before production use.
+</Note>
+
+The connector calls the Salesforce REST API as one integration user. It runs SOQL queries and
+returns every page, reads, creates, updates, upserts and deletes records, describes objects and
+reads the org's API limits. It signs in through a Salesforce connected app; it never stores a
+Salesforce password.
+
+## Prepare Salesforce
+
+Use a sandbox or Developer Edition org with synthetic data first.
+
+1. Create an integration user with a profile or permission set that grants **API Enabled** and only
+   the objects and fields the integration needs.
+2. Create a certificate and private key for the connected app. Wasl needs the key in PKCS#8 PEM
+   form (`-----BEGIN PRIVATE KEY-----`); convert an older RSA key with
+   `openssl pkcs8 -topk8 -nocrypt -in server.key -out server-pkcs8.key`.
+3. In Setup, create a connected app (or an external client app) with OAuth enabled, upload the
+   certificate under **Use digital signatures**, and select the `api` and
+   `refresh_token, offline_access` scopes.
+4. Set **Permitted Users** to *Admin approved users are pre-authorized* and add the integration
+   user's profile or permission set. JWT sign-in fails until the user is pre-authorized.
+5. Note the connected app's consumer key and your org's **My Domain** URL.
+
+For the client credentials connection instead, enable the client credentials flow on the connected
+app, choose its **Run As** user, and note the consumer secret.
+
+## Configure the connector
+
+Open the connector's configuration for the tenant and fleet that will run the Flow.
+
+| Field | Value |
+| --- | --- |
+| My Domain URL | `https://<your-domain>.my.salesforce.com` |
+| API version | REST API version without the `v`; default `64.0` |
+| Login URL | `https://login.salesforce.com`, or `https://test.salesforce.com` for a sandbox |
+| Consumer key | The connected app's consumer key |
+| Integration username | The pre-authorized integration user (JWT bearer) |
+| Private key | PKCS#8 PEM private key (JWT bearer); stored as a Secret |
+| Consumer secret | Only for the client credentials connection; stored as a Secret |
+
+The private key and consumer secret are Secrets. Grant them to the connector before testing; see
+[Configuration and its cutover limits](/security/secrets). Run the connection test from the same
+fleet: it signs in and reads `/limits`, which creates no data.
+
+The connector has two connections:
+
+- `default` signs a JWT with the private key (OAuth 2.0 JWT bearer flow). The assertion is valid for
+  three minutes; nothing long-lived is stored.
+- `client-credentials` uses the consumer key and secret and acts as the connected app's Run As user.
+
+Salesforce does not say when a session expires, so Wasl reuses a session for 15 minutes. When
+Salesforce ends a session earlier (`401 INVALID_SESSION_ID`), the connector signs in again once and
+repeats the call.
+
+## Call it from a Flow
+
+`adapters.invoke` returns an envelope with `attributes.statusCode` and the decoded `payload`.
+
+```javascript
+const accounts = adapters.invoke('salesforce', {
+  operation: 'query',
+  soql: "SELECT Id, Name FROM Account WHERE LastModifiedDate = TODAY"
+});
+// accounts.payload.items holds every record; accounts.payload.pageCount the pages read
+
+const created = adapters.invoke('salesforce', {
+  operation: 'createRecord', sObject: 'Account',
+  payload: { fields: { Name: 'Acme' } }
+});
+if (created.attributes.statusCode !== 201) {
+  response.status = 502;
+  response.json({ error: created.payload[0].errorCode });
+} else {
+  response.json({ id: created.payload.id });
+}
+```
+
+To use the client credentials connection, add `connection: 'client-credentials'` to the options.
+In [Canvas](/build/flow-canvas/connectors), choose the operation from the connector step's
+**Operation** list; its fields and help come from the connector definition.
+
+## Operations
+
+| Operation | Inputs | Success |
+| --- | --- | --- |
+| `query` | `soql` | 200; `payload.items` with every record, `payload.pageCount` |
+| `queryAll` | `soql` (also returns deleted and archived records) | 200; as `query` |
+| `getRecord` | `sObject`, `id`, optional `fields` (comma-separated) | 200; the record |
+| `createRecord` | `sObject`, `payload.fields` | 201; `payload.id` |
+| `updateRecord` | `sObject`, `id`, `payload.fields` | 204 |
+| `upsertRecord` | `sObject`, `externalIdField`, `externalId`, `payload.fields` | 201 created or 200 updated |
+| `deleteRecord` | `sObject`, `id` | 204; the record moves to the Recycle Bin |
+| `describeObject` | `sObject` | 200; fields, types and picklist values |
+| `limits` | — | 200; the org's API limits and what remains |
+
+`sObject` is an API name such as `Account` or `Invoice__c`. Path values, including external IDs,
+are encoded as one path segment.
+
+## Errors and limits
+
+- Salesforce errors come back to the Flow unchanged: `attributes.statusCode` is the HTTP status and
+  `payload` is Salesforce's error array, for example `[{"errorCode": "REQUIRED_FIELD_MISSING",
+  "fields": ["Name"]}]`. Check the status before using the result.
+- A query reads at most 50 pages (Salesforce returns up to 2,000 records per page) and 16 MB. A
+  larger query, or a page that fails after the first, fails the call instead of returning a partial
+  result. A failed first page, such as `400 MALFORMED_QUERY`, is returned like any other error. Narrow the query or page it yourself with `LIMIT` and a filter.
+- Reads are retried up to three times on 5xx and 429. Writes are never retried: a write whose
+  response is lost has an unknown outcome; check Salesforce before repeating it.
+- When the org's API limit is used up, Salesforce answers `403 REQUEST_LIMIT_EXCEEDED`. The
+  connector returns it without retrying; use the `limits` operation to watch what remains.
+- A sign-in failure, such as a key whose certificate is not on the connected app or a user who is
+  not pre-authorized, fails the call with an OAuth error. It contains no key or secret.
+- Each connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.
+
+## Rotate the key
+
+Upload the new certificate to the connected app first, then replace the private key Secret. The next
+call signs with the new key; no restart is needed. Remove the old certificate once calls succeed.
