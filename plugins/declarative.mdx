@@ -57,7 +57,8 @@ if (result.statusCode < 200 || result.statusCode >= 300) {
 response.json(result.payload);
 ```
 
-Path `{id}` values come from invoke parameters. `${input.field}` resolves input parameters/payload;
+Path `{id}` values come from invoke parameters, each encoded as one path segment (a `/` becomes `%2F`,
+a space `%20`). `${input.field}` resolves input parameters/payload;
 `${input.body}` can carry the operation's request body. `${config.field}` reads saved configuration.
 Read the backend response from `payload`, not `body`; JSON becomes an object and XML/text remains text.
 
@@ -150,7 +151,9 @@ access token, for server-to-server access such as Salesforce connected apps and 
 Save the key as a Secret in unencrypted PKCS#8 form (`-----BEGIN PRIVATE KEY-----`); convert an
 `RSA PRIVATE KEY` with `openssl pkcs8 -topk8 -nocrypt`. `audience` defaults to `tokenUrl`, the assertion
 lasts `lifetimeSeconds` (default 180, at most 3600), and `scope` goes in the assertion unless `scopeIn` is
-`form`.
+`form`. When the token endpoint refuses the request, the call fails with its HTTP status and the OAuth error
+code, for example `OAuth2 token request failed (status 400, invalid_grant)`; the provider's description is
+not shown.
 
 `oauth2-client-credentials` can authenticate the client with a certificate instead of a secret: when
 `privateKey` is set, Wasl signs a short-lived client assertion (`private_key_jwt`) with `iss` and `sub` set
