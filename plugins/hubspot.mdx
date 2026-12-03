@@ -1,0 +1,141 @@
+---
+title: "HubSpot"
+description: "List, search, create and update HubSpot CRM records and their associations from Flows and Canvas"
+icon: "hubspot"
+---
+
+<Note>
+The `wasl-hubspot` connector is a **Preview** [declarative connector](/plugins/declarative). It has been
+qualified against a HubSpot-shaped mock service; qualification against a real HubSpot account and its
+signed [Marketplace](/plugins/marketplace) package follow. Until the signed package is published, it
+cannot be installed from Marketplace. Qualify it against your own account and workload before
+production use.
+</Note>
+
+The connector calls the HubSpot CRM API with a private app's access token. It works with contacts,
+companies, deals, tickets and custom objects: list (every page), read by ID or by a unique property such
+as email, create, update, archive, search, and batch read and upsert. It also associates records and
+lists owners and deal or ticket pipelines.
+
+## Prepare HubSpot
+
+Use a developer test account or a sandbox with synthetic data first.
+
+1. In HubSpot, create a **private app** (**Settings → Integrations → Private Apps**).
+2. Under **Scopes**, select only what your integrations need:
+
+   | Object types or operations | Scopes |
+   | --- | --- |
+   | Contacts | `crm.objects.contacts.read`, `crm.objects.contacts.write` |
+   | Companies | `crm.objects.companies.read`, `crm.objects.companies.write` |
+   | Deals and deal pipelines | `crm.objects.deals.read`, `crm.objects.deals.write` |
+   | Tickets and ticket pipelines | `tickets` |
+   | Custom objects | `crm.objects.custom.read`, `crm.objects.custom.write` |
+   | `listOwners` | `crm.objects.owners.read` |
+
+   Associations need the read scope of both object types, and the write scope of the first to create one.
+3. Create the app and copy its **access token**.
+
+## Configure the connector
+
+Open the connector's configuration for the tenant and fleet that will run the Flow.
+
+| Field | Value |
+| --- | --- |
+| Private app access token | The access token; stored as a Secret |
+| API URL | `https://api.hubapi.com` |
+
+Grant the Secret to the connector before testing; see
+[Configuration and its cutover limits](/security/secrets). Run the connection test from the same
+fleet: it reads the account's details, which creates no data.
+
+## Call it from a Flow
+
+`adapters.invoke` returns an envelope with `attributes.statusCode` and the decoded `payload`. Object
+types are `contacts`, `companies`, `deals`, `tickets`, or a custom object's type ID (for example
+`2-1234567`). Properties use their internal names.
+
+```javascript
+const contact = adapters.invoke('hubspot', {
+  operation: 'getObject', objectType: 'contacts',
+  objectId: input.email, idProperty: 'email', properties: 'firstname,lifecyclestage'
+});
+if (contact.attributes.statusCode === 404) {
+  adapters.invoke('hubspot', {
+    operation: 'createObject', objectType: 'contacts',
+    payload: { properties: { email: input.email, firstname: input.firstName, lifecyclestage: 'lead' } }
+  });
+} else if (contact.attributes.statusCode !== 200) {
+  response.status = 502;
+  response.json({ error: contact.payload.category, message: contact.payload.message });
+}
+
+const bigDeals = adapters.invoke('hubspot', {
+  operation: 'searchObjects', objectType: 'deals',
+  payload: {
+    filterGroups: [{ filters: [{ propertyName: 'amount', operator: 'GT', value: '10000' }] }],
+    properties: ['dealname', 'amount', 'dealstage'], limit: 100
+  }
+});
+// bigDeals.payload.results: this page; bigDeals.payload.paging.next.after: the next page, if any
+```
+
+To keep a list of records in step, `batchUpsertObjects` creates or updates up to 100 records by a unique
+property in one call:
+
+```javascript
+adapters.invoke('hubspot', {
+  operation: 'batchUpsertObjects', objectType: 'contacts',
+  payload: { inputs: rows.map(row => ({ id: row.email, idProperty: 'email', properties: { firstname: row.name } })) }
+});
+```
+
+In [Canvas](/build/flow-canvas/connectors), choose the operation from the connector step's
+**Operation** list; its fields and help come from the connector definition.
+
+## Operations
+
+| Operation | Inputs | Success |
+| --- | --- | --- |
+| `listObjects` | `objectType`, optional `limit`, `properties`, `associations`, `archived` | 200; `payload.items` with every record |
+| `getObject` | `objectType`, `objectId`, optional `idProperty`, `properties`, `associations` | 200; the record |
+| `createObject` | `objectType`, `payload.properties`, optional `payload.associations` | 201; the record with its `id` |
+| `updateObject` | `objectType`, `objectId`, optional `idProperty`, `payload.properties` | 200; the record |
+| `archiveObject` | `objectType`, `objectId` | 204 |
+| `searchObjects` | `objectType`, `payload` with `filterGroups`, `sorts`, `properties`, `query`, `limit`, `after` | 200; `payload.results`, `payload.total`, `payload.paging` |
+| `batchReadObjects` | `objectType`, `payload.inputs` (`[{id}]`), optional `payload.idProperty`, `payload.properties` | 200, or 207 with `payload.errors` |
+| `batchUpsertObjects` | `objectType`, `payload.inputs` (`[{id, idProperty, properties}]`) | 200; `payload.results`, each with `new` |
+| `associateObjects` | `fromObjectType`, `fromObjectId`, `toObjectType`, `toObjectId` | 200 |
+| `listAssociations` | `fromObjectType`, `fromObjectId`, `toObjectType`, optional `limit` | 200; `payload.items` with each `toObjectId` |
+| `listOwners` | optional `email`, `limit` | 200; `payload.items` |
+| `listPipelines` | `objectType` (`deals` or `tickets`) | 200; `payload.results` with each pipeline's `stages` |
+
+Values of properties are strings, as HubSpot returns them. `idProperty` must be a unique property,
+such as `email` for contacts or a custom unique property.
+
+## Errors and limits
+
+- HubSpot errors come back to the Flow unchanged: `attributes.statusCode` is the HTTP status, and the
+  payload has `message`, `category` and `correlationId`. Examples: 404 `OBJECT_NOT_FOUND`, 409
+  `CONFLICT` for a contact whose email already exists, 400 `VALIDATION_ERROR` for an unknown property,
+  401 `INVALID_AUTHENTICATION` for a wrong or rotated token, and 403 `MISSING_SCOPES`. Check the status
+  before using the result.
+- A batch read with some unknown IDs returns 207: the records found are in `payload.results`, the
+  others in `payload.errors`. Check for 207 as well as 200.
+- Search returns one page: pass `payload.paging.next.after` back as `after` to read the next. HubSpot
+  returns at most 10,000 results for one search and allows a few search requests per second.
+- A list reads at most 50 pages and 16 MB; set `limit` to 100 to read up to 5,000 records. A page that
+  fails after the first fails the call instead of returning a partial list.
+- HubSpot limits private apps per 10 seconds and per day. Reads are retried up to three times on `429`
+  and 5xx, waiting for `Retry-After` when HubSpot sends it (up to 5 seconds) or a short backoff otherwise.
+  Writes are never retried: a `429` on a write is returned to the Flow, and a write whose response is
+  lost has an unknown outcome; check HubSpot before repeating it, or use `batchUpsertObjects`, which is
+  safe to repeat.
+- The connector does not use HubSpot's OAuth apps, webhooks, file, marketing email or engagement APIs.
+- The connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.
+
+## Rotate the token
+
+Rotate the private app's token in HubSpot, then replace the access token Secret. The next call uses the
+new token, with no restart. Calls made between the two steps fail with 401. If you choose to keep the old
+token active for a while during rotation, replace the Secret within that time.
