@@ -1,6 +1,6 @@
 ---
 title: "Conditions, loops and recovery"
-description: "Branch, loop, read in parallel, set variables, validate, log, wait and recover from technical errors in a Canvas Flow."
+description: "Branch, loop, read in parallel, call another Flow, set variables, validate, log, wait and recover from technical errors in a Canvas Flow."
 icon: "code-branch"
 ---
 
@@ -28,6 +28,30 @@ they cannot bypass those restrictions to invoke adapters or write HTTP methods.
 Results are joined by declared branch ID, independent of completion order. A branch failure cancels
 siblings on a best-effort basis; it cannot undo a backend request already received by a service.
 Parallel contexts also share the runtime's admission limit and the invocation deadline.
+
+## Call another Flow
+
+**Steps / Connectors → Integration → Call Flow** runs another Flow of the same bundle revision and
+keeps its response body under the step's output, so you can reuse logic (pricing, a customer lookup,
+an audit write) across integrations. Pick the Flow in the step settings, map its **Input**, and use
+**Open** to edit the called Flow. Later steps read the result by field name, for example
+`state.priced.total`.
+
+The called Flow runs as it would on its own: its input contract, steps and error handling apply. It
+runs in the same execution, with the caller's tenant, fleet, Worker job, retry allowance and
+correlation ID, and it must finish within what is left of the caller's execution timeout.
+
+If the called Flow answers a status of 400 or above, or ends with a failure, the step fails with
+code `SUBFLOW_FAILED`. An error handler or fallback sees `error.httpStatus` (the called Flow's status)
+and `error.flowCode` (its error code); the called Flow's response body is not passed on.
+
+| Limit | Value |
+|---|---|
+| Which Flows | Flows of the same bundle revision only |
+| Nesting | Up to four calls deep; a Flow cannot call itself or a Flow already in the chain |
+| Retries | None: the step runs once. Use a fallback value or an error handler |
+| Parallel | Not allowed inside Parallel branches |
+| Studio simulation | Not supported; use a runtime test |
 
 ## Set variables, validate, log and wait
 
