@@ -1,0 +1,133 @@
+---
+title: "ServiceNow"
+description: "Query and change ServiceNow records, open incidents, load import sets and order catalog items from Flows and Canvas"
+icon: "ticket"
+---
+
+<Note>
+The `wasl-servicenow` connector is a **Preview** [declarative connector](/plugins/declarative). It has
+been qualified against a ServiceNow-shaped mock service; qualification against a real instance and its
+signed [Marketplace](/plugins/marketplace) package follow. Until the signed package is published, it
+cannot be installed from Marketplace. Qualify it against your own instance and workload before
+production use.
+</Note>
+
+The connector calls a ServiceNow instance's REST APIs. With the Table API it queries any table (every
+page), reads, creates, updates and deletes records, and opens incidents. It also counts records with
+the Aggregate API, loads rows through an import set and its transform maps, and orders Service Catalog
+items.
+
+## Prepare the instance
+
+Use a sub-production instance or a personal developer instance with synthetic data first. Choose one
+sign-in, or set up both:
+
+- **Basic authentication.** Create an integration user with **Web service access only** selected and
+  give it only the roles your integrations need, for example `itil` to work with incidents. The
+  Import Set API also needs `import_set_loader` and `import_transformer`. Set a password.
+- **OAuth 2.0 client credentials.** On releases that support the client credentials grant, set the
+  system property `glide.oauth.inbound.client.credential.grant_type.enabled` to `true`. Then, under
+  **System OAuth → Application Registry**, create an OAuth API endpoint for external clients that uses
+  the client credentials grant, and set its **OAuth Application User** to an integration user with the
+  roles above. Note the client ID and client secret.
+
+The connection test reads one `sys_user` row, so the user needs read access to `sys_user` (`itil`
+has it).
+
+## Configure the connector
+
+Open the connector's configuration for the tenant and fleet that will run the Flow.
+
+| Field | Value |
+| --- | --- |
+| Instance URL | `https://<instance>.service-now.com`, without a trailing slash |
+| Username | Basic sign-in: the integration user's user ID |
+| Password | Basic sign-in: the password; stored as a Secret |
+| OAuth client ID | OAuth sign-in: the OAuth application's client ID |
+| OAuth client secret | OAuth sign-in: the client secret; stored as a Secret |
+
+Grant the Secrets to the connector before testing; see
+[Configuration and its cutover limits](/security/secrets). Run the connection test from the same
+fleet. It tests each sign-in you configured and lists the other as not configured.
+
+Calls use basic authentication. To use OAuth, add `connection: 'oauth'` to the options. A call on a
+sign-in that is not configured fails without sending a request. Wasl reuses an OAuth token until
+shortly before it expires; if ServiceNow refuses it earlier, the connector requests a new token once
+and repeats the call.
+
+## Call it from a Flow
+
+`adapters.invoke` returns an envelope with `attributes.statusCode` and the decoded `payload`. ServiceNow
+puts the record, or the records, in `payload.result`; a list operation returns every record in
+`payload.items`.
+
+```javascript
+const open = adapters.invoke('servicenow', {
+  operation: 'listRecords',
+  table: 'incident',
+  sysparm_query: 'active=true^priority=1^ORDERBYsys_created_on',
+  sysparm_fields: 'number,short_description,assigned_to',
+  sysparm_limit: 1000
+});
+// open.payload.items: every matching incident
+
+const created = adapters.invoke('servicenow', {
+  operation: 'createIncident',
+  payload: { short_description: 'Order sync failed', urgency: '2', impact: '2', caller_id: 'integration.user' }
+});
+if (created.attributes.statusCode !== 201) {
+  response.status = 502;
+  response.json({ error: created.payload.error.message });
+} else {
+  response.json({ number: created.payload.result.number, sysId: created.payload.result.sys_id });
+}
+```
+
+In [Canvas](/build/flow-canvas/connectors), choose the operation from the connector step's
+**Operation** list; its fields and help come from the connector definition.
+
+## Operations
+
+| Operation | Inputs | Success |
+| --- | --- | --- |
+| `listRecords` | `table`, optional `sysparm_query`, `sysparm_fields`, `sysparm_limit`, `sysparm_display_value`, `sysparm_exclude_reference_link` | 200; `payload.items` with every record |
+| `getRecord` | `table`, `sys_id`, optional `sysparm_fields`, `sysparm_display_value` | 200; `payload.result` |
+| `createRecord` | `table`, `payload` with the field values | 201; `payload.result` with its `sys_id` |
+| `updateRecord` | `table`, `sys_id`, `payload` with the fields to change | 200; `payload.result` |
+| `deleteRecord` | `table`, `sys_id` | 204 |
+| `createIncident` | `payload.short_description`, optional `description`, `caller_id`, `urgency`, `impact`, `category`, `assignment_group` | 201; `payload.result.number` |
+| `countRecords` | `table`, optional `sysparm_query` | 200; `payload.result.stats.count` (a string) |
+| `importRecords` | `table` (the staging table), `payload` with the row | 201; `payload.result[]` with each transform's `status` |
+| `orderCatalogItem` | `item` (catalog item `sys_id`), `payload.variables`, optional `payload.sysparm_quantity` | 200; `payload.result.request_number` |
+
+To add a comment or work note, use `updateRecord` with `comments` or `work_notes` in the payload.
+Field values are strings, as ServiceNow returns them. Reference fields come back as
+`{link, value}` unless `sysparm_exclude_reference_link` is `true`, and as display values when
+`sysparm_display_value` is `true`.
+
+## Errors and limits
+
+- ServiceNow errors come back to the Flow unchanged: `attributes.statusCode` is the HTTP status, and
+  `payload.error` holds `message` and `detail`, for example 404 `No Record found` or 403
+  `User Not Authorized` for an ACL refusal. Check the status before using the result.
+- An import is accepted with 201 even when its transform rejects the row. Check
+  `payload.result[].status` (`inserted`, `updated`, `ignored`, `skipped` or `error`) and
+  `error_message`.
+- A list reads at most 50 pages and 16 MB. Without `sysparm_limit`, ServiceNow sends up to 10,000
+  records per page; set `sysparm_limit` (1,000 is a good start) and narrow the query and fields. A
+  page that fails after the first fails the call instead of returning a partial list.
+- Reads are retried up to three times on 5xx and `429` (from ServiceNow rate limit rules), waiting for
+  `Retry-After` up to 5 seconds per attempt. Writes are never retried: a `429` on `createRecord` or
+  another write is returned to the Flow, and a write whose response is lost has an unknown outcome;
+  check the table before repeating it.
+- A wrong or changed password returns 401 `User Not Authenticated`; basic credentials are not retried.
+- The connector does not upload or download attachments, and it does not receive ServiceNow outbound
+  REST messages or business rule callbacks.
+- The connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.
+
+## Rotate credentials
+
+For basic authentication, change the integration user's password in ServiceNow, then replace the
+password Secret. For OAuth, generate a new client secret on the OAuth application, then replace the
+client secret Secret. The next call uses the new value, with no restart. Calls made between the two
+steps fail with 401.
