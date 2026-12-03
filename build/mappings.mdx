@@ -151,6 +151,10 @@ visual editor does not silently rewrite it. Existing one-operation mappings rema
 | Filter array by field | Keeps entries whose field strictly equals the configured value. | Keep items with `status === "active"`. |
 | Join array into text | Joins array entries with the separator. Missing/null becomes an empty array. | `["a","b"]` with `", "` → `"a, b"`. |
 | Sum array (decimal) | Totals decimal strings/numbers and returns decimal text; an empty array returns `"0"`. | `["0.10", "0.20"]` → `"0.30"`. |
+| Parse CSV text | Reads CSV text whose first record is the header and returns one object per row. Values stay text, including leading zeros. The **Delimiter** is one character (default `,`). Quoted delimiters, doubled quotes, line breaks inside quotes and a leading byte-order mark are read; headers must be non-empty and unique, and every row must have as many fields as the header. | `id;name` / `007;Ada` with `;` → `[{ "id": "007", "name": "Ada" }]`. |
+| Rows → CSV text | Writes an array of objects as CSV with a header from the rows' fields in the order first seen, or an array of arrays without a header. Every cell is quoted, quotes are doubled and records end with CRLF; null becomes an empty cell. Cells must be text, numbers, true/false or null. | `[{ "id": "1" }]` → `"id"` CRLF `"1"` CRLF. |
+| Parse XML text | Parses XML into its root element as `{ name, attributes, children }`; `children` holds text and elements in order. Namespace declarations appear as `xmlns` attributes. Comments are dropped and CDATA becomes text. DTDs and external entities are refused. | `<order id="7"><item>2</item></order>` → `{ "name": "order", "attributes": { "id": "7" }, "children": [{ "name": "item", "attributes": {}, "children": ["2"] }] }`. |
+| XML element → text | Writes an element `{ name, attributes, children }` as XML, escaping text and attribute values. Names must be ASCII qualified names and attribute values strings. | `{ "name": "ack", "children": ["ok"] }` → `<ack>ok</ack>`. |
 
 For a cache handoff, map a customer ID with **Add text prefix**, serialize a selected JDBC row
 with **JSON → text**, and bind those mapped fields to Redis **Set**. Use **Parse JSON text**
@@ -164,8 +168,14 @@ where to round with **Divide** or **Round**.
 
 The sample preview computes date patterns made of `uuuu`, `MM`, `dd`, `HH`, `mm`, `ss`, `SSS` and
 literal text. It formats in any time zone but parses in `UTC` only; for other patterns or zones it
-says so, and the Flow run is the check. Use [integration utilities](/build/integration-utilities)
-or a Transform module for XML, CSV or domain logic.
+says so, and the Flow run is the check.
+
+The CSV and XML functions call the Flow utilities `flow.utils.csv` and `flow.utils.xml` with their limits
+(10,000 records and 100,000 cells for CSV; 10,000 nodes and depth 64 for XML; 1,048,576 characters of
+text). The sample preview applies the same rules. To pick values out of a parsed XML element, follow
+the mapping with a Transform module or a script step; the visual editor does not query XML paths. For
+CSV without a header row, explicit columns or other options, use
+[integration utilities](/build/integration-utilities) in a script step.
 
 ## Select the right context
 
