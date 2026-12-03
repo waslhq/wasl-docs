@@ -1,0 +1,106 @@
+---
+title: "OAuth connected accounts"
+description: "Connect a user's account to a REST API that uses OAuth 2.0 authorization code, and call it from Flows"
+icon: "user-check"
+---
+
+<Note>
+Connected accounts (`oauth2-authorization-code`) and the `wasl-oauth-rest-template` connector are a
+**Preview**. They have been qualified against an OAuth-shaped mock provider; qualification against a real
+provider follows. The template is a starting point you copy, not a Marketplace connector.
+</Note>
+
+Many SaaS APIs let an integration act only on behalf of a person: someone signs in at the provider and
+approves access, and the integration then holds a refresh token. In Wasl, a tenant administrator does this
+once per fleet in Studio, with **Connect account**. Flows on that fleet then call the API as that account,
+and Wasl keeps its access token fresh.
+
+Use it for any [declarative connector](/plugins/declarative) whose connection has
+`auth.type: oauth2-authorization-code`. For an API with an OpenAPI document, the generator creates such a
+connection from an `authorizationCode` flow. For an API without one, start from the template below.
+
+## Before you start
+
+- Studio needs its public address: set `WASL_STUDIO_PUBLIC_ORIGIN` (for example `https://studio.example.com`).
+  Studio refuses to start a connection without it.
+- The database needs migration 156.
+- Only tenant administrators can connect and disconnect accounts.
+
+## Register an app with the provider
+
+1. Create an OAuth app (client) in the provider's developer console.
+2. Register this redirect URI, which the plugin page also shows:
+   `<WASL_STUDIO_PUBLIC_ORIGIN>/api/connector-oauth/callback`.
+3. Note the authorization URL, token URL, client ID and client secret, and choose the scopes your Flows
+   need. Include the scope that grants a refresh token, often `offline_access`. Google instead needs
+   `access_type=offline` and `prompt=consent`, which the connector sets with `authorizeParams`. If the
+   provider returns no refresh token, Studio refuses the connection with **no refresh token**.
+
+## Configure the connector
+
+Copy `plugins/oauth-rest-template` from the Wasl source, give the copy its own `id` and `alias`, replace the
+example operations with the API's own, then package and install it. Open its configuration for the tenant
+and fleet that will run the Flow:
+
+| Field | Value |
+| --- | --- |
+| API URL | The API's base URL |
+| Authorization URL | The provider's authorize endpoint |
+| Token URL | The provider's token endpoint |
+| Client ID | From the provider app |
+| Client secret | From the provider app; stored as a Secret. Leave empty for a public client that uses PKCE only |
+| Scopes | Space-separated |
+| Client authentication | `basic` (default) or `post`, as the provider expects |
+| Revocation URL | Optional; used on **Disconnect** |
+| Health path | A cheap read used by the connection test, for example `/me` |
+
+Grant the Secret to the connector before connecting; see
+[Configuration and its cutover limits](/security/secrets).
+
+## Connect an account
+
+On the connector's page, under **Connected accounts**, choose the fleet and press **Connect account** for the
+connection. Your browser goes to the provider; sign in as the account the Flows should act as and approve.
+Studio returns you to the page and shows **Connected**, with the account (when the provider says), the
+scopes, who connected it and when. Then run **Test fleet connections**: it calls the health path as that
+account.
+
+| Status | Meaning |
+| --- | --- |
+| Not connected | No account yet. Calls fail without being sent |
+| Connected | Flows act as this account |
+| Needs reconnection | The provider refused the refresh token: the account was revoked, the password changed or the grant expired. Calls fail with `DECLARATIVE_OAUTH2_RECONNECT` without being sent. Press **Reconnect** |
+| Client changed: reconnect | The client ID, token URL or scopes changed since the account was connected. Calls fail with `DECLARATIVE_OAUTH2_CLIENT_CHANGED`. Press **Reconnect** |
+
+**Disconnect** deletes the account from Wasl and, when a revocation URL is set, revokes it at the provider.
+Connecting and disconnecting are recorded in the audit log.
+
+If the provider sends you back without connecting, the page says why: you denied access, the sign-in took
+longer than 10 minutes or finished in another browser, the provider refused the code, or it returned no refresh token.
+
+## Call it from a Flow
+
+```javascript
+const me = adapters.invoke('oauthrest', { operation: 'getProfile' });
+const items = adapters.invoke('oauthrest', { operation: 'listItems', limit: 50 });
+const created = adapters.invoke('oauthrest', { operation: 'createItem', payload: { name: 'Invoice 7' } });
+```
+
+Use your copy's alias in place of `oauthrest`. `listItems` follows every page of a cursor-paginated list.
+
+## How tokens are handled
+
+- The refresh token stays in Studio's database, encrypted. Runtimes hold only short-lived access tokens.
+- Only one runtime refreshes an account at a time, so providers that issue a new refresh token on every
+  refresh never see an old one reused.
+- If the API refuses an access token before it expires, Wasl refreshes it and sends the request once more.
+- A runtime without a database gets access tokens from Studio. While Studio is unreachable it keeps
+  working only until its current access token expires, typically an hour.
+- Tokens never appear in Studio responses, the audit log or error messages.
+
+## Limits
+
+- One account per tenant, fleet, connector and connection. Each of your customers cannot connect their
+  own account.
+- Device code flow, dynamic client registration and token exchange are not supported.
+- Providers that issue no refresh token are not supported.
