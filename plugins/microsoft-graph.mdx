@@ -1,0 +1,157 @@
+---
+title: "Microsoft Graph"
+description: "Work with Microsoft 365 users, groups, mail, calendars and files from Flows and Canvas"
+icon: "microsoft"
+---
+
+<Note>
+The `wasl-microsoft-graph` connector is a **Preview** [declarative connector](/plugins/declarative).
+It has been qualified against a Graph-shaped mock service; qualification against a real Microsoft 365
+tenant and its signed [Marketplace](/plugins/marketplace) package follow. Until the signed package is
+published, it cannot be installed from Marketplace. Qualify it against your own tenant and workload
+before production use.
+</Note>
+
+The connector calls Microsoft Graph v1.0 with app-only access: it signs in as an app registration in
+Microsoft Entra ID, not as a person. It lists and manages users and group membership, sends mail,
+creates calendar events, lists OneDrive and SharePoint files and finds sites. List operations follow
+every `@odata.nextLink` page.
+
+## Prepare Microsoft Entra ID
+
+Use a test tenant with synthetic data first.
+
+1. In the Microsoft Entra admin center, register an application (single tenant). Note its
+   **Application (client) ID** and the **Directory (tenant) ID**.
+2. Under **API permissions**, add **Microsoft Graph application permissions** for only what your
+   integrations need, then **Grant admin consent**. For example:
+
+   | Operations | Application permission |
+   | --- | --- |
+   | `listUsers`, `getUser` | `User.Read.All` |
+   | `createUser`, `updateUser` | `User.ReadWrite.All` |
+   | `listGroups`, `listGroupMembers` | `GroupMember.Read.All` |
+   | `addGroupMember`, `removeGroupMember` | `GroupMember.ReadWrite.All` |
+   | `sendMail` | `Mail.Send` |
+   | `listMessages` | `Mail.Read` |
+   | `createEvent` | `Calendars.ReadWrite` |
+   | `listDriveItems`, `getDriveItem` | `Files.Read.All` |
+   | `searchSites` | `Sites.Read.All` |
+   | Connection test (`/organization`) | `Organization.Read.All` |
+
+   Application mail and calendar permissions reach every mailbox in the tenant. Limit them to the
+   mailboxes the integration needs with an Exchange Online application access policy or RBAC for
+   Applications.
+3. Add a credential under **Certificates & secrets**. A certificate is recommended: create a key
+   pair, upload the public certificate (`.cer`, `.pem` or `.crt`) and keep the private key. Wasl needs
+   the key in PKCS#8 PEM form (`-----BEGIN PRIVATE KEY-----`):
+
+   ```bash
+   openssl req -x509 -newkey rsa:2048 -nodes -keyout graph.key -out graph.crt -days 365 -subj "/CN=wasl-graph"
+   openssl pkcs8 -topk8 -nocrypt -in graph.key -out graph-pkcs8.key
+   ```
+
+   A client secret also works; note its value when you create it, since Entra shows it only once.
+
+## Configure the connector
+
+Open the connector's configuration for the tenant and fleet that will run the Flow.
+
+| Field | Value |
+| --- | --- |
+| Directory (tenant) ID | The tenant ID, or a verified domain such as `contoso.onmicrosoft.com` |
+| Application (client) ID | The app registration's application ID |
+| Private key | Certificate sign-in: the PKCS#8 PEM key; stored as a Secret |
+| Certificate | Certificate sign-in: the public certificate PEM (`-----BEGIN CERTIFICATE-----`) |
+| Client secret | Secret sign-in, used only when no private key is set; stored as a Secret |
+| Graph endpoint | `https://graph.microsoft.com`, or a national cloud endpoint |
+| Sign-in endpoint | `https://login.microsoftonline.com`, or a national cloud sign-in endpoint |
+
+Fill in either the private key and certificate, or the client secret. With a key, Wasl signs a
+short-lived client assertion that carries the certificate's thumbprint and sends no secret. Grant the
+Secrets to the connector before testing; see [Configuration and its cutover limits](/security/secrets).
+Run the connection test from the same fleet: it signs in and reads `/organization`, which creates no
+data.
+
+Wasl reuses the access token until shortly before it expires. If Graph refuses a token earlier
+(`401 InvalidAuthenticationToken`), the connector signs in again once and repeats the call.
+
+## Call it from a Flow
+
+`adapters.invoke` returns an envelope with `attributes.statusCode` and the decoded `payload`.
+
+```javascript
+const users = adapters.invoke('msgraph', {
+  operation: 'listUsers',
+  select: 'id,displayName,mail',
+  filter: 'accountEnabled eq true'
+});
+// users.payload.items holds every user; users.payload.pageCount the pages read
+
+const sent = adapters.invoke('msgraph', {
+  operation: 'sendMail', user: 'orders@contoso.com',
+  payload: {
+    message: {
+      subject: 'Order shipped',
+      body: { contentType: 'Text', content: 'Your order is on its way.' },
+      toRecipients: [{ emailAddress: { address: 'customer@example.com' } }]
+    },
+    saveToSentItems: false
+  }
+});
+if (sent.attributes.statusCode !== 202) {
+  response.status = 502;
+  response.json({ error: sent.payload.error.code });
+} else {
+  response.json({ sent: true });
+}
+```
+
+In [Canvas](/build/flow-canvas/connectors), choose the operation from the connector step's
+**Operation** list; its fields and help come from the connector definition.
+
+## Operations
+
+| Operation | Inputs | Success |
+| --- | --- | --- |
+| `listUsers` | optional `select`, `filter`, `top` | 200; `payload.items` with every user |
+| `getUser` | `user` (ID or user principal name), optional `select` | 200; the user |
+| `createUser` | `payload.user` | 201; the new user |
+| `updateUser` | `user`, `payload.properties` | 204 |
+| `listGroups` | optional `select`, `filter`, `top` | 200; `payload.items` |
+| `listGroupMembers` | `group`, optional `select`, `top` | 200; `payload.items` |
+| `addGroupMember` | `group`, `payload.member` (directory object ID) | 204 |
+| `removeGroupMember` | `group`, `member` | 204 |
+| `sendMail` | `user` (sending mailbox), `payload.message`, optional `payload.saveToSentItems` | 202 |
+| `listMessages` | `user`, optional `select`, `filter`, `top` | 200; `payload.items` |
+| `createEvent` | `user`, `payload.event` | 201; the event |
+| `listDriveItems` | `drive`, `item` (`root` for the top folder), optional `select`, `top` | 200; `payload.items` |
+| `getDriveItem` | `drive`, `item` | 200; metadata, including `@microsoft.graph.downloadUrl` for a file |
+| `searchSites` | `search` | 200; `payload.value` |
+
+`select`, `filter` and `top` are sent as the OData options `$select`, `$filter` and `$top`. Path
+values such as a user principal name are encoded as one path segment.
+
+## Errors and limits
+
+- Graph errors come back to the Flow unchanged: `attributes.statusCode` is the HTTP status and
+  `payload.error` holds Graph's `code` and `message`, for example `Request_ResourceNotFound` or
+  `BadRequest`. Check the status before using the result.
+- A list reads at most 50 pages and 16 MB. A larger list, or a page that fails after the first,
+  fails the call instead of returning a partial result; filter it or raise `top`. A failed first page
+  is returned like any other error.
+- Reads are retried up to three times on 5xx and `429`, waiting for `Retry-After` up to 5 seconds per
+  attempt. Writes are never retried: a `429` on `sendMail` or another write is returned to the Flow,
+  and a write whose response is lost has an unknown outcome; check Graph before repeating it.
+- A sign-in failure, such as a certificate that is not on the app registration or missing admin
+  consent, fails the call with an OAuth error. It contains no key or secret. A permission Graph
+  refuses returns `403 Authorization_RequestDenied` to the Flow.
+- The connector does not upload file content, run delta queries, post Teams messages, or use the
+  `$count` and `$search` advanced queries.
+- The connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.
+
+## Rotate the certificate
+
+Upload the new certificate to the app registration first, then replace the private key Secret and the
+certificate in the connector configuration. The next call signs with the new key; no restart is
+needed. Remove the old certificate from the app registration once calls succeed.
