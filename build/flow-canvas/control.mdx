@@ -134,6 +134,7 @@ lists the limits described below.
 | HTTP GET | Retryable response statuses are `429`, `502`, `503`, and `504`. |
 | HTTP write | Requires an explicit upstream deduplication declaration and stable idempotency-key expression. |
 | Adapter query | Requires the explicit read-only declaration and a retryable adapter error; a method named query alone is insufficient. |
+| AI | Retryable response statuses are `429`, `502`, `503`, and `504`. Each attempt is a new AI request, counted against quotas and cost. |
 | Check, mapping, script, or module | No automatic repeat; use an eligible fallback or error-handler body for recovery. |
 
 Attempts are bounded to 1–5 total, including the first attempt; configured backoff is 0–1000 ms.
@@ -146,7 +147,7 @@ are computed once and sent as `Idempotency-Key`; the upstream must actually dedu
 
 ### Circuit breaker
 
-On Call REST API and Call connector steps, **Stop calling after repeated failures** opens a circuit
+On Call REST API, Call connector and AI steps, **Stop calling after repeated failures** opens a circuit
 after 1–20 consecutive failures and keeps it open for 1–300 seconds. Network errors, timeouts, `429`
 and `5xx` responses count as failures; other `4xx` responses do not. While the circuit is open, the
 step fails at once without calling, and its fallback or error handler receives `error.code`
@@ -170,6 +171,7 @@ a JavaScript Flow that does not catch it, in the gateway's [error shape](/api-re
 | The target answered with an error status | `502`, message `Upstream service returned HTTP <status>` | `UPSTREAM_STATUS` |
 | The target could not be reached or timed out | `502`, `503` or `504` | `UPSTREAM_UNAVAILABLE` or `UPSTREAM_TIMEOUT` |
 | The fleet has no Target Server for the step's target | `503` | `TARGET_NOT_CONFIGURED` |
+| The AI Gateway refused an AI step, or its answer could not be used | `502` | The step's AI code, such as `AI_LIMIT_EXCEEDED` ([AI step](/build/flow-canvas/connectors#ask-a-model-through-the-ai-gateway)) |
 | An expression, script, mapping or module failed | `500`, message `Internal server error` | `EXECUTION_FAILED` |
 
 The response does not name the step. The execution trace, Studio's run activity and a Worker job's error do. A check

@@ -1,6 +1,6 @@
 ---
 title: "HTTP requests and connectors"
-description: "Build HTTP requests, set up saved connector connections and test JDBC SQL from a Canvas Flow."
+description: "Build HTTP requests, set up saved connector connections, test JDBC SQL and ask a model through the AI Gateway from a Canvas Flow."
 icon: "plug"
 ---
 
@@ -181,3 +181,61 @@ Checks run before output mapping. A false result check is a business rejection a
 technical retries and recovery; it does not undo an update or publish that already completed.
 A connector task accepts at most 10 result checks. See the [JDBC guide](/plugins/jdbc) for helper
 options, prepared parameters, and connection configuration.
+
+## Ask a model through the AI Gateway
+
+**Steps / Connectors → Integration → AI** sends one chat completion to a model through your
+[AI Gateway](/gateways/ai), for example to classify a ticket, summarize a document or extract fields from text. The
+call goes through an AI route like any other client's request, so the route's authentication, the App's Plan, allowed
+models, quotas, guardrails, PII rules and cost tracking all apply. A Flow has no other way to reach a model.
+
+Set up the connection once per fleet:
+
+1. Create a Target Server whose endpoint is the fleet's AI Gateway origin, for example
+   `https://ai.example.com` or `http://acme-corp.prod.ai-gateway.internal:8092`. If the route requires an App
+   credential, set its authentication to `bearer` with the App's key as a [Secret](/security/secrets) (see
+   [typed fleet connection](/build/target-servers#typed-fleet-connection)).
+2. In the bundle, add a target endpoint that uses that Target Server. **New connection…** under **AI Gateway
+   connection** does this without leaving the Flow.
+
+Then configure the step:
+
+| Field | What it does |
+|---|---|
+| AI Gateway connection | The bundle target that points at the AI Gateway. |
+| Model | The model or route alias to ask for. Studio suggests the models of deployed AI routes; the AI Gateway decides whether the App may use it. |
+| Instructions | Optional system instructions, up to 20,000 characters. |
+| Prompt | The user message. Text is sent as is; any other value is sent as JSON. |
+| Answer format | **Text**, or **JSON** with an optional JSON Schema the answer must match. |
+| Maximum output tokens, temperature, timeout | Optional: 1–32,768 tokens, 0–2, and 1–60,000 ms. |
+
+The step's output has these fields, which later steps can map:
+
+| Field | Value |
+|---|---|
+| `text` | The model's answer. |
+| `json` | JSON answers only: the parsed answer. A single fenced code block is accepted. |
+| `model`, `finishReason` | The model that answered and why it stopped, as the AI Gateway reports them. |
+| `usage` | `promptTokens`, `completionTokens` and `totalTokens`. |
+| `costUsd` | The request's cost when the route prices it, otherwise `null`. |
+| `correlationId` | The AI Gateway's correlation ID, to find the request in AI investigations. |
+
+When the AI Gateway refuses the request or the answer cannot be used, the step fails with one of these codes. Error
+handlers and fallbacks see it as `error.code`, with `error.httpStatus` and `error.aiCode` (the AI Gateway's own code,
+when it sends one):
+
+| Code | Cause |
+|---|---|
+| `AI_LIMIT_EXCEEDED` | A route or Plan limit was reached (`429`). |
+| `AI_POLICY_BLOCKED` | A guardrail blocked the prompt or the answer. |
+| `AI_MODEL_NOT_ALLOWED` | The route or Plan does not allow this model. |
+| `AI_CREDENTIAL_REJECTED` | The AI Gateway rejected the connection's credential (`401`). |
+| `AI_PROVIDER_BLOCKED` | The provider is blocked for this request (`451`). |
+| `AI_TIMEOUT` | The request did not finish in time. |
+| `AI_UNAVAILABLE` | The AI Gateway or its provider failed (`5xx`). |
+| `AI_REQUEST_REJECTED` | Any other refusal. |
+| `AI_OUTPUT_INVALID` | A JSON answer was not JSON or did not match the schema. |
+
+An AI step can retry and use a circuit breaker (see [Retry and recover technical errors](/build/flow-canvas/control#retry-and-recover-technical-errors)).
+Each attempt is a new AI request, counted against quotas and cost. AI steps cannot run inside Parallel, and the step
+offers text chat only: use a REST API step or Flow JS for tool calls, embeddings or streaming.
