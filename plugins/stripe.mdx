@@ -113,6 +113,8 @@ Every write also takes an optional `idempotencyKey`.
 | `listEvents` | optional `limit`, `type` (such as `invoice.paid` or `invoice.*`), `createdGte` | 200; `payload.items` |
 | `getEvent` | `eventId` | 200; the event |
 | `getBalance` | none | 200; the balance |
+| `createWebhookEndpoint` | `payload.url`, `payload.enabled_events`, optional `payload.description`, `payload.metadata`, `idempotencyKey` | 200; the endpoint, with its signing `secret` only in this response |
+| `deleteWebhookEndpoint` | `endpointId` | 200; `deleted: true` |
 
 `expand` takes one field to expand on a read, such as `latest_charge`. On a write, send
 `payload.expand` as a list.
@@ -125,6 +127,15 @@ type such as `invoice.paid` or a wildcard such as `invoice.*`; leave it empty fo
 Worker bundle's Canvas with **Triggers → Connector trigger** (see
 [Declare a polling trigger](/plugins/declarative#attach-a-trigger-to-a-worker-flow)). A trigger can start
 from an earlier time with **Start from**, but Stripe returns only the last 30 days of events.
+
+The webhook trigger `eventsReceived` starts a Flow as soon as Stripe sends an event. Set `events` to the event types,
+such as `invoice.paid, customer.created`, or `*` for every type. When the trigger is deployed, the Worker creates a
+webhook endpoint with `createWebhookEndpoint` pointing at its own URL and keeps the endpoint's signing secret, encrypted;
+each delivery's `Stripe-Signature` is checked against it, and deliveries older than 5 minutes are refused. An event
+Stripe sends again starts no second Flow. Undeploying the trigger deletes the endpoint. The restricted key needs
+**Webhook Endpoints: Write**, and the Worker needs a public `https` address (see
+[Declare a webhook trigger](/plugins/declarative#declare-a-webhook-trigger)). Stripe sends events from the endpoint's
+creation onward; use `eventsCreated` with **Start from** for earlier ones.
 
 ## Errors and limits
 
@@ -143,10 +154,8 @@ from an earlier time with **Start from**, but Stripe returns only the last 30 da
   (up to 5 seconds) or a short backoff otherwise. Writes are never retried: a `429` on a write is
   returned to the Flow, and a write whose response is lost has an unknown outcome. Repeat it with the
   same `idempotencyKey`, which Stripe applies at most once.
-- The connector does not receive Stripe webhooks, and Wasl does not yet verify Stripe's webhook
-  signature (`Stripe-Signature`) itself. To act on Stripe events, attach the `eventsCreated` trigger
-  (below) to a Worker Flow, or read an event you were told about with `getEvent`, which comes from
-  Stripe with your key rather than from the sender.
+- Webhook endpoints you created in the Stripe Dashboard are not connected to Wasl. Use the `eventsReceived`
+  trigger, which creates its own endpoint, or `eventsCreated`.
 - File uploads and operations not listed above are not available; use a
   [declarative connector](/plugins/declarative) of your own for them.
 - The connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.

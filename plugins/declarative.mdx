@@ -180,7 +180,83 @@ than one already taken, because the service's index lags, are missed.
 Each record starts one Worker job whose input is the record as the operation returned it. The connector uses
 the fleet's connector configuration and Secrets at each check, so a rotated Secret applies from the next
 check. Changing a trigger's connector, event or parameters starts a new checkpoint from the time of that
-change. Connector triggers run only where `WORKER_CONNECTOR_POLL_ENABLED` is `true` (the default).
+change. Polling triggers run only where `WORKER_CONNECTOR_POLL_ENABLED` is `true` (the default).
+
+## Declare a webhook trigger
+
+A trigger with `mode: webhook` starts a Worker Flow for each event the service sends, through a subscription the
+Worker creates with the service's API. The Worker subscribes when the trigger's revision is deployed, renews the
+subscription before it expires, and deletes it when the trigger is no longer deployed.
+
+```yaml
+triggers:
+  - name: resourceChanged
+    mode: webhook
+    description: Change notifications for a resource
+    subscribe:
+      operation: createSubscription
+      input:
+        payload:
+          notificationUrl: "${params.webhookUrl}"
+          resource: "${params.resource}"
+          expirationDateTime: "${params.expiresAt}"
+          clientState: "${params.clientState}"
+      id: id
+      expires: expirationDateTime
+    renew:
+      operation: renewSubscription
+      input:
+        subscriptionId: "${params.subscriptionId}"
+        payload: {expirationDateTime: "${params.expiresAt}"}
+      expires: expirationDateTime
+    lifetimeSeconds: 172800
+    renewBeforeSeconds: 43200
+    unsubscribe:
+      operation: deleteSubscription
+      input: {subscriptionId: "${params.subscriptionId}"}
+    handshake: {query: validationToken}
+    verify: {scheme: client-state, field: clientState, subscriptionField: subscriptionId}
+    events: value
+    params:
+      - {name: resource, type: string, required: true, description: The resource to watch}
+```
+
+- `subscribe`, `renew` and `unsubscribe` each name one of the connector's operations and its invoke options. `id`,
+  `secret` and `expires` are paths in the subscribe or renew result to the subscription's ID, its signing secret and
+  its expiry. `renew` is optional; without it a subscription is kept until the trigger is undeployed.
+- The Worker sets these parameters, and a connector must not declare them: `webhookUrl` (the Worker's
+  `https://…/webhooks/connectors/{token}` URL), `clientState` (a random value sent back with each event),
+  `expiresAt` (now plus `lifetimeSeconds`), `subscriptionId` (for renew and unsubscribe) and `description`.
+- `verify` says how a delivery is authenticated:
+  - `stripe-signature`: an HMAC-SHA256 signature in `header` (`t=…,v1=…`) made with the secret from the subscribe
+    result, checked against the raw body; `toleranceSeconds` (default 300) limits the timestamp's age.
+  - `client-state`: each event's `field` must hold the client state, and `subscriptionField`, if set, the
+    subscription's ID.
+- `handshake.query` names a query parameter a service sends to check the URL before it creates the subscription; the
+  Worker answers with its value as plain text.
+- `events` is the path to a list of events in the body; without it the whole body is one event. `id` is the event ID
+  field; without it, duplicates are recognized by a digest of the event.
+- `renewBeforeSeconds` defaults to a quarter of the lifetime.
+
+Each event starts one Worker job whose input is the event. An event already admitted (by ID or digest, for 7 days by
+default) does not start another, so a service's retry runs the Flow once. A delivery that fails verification is
+refused with `401` and starts nothing.
+
+Attach a webhook trigger as you would a polling trigger, with **Triggers → Connector trigger**. Its form has no
+interval or start time; it shows each fleet's subscription status, expiry, events received and last failure.
+
+Webhook triggers need:
+
+- A Worker with `WASL_WORKER_PUBLIC_URL` set to the `https` address the service can reach (an `http` address only with
+  `WASL_DEV_INSECURE`). Every Worker that serves the trigger needs it; route `POST /webhooks/connectors/` on that
+  address to the Workers' HTTP port. Deliveries do not use Portal API keys.
+- Database migration 158 (see [migrations](/operations/database/migrations#connector-webhook-subscriptions-158)).
+- The connector's credentials allowed to manage subscriptions at the service.
+
+A failed subscribe or renewal is retried after 1 minute, doubling to at most 1 hour; a subscription whose renewal
+keeps failing stops receiving events once it expires. Stopping a Worker does not delete subscriptions. If a Worker
+stops between creating a subscription and recording it, the service keeps one Wasl does not know about; delete it at
+the service.
 
 ## Page through list results
 

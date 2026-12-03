@@ -344,6 +344,19 @@ Without the table, the Management API still serves every request; only requests 
 `Idempotency-Key` answer `503` with `IDEMPOTENCY_UNAVAILABLE`. The down script drops the table;
 downgrade Studio first.
 
+## Connector webhook subscriptions (158)
+
+Apply `158_connector_webhook_subscriptions.sql` before upgrading Workers and Studio that serve connector webhook
+triggers (bundle triggers of type `connector-webhook`), then run `VERIFY_SCHEMA.sql`. Fresh consolidated installations
+include it. It adds two tables: `connector_webhook_subscriptions`, one row for each subscription a Worker created at a
+provider, and `connector_webhook_events`, the events already admitted so a provider's retry does not run the Flow again.
+Both are deleted with their tenant or fleet. No existing data changes.
+
+Without the tables, a Worker skips connector webhook triggers and logs why; its other sources, including connector
+polling triggers, are unaffected, and Studio answers `503` when it lists webhook subscriptions. The down script drops
+both tables. Delete the provider subscriptions first (undeploy the triggers and let a Worker remove them), or they
+keep sending to a URL that no longer answers.
+
 ## Remaining Plan allowance (155)
 
 Apply `155_consumer_admission_allowance.sql`, then run `VERIFY_SCHEMA.sql`. Fresh consolidated installations include
