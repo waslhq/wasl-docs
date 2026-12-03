@@ -128,9 +128,27 @@ In [Canvas](/build/flow-canvas/connectors), choose the operation from the connec
 | `listDriveItems` | `drive`, `item` (`root` for the top folder), optional `select`, `top` | 200; `payload.items` |
 | `getDriveItem` | `drive`, `item` | 200; metadata, including `@microsoft.graph.downloadUrl` for a file |
 | `searchSites` | `search` | 200; `payload.value` |
+| `createSubscription` | `payload.changeType`, `payload.notificationUrl`, `payload.resource`, `payload.expirationDateTime`, optional `payload.clientState` | 201; the subscription |
+| `renewSubscription` | `subscriptionId`, `payload.expirationDateTime` | 200; the subscription |
+| `deleteSubscription` | `subscriptionId` | 204 |
 
 `select`, `filter` and `top` are sent as the OData options `$select`, `$filter` and `$top`. Path
 values such as a user principal name are encoded as one path segment.
+
+## Start a Flow on changes
+
+The webhook trigger `resourceChanged` starts a Worker Flow for each change notification Graph sends. Set `resource`
+(for example `users`, `groups` or `users/ada@contoso.com/messages`) and `changeType` (`created`, `updated` or
+`deleted`, comma-separated). When the trigger is deployed, the Worker creates a subscription; Graph first checks the
+Worker's URL, which answers its validation request. Each notification is checked against the subscription's client
+state and ID, and becomes one job whose input is the notification (the resource path and ID, not the changed object;
+read it with an operation such as `getUser`). A notification Graph sends again starts no second Flow.
+
+Subscriptions last two days and are renewed 12 hours before they expire; undeploying the trigger deletes the
+subscription. The app registration needs the read permission for the resource (for example `User.Read.All` for
+`users`). Resources whose maximum lifetime is shorter than two days, such as Teams chat messages, are not supported,
+nor are lifecycle notifications and notifications with resource data. The Worker needs a public `https` address (see
+[Declare a webhook trigger](/plugins/declarative#declare-a-webhook-trigger)).
 
 ## Errors and limits
 

@@ -48,6 +48,16 @@ Worker that owns the bundle's listeners, from the deployed revision; each record
 are on by default; set `WORKER_CONNECTOR_POLL_ENABLED=false` to stop them on a Worker. See
 [Declare a polling trigger](/plugins/declarative#declare-a-polling-trigger).
 
+Connector webhook triggers (Stripe `eventsReceived`, Microsoft Graph `resourceChanged`) run on every Worker with
+`WASL_WORKER_PUBLIC_URL` set: the Worker creates the subscription at the service, renews it and deletes it when the
+trigger is no longer deployed, checking which triggers are deployed in the database, so one Worker that has not
+reloaded yet cannot delete a subscription another just created. Services deliver to
+`POST /webhooks/connectors/{token}` on the Worker port; route that path from the public address. Stopping a Worker
+leaves subscriptions in place. They need database migration 158. Admitted event IDs are kept for
+`WORKER_CONNECTOR_WEBHOOK_DEDUP_DAYS` (default 7) and subscriptions are checked every
+`WORKER_CONNECTOR_WEBHOOK_RECONCILE_MS` (default 15000). See
+[Declare a webhook trigger](/plugins/declarative#declare-a-webhook-trigger).
+
 ## Retention and runtime counters
 
 `WORKER_DLQ_RETENTION_DAYS` defaults to **30** days and `WORKER_COMPLETED_RETENTION_DAYS` to **7** days;
