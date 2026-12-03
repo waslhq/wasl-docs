@@ -10,10 +10,47 @@ A Condition accepts one to eight ordered cases and a required default. Each cond
 to a Boolean. Branches see input and preceding state; branch-local outputs stay local unless the
 branch yields them. An unselected branch is skipped rather than executed for its side effects.
 
-For each requires an array and an explicit maximum of 1–100 items. A non-array or oversized input
-fails before the body starts; an empty array yields `[]`. Each iteration gets fresh local state.
-A failure stops subsequent items. Writes from completed iterations remain applied, so downstream
-writes need an idempotency strategy before you retry the whole API request or Worker job.
+### Loops
+
+For each requires an array and an explicit maximum of 1–10,000 items. A non-array or oversized input
+fails before the body starts (`CANVAS_COLLECTION_LIMIT` or `CANVAS_INVALID_COLLECTION`); an empty
+array yields `[]`. Items run one after another, and each iteration gets fresh local state.
+
+| Setting | What it does |
+|---|---|
+| **Items per batch** | 1–1,000. Above 1, `item` is a list of up to that many items, for APIs that accept records in bulk. The loop yields one result per batch. |
+| **If an item fails** | **Stop the loop** (default): the first failure stops the loop and the Flow. **Skip it and continue**: a failed item is recorded and the loop goes on. |
+| **Maximum failed items** | With **Skip it and continue**, how many items may fail. One more fails the loop with `CANVAS_ITEM_FAILURE_LIMIT`. |
+
+With **Skip it and continue**, the loop's output is an object instead of a list:
+
+```json
+{"results":[0,1,2,4],"succeeded":4,"failed":1,
+ "failures":[{"index":3,"stepId":"calc","code":"CANVAS_STEP_FAILED","reason":"EXPRESSION_ERROR"}]}
+```
+
+`results` holds the succeeded items' results in order. `failures` lists up to 100 failed items with
+their position, the step that failed and its code, never the item's data; `failed` is the exact count.
+
+**While / Until** repeats its body on a condition instead of a list, for example to read an API
+page by page. The condition is JavaScript and can use `previous` (the last pass's result, `null`
+before the first pass), `index` (passes so far), `input` and `state`. **While** checks it before
+each pass; **Until** checks it after each pass, so the body runs at least once. Set **Maximum
+iterations** (1–10,000): a loop whose condition still asks for another pass at that point fails
+with `CANVAS_LOOP_LIMIT` instead of stopping silently. The output is the list of pass results.
+
+```text
+Continue while: index === 0 || previous.next !== null
+Collect from each iteration: an object with this page's records and its `next` cursor
+```
+
+A failure stops later items unless the loop continues past failed items. Writes from completed
+iterations remain applied, so downstream writes need an idempotency strategy before you retry the
+whole API request or Worker job.
+
+Long loops share the Flow's execution timeout and one execution's step allowance (250,000 step and
+iteration attempts). Run history and traces keep every step of the first 100 iterations; after that
+they keep failures only, plus a summary of the loop (iterations and failed items).
 
 ## Parallel reads
 
