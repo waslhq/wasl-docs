@@ -113,6 +113,22 @@ In [Canvas](/build/flow-canvas/connectors), choose the operation from the connec
 Values of properties are strings, as HubSpot returns them. `idProperty` must be a unique property,
 such as `email` for contacts or a custom unique property.
 
+## Start a Flow for each changed record
+
+The connector offers two polling triggers. Each record created or changed since the last check starts a
+Worker Flow with the record as its input, oldest first, up to 200 records per check.
+
+| Trigger | Parameters | Records |
+| --- | --- | --- |
+| `contactsChanged` | none | Contacts, by `lastmodifieddate` |
+| `recordsChanged` | `objectType`: `companies`, `deals`, `tickets` or a custom object type such as `p_orders` | That object's records, by `hs_lastmodifieddate` |
+
+Attach one in a Worker bundle's Canvas with **Triggers → Connector trigger** (see
+[Declare a polling trigger](/plugins/declarative#attach-a-trigger-to-a-worker-flow)). HubSpot's search index
+can lag a few seconds behind a change, so a record changed just before a check may arrive on a later check,
+and a record whose change becomes searchable after a newer one was taken can be missed. The connection's
+token needs read scope for the object.
+
 ## Errors and limits
 
 - HubSpot errors come back to the Flow unchanged: `attributes.statusCode` is the HTTP status, and the

@@ -105,6 +105,19 @@ Field values are strings, as ServiceNow returns them. Reference fields come back
 `{link, value}` unless `sysparm_exclude_reference_link` is `true`, and as display values when
 `sysparm_display_value` is `true`.
 
+## Start a Flow for each changed record
+
+The connector offers the polling trigger `recordsChanged`. Each record of a table created or updated since the
+last check (by `sys_updated_on`) starts a Worker Flow with the record as its input, oldest first, up to 1,000
+records per check. Set `table` to the table name, such as `incident` or `sys_user`. Values come back as
+stored, not as display values.
+
+ServiceNow compares `sys_updated_on` in the integration user's time zone, so set that user's time zone to
+GMT (UTC); otherwise records are taken hours early or late. Attach the trigger in a Worker bundle's Canvas with
+**Triggers → Connector trigger** (see
+[Declare a polling trigger](/plugins/declarative#attach-a-trigger-to-a-worker-flow)). The user needs read
+access to the table.
+
 ## Errors and limits
 
 - ServiceNow errors come back to the Flow unchanged: `attributes.statusCode` is the HTTP status, and
