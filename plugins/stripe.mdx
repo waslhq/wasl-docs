@@ -1,0 +1,149 @@
+---
+title: "Stripe"
+description: "Create and read Stripe customers, payments, refunds, subscriptions and invoices from Flows and Canvas"
+icon: "stripe"
+---
+
+<Note>
+The `wasl-stripe` connector is a **Preview** [declarative connector](/plugins/declarative). It has been
+qualified against a Stripe-shaped mock service; qualification against a real Stripe test-mode account and
+its signed [Marketplace](/plugins/marketplace) package follow. Until the signed package is published, it
+cannot be installed from Marketplace. Qualify it against your own test-mode account and workload before
+using it with live keys.
+</Note>
+
+The connector calls the Stripe API with a restricted or secret key. It works with customers (list every
+page, read, create, update, delete, search), PaymentIntents (create, confirm, cancel), refunds, products
+and prices, subscriptions, invoices, Checkout Sessions, events and the account balance.
+
+## Prepare Stripe
+
+Use a test-mode (sandbox) account first; test-mode keys start with `rk_test_` or `sk_test_`.
+
+1. In the Stripe Dashboard, open **Developers → API keys** and create a **restricted key**.
+2. Give it only the permissions your Flows need, for example **Write** on Customers, PaymentIntents and
+   Refunds, or **Read** only for reporting. The connection test reads the balance, so it also needs
+   **Read** on Balance.
+3. Copy the key. Use a secret key (`sk_...`) only if a restricted key cannot do what you need.
+
+## Configure the connector
+
+Open the connector's configuration for the tenant and fleet that will run the Flow.
+
+| Field | Value |
+| --- | --- |
+| Secret or restricted key | The key; stored as a Secret |
+| API URL | `https://api.stripe.com` |
+| API version | Optional. A Stripe API version, sent as `Stripe-Version` on every call. Empty uses your account's default version |
+| Connected account | Optional. A Stripe Connect account ID (`acct_...`) to act for, sent as `Stripe-Account` |
+
+Grant the Secret to the connector before testing; see
+[Configuration and its cutover limits](/security/secrets). Run the connection test from the same
+fleet: it reads the balance, which changes nothing.
+
+Set **API version** so that a change to your account's default version in Stripe does not change what
+your Flows receive.
+
+## Call it from a Flow
+
+`adapters.invoke` returns an envelope with `attributes.statusCode` and the decoded `payload`. Send write
+fields in `payload` with Stripe's names; nested objects and lists, such as `metadata` and `items`, are
+sent the way Stripe expects them. Amounts are integers in the currency's smallest unit.
+
+```javascript
+const found = adapters.invoke('stripe', {
+  operation: 'searchCustomers', query: `email:'${input.email}'`
+});
+let customer = found.payload.items[0];
+if (!customer) {
+  customer = adapters.invoke('stripe', {
+    operation: 'createCustomer', idempotencyKey: `customer-${input.orderId}`,
+    payload: { email: input.email, name: input.name, metadata: { orderId: input.orderId } }
+  }).payload;
+}
+
+const intent = adapters.invoke('stripe', {
+  operation: 'createPaymentIntent', idempotencyKey: `order-${input.orderId}`,
+  payload: {
+    amount: input.totalCents, currency: 'usd', customer: customer.id,
+    automatic_payment_methods: { enabled: true }, metadata: { orderId: input.orderId }
+  }
+});
+if (intent.attributes.statusCode !== 200) {
+  response.status = 502;
+  response.json({ error: intent.payload.error.code, message: intent.payload.error.message });
+}
+```
+
+Pass `idempotencyKey` on every write you might repeat, such as one triggered by an order or a retried
+job. Stripe applies a request with a key once and returns the first result for a repeat within 24 hours.
+
+In [Canvas](/build/flow-canvas/connectors), choose the operation from the connector step's
+**Operation** list; its fields and help come from the connector definition.
+
+## Operations
+
+Every write also takes an optional `idempotencyKey`.
+
+| Operation | Inputs | Success |
+| --- | --- | --- |
+| `listCustomers` | optional `limit`, `email`, `createdGte`, `createdLte` | 200; `payload.items` with every customer |
+| `getCustomer` | `customerId`, optional `expand` | 200; the customer |
+| `createCustomer` | `payload` with `email`, `name`, `phone`, `description`, `address`, `metadata` | 200; the customer with its `id` |
+| `updateCustomer` | `customerId`, `payload` with the fields to change | 200; the customer |
+| `deleteCustomer` | `customerId` | 200; `payload.deleted` is `true` |
+| `searchCustomers` | `query` in Stripe's search syntax, optional `limit` | 200; `payload.items` with every match |
+| `listPaymentIntents` | optional `limit`, `customer`, `createdGte` | 200; `payload.items` |
+| `getPaymentIntent` | `paymentIntentId`, optional `expand` | 200; the PaymentIntent |
+| `createPaymentIntent` | `payload` with `amount`, `currency`, optional `customer`, `payment_method`, `confirm`, `automatic_payment_methods`, `metadata` | 200; the PaymentIntent |
+| `confirmPaymentIntent` | `paymentIntentId`, `payload` with `payment_method`, `return_url` | 200; the PaymentIntent |
+| `cancelPaymentIntent` | `paymentIntentId`, optional `payload.cancellation_reason` | 200; the PaymentIntent |
+| `createRefund` | `payload` with `payment_intent` or `charge`, optional `amount`, `reason`, `metadata` | 200; the refund |
+| `listProducts` | optional `limit`, `active` | 200; `payload.items` |
+| `listPrices` | optional `limit`, `product`, `active`, `type` | 200; `payload.items` |
+| `listSubscriptions` | optional `limit`, `customer`, `price`, `status` | 200; `payload.items` |
+| `getSubscription` | `subscriptionId`, optional `expand` | 200; the subscription |
+| `createSubscription` | `payload` with `customer`, `items`, optional `trial_period_days`, `payment_behavior`, `collection_method`, `days_until_due`, `metadata` | 200; the subscription |
+| `updateSubscription` | `subscriptionId`, `payload` with `items`, `cancel_at_period_end`, `proration_behavior`, `metadata` | 200; the subscription |
+| `cancelSubscription` | `subscriptionId`, optional `invoiceNow`, `prorate` | 200; the subscription, `status: canceled` |
+| `listInvoices` | optional `limit`, `customer`, `subscription`, `status` | 200; `payload.items` |
+| `getInvoice` | `invoiceId` | 200; the invoice |
+| `finalizeInvoice` | `invoiceId`, optional `payload.auto_advance` | 200; the invoice |
+| `createCheckoutSession` | `payload` with `mode`, `line_items`, `success_url`, `cancel_url`, optional `customer`, `client_reference_id`, `metadata` | 200; the session, with its `url` |
+| `listEvents` | optional `limit`, `type` (such as `invoice.paid` or `invoice.*`), `createdGte` | 200; `payload.items` |
+| `getEvent` | `eventId` | 200; the event |
+| `getBalance` | none | 200; the balance |
+
+`expand` takes one field to expand on a read, such as `latest_charge`. On a write, send
+`payload.expand` as a list.
+
+## Errors and limits
+
+- Stripe errors come back to the Flow unchanged: `attributes.statusCode` is the HTTP status, and
+  `payload.error` has `type`, `code`, `message` and, where Stripe sends them, `param` and `decline_code`.
+  Examples: 400 `parameter_missing`, 402 `card_error` for a declined card, 404 `resource_missing`, 401
+  for a wrong or rolled key, 403 when a restricted key lacks a permission, and 400 `idempotency_error`
+  when a key is reused with different fields. Check the status before using the result.
+- In `metadata`, an empty value removes that key from the object.
+- A list reads at most 50 pages and 16 MB; set `limit` to 100 to read up to 5,000 objects. A page that
+  fails after the first fails the call instead of returning a partial list. `listEvents` returns the last
+  30 days only, as Stripe keeps them.
+- Search results can lag behind recent writes by about a minute; do not use search to read back an
+  object you just created.
+- Reads are retried up to three times on `429` and 5xx, waiting for `Retry-After` when Stripe sends it
+  (up to 5 seconds) or a short backoff otherwise. Writes are never retried: a `429` on a write is
+  returned to the Flow, and a write whose response is lost has an unknown outcome. Repeat it with the
+  same `idempotencyKey`, which Stripe applies at most once.
+- The connector does not receive Stripe webhooks, and Wasl does not yet verify Stripe's webhook
+  signature (`Stripe-Signature`) itself. To act on Stripe events, poll `listEvents` with `type` and
+  `createdGte` from a scheduled Flow, or read an event you were told about with `getEvent`, which comes
+  from Stripe with your key rather than from the sender.
+- File uploads and operations not listed above are not available; use a
+  [declarative connector](/plugins/declarative) of your own for them.
+- The connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.
+
+## Rotate the key
+
+In the Stripe Dashboard, roll the key, then replace the key Secret. The next call uses the new key, with no
+restart. If you let the old key stay valid for a while when rolling it, replace the Secret within that
+time; otherwise calls fail with 401 until you do.

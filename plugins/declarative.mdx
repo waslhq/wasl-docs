@@ -99,6 +99,29 @@ does not validate requests at run time, and `header` values still need a templat
 `${params.X-Request-Id}` to be sent. When the body is the whole payload (`${input}`) and you declare
 `payload` fields, those fields make up the form; no separate whole-payload field is added.
 
+A header whose template resolves to nothing, such as an optional `Idempotency-Key` the caller did not
+send or an empty configuration field, is not sent.
+
+## Send a form-encoded body
+
+A structured body is sent as JSON. Set the operation's `Content-Type` header to
+`application/x-www-form-urlencoded` to send it form-encoded, with bracketed keys for nested objects and
+lists, as Stripe and similar APIs read them:
+
+```yaml
+  - name: createCustomer
+    method: POST
+    path: /v1/customers
+    headers:
+      Content-Type: application/x-www-form-urlencoded
+    body: "${input}"
+```
+
+A payload of `{email: 'ada@example.com', metadata: {order: '7'}, items: [{price: 'p'}]}` is sent as
+`email=ada%40example.com&metadata[order]=7&items[0][price]=p` (with the brackets percent-encoded). Null
+values are left out; an empty string is sent as an empty value. A form body must be an object, or the call
+fails with `DECLARATIVE_BODY_FORM`.
+
 ## Page through list results
 
 A REST `GET` operation can collect every page into one result: `{"items": [...], "pageCount": n}`.
@@ -114,7 +137,7 @@ A REST `GET` operation can collect every page into one result: `{"items": [...],
 
 | Type | Next page |
 | --- | --- |
-| `cursor` | Sends the body's `nextField` value as the `cursorParam` query parameter. |
+| `cursor` | Sends the body's `nextField` value as the `cursorParam` query parameter. With `cursorItemField`, sends that field of the page's last item instead, as Stripe's `starting_after` expects. With `moreField` (a boolean such as Stripe's `has_more`), stops when it is false. |
 | `offset` / `page` | Increments `offsetParam` or `pageParam` until a page has no items. |
 | `link-header` | Follows the `Link: <...>; rel="next"` header. |
 | `next-url` | Follows the URL in the body's `nextField`, such as Microsoft Graph `@odata.nextLink` or Salesforce `nextRecordsUrl` (items in `records`). |
