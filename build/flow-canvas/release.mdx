@@ -100,7 +100,7 @@ oversized, and rejected inputs. Mapping preview validates the supported mapping 
 calling a backend; it is not proof that the complete Flow will pass authentication or deployment.
 
 The whole plan allows at most 100 unique step/body/branch IDs, nesting depth 4, and a shared budget
-of 1000 step attempts per invocation. Runtime Flow timeouts still apply. A large loop with retries
+of 250,000 step attempts per invocation. Runtime Flow timeouts still apply. A large loop with retries
 can exhaust the budget even when each task is valid separately.
 
 For a Worker bundle, deploy the plan, then create a disabled [Worker schedule](/operations/worker-schedules)
@@ -112,6 +112,55 @@ Keep the test schedule disabled and account for jobs before undeploying the bund
 For an API bundle, attach the Flow to an API and test through the API Gateway with the intended credential and fleet.
 Confirm the revision, response, backend effect, and correlation ID. Follow [testing and debugging](/build/testing-debugging)
 for the distinction between Studio tests and deployed policy execution.
+
+## Find a deployed run
+
+The Flow's **Runs** tab lists its deployed runs on API Gateways and Workers, newest first: when each started, its
+status, run key, duration, trigger (API, Schedule, Queue, Webhook and others), revision and fleet. Studio test runs,
+simulations and Flows called from another Flow are not listed separately; a called Flow is part of its caller's run.
+
+- **Succeeded**: the Flow completed with a status below 400.
+- **Rejected**: a configured check or validation rejected the input, or the Flow answered with a 4xx status.
+- **Failed**: a step failed, the Flow answered with a 5xx status, or the run stopped (timeout, client gone, error).
+
+Filter by **Status**, or enter a **Run key** and choose **Find** to list the runs of one record. Select a run to see
+its trigger and Worker job attempt, response status, code, the step it failed at, the error and its correlation ID,
+and its recorded steps. For a step whose values were kept, choose it to see its input and output, as in the run panel.
+Use the correlation ID to open the run's trace under **Observability → Request traces**.
+
+### Run key
+
+The run key names a run by the record it handles, so you can find, for example, every run for order `SO-42`. In a
+Canvas Flow, select a trigger (for example the API trigger) and open **Run log** in its Properties, then enter an expression over the input
+in **Run key**, such as `input.orderId`. It is evaluated once, before the first step; a result that is not text or a
+number (or an expression that fails) leaves the run without a key and does not fail it. Keys are cut to 128
+characters. A JavaScript Flow calls [`flow.setRunKey(value)`](/reference/flow/metadata). Save and deploy the Flow for
+the key to apply to deployed runs.
+
+### Step inputs and outputs
+
+**Keep step inputs and outputs**, under **Run log** (Canvas) or `logging.runStepData` in the Flow definition, decides
+which runs keep the run input and output and each recorded step's input and output:
+
+| Setting | `runStepData` | Kept for |
+|---|---|---|
+| For failed and rejected runs (default) | `failed` | Runs that did not succeed |
+| For every run | `all` | All runs |
+| Never | `off` | No run; status, timing and steps are still recorded |
+
+Kept values are masked as traces are: an API or outbound call policy that masks telemetry hides them, and fields whose
+names suggest a credential (password, secret, token, authorization, cookie, API key, credential) always show as
+`[REDACTED]`. Captures are bounded (about 32 KB and 200 values per run; payloads over 16,384 characters are omitted),
+and inside a loop only the first 100 iterations record their steps in full. Values are shown to developers and
+administrators; viewers see each run's status and steps without them. Kept data contains your business records, so
+choose **For every run** only when you need it.
+
+### How long runs are kept
+
+Studio removes runs older than 30 days and keeps at most the newest 10,000 runs per Flow and fleet. An administrator
+changes these with `WASL_FLOW_RUN_RETENTION_DAYS` and `WASL_FLOW_RUN_MAX_PER_FLOW` on Studio. A runtime set to
+`WASL_FLOW_RUN_LOG=off` records no runs. Recording never delays a request: if a runtime cannot keep up (more than 5,000
+runs waiting), it skips runs and logs how many. The run log needs database migration 157.
 
 ## Retest a deployed correction
 
