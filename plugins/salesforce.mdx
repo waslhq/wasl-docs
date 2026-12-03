@@ -109,6 +109,17 @@ In [Canvas](/build/flow-canvas/connectors), choose the operation from the connec
 `sObject` is an API name such as `Account` or `Invoice__c`. Path values, including external IDs,
 are encoded as one path segment.
 
+## Start a Flow for each changed record
+
+The connector offers the polling trigger `recordsChanged`. Each record of an object created or changed since
+the last check (by `SystemModstamp`) starts a Worker Flow with the record as its input, oldest first, up to
+1,000 records per check. Set `object` to the object's API name, such as `Account` or `Order__c`, and `fields`
+to the fields to return besides `Id` and `SystemModstamp`, comma-separated, such as `Name, Industry`.
+
+Attach it in a Worker bundle's Canvas with **Triggers → Connector trigger** (see
+[Declare a polling trigger](/plugins/declarative#attach-a-trigger-to-a-worker-flow)). Each check is one SOQL
+query and counts toward the org's API limits. Deleted records are not returned.
+
 ## Errors and limits
 
 - Salesforce errors come back to the Flow unchanged: `attributes.statusCode` is the HTTP status and

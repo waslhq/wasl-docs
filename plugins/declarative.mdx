@@ -122,6 +122,66 @@ A payload of `{email: 'ada@example.com', metadata: {order: '7'}, items: [{price:
 values are left out; an empty string is sent as an empty value. A form body must be an object, or the call
 fails with `DECLARATIVE_BODY_FORM`.
 
+## Declare a polling trigger
+
+A connector can offer triggers that start a Worker Flow once for each record created or changed since the
+last check. A trigger names one of the connector's operations; the Worker calls it on an interval and keeps
+a checkpoint so each record version starts the Flow once.
+
+```yaml
+triggers:
+  - name: eventsCreated
+    mode: poll
+    description: Events created since the last poll
+    operation: listEvents
+    input:
+      limit: 100
+      createdGte: "${params.since}"
+      type: "${params.type}"
+    records: items
+    id: id
+    checkpoint:
+      strategy: timestamp
+      field: created
+      format: epoch-seconds
+    params:
+      - {name: type, type: string, required: false, description: "Only events of this type"}
+```
+
+- `input` is the operation's invoke options. `${params.*}` holds the values the Flow author sets for
+  `params`, plus `since`, the checkpoint. A top-level value that resolves to nothing is left out.
+- `records` is the path to the list of records in the operation's result, and `id` the field that
+  identifies a record.
+- `checkpoint.strategy: timestamp` asks for records changed at or after `since`, oldest first, and reads
+  each record's `field` as its change time. `format` says how `since` is written: `iso8601`,
+  `epoch-seconds`, `epoch-millis` or a date pattern in UTC. Records sharing the checkpoint's time are
+  neither lost nor repeated.
+- `checkpoint.strategy: id` asks for records after the last ID (`order: descending` if the operation lists
+  newest first). Its first check starts at the newest record.
+- `since` is reserved: do not declare a parameter with that name.
+
+At most 1,000 records are taken per check; the next check continues after them. A failed call keeps the
+checkpoint, and the next check repeats from it. A record can start its Flow more than once (for example after
+a Worker restart in the middle of a check), so make the Flow idempotent. Records whose change time is earlier
+than one already taken, because the service's index lags, are missed.
+
+### Attach a trigger to a Worker Flow
+
+1. Open a Worker bundle's Canvas Flow in an editable revision.
+2. Select **Triggers → Connector trigger**.
+3. Enter a name and choose the connector, the event and its parameters, the Worker fleet and how often to
+   check (15 to 3,600 seconds; default 60). For a timestamp trigger you can set **Start from** to an
+   instant such as `2026-12-01T00:00:00Z` to take earlier records once; otherwise the trigger starts with
+   changes after its first check.
+4. Select **Create trigger**. It is saved as `triggers/<name>.yaml` in the revision, apart from the Flow.
+5. Deploy the revision to the Worker fleet. Checking starts when the Worker loads the deployed revision
+   (with **Start when deployed** on) and stops when the revision is undeployed.
+
+Each record starts one Worker job whose input is the record as the operation returned it. The connector uses
+the fleet's connector configuration and Secrets at each check, so a rotated Secret applies from the next
+check. Changing a trigger's connector, event or parameters starts a new checkpoint from the time of that
+change. Connector triggers run only where `WORKER_CONNECTOR_POLL_ENABLED` is `true` (the default).
+
 ## Page through list results
 
 A REST `GET` operation can collect every page into one result: `{"items": [...], "pageCount": n}`.

@@ -117,6 +117,15 @@ Every write also takes an optional `idempotencyKey`.
 `expand` takes one field to expand on a read, such as `latest_charge`. On a write, send
 `payload.expand` as a list.
 
+## Start a Flow for each new event
+
+The connector offers the polling trigger `eventsCreated`: each Stripe event created since the last check
+starts a Worker Flow with the event as its input, oldest first. Set the optional `type` parameter to an event
+type such as `invoice.paid` or a wildcard such as `invoice.*`; leave it empty for every event. Attach it in a
+Worker bundle's Canvas with **Triggers → Connector trigger** (see
+[Declare a polling trigger](/plugins/declarative#attach-a-trigger-to-a-worker-flow)). A trigger can start
+from an earlier time with **Start from**, but Stripe returns only the last 30 days of events.
+
 ## Errors and limits
 
 - Stripe errors come back to the Flow unchanged: `attributes.statusCode` is the HTTP status, and
@@ -135,9 +144,9 @@ Every write also takes an optional `idempotencyKey`.
   returned to the Flow, and a write whose response is lost has an unknown outcome. Repeat it with the
   same `idempotencyKey`, which Stripe applies at most once.
 - The connector does not receive Stripe webhooks, and Wasl does not yet verify Stripe's webhook
-  signature (`Stripe-Signature`) itself. To act on Stripe events, poll `listEvents` with `type` and
-  `createdGte` from a scheduled Flow, or read an event you were told about with `getEvent`, which comes
-  from Stripe with your key rather than from the sender.
+  signature (`Stripe-Signature`) itself. To act on Stripe events, attach the `eventsCreated` trigger
+  (below) to a Worker Flow, or read an event you were told about with `getEvent`, which comes from
+  Stripe with your key rather than from the sender.
 - File uploads and operations not listed above are not available; use a
   [declarative connector](/plugins/declarative) of your own for them.
 - The connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.
