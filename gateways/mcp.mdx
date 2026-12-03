@@ -32,6 +32,26 @@ form closed when the request finishes. Opening this form does not expose any API
 Served tools are live projections. There is no separate MCP deploy: expose a deployed API on a
 server and the tool appears; undeploy the API and it disappears.
 
+### Tool arguments and errors
+
+A tool's arguments come from, in order:
+
+1. the operation's `mcpTool.inputSchema`, when the API defines one;
+2. the input contract of the Flow the API runs, for a `POST`, `PUT` or `PATCH` operation whose routes all reach that
+   Flow. Path parameters are added as required strings, and the gateway checks arguments against the schema before
+   calling the API;
+3. otherwise, the path parameters, with any other field accepted.
+
+When the API answers with an error status, the tool result is an error (`isError: true`) that names the status and the
+API's public error code, the same `detailsCode` any client of the API receives, for example
+`Tool error: the API answered HTTP 502 (AI_POLICY_BLOCKED)`. `_meta` carries `wasl/apiStatus`, `wasl/apiCode` (when the
+API sent one), `wasl/retryAfterSeconds` (when the API sent `Retry-After` in seconds) and `wasl/correlationId`. The API's
+message and body are never passed on. A call with an `Idempotency-Key` that fails this way answers
+`idempotency_result_unknown` instead, because the API may have written before it failed.
+
+To publish a Canvas or JavaScript Flow as a tool, see
+[Publish a Flow as an MCP tool](/build/flow-canvas/release#publish-a-flow-as-an-mcp-tool).
+
 ## Stateless served protocol
 
 Revision `2026-07-28` uses stateless Streamable HTTP. Served requests do not run an `initialize`

@@ -1,6 +1,6 @@
 ---
 title: "Test and release a Canvas Flow"
-description: "Test, inspect and release a Canvas Flow, then retest a deployed correction."
+description: "Test, inspect and release a Canvas Flow, publish it as an MCP tool, then retest a deployed correction."
 icon: "rocket"
 ---
 
@@ -161,6 +161,24 @@ Studio removes runs older than 30 days and keeps at most the newest 10,000 runs 
 changes these with `WASL_FLOW_RUN_RETENTION_DAYS` and `WASL_FLOW_RUN_MAX_PER_FLOW` on Studio. A runtime set to
 `WASL_FLOW_RUN_LOG=off` records no runs. Recording never delays a request: if a runtime cannot keep up (more than 5,000
 runs waiting), it skips runs and logs how many. The run log needs database migration 157.
+
+## Publish a Flow as an MCP tool
+
+An agent can call a deployed Flow as a governed [MCP tool](/gateways/mcp) through the API that runs it:
+
+1. Give the Flow an input contract (**Settings → Input and output**). Its fields, required fields and descriptions
+   become the tool's arguments, so the agent sees what to send and the MCP Gateway refuses anything else before the
+   Flow runs.
+2. Deploy the bundle.
+3. In the Flow's **Settings → Used by**, choose **Expose as MCP tool** next to the API. Studio opens a new MCP tool
+   server with that API selected; add other APIs if you want, then **Create server**. An API that accepts every
+   method is offered as `POST`.
+4. Grant the server in an MCP Product's Plan, as for any other tool server.
+
+The tool runs the deployed API: its policies, the Flow's error handling, AI steps and run log all apply, and the
+agent's Plan scope and caps are checked first. When the Flow fails without a recovery, the agent receives the HTTP
+status and the Flow's error code, such as `AI_LIMIT_EXCEEDED` or a check's business code, never the message or body.
+A recovered step (fallback or error handler) returns its result as a normal tool result.
 
 ## Retest a deployed correction
 
