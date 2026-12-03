@@ -1,0 +1,140 @@
+---
+title: "Slack"
+description: "Post, update and react to messages and read channels, threads and users from Flows and Canvas"
+icon: "slack"
+---
+
+<Note>
+The `wasl-slack` connector is a **Preview** [declarative connector](/plugins/declarative). It has been
+qualified against a Slack-shaped mock service; qualification against a real Slack workspace and its
+signed [Marketplace](/plugins/marketplace) package follow. Until the signed package is published, it
+cannot be installed from Marketplace. Qualify it against your own workspace and workload before
+production use.
+</Note>
+
+The connector calls the Slack Web API as a Slack app, with the app's bot token. It posts, updates,
+deletes and schedules messages, replies in threads, adds reactions and opens direct messages, and it
+reads channels, channel history, threads, channel members and users. List operations follow every
+`next_cursor` page.
+
+## Prepare the Slack app
+
+Use a test workspace or a developer sandbox with synthetic data first.
+
+1. Create a Slack app for the workspace at [api.slack.com/apps](https://api.slack.com/apps).
+2. Under **OAuth & Permissions**, add **Bot Token Scopes** for only what your integrations need:
+
+   | Operations | Bot token scopes |
+   | --- | --- |
+   | `postMessage`, `updateMessage`, `deleteMessage`, `scheduleMessage` | `chat:write` (add `chat:write.public` to post in public channels the app has not joined) |
+   | `addReaction` | `reactions:write` |
+   | `openDirectMessage` | `im:write` (`mpim:write` for group DMs) |
+   | `listChannels`, `listChannelMembers` | `channels:read`; `groups:read`, `im:read`, `mpim:read` for private channels and DMs |
+   | `channelHistory`, `threadReplies` | `channels:history`; `groups:history`, `im:history`, `mpim:history` for private channels and DMs |
+   | `listUsers`, `getUser` | `users:read` |
+   | `lookupUserByEmail` | `users:read` and `users:read.email` |
+   | Connection test (`auth.test`) | none |
+
+3. Install the app to the workspace and copy the **Bot User OAuth Token** (`xoxb-...`).
+4. Invite the app to each private channel it must read or post in (`/invite @your-app`). Reading a
+   channel the app is not in returns `not_in_channel`.
+
+## Configure the connector
+
+Open the connector's configuration for the tenant and fleet that will run the Flow.
+
+| Field | Value |
+| --- | --- |
+| Bot token | The Bot User OAuth Token; stored as a Secret |
+| Web API URL | `https://slack.com/api`, or `https://slack-gov.com/api` for GovSlack |
+
+Grant the Secret to the connector before testing; see
+[Configuration and its cutover limits](/security/secrets). Run the connection test from the same
+fleet: it calls `auth.test`, which creates no data. If Slack refuses the token, the test fails and
+names Slack's error, for example `invalid_auth` or `token_revoked`; the result never contains the token.
+
+## Check `payload.ok` in every Flow
+
+Slack answers most failures with HTTP 200 and `{"ok": false, "error": "<code>"}`. So
+`attributes.statusCode` is 200 for a message posted to a channel that does not exist; check
+`payload.ok` before using the result.
+
+```javascript
+const posted = adapters.invoke('slack', {
+  operation: 'postMessage',
+  payload: {
+    channel: 'C0123456789',
+    text: 'Order 1042 shipped',
+    blocks: [{ type: 'section', text: { type: 'mrkdwn', text: '*Order 1042* shipped :package:' } }]
+  }
+});
+if (!posted.payload.ok) {
+  response.status = 502;
+  response.json({ error: posted.payload.error });   // for example channel_not_found
+} else {
+  adapters.invoke('slack', {
+    operation: 'postMessage',
+    payload: { channel: 'C0123456789', thread_ts: posted.payload.ts, text: 'Tracking: 1Z999' }
+  });
+  response.json({ ts: posted.payload.ts });
+}
+```
+
+A list operation returns every item in `payload.items`, with `payload.pageCount` the pages read:
+
+```javascript
+const channels = adapters.invoke('slack', {
+  operation: 'listChannels', types: 'public_channel,private_channel', exclude_archived: true, limit: 200
+});
+// channels.payload.items: every channel the app can see
+```
+
+In [Canvas](/build/flow-canvas/connectors), choose the operation from the connector step's
+**Operation** list; its fields and help come from the connector definition.
+
+## Operations
+
+| Operation | Inputs | Success |
+| --- | --- | --- |
+| `postMessage` | `payload.channel`, `payload.text` and/or `payload.blocks`, optional `payload.thread_ts` | `payload.ts` of the new message |
+| `updateMessage` | `payload.channel`, `payload.ts`, `payload.text` and/or `payload.blocks` | the updated text |
+| `deleteMessage` | `payload.channel`, `payload.ts` | `payload.ok` |
+| `scheduleMessage` | `payload.channel`, `payload.post_at` (Unix seconds, a number), `payload.text` and/or `payload.blocks` | `payload.scheduled_message_id` |
+| `addReaction` | `payload.channel`, `payload.timestamp` (the message `ts`), `payload.name` (emoji without colons) | `payload.ok` |
+| `openDirectMessage` | `payload.users` (comma-separated user IDs) | `payload.channel.id` to post to |
+| `listChannels` | optional `types`, `exclude_archived`, `limit` | `payload.items` with every channel |
+| `channelHistory` | `channel`, optional `oldest`, `latest`, `limit` | `payload.items`, newest first |
+| `threadReplies` | `channel`, `ts` (the thread's parent) | `payload.items`, the parent first |
+| `listChannelMembers` | `channel`, optional `limit` | `payload.items` of user IDs |
+| `listUsers` | optional `limit` | `payload.items` with every user |
+| `getUser` | `user` | `payload.user` |
+| `lookupUserByEmail` | `email` | `payload.user`; `users_not_found` if no match |
+
+Write inputs go in `payload` and are sent as the JSON body. Use channel and user IDs, not names.
+
+## Errors and limits
+
+- A Slack error such as `channel_not_found`, `not_in_channel`, `already_reacted`, `message_not_found`
+  or `time_in_past` comes back with `payload.ok` false and the code in `payload.error`. A list whose
+  first page fails returns that answer, with no `items`. A list whose later page fails, for example
+  with `invalid_cursor`, fails the call instead of returning a partial list.
+- A list reads at most 50 pages and 16 MB. Raise `limit` (Slack recommends 200) to read more per page.
+- Slack rate limits per method and workspace, and `chat.postMessage` allows about one message per
+  second per channel. Reads are retried up to three times on `429` and 5xx, waiting for `Retry-After`
+  up to 5 seconds per attempt; Slack often asks for longer, so a busy read can still return
+  `attributes.statusCode` 429. Writes are never retried: a `429` on `postMessage` is returned to the
+  Flow, and a write whose response is lost has an unknown outcome; check the channel before posting
+  again.
+- An invalid or revoked token returns `invalid_auth` or `token_revoked`; a missing scope returns
+  `missing_scope` with the scope in `payload.needed`.
+- The connector only calls Slack; it does not upload files or use user tokens. Wasl cannot yet receive
+  Slack events: Socket Mode is not supported, and
+  [signed webhook intake](/gateways/worker/operations#signed-webhook-intake-preview) does not accept
+  Slack's own request signatures.
+- The connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.
+
+## Rotate the token
+
+Reinstalling the app or rotating its token in Slack ends the old token. Replace the bot token Secret
+in the connector configuration; the next call uses the new token, with no restart. Run the connection
+test to confirm.
