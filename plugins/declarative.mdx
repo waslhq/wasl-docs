@@ -95,7 +95,8 @@ fields replace inferred ones with the same name and location and are listed firs
 `in` is `path`, `query`, `header` or `payload`; `type` is `string`, `integer`, `number`, `boolean`,
 `object` or `array`. Names must be unique within the operation. `params` describes the form only: it
 does not validate requests at run time, and `header` values still need a template such as
-`${params.X-Request-Id}` to be sent.
+`${params.X-Request-Id}` to be sent. When the body is the whole payload (`${input}`) and you declare
+`payload` fields, those fields make up the form; no separate whole-payload field is added.
 
 ## Page through list results
 
@@ -131,7 +132,7 @@ call instead of returning a partial list.
 | `bearer` | `token` |
 | `apikey` | `in` (`header` or `query`), `name`, `value` |
 | `basic` | `username`, `password` |
-| `oauth2-client-credentials` | `tokenUrl`, `clientId`, `clientSecret`, optional `scope` |
+| `oauth2-client-credentials` | `tokenUrl`, `clientId`, `clientSecret` or `privateKey` (with optional `certificate`), optional `scope` |
 | `oauth2-jwt-bearer` | `tokenUrl`, `issuer`, `privateKey`; optional `subject`, `audience`, `scope`, `scopeIn`, `keyId`, `lifetimeSeconds` |
 
 `oauth2-jwt-bearer` signs a short-lived RS256 assertion with your private key and exchanges it for an
@@ -141,8 +142,15 @@ Save the key as a Secret in unencrypted PKCS#8 form (`-----BEGIN PRIVATE KEY----
 lasts `lifetimeSeconds` (default 180, at most 3600), and `scope` goes in the assertion unless `scopeIn` is
 `form`.
 
+`oauth2-client-credentials` can authenticate the client with a certificate instead of a secret: when
+`privateKey` is set, Wasl signs a short-lived client assertion (`private_key_jwt`) with `iss` and `sub` set
+to `clientId` and `aud` to `tokenUrl` (or `audience`), and sends no secret. Add the public `certificate` PEM
+when the provider identifies the key by its thumbprint, as Microsoft Entra ID does. When `privateKey` is
+empty, the secret is sent, so one connection can offer both and you configure either.
+
 | Provider | Settings |
 | --- | --- |
+| Microsoft Entra ID (client credentials) | `tokenUrl` `https://login.microsoftonline.com/<tenant-id>/oauth2/v2.0/token`, `clientId` the application ID, `scope` `https://graph.microsoft.com/.default`, and `privateKey` plus `certificate`, or `clientSecret`. |
 | Salesforce | `tokenUrl` `https://login.salesforce.com/services/oauth2/token`, `issuer` the connected app's consumer key, `subject` the integration user's username, `audience` `https://login.salesforce.com` (use `test.salesforce.com` for sandboxes). Set `baseUrl` to your My Domain URL. |
 | Google service account | `tokenUrl` `https://oauth2.googleapis.com/token`, `issuer` the key file's `client_email`, `privateKey` its `private_key`, `scope` the API scopes; `subject` only for domain-wide delegation. |
 
@@ -176,7 +184,8 @@ deduplication contract. Worker retry and replay follow the
 ## Verify and operate
 
 1. Validate the definition and manifest, then install a signed test package in the intended tenant.
-2. Save the fleet configuration and run the read-only health test. `healthPath` must accept the
+2. Save the fleet configuration and run the read-only health test. A connection whose sign-in you did
+   not configure is listed as not configured and does not fail the test. `healthPath` must accept the
    configured auth and must not create or consume business data.
 3. Invoke a known existing synthetic order and assert status plus stable payload fields.
 4. Test a missing order, denied credential, and timeout against the disposable service.
