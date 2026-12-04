@@ -60,6 +60,9 @@ running cases needs permission to edit the bundle (Viewers see them). Studio rem
 values from a stored case and masks credential-looking fields in its input and mocked results. Test cases are Studio
 data: they do not travel with a bundle export or deployment. They require migration 161.
 
+Studio runs and checks cases on the server, so the panel and CI give the same verdict. To run them in a pipeline, see
+[Run a Canvas Flow's stored test cases](/operations/ci-cd#run-a-canvas-flows-stored-test-cases).
+
 When a run fails, **Logs and calls** starts with an explanation naming the failed step. For a named HTTP
 target, it can show the recorded upstream status beside the Flow response status. An ordinary
 call does not imply a retry. A contract validation failure opens the Flow's inputs and outputs in **Variables**.
@@ -187,6 +190,16 @@ names suggest a credential (password, secret, token, authorization, cookie, API 
 and inside a loop only the first 100 iterations record their steps in full. Values are shown to developers and
 administrators; viewers see each run's status and steps without them. Kept data contains your business records, so
 choose **For every run** only when you need it.
+
+### Failure alerts
+
+Under **Run log**, **Alert after failed runs in a row** (2–100) and **Alert when this % of runs fail in 15 minutes**
+turn on an alert for the Flow; leave both empty for none. Studio checks deployed runs every minute, separately on each
+fleet, using the setting of the revision that fleet ran. Rejected runs (business rejections) never count, and the
+rate needs at least 10 runs in the window. An alert appears in **Analytics → Alerts** with the bundle, Flow and fleet,
+goes to the tenant's notification channels once, and resolves when neither condition holds. In a Flow definition the
+setting is `alerts`: `consecutiveFailures`, `failureRatePercent`, and optionally `windowMinutes` (5–1440) and `minRuns`.
+Save and deploy the Flow for the alert to apply.
 
 ### How long runs are kept
 

@@ -4,6 +4,37 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Runtimes keep their own routes while Studio is unreachable — December 4, 2026
+
+- Each runtime now saves its last desired state to its own file, `desired-state-<runtime-type>.json` beside its
+  credential, and reads only a file it wrote. Earlier, runtimes on one host shared `data/runtime/desired-state.json`,
+  so during a Studio outage an API Gateway could serve a Worker's state and answer `404` for its own APIs. If you set
+  `WASL_RUNTIME_DESIRED_STATE_CACHE`, set it per process, not once in a shared `.env`.
+- A plugin installed through Studio on a shared filesystem is no longer pulled again by each runtime: identical bytes
+  count as installed. Earlier, every reconcile logged "Pull ownership check failed" for each such plugin.
+- Plugin removal is no longer blocked by other files under `data/tenants/` (such as the AI Gateway's
+  `.ai-audit-replay.lock`); earlier, a withdrawn plugin was never removed on hosts that ran an AI Gateway.
+- The order webhook template retries its customer lookup and the ticket triage template retries its AI step, up to
+  three attempts, so a brief upstream failure no longer fails the run.
+
+## Canvas templates, failure alerts, webhook presets and CI test cases — December 4, 2026
+
+- **Create Flow → Canvas** offers **Start from** with a working template for CRM sync, an order webhook, ticket triage,
+  a batch file import and employee onboarding. See [Start from a template](/build/flow-canvas#start-from-a-template).
+- **Run log** can raise an alert when a deployed Flow fails several runs in a row or a share of its runs in 15 minutes,
+  per fleet, in **Analytics → Alerts** and its notification channels. See [Failure alerts](/build/flow-canvas/release#failure-alerts).
+- The HMAC policy verifies **Stripe, GitHub, Slack and Shopify** webhook signatures with a preset, including delivery
+  age. See [`security.hmac`](/policies/catalog#securityhmac).
+- A connector write can retry when the connector deduplicates by a key you supply (**Connector deduplicates writes by
+  a key**). See [Retry and recover technical errors](/build/flow-canvas/control#retry-and-recover-technical-errors).
+- Studio checks stored test cases on the server, and `flow-test.mjs --stored` runs them in CI with an automation
+  token. See [Run a Canvas Flow's stored test cases](/operations/ci-cd#run-a-canvas-flows-stored-test-cases).
+- The mapping preview uses each step output the last test run captured.
+- The AWS messaging connector bundles the SQS protocol it needs; earlier packages failed every SQS call with
+  `NoClassDefFoundError`. Reinstall the plugin.
+- **Test connection** resolves Values and Secrets on the fleet you test; earlier, a Secret bound only to that fleet
+  could answer `not_found`.
+
 ## Canvas Flows keep test cases — December 4, 2026
 
 - **Test ▾ → Test cases** stores tests of a Canvas Flow: an input and fleet, HTTP, connector, AI or called-Flow steps

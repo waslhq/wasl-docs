@@ -1,6 +1,6 @@
 ---
 title: "security.hmac policy"
-description: "Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity."
+description: "Use a granted typed Secret for bounded HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity."
 icon: "hashtag"
 ---
 
@@ -12,16 +12,17 @@ Use a Draft bundle revision, an API operation that invokes its Flow, and authori
 
 ## Behavior and failure boundaries
 
-Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+Use a granted typed Secret for bounded HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity.
 
 - **Normal:** Generate or verify HS256 over a bounded authored string.
+- **Webhook preset:** `preset` (`stripe`, `github`, `slack`, `shopify`) verifies the provider's signature header over the request body as received; the key Secret holds the provider's signing secret as text. Stripe and Slack deliveries older than `toleranceSeconds` (default 300) are rejected. Failures answer 401 `SIGNATURE_INVALID`. Example: `{"type":"security.hmac","preset":"stripe","key":{"secret":"stripe.webhook"}}`.
 - **Negative:** Use a different expected signature, weak key, or revoked grant.
 - **Evidence and limits:** Verify constant-time comparison and 401 mismatch versus 503 denied material.
 - **Minimal example:** `{"type":"security.hmac","inputVariable":"token","outputVariable":"cryptoResult","algorithm":"HS256","key":{"secret":"partner.signing"}}`
 
 ## Configuration
 
-Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+Use a granted typed Secret for bounded HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity.
 
 **Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
 
@@ -37,6 +38,8 @@ Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Po
 | `outputVariable` | `string` | `cryptoResult` | Optional or defaulted. |
 | `algorithm` | `string` | `HS256` | Optional or defaulted. Choices: HS256. |
 | `key` | `object` | Not set | Form required. Exactly &#123;"secret":"name"&#125;. HS256: base64 key of at least 32 bytes. RS256: PKCS8 private key for signing, X509 public key for verification. Grant the exact policy-key consumer in Configuration; no inline keys. |
+| `preset` | `string` | Not set | Optional or defaulted. Verifies the provider's signature header over the request body as received, at proxy.request. The key Secret holds the provider's signing secret as text. Stripe and Slack deliveries older than the tolerance are rejected. Choices: , stripe, github, slack, shopify. |
+| `toleranceSeconds` | `integer` | `300` | Optional or defaulted. Stripe and Slack presets only: 1–3600. |
 | `mode` | `string` | `generate` | Optional or defaulted. Choices: generate, verify. |
 | `expectedVariable` | `string` | `signature` | Optional or defaulted. Verification compares the base64url HMAC in constant time. |
 

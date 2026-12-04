@@ -3542,7 +3542,7 @@
     },
     "security.hmac": {
       "name": "HMAC",
-      "description": "Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.",
+      "description": "Use a granted typed Secret for bounded HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity.",
       "icon": "shield",
       "category": "Security",
       "fields": [
@@ -3580,6 +3580,43 @@
           "configType": "object",
           "required": true,
           "help": "Exactly {\"secret\":\"name\"}. HS256: base64 key of at least 32 bytes. RS256: PKCS8 private key for signing, X509 public key for verification. Grant the exact policy-key consumer in Configuration; no inline keys."
+        },
+        {
+          "name": "preset",
+          "label": "Webhook preset",
+          "type": "select",
+          "configType": "string",
+          "options": [
+            {
+              "value": "",
+              "label": "None (verify a variable)"
+            },
+            {
+              "value": "stripe",
+              "label": "Stripe"
+            },
+            {
+              "value": "github",
+              "label": "GitHub"
+            },
+            {
+              "value": "slack",
+              "label": "Slack"
+            },
+            {
+              "value": "shopify",
+              "label": "Shopify"
+            }
+          ],
+          "help": "Verifies the provider's signature header over the request body as received, at proxy.request. The key Secret holds the provider's signing secret as text. Stripe and Slack deliveries older than the tolerance are rejected."
+        },
+        {
+          "name": "toleranceSeconds",
+          "label": "Timestamp tolerance (seconds)",
+          "type": "number",
+          "configType": "integer",
+          "default": 300,
+          "help": "Stripe and Slack presets only: 1–3600."
         },
         {
           "name": "mode",
