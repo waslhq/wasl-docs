@@ -6,7 +6,7 @@ icon: "rocket"
 
 ## Test, inspect, and release
 
-**Test ▾** beside **Save flow** opens the Test drawer. **Studio test** uses the same run panel as a
+**Test ▾** beside **Save flow** opens the Test drawer: **Test cases** (stored cases, below) or **Studio test**. **Studio test** uses the same run panel as a
 JavaScript Flow. The panel has the same Body, Headers, Query, Path, Expect and Mock calls tabs, saved requests,
 fleet choice, and the same result view: the response with **Logs and calls** under it, and Trace. See
 [Test and debug](/build/testing-debugging). A direct run uses the selected fleet's configuration
@@ -34,6 +34,31 @@ dependencies, then choose **Submit job** in **Operator test · saved revision** 
 finishes, Studio draws its recorded run on the canvas, as **Runs** does; step inputs and outputs are
 there only when the run kept them (failed runs by default, every run with Run log **All**). This pins the saved revision and does not prove deployment. **Deployed request · App API key** instead uses the fleet's public Worker endpoint and current bundle deployment with an existing scoped App key. Follow its status,
 **Open trace**, and **Review recovery in Worker**. See [Worker testing and recovery](/build/testing-debugging/flows#test-a-worker-flow).
+
+### Test cases
+
+A test case is a stored test of one Flow: an input, the calling steps it replaces, and what the run should do.
+Choose **Test ▾ → Test cases**, then **New test case**. A new case starts from the Studio test's current input and
+fleet. Each case has:
+
+- **Input**: the Flow input as JSON, and the fleet whose configuration the run uses.
+- **Mocked steps**: an HTTP, connector, AI or called-Flow step that **Returns** a fixed result (JSON) or **Fails**.
+  A failing HTTP or AI step can carry a status from 400 to 599, which its error handling sees. A mocked step does not call out; the Flow's other steps, its
+  mappings and conditions run as usual. Properties and the run mark the step **Mocked**.
+- **The run**: how it ends (succeeded, rejected or failed, as in [Runs](#find-a-deployed-run)), the response status,
+  and response checks on a field path such as `order.items[0].sku`: equals, contains, exists or absent.
+- **Steps**: the status a step should end with (passed, failed, rejected, skipped or did not run) and checks on its
+  output.
+
+**Run** runs one case and **Run all** runs every case in turn, each as a Studio test on the saved revision. A case
+shows **Passed** or **Failed n of m**, and each failed check names what the run did instead. Select a case to draw
+its run on the canvas. Steps that are not mocked call their real targets with the fleet's configuration, so mock
+every step that writes to another system.
+
+Cases belong to the Flow, not a revision, so they follow it to new revisions; a Flow keeps up to 50. Editing and
+running cases needs permission to edit the bundle (Viewers see them). Studio removes credential headers and query
+values from a stored case and masks credential-looking fields in its input and mocked results. Test cases are Studio
+data: they do not travel with a bundle export or deployment. They require migration 161.
 
 When a run fails, **Logs and calls** starts with an explanation naming the failed step. For a named HTTP
 target, it can show the recorded upstream status beside the Flow response status. An ordinary
