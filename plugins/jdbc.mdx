@@ -265,6 +265,7 @@ in [traces](/operations/traces); do not return a raw database exception to the c
 | Pool wait timeout | Concurrent calls, pool maximum, borrow timeout, and database connection limits across replicas. |
 | Flow call waits indefinitely while the database is unresponsive | Add `loginTimeout` and `connectTimeout` (seconds) to the PostgreSQL `jdbcUrl`; with the signed 0.1.0 release and the 0.1.2-rc.1 candidate, `connectTimeoutMs` alone does not bound the login handshake. The 0.1.2-rc.2 candidate bounds it with `connectTimeoutMs`. |
 | Circuit open | Database health and recent query/update failures; allow recovery before repeating calls. |
+| A PostgreSQL error names the constraint but not the rejected values | Wasl runtimes leave PostgreSQL's detail lines (the rejected row, a failed batch's parameters) out of error messages, so those values do not reach Flow errors, traces or logs. Read them in the database's own server log. Adding `logServerErrorDetail=true` to the `jdbcUrl` brings them back for that connection only; do this only if the Flow's errors and logs may hold that data. |
 | Empty or unexpected rows | Selected database/schema, filter values, row changes from previous tests, and deployment revision. |
 
 When a trace contains only the API request and response, inspect execution mode before changing
