@@ -66,9 +66,47 @@ response.json({stored: stored.payload.stored, order: loaded.payload});
 | --- | --- | --- |
 | `put` / `upload` | `bucket` or configured default, `key`, `payload` | `stored`, `bytes`, `bucket`, `key` |
 | `get` / `download` | `bucket`, `key` | Object body; JSON is decoded into `payload` |
-| `list` | `bucket`, optional `prefix` | `keys`, `count` |
+| `list` | `bucket`, optional `prefix`, `maxKeys` (1–10,000, default 1,000), `startAfter` | `keys`, `objects` (`key`, `size`, `lastModified`, `etag`), `count`, `truncated`, `nextStartAfter` when truncated |
 | `delete` / `remove` | `bucket`, `key` | `deleted` |
 | `presign` | `bucket`, `key`, `expiresInSeconds` | Download URL result |
+
+To read the next page of a long listing, pass the previous answer's `nextStartAfter` as `startAfter`.
+
+## Start a Worker Flow for each new file
+
+Connector version 0.2.0 has the `objectCreated` trigger: a Worker checks a prefix on an interval and starts one
+job per file added or replaced there, oldest first.
+
+1. Open a Worker bundle's Canvas Flow in an editable revision and select **Triggers → Connector trigger**.
+2. Choose **WASL Object Storage Adapter** and the event **objectCreated**. Set **prefix** (for example
+   `incoming/`), and **bucket** and **connection** when they are not the connection's defaults.
+3. Choose the Worker fleet and how often to check, create the trigger and deploy the revision to that fleet.
+
+Each job's input is the file, not its contents:
+
+```json
+{"bucket": "drop", "key": "incoming/orders-0412.csv", "size": 48213,
+ "lastModified": "2026-12-04T10:15:02Z", "etag": "9b2c…", "connection": "files"}
+```
+
+Read it in the Flow with `get`, then move or delete it when you are done:
+
+```javascript
+const file = adapters.invoke('wasl-object-storage', {
+  connection: input.connection, operation: 'get', bucket: input.bucket, key: input.key
+});
+const rows = flow.utils.csv.parse(file.payload);
+```
+
+- The first check starts at that time: files already under the prefix are not taken, unless you set
+  **Start from** to an earlier instant.
+- A replaced file has a new modification time and starts another job. A file can start its Flow more than once
+  (for example after a Worker restart in the middle of a check), so make the Flow idempotent.
+- At most 1,000 files are taken per check; the next check continues after them.
+- Each check lists everything under the prefix and fails when there are more than 100,000 objects there. Move
+  processed files to another prefix (for example `processed/`) and keep the watched prefix small.
+- Keys ending in `/` (folder markers) are not files. With the filesystem provider, write a file elsewhere and
+  move it into the prefix, so a check never takes it half-written.
 
 ## Behavior and limits
 

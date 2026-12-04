@@ -39,8 +39,8 @@ continue to run.
 Canvas is in Preview. To create one, choose **+** beside **Flows**, enter a name and pick **Editor:
 Canvas (Preview)**; the API editor's **Create starter flow** offers the same choice. The choice is
 one-way: a Canvas Flow cannot be converted to or from JavaScript later. A new Canvas Flow starts from
-**Input → Result** with one sample input. A Canvas Flow uses the same workspace as a JavaScript Flow:
-**Code** and **Settings** tabs and the shared run panel, which opens as a drawer on the right.
+**Input → Result** with one sample input. A Canvas Flow has its own workspace without tabs: the graph,
+with **Test**, **Runs** and Flow settings opening beside it as drawers on the right.
 </Note>
 
 Under **Flows**, a Canvas Flow shows a diagram icon and a JavaScript Flow a code icon; hovering names
@@ -49,16 +49,32 @@ Flow's reads **JavaScript Flow**.
 
 A Canvas Flow opens expanded: the Flow workspace fills the browser window, with **Variables** on the
 left of the graph and **Properties** on the right; with nothing selected, Properties shows **No step
-selected**. In an API Gateway bundle, **Run** beside **Save flow** opens the run panel as a drawer over
-the right of the workspace: the request first, then the result with **Logs and calls**, while the
-graph and Variables stay in view. Drag its left edge (or focus it and use the arrow keys) to resize
-it; × closes it and returns to Properties. **Settings** holds Input and output, Outbound call policies, Modules and
-Used by for both kinds of Flow, and stays expanded. Locating a step from **Logs and calls** selects
-it on the canvas and keeps the results in view. **Exit expanded editor** at the right of the Flow header (or Alt+Shift+Z)
-returns to the bundle's explorer, revision and deployment controls, and **Expand editor** expands it
-again; Esc does not exit, because the Canvas uses it for its own menus. These view controls do not
-change step positions or deploy the Flow. A Worker bundle's Flow is tested from its **Test** tab
-instead.
+selected**. The Flow header names the revision and its state (for example **Revision 2 · Draft** or
+**Revision 1 · Deployed on prod-eu**); select it to switch revision or, on a sealed revision, **Edit as
+new revision**. **Deploy** beside it opens the bundle's deployment dialog, with the same checks as the
+bundle header; save or discard changes first.
+
+Beside **Save flow** are **Test ▾**, **Runs** and the settings gear. Each opens a drawer over the right
+of the workspace while the graph and Variables stay in view; one is open at a time, and × closes it
+and returns to Properties:
+
+- **Test ▾** chooses where the run happens: **Studio test** (in an API Gateway bundle, **API request
+  (Studio test)**) runs the saved revision in Studio with the selected fleet's configuration; in a
+  Worker bundle, **Job on a Worker fleet** submits a durable job instead. In a Worker bundle the Test
+  drawer switches between **Studio test** and **Worker fleet**. When the Flow has a connector or
+  message trigger, **Input of the last triggered run** loads the input a recent triggered run kept
+  (failed runs keep it by default). Drag the Test drawer's left edge (or focus it and use the arrow
+  keys) to resize it.
+- **Runs** lists the Flow's recorded runs on API Gateways and Workers. Selecting one draws it on the
+  canvas; **Re-run with this input** opens Test with the input that run kept.
+- The settings gear holds Outbound call policies, Modules and Used by. The Flow's inputs and outputs
+  are edited in **Variables**.
+
+Locating a step from **Logs and calls** selects it on the canvas and keeps the results in view.
+**Exit expanded editor** at the right of the Flow header (or Alt+Shift+Z) returns to the bundle's
+explorer, revision and deployment controls, and **Expand editor** expands it again; Esc does not
+exit, because the Canvas uses it for its own menus. These view controls do not change step positions
+or deploy the Flow.
 
 1. Open **Design → Bundles**, select a bundle, and select an editable Draft revision.
 2. Open an existing Canvas Flow from the bundle's **Flows**.
@@ -68,14 +84,14 @@ instead.
 4. Add a task before Result using **Steps / Connectors**. Give connector tasks a named target or connector connection
    that exists in the fleet where you will test and deploy.
 5. Set task outputs and map Result to the value you want the caller to receive.
-6. In the run panel, choose a fleet, enter a synthetic request and select **Run**. With unsaved
+6. Choose **Test ▾ → Studio test**, choose a fleet, enter a synthetic request and select **Run**. With unsaved
    Canvas changes and no problems, the button reads **Save and run**: it saves the Flow, then runs
    it. While problems remain, the panel says how many to fix first; each missing setting counts once
    and names the field as Properties does (for example **Connection is required**). Use **Mock calls** to answer the
-   Flow's HTTP calls before a backend exists. In a Worker bundle, use the **Test** tab to submit a
-   Worker job.
+   Flow's HTTP calls before a backend exists. In a Worker bundle, **Test ▾ → Job on a Worker fleet**
+   submits a Worker job; when it finishes, its recorded run is drawn on the canvas.
 7. Use **Triggers → API trigger** in an API Gateway bundle, or **Schedule trigger**, **Connector trigger**
-   (new or changed records, or events a service sends, from a connector; see
+   (new or changed records, events a service sends, or new files in object storage, from a connector; see
    [Declare a polling trigger](/plugins/declarative#attach-a-trigger-to-a-worker-flow)) or **Message trigger**
    (a Kafka topic, MQTT topic, RabbitMQ queue or SQS queue, see
    [Start a Flow from Canvas](/plugins/kafka#start-a-flow-from-canvas)) in a Worker bundle, to
@@ -127,8 +143,10 @@ Condition), so undoing back to where you started leaves nothing unsaved.
 
 ## Navigate the canvas
 
-An API Gateway Flow's Canvas has one toolbar: **Canvas** and **Definition**, **Triggers**,
-**Steps / Connectors**, undo and redo, **Variables**, then the save status and **Save flow**. As the workspace narrows, for example with the run panel open, labels collapse to
+A Canvas has one toolbar: **Definition**, **Triggers**, **Steps / Connectors**, undo and redo,
+**Variables**, then the save status, **Test ▾**, **Runs**, the settings gear and **Save flow**.
+**Definition** opens the read-only definition in a drawer over the canvas, with **Import** and
+**Export**. As the workspace narrows, for example with the Test drawer open, labels collapse to
 icons that keep their names as tooltips. A recovery draft or save failure shows its guidance in a
 full-width row above the toolbar.
 
@@ -188,7 +206,7 @@ variable groups start collapsed. A zero count does not prove that a variable is 
 
 ## Use the keyboard
 
-Tab reaches the selected tab in **Canvas navigation** and **Canvas editors**. Use Left/Right to
+Tab reaches the selected tab in **Canvas navigation**. Use Left/Right to
 switch tabs, or Home/End to choose the first/last. In **Steps**, search and use Up/Down to select
 nested steps without dragging the graph. Opening a mapping or JavaScript task focuses its heading;
 **Back to canvas** returns focus to the opening control. Tab and Shift+Tab move through its fields.
@@ -200,10 +218,10 @@ can review the outcome before continuing. These actions do not save or deploy so
 ## A complete first plan
 
 This YAML definition illustrates a Canvas Flow that normalizes a customer. The Canvas
-**Definition** tab is read-only. Build the plan with the visual controls below, or import a bundle
+**Definition** drawer is read-only. Build the plan with the visual controls below, or import a bundle
 archive through the bundle workflow. Do not paste a Flow definition into a JavaScript task.
 
-**Definition read only** displays YAML in two views. **Readable**, the default, shows each mapping the
+**Definition** displays YAML in two views. **Readable**, the default, shows each mapping the
 Canvas edits as fields (stored as a JavaScript object) as those fields, with each value as its source and
 function chain, for example `input.lines → Map array to field (quantity) → Sum array (decimal)`, under a
 `# Mapping fields; stored as a JavaScript object` comment. Code that is not a field mapping stays as

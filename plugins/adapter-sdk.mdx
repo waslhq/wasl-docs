@@ -17,6 +17,7 @@ Anything in `core`, `engine`, `policies`, or `analytics` outside the SDK is inte
 | `AdapterDiscovery` | Describe operations/capabilities for Studio |
 | `AdapterListenerProvider` | Push/listener integration for Worker |
 | `WorkerPollable` | Optional checkpoint/poll contract |
+| `TriggerPollable` | Optional contract for triggers declared in the manifest's `metadata.triggers` |
 | `PluginMetricsAware` / `PluginMetrics` | Calls, errors, and gauges in Analytics |
 | Manifest types | Identity, capability, compatibility, distribution, signature |
 
@@ -95,3 +96,11 @@ lease, and advance its opaque checkpoint for a nonempty batch. The host commits 
 checkpoint atomically. These contracts do not resume Flow steps or guarantee downstream effects.
 The signed Kafka 0.1.0 release remains unchanged; new plugin builds require the existing release
 and signing checks. See [Worker sources](/gateways/worker/reliability#source-acknowledgment-and-checkpoints).
+
+`TriggerPollable` makes a coded adapter's triggers available as Canvas **Connector triggers**. Declare each in
+`adapter-manifest.json` under `metadata.triggers` (`name`, `mode: poll`, `strategy`, `description` and `params`
+with `name`, `type`, `required` and `description`), and implement
+`pollTrigger(trigger, params, since, checkpoint)`. `params` holds the declared parameters the author set, `since`
+the trigger's optional start time and `checkpoint` your previous answer's checkpoint (null on the first check).
+Return at most 1,000 records and the new checkpoint, keep the checkpoint when nothing is new, and change nothing
+in the service. Each record becomes one Worker job's input. Object storage's `objectCreated` is an example.
