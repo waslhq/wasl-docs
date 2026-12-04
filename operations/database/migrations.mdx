@@ -344,6 +344,29 @@ Without the table, the Management API still serves every request; only requests 
 `Idempotency-Key` answer `503` with `IDEMPOTENCY_UNAVAILABLE`. The down script drops the table;
 downgrade Studio first.
 
+## Schema without startup changes (160)
+
+Apply `160_boot_schema_parity.sql` before upgrading Studio, the Developer Portal and every runtime, then run
+`VERIFY_SCHEMA.sql`. Fresh consolidated installations include it. Until this release, Studio, the Portal and the
+runtimes also changed the schema themselves when they started. Each such change locks its table against all traffic,
+even when there is nothing to change, so a runtime starting next to others that were serving traffic could stall or
+deadlock them.
+
+From this release a process changes nothing on a database that migrations manage (one with rows in `schema_version`).
+Migration 160 creates what those startup changes used to add, so a fresh installation has everything:
+
+- tables `certificate_store`, `plugin_installs`, `plugin_config` and `tenant_oauth_keys`;
+- AI Gateway usage columns (token, cost and Plan fields) and two route metric columns;
+- the Portal OAuth refresh-token columns and lookup indexes;
+- the request-event `error_source` column and diagnostic capture index.
+
+On a database where the old processes have already run, these objects exist and the migration changes nothing, except
+that it adds the change-log triggers to `tenant_oauth_keys` that migration 147 skipped when that table did not exist yet.
+Portal signing-key rotations then reach runtimes immediately instead of at their next full reload, which happens every
+five minutes. The tool-search embedding table (`mcp_tool_embeddings`) stays outside the migrations because it needs
+pgvector and a configured vector size; the MCP Gateway creates it when semantic tool search is on and the table is
+missing. The down script removes only the version row, because older releases use these objects.
+
 ## Live plan reservations (159)
 
 Apply `159_governed_request_reservations.sql` before upgrading AI and MCP Gateways, then run `VERIFY_SCHEMA.sql`. Fresh
