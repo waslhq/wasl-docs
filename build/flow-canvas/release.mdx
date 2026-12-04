@@ -6,9 +6,8 @@ icon: "rocket"
 
 ## Test, inspect, and release
 
-In an API Gateway bundle, a Canvas Flow runs from the same run panel as a JavaScript Flow, opened
-as a drawer with **Run** beside **Save flow**.
-The panel has the same Body, Headers, Query, Path, Expect and Mock calls tabs, saved requests,
+**Test ▾** beside **Save flow** opens the Test drawer. **Studio test** uses the same run panel as a
+JavaScript Flow. The panel has the same Body, Headers, Query, Path, Expect and Mock calls tabs, saved requests,
 fleet choice, and the same result view: the response with **Logs and calls** under it, and Trace. See
 [Test and debug](/build/testing-debugging). A direct run uses the selected fleet's configuration
 for real connector and HTTP calls, but it runs in Studio. It does not prove a deployed gateway
@@ -17,24 +16,28 @@ policy path. Use disposable data and connections.
 **Logs and calls**, under the response, lists the recorded Canvas steps above the Flow's logs and outbound calls. Choose a step
 or loop iteration to review its prepared input and output. Choosing a step also selects it on the
 canvas and opens its Properties. After a run, the canvas marks executed, failed and skipped steps
-and selects the step that failed. These bounded, redacted captures belong to the run. Ordinary
+and selects the step that failed. Each step card shows how long the step took; inside a loop, the last
+occurrence. A selected step's Properties start with that step in the run: passed, failed or skipped, its
+time, why it failed and its captured input and output. These bounded, redacted captures belong to the run. Ordinary
 runtime tracing does not persist an unrestricted per-task payload history.
 
 To correct a failed step, change its configuration in Properties and **Save flow**, then select
-**Run** again. The request stays in the run panel. Editing the plan clears the step marks from the
+**Run** again. The request stays in the Test drawer. Editing the plan clears the step marks from the
 previous run, and the next run supplies fresh evidence. For repeated steps, use **Execution
 occurrence** in **Logs and calls** to compare each iteration's captured values. Choosing another
 occurrence inspects the recording and does not rerun the connector.
 
-In a Worker bundle, a Canvas Flow has the same **Test** tab as a Worker JavaScript Flow. It submits a
-durable Worker job; Studio has no direct run for Worker Flows. Save or
-discard authoring edits, select an online Worker fleet with the required dependencies, then choose
-**Submit job** in **Operator test · saved revision** mode. This pins the saved revision and does not prove deployment. **Deployed request · App API key** instead uses the fleet's public Worker endpoint and current bundle deployment with an existing scoped App key. Follow its status,
+In a Worker bundle, the Test drawer offers **Studio test** (the run panel above, in Studio with the
+selected fleet's configuration) and **Worker fleet**, the Worker job tester a Worker JavaScript Flow
+uses. For a Worker job, save or discard authoring edits, select an online Worker fleet with the required
+dependencies, then choose **Submit job** in **Operator test · saved revision** mode. When the job
+finishes, Studio draws its recorded run on the canvas, as **Runs** does; step inputs and outputs are
+there only when the run kept them (failed runs by default, every run with Run log **All**). This pins the saved revision and does not prove deployment. **Deployed request · App API key** instead uses the fleet's public Worker endpoint and current bundle deployment with an existing scoped App key. Follow its status,
 **Open trace**, and **Review recovery in Worker**. See [Worker testing and recovery](/build/testing-debugging/flows#test-a-worker-flow).
 
 When a run fails, **Logs and calls** starts with an explanation naming the failed step. For a named HTTP
 target, it can show the recorded upstream status beside the Flow response status. An ordinary
-call does not imply a retry. A contract validation failure links to **Settings → Input and output**.
+call does not imply a retry. A contract validation failure opens the Flow's inputs and outputs in **Variables**.
 The response already shows the run's error, so **Logs and calls** adds only what the Canvas knows (the
 step, its target and a specific cause) rather than repeating it.
 
@@ -54,6 +57,7 @@ Each failed step records a fixed reason code, never the error text or the data i
 | Connection, timeout and TLS codes | The request did not get a response from the target. |
 | `EGRESS_REJECTED` | Studio's own outbound settings refused the call. Studio test runs call from the Studio process, so its `WASL_GATEWAY_*_EGRESS` settings and `WASL_GATEWAY_EGRESS_ALLOWLIST` apply; the API Gateway and Worker read theirs separately. |
 | `INTEGRATION_POLICY_REJECTED`, `CONFIGURATION_UNAVAILABLE` | An outbound call policy rejected the call, or a Value or Secret the step uses is not available in the fleet. |
+| `UTILITY_LIMIT_EXCEEDED`, `UTILITY_INPUT_INVALID` | A `flow.utils` function (CSV, XML, decimals, dates, mapping) passed one of its [size limits](/build/integration-utilities#encoding-and-limits) or refused its input, such as malformed CSV. |
 | `EXPRESSION_ERROR`, `STEP_ERROR` | A step expression threw an error, or the step failed for another reason. |
 
 **Logs and calls** links to the fleet's target configuration only when target configuration or
@@ -89,7 +93,7 @@ The same **Sign in again → reopen Flow → Restore draft → Save flow** seque
 
 If a save reports a concurrent revision change, download the draft before reloading. Automatic
 restore is blocked when the saved revision has changed: compare the downloaded recovery JSON with
-current source and reapply deliberately. **Definition read only → Export** remains a plan-only
+current source and reapply deliberately. **Definition → Export** remains a plan-only
 export and does not include module resource files. Recovery is scoped to the account, tenant,
 bundle, concrete revision and editor in this browser tab. Keep the tab open through recovery;
 signing out or explicitly discarding the edits removes the copy. Review [recovery limits](/build/flow-js/workspace#recover-unsaved-flow-edits),
@@ -115,8 +119,9 @@ for the distinction between Studio tests and deployed policy execution.
 
 ## Find a deployed run
 
-The Flow's **Runs** tab lists its deployed runs on API Gateways and Workers, newest first: when each started, its
-status, run key, duration, trigger (API, Schedule, Queue, Webhook and others), revision and fleet. Studio test runs,
+**Runs**, beside **Save flow**, lists the Flow's deployed runs on API Gateways and Workers, newest first: when each
+started, its status, duration and trigger (API, Schedule, Queue, Webhook and others). A JavaScript Flow's **Runs** tab
+also shows the run key, revision and fleet in the list. Studio test runs,
 simulations and Flows called from another Flow are not listed separately; a called Flow is part of its caller's run.
 
 - **Succeeded**: the Flow completed with a status below 400.
@@ -125,7 +130,10 @@ simulations and Flows called from another Flow are not listed separately; a call
 
 Filter by **Status**, or enter a **Run key** and choose **Find** to list the runs of one record. Select a run to see
 its trigger and Worker job attempt, response status, code, the step it failed at, the error and its correlation ID,
-and its recorded steps. For a step whose values were kept, choose it to see its input and output, as in the run panel.
+and its recorded steps. On a Canvas Flow the selected run is drawn on the canvas: select a step to see its status,
+time, failure reason and, when kept, its input and output in Properties; selecting a step moves the Runs or Test
+panel aside, and its toolbar button brings it back as it was. **Re-run with this input** opens Test with
+the run's kept input (masked values stay masked; replace them first). Closing Runs takes the run off the canvas.
 Use the correlation ID to open the run's trace under **Observability → Request traces**.
 
 ### Run key
@@ -166,11 +174,12 @@ runs waiting), it skips runs and logs how many. The run log needs database migra
 
 An agent can call a deployed Flow as a governed [MCP tool](/gateways/mcp) through the API that runs it:
 
-1. Give the Flow an input contract (**Settings → Input and output**). Its fields, required fields and descriptions
+1. Give the Flow an input contract (**Variables → Flow inputs** on a Canvas, **Settings → Input and output** on a
+   JavaScript Flow). Its fields, required fields and descriptions
    become the tool's arguments, so the agent sees what to send and the MCP Gateway refuses anything else before the
    Flow runs.
 2. Deploy the bundle.
-3. In the Flow's **Settings → Used by**, choose **Expose as MCP tool** next to the API. Studio opens a new MCP tool
+3. In the Flow's settings (the gear on a Canvas), under **Used by**, choose **Expose as MCP tool** next to the API. Studio opens a new MCP tool
    server with that API selected; add other APIs if you want, then **Create server**. An API that accepts every
    method is offered as `POST`.
 4. Grant the server in an MCP Product's Plan, as for any other tool server.
