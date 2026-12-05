@@ -147,42 +147,47 @@ for the distinction between Studio tests and deployed policy execution.
 
 ## Find a deployed run
 
-**Runs**, beside **Save flow**, lists the Flow's deployed runs on API Gateways and Workers, newest first: when each
-started, its status, duration and trigger (API, Schedule, Queue, Webhook, Replay and others). A JavaScript Flow's **Runs** tab
-also shows the run key, revision and fleet in the list. Studio test runs,
-simulations and Flows called from another Flow are not listed separately; a called Flow is part of its caller's run.
+**Runs**, beside **Save flow**, is where you look into a deployed run that went wrong. It lists the Flow's failed runs
+on API Gateways and Workers by default, newest first: when each started, its status, duration and trigger (API,
+Schedule, Queue, Webhook and others). A JavaScript Flow's **Runs** tab also shows the run key, revision and fleet in the
+list. To see how much an integration runs and how often it fails, use
+[Analytics → Integrations](/operations/analytics#integrations), which counts every run.
 
 - **Succeeded**: the Flow completed with a status below 400.
 - **Rejected**: a configured check or validation rejected the input, or the Flow answered with a 4xx status.
 - **Failed**: a step failed, the Flow answered with a 5xx status, or the run stopped (timeout, client gone, error).
 
-Filter by **Status**, or enter a **Run key** and choose **Find** to list the runs of one record. Select a run to see
-its trigger and Worker job attempt, response status, code, the step it failed at, the error and its correlation ID,
-and its recorded steps. The error of a failed step names the step and why it failed, for example
-`Step 'customer' failed (UPSTREAM_STATUS, HTTP 503): Upstream service returned HTTP 503`; it never contains
-upstream bodies or URLs. On a Canvas Flow the selected run is drawn on the canvas: select a step to see its status,
-time, failure reason and, when kept, its input and output in Properties; selecting a step moves the Runs or Test
-panel aside, and its toolbar button brings it back as it was. **Re-run with this input** opens Test with
-the run's kept input (masked values stay masked; replace them first). Closing Runs takes the run off the canvas.
+Failed and rejected runs are always recorded. Successful runs are recorded only when the Flow's
+[Record runs](#which-runs-are-recorded) setting is **Every run**. Studio test runs, simulations and Flows called from
+another Flow are not recorded separately; a called Flow is part of its caller's run.
+
+Change **Status** to list rejected, successful or all recorded runs. To find one run, enter its **Run key** (the record
+it handled) or the **Correlation ID** from a log, response or trace and choose **Find**; a lookup searches every
+recorded run, whatever its status. Select a run to see its trigger and Worker job attempt, response status, code, the
+step it failed at, the error and its correlation ID, and its recorded steps. The error of a failed step names the step
+and why it failed, for example `Step 'customer' failed (UPSTREAM_STATUS, HTTP 503): Upstream service returned HTTP
+503`; it never contains upstream bodies or URLs. On a Canvas Flow the selected run is drawn on the canvas: select a
+step to see its status, time, failure reason and, when kept, its input and output in Properties; selecting a step moves
+the Runs or Test panel aside, and its toolbar button brings it back as it was. **Re-run with this input** opens Test
+with the run's kept input (masked values stay masked; replace them first). Closing Runs takes the run off the canvas.
 Use the correlation ID to open the run's trace under **Observability → Request traces**.
 
-### Replay a failed run
+### Reprocess a failed run
 
-**Replay**, in a failed or rejected run's detail, runs it again with its kept input, on the revision and fleet it ran.
-It needs edit access and permission to release the bundle to that fleet, and the run must have kept its input (see
-[step inputs and outputs](#step-inputs-and-outputs)). Studio asks you to confirm, because a replay makes real calls:
+Studio does not run a deployed run again. An API Flow answers its caller synchronously, so the caller retries. A Worker
+run's job retries transient failures on its own and, once its attempts run out, waits in the Worker
+[dead-letter queue](/gateways/worker/reliability), where you resubmit it after fixing the cause. The job link in a
+Worker run's detail opens that job.
 
-- **Start from: The beginning** runs every step again, including writes that already happened.
-- **Start from** a step runs from that step. HTTP, connector, AI and subflow steps that finished before it reuse the
-  outputs they recorded instead of calling again; steps that only compute run again from the input.
+### Which runs are recorded
 
-The replay runs in Studio, as a test run does, with the request's method, path, query and path parameters but no
-headers (API policies such as signature checks already passed when the run was admitted). It is recorded as a run of
-its own with trigger **Replay**, linked to the run it replays (**Replay of**), and as `FLOW_RUN_REPLAYED` in the audit
-log. A run whose input or reused outputs were masked or shortened when recorded is refused, because it cannot be
-replayed as it was; use **Re-run with this input** and replace the masked values. A replay cannot start inside a loop
-or after a loop step made calls. To repeat a Worker job on the Worker itself, replay it from the
-[dead-letter queue](/gateways/worker/reliability).
+**Record runs**, under **Run log** (Canvas) or `logging.runRecord` in the Flow definition, decides which runs are kept
+in the run log. Every run is counted in [Integrations](/operations/analytics#integrations) either way.
+
+| Setting | `runRecord` | Recorded |
+|---|---|---|
+| Failed and rejected runs (default) | `failures` | Runs that did not succeed |
+| Every run | `all` | All runs, so successful runs can be found by run key or correlation ID |
 
 ### Run key
 
@@ -196,12 +201,12 @@ the key to apply to deployed runs.
 ### Step inputs and outputs
 
 **Keep step inputs and outputs**, under **Run log** (Canvas) or `logging.runStepData` in the Flow definition, decides
-which runs keep the run input and output and each recorded step's input and output:
+which recorded runs keep the run input and output and each recorded step's input and output:
 
 | Setting | `runStepData` | Kept for |
 |---|---|---|
 | For failed and rejected runs (default) | `failed` | Runs that did not succeed |
-| For every run | `all` | All runs |
+| For every run | `all` | Every recorded run |
 | Never | `off` | No run; status, timing and steps are still recorded |
 
 Kept values are masked as traces are: an API or outbound call policy that masks telemetry hides them, and fields whose
@@ -215,7 +220,8 @@ choose **For every run** only when you need it.
 
 Under **Run log**, **Alert after failed runs in a row** (2–100) and **Alert when this % of runs fail in 15 minutes**
 turn on an alert for the Flow; leave both empty for none. Studio checks deployed runs every minute, separately on each
-fleet, using the setting of the revision that fleet ran. Rejected runs (business rejections) never count, and the
+fleet, using the setting of the revision that fleet ran. The rate comes from the run counts and a streak from the
+recorded failed runs, so alerts work whatever **Record runs** is set to. Rejected runs (business rejections) never count, and the
 rate needs at least 10 runs in the window. An alert appears in **Analytics → Alerts** with the bundle, Flow and fleet,
 goes to the tenant's notification channels once, and resolves when neither condition holds. In a Flow definition the
 setting is `alerts`: `consecutiveFailures`, `failureRatePercent`, and optionally `windowMinutes` (5–1440) and `minRuns`.
@@ -223,10 +229,12 @@ Save and deploy the Flow for the alert to apply.
 
 ### How long runs are kept
 
-Studio removes runs older than 30 days and keeps at most the newest 10,000 runs per Flow and fleet. An administrator
-changes these with `WASL_FLOW_RUN_RETENTION_DAYS` and `WASL_FLOW_RUN_MAX_PER_FLOW` on Studio. A runtime set to
-`WASL_FLOW_RUN_LOG=off` records no runs. Recording never delays a request: if a runtime cannot keep up (more than 5,000
-runs waiting), it skips runs and logs how many. The run log needs database migration 157.
+Studio removes recorded runs older than 30 days and keeps at most the newest 10,000 runs per Flow and fleet. An
+administrator changes these with `WASL_FLOW_RUN_RETENTION_DAYS` and `WASL_FLOW_RUN_MAX_PER_FLOW` on Studio. A runtime set
+to `WASL_FLOW_RUN_LOG=off` records no runs but still counts them. Recording never delays a request: if a runtime cannot
+keep up (more than 5,000 runs waiting), it skips runs and logs how many. Run counts are kept as long as request
+analytics (`WASL_ANALYTICS_ROLLUP_RETENTION_DAYS`, 90 days by default). The run log needs database migration 157 and the
+run counts migration 163.
 
 ## Publish a Flow as an MCP tool
 
