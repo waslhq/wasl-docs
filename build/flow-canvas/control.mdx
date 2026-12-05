@@ -135,6 +135,7 @@ lists the limits described below.
 | HTTP GET | Retryable response statuses are `429`, `502`, `503`, and `504`. |
 | HTTP write | Requires an explicit upstream deduplication declaration and stable idempotency-key expression. |
 | Adapter query | Requires the explicit read-only declaration and a retryable adapter error; a method named query alone is insufficient. |
+| Connector write | Requires **Connector deduplicates writes by a key** and a stable key expression; the connector must actually deduplicate by that key. |
 | AI | Retryable response statuses are `429`, `502`, `503`, and `504`. Each attempt is a new AI request, counted against quotas and cost. |
 | Check, mapping, script, or module | No automatic repeat; use an eligible fallback or error-handler body for recovery. |
 
@@ -145,6 +146,9 @@ not retry at the same moment.
 HTTP `Retry-After` is respected within the invocation's time budget. A delay above the supported
 60-second bound stops retry rather than being shortened into an earlier request. HTTP write keys
 are computed once and sent as `Idempotency-Key`; the upstream must actually deduplicate them.
+Connector write keys are also computed once and passed to the connector as `idempotencyKey` on every attempt; a
+declarative connector sends it as its provider's header (Stripe `Idempotency-Key`). A step whose input already has an
+`idempotencyKey` field cannot use this option, and a query is never treated as a keyed write.
 
 ### Circuit breaker
 

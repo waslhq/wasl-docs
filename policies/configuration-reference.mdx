@@ -49,7 +49,7 @@ Each example is a starting configuration, not proof of connectivity or a complet
 | [`security.jws-generate`](#securityjws-generate) | Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity. |
 | [`security.jws-decode`](#securityjws-decode) | Decode compact signed tokens into unverified authored variables; does not establish identity. |
 | [`security.jws-verify`](#securityjws-verify) | Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity. |
-| [`security.hmac`](#securityhmac) | Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity. |
+| [`security.hmac`](#securityhmac) | Use a granted typed Secret for bounded HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity. |
 | [`traffic.cache-lookup`](#trafficcache-lookup) | Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate. |
 | [`traffic.cache-populate`](#trafficcache-populate) | Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate. |
 | [`integration.call`](#integrationcall) | Run a Flow from this revision during the proxy request and store its status and body in one variable. The request message is not changed. To make a Flow produce the API response, route the Proxy endpoint to a Flow target instead. |
@@ -1421,7 +1421,7 @@ Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Po
 
 ## `security.hmac`
 
-Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+Use a granted typed Secret for bounded HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity.
 
 **Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
 
@@ -1437,6 +1437,8 @@ Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Po
 | `outputVariable` | `string` | `cryptoResult` | Optional or defaulted. |
 | `algorithm` | `string` | `HS256` | Optional or defaulted. Choices: HS256. |
 | `key` | `object` | Not set | Form required. Exactly &#123;"secret":"name"&#125;. HS256: base64 key of at least 32 bytes. RS256: PKCS8 private key for signing, X509 public key for verification. Grant the exact policy-key consumer in Configuration; no inline keys. |
+| `preset` | `string` | Not set | Optional or defaulted. Verifies the provider's signature header over the request body as received, at proxy.request. The key Secret holds the provider's signing secret as text. Stripe and Slack deliveries older than the tolerance are rejected. Choices: , stripe, github, slack, shopify. |
+| `toleranceSeconds` | `integer` | `300` | Optional or defaulted. Stripe and Slack presets only: 1–3600. |
 | `mode` | `string` | `generate` | Optional or defaulted. Choices: generate, verify. |
 | `expectedVariable` | `string` | `signature` | Optional or defaulted. Verification compares the base64url HMAC in constant time. |
 

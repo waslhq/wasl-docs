@@ -52,6 +52,27 @@ whether response data needs further redaction. Cases execute sequentially withou
 a test can perform real backend writes. Use unique synthetic business IDs and deliberate cleanup.
 The runner logs out after execution and keeps its session in memory.
 
+## Run a Canvas Flow's stored test cases
+
+A Canvas Flow's [test cases](/build/flow-canvas/release#test-cases) are stored in Studio, so CI runs them there
+instead of from a file. Studio runs each case with its mocked steps and checks it exactly as the **Test cases** panel
+does; the runner only reports:
+
+```bash
+node scripts/flow-test.mjs --stored \
+  --studio-url "$WASL_STUDIO_URL" --tenant "$WASL_TENANT_ID" \
+  --bundle orders --flow import --revision "$WASL_BUNDLE_REVISION" \
+  --junit flow-results.xml --report flow-results.json
+```
+
+Authenticate with an [automation principal](/security/tenant-rbac/release-access#automation-access-bounded-preview) access token in `WASL_STUDIO_TOKEN`: its
+release rules must allow **deploy** of the bundle to each fleet the cases run on, and the token may call only this
+route. A developer session (`WASL_STUDIO_SESSION` or `--login`) also works. `--case` (repeatable) runs selected cases;
+`--fleet` applies to cases without their own fleet. Each failed check is printed with what the run did instead. The
+exit status is 0 when every case passes, 1 when any fails or the Flow has no cases, and 2 for a setup error. The JSON
+report lists each case's checks and correlation ID, never response bodies. Steps that are not mocked call their real
+targets, as in Studio.
+
 ## Release gates
 
 | Gate | Required evidence |

@@ -439,9 +439,10 @@ Validate one JSON GraphQL request against revision SDL. Enforces parser, depth, 
 
 ### `security.hmac`
 
-Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+Use a granted typed Secret for bounded HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity.
 
 - **Normal:** Generate or verify HS256 over a bounded authored string.
+- **Webhook preset:** `preset` (`stripe`, `github`, `slack`, `shopify`) verifies the provider's signature header over the request body as received; the key Secret holds the provider's signing secret as text. Stripe and Slack deliveries older than `toleranceSeconds` (default 300) are rejected. Failures answer 401 `SIGNATURE_INVALID`. Example: `{"type":"security.hmac","preset":"stripe","key":{"secret":"stripe.webhook"}}`.
 - **Negative:** Use a different expected signature, weak key, or revoked grant.
 - **Evidence and limits:** Verify constant-time comparison and 401 mismatch versus 503 denied material.
 - **Minimal example:** `{"type":"security.hmac","inputVariable":"token","outputVariable":"cryptoResult","algorithm":"HS256","key":{"secret":"partner.signing"}}`
