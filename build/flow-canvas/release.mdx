@@ -148,7 +148,7 @@ for the distinction between Studio tests and deployed policy execution.
 ## Find a deployed run
 
 **Runs**, beside **Save flow**, lists the Flow's deployed runs on API Gateways and Workers, newest first: when each
-started, its status, duration and trigger (API, Schedule, Queue, Webhook and others). A JavaScript Flow's **Runs** tab
+started, its status, duration and trigger (API, Schedule, Queue, Webhook, Replay and others). A JavaScript Flow's **Runs** tab
 also shows the run key, revision and fleet in the list. Studio test runs,
 simulations and Flows called from another Flow are not listed separately; a called Flow is part of its caller's run.
 
@@ -158,11 +158,31 @@ simulations and Flows called from another Flow are not listed separately; a call
 
 Filter by **Status**, or enter a **Run key** and choose **Find** to list the runs of one record. Select a run to see
 its trigger and Worker job attempt, response status, code, the step it failed at, the error and its correlation ID,
-and its recorded steps. On a Canvas Flow the selected run is drawn on the canvas: select a step to see its status,
+and its recorded steps. The error of a failed step names the step and why it failed, for example
+`Step 'customer' failed (UPSTREAM_STATUS, HTTP 503): Upstream service returned HTTP 503`; it never contains
+upstream bodies or URLs. On a Canvas Flow the selected run is drawn on the canvas: select a step to see its status,
 time, failure reason and, when kept, its input and output in Properties; selecting a step moves the Runs or Test
 panel aside, and its toolbar button brings it back as it was. **Re-run with this input** opens Test with
 the run's kept input (masked values stay masked; replace them first). Closing Runs takes the run off the canvas.
 Use the correlation ID to open the run's trace under **Observability → Request traces**.
+
+### Replay a failed run
+
+**Replay**, in a failed or rejected run's detail, runs it again with its kept input, on the revision and fleet it ran.
+It needs edit access and permission to release the bundle to that fleet, and the run must have kept its input (see
+[step inputs and outputs](#step-inputs-and-outputs)). Studio asks you to confirm, because a replay makes real calls:
+
+- **Start from: The beginning** runs every step again, including writes that already happened.
+- **Start from** a step runs from that step. HTTP, connector, AI and subflow steps that finished before it reuse the
+  outputs they recorded instead of calling again; steps that only compute run again from the input.
+
+The replay runs in Studio, as a test run does, with the request's method, path, query and path parameters but no
+headers (API policies such as signature checks already passed when the run was admitted). It is recorded as a run of
+its own with trigger **Replay**, linked to the run it replays (**Replay of**), and as `FLOW_RUN_REPLAYED` in the audit
+log. A run whose input or reused outputs were masked or shortened when recorded is refused, because it cannot be
+replayed as it was; use **Re-run with this input** and replace the masked values. A replay cannot start inside a loop
+or after a loop step made calls. To repeat a Worker job on the Worker itself, replay it from the
+[dead-letter queue](/gateways/worker/reliability).
 
 ### Run key
 

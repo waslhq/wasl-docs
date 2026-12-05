@@ -186,6 +186,15 @@ Canvas is not a durable workflow checkpoint or compensation engine. Worker can r
 durable job, but restarting that job starts the Flow again; completed external actions are not
 rolled back. See [Worker operations](/gateways/worker).
 
+On the Worker, a run that failed because a dependency was briefly unavailable is retried as a whole: the failed step
+was an HTTP or connector call that answered 429, 502, 503 or 504, timed out, could not connect, or found its circuit
+open (or an AI step the AI Gateway could not serve in time), and no step had sent anything that may have written
+outside Wasl. Wasl counts as a possible write any HTTP request other than GET, HEAD or OPTIONS (an AI step's request
+is not), any connector operation other than a coded connector's `query` or a declarative connector's GET, and any
+called Flow. The retry waits the job's backoff and uses its attempts and the shared retry allowance. Every other
+failed run (business rejections, other upstream statuses, defects, AI Gateway refusals, and failures after a possible
+write) goes to the dead-letter queue at once.
+
 ## Shared retry allowance
 
 Managed task retries, declarative connector read transport retries, nested `blocks.retry` callbacks and parallel branches share a default
