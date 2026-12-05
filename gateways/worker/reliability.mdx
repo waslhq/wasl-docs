@@ -19,6 +19,13 @@ This guard covers observed HTTP send failures; adapter writes and successful wri
 later errors still need their own recovery contract. A process crash before failure persistence
 continues through expired-lease recovery, which can replay the write.
 
+## Canvas runs that failed on an unavailable dependency
+
+A Canvas Flow's failed run is retried as a whole only when its failing step met a transient dependency failure (429,
+502, 503, 504, a timeout, a connection failure or an open circuit) and no earlier step sent a possible write. See
+[step failure handling](/build/flow-canvas/control#shared-retry-allowance) for what counts as a write. Other failed
+runs are terminal and go to the DLQ; reconcile external writes before replaying them.
+
 ## Shared retries and keyed admission
 
 Whole-Flow attempts, inline `blocks.retry` and managed Canvas retries share a persisted allowance

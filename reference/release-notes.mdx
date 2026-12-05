@@ -4,6 +4,20 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Failed-run recovery: replay, automatic Worker retry and step errors — December 5, 2026
+
+- **Replay** in a failed or rejected run's detail runs it again with its kept input, on the revision and fleet it ran,
+  from the beginning or from a chosen step; earlier calls reuse their recorded outputs. The replay is recorded as a
+  run with trigger **Replay**, linked to the original. Apply migration 162 before upgrading Studio. See
+  [Replay a failed run](/build/flow-canvas/release#replay-a-failed-run).
+- On the Worker, a Canvas run that failed because a dependency was briefly unavailable (429, 502, 503, 504, a
+  timeout, a connection failure) is retried with the job's backoff when no step had sent a possible write. Earlier,
+  every failed Canvas run went straight to the dead-letter queue. See
+  [Canvas runs that failed on an unavailable dependency](/gateways/worker/reliability#canvas-runs-that-failed-on-an-unavailable-dependency).
+- A failed run's **Error** now names the step and cause, such as
+  `Step 'customer' failed (UPSTREAM_STATUS, HTTP 503): Upstream service returned HTTP 503`; it was empty for step
+  failures. Failed runs also keep their request method, path, query and path parameters (never headers).
+
 ## Runtimes keep their own routes while Studio is unreachable — December 4, 2026
 
 - Each runtime now saves its last desired state to its own file, `desired-state-<runtime-type>.json` beside its
