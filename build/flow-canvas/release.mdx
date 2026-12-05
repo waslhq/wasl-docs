@@ -161,9 +161,10 @@ Failed and rejected runs are always recorded. Successful runs are recorded only 
 [Record runs](#which-runs-are-recorded) setting is **Every run**. Studio test runs, simulations and Flows called from
 another Flow are not recorded separately; a called Flow is part of its caller's run.
 
-Change **Status** to list rejected, successful or all recorded runs. To find one run, enter its **Run key** (the record
-it handled) or the **Correlation ID** from a log, response or trace and choose **Find**; a lookup searches every
-recorded run, whatever its status. Select a run to see its trigger and Worker job attempt, response status, code, the
+Change **Status** to list rejected, successful or all recorded runs, and set **From** and **To** to list runs that
+started in a time window (your local time; **From** is included, **To** is not). To find one run, enter its **Run key**
+(the record it handled) or the **Correlation ID** from a log, response or trace and choose **Find**; a lookup searches
+every recorded run, whatever its status. Select a run to see its trigger and Worker job attempt, response status, code, the
 step it failed at, the error and its correlation ID, and its recorded steps. The error of a failed step names the step
 and why it failed, for example `Step 'customer' failed (UPSTREAM_STATUS, HTTP 503): Upstream service returned HTTP
 503`; it never contains upstream bodies or URLs. On a Canvas Flow the selected run is drawn on the canvas: select a
@@ -215,6 +216,24 @@ names suggest a credential (password, secret, token, authorization, cookie, API 
 and inside a loop only the first 100 iterations record their steps in full. Values are shown to developers and
 administrators; viewers see each run's status and steps without them. Kept data contains your business records, so
 choose **For every run** only when you need it.
+
+### Mask fields in the run log
+
+**Mask in run log**, under **Run log** (Canvas) or `logging.maskFields` in the Flow definition, lists field and variable
+names whose values deployed runs record as `[REDACTED]`. Choose Flow inputs, local variables or outputs from the list, or
+type any field name. A name is masked wherever it appears in the kept run input, output, request query and path
+parameters, and step inputs and outputs, at any depth; matching is exact and case-sensitive. A **Set variable** step
+that writes a masked local variable keeps none of its values. While any name is masked, a run input or output that is
+not JSON is not kept. Masked variables show a lock in the Variables panel. Up to 100 names; each is 1 to 128
+characters.
+
+```yaml
+logging:
+  maskFields: [card, pin]
+```
+
+Masking applies to the run log only: Studio test results still show the values to the author, and the Flow itself uses
+them unchanged.
 
 ### Failure alerts
 

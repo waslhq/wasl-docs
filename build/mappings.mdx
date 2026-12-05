@@ -134,6 +134,8 @@ visual editor does not silently rewrite it. Existing one-operation mappings rema
 | Uppercase / Lowercase | Converts to text and changes case. | `"sa"` → `"SA"`. |
 | Convert to text | Uses text conversion; missing/null becomes `""`. | `42` → `"42"`. |
 | Convert to number | Uses JavaScript `Number` conversion. | `"42"` → `42`. |
+| Convert to boolean | `true` when the value as text is `true`, ignoring case; anything else, including missing, is `false`. | `"TRUE"` → `true`; `"yes"` → `false`. |
+| Is empty | `true` for a missing value, null, empty text or an empty array; otherwise `false`. | `""` → `true`; `[1]` → `false`. |
 | Add text prefix | Converts both values to text, treating missing/null as empty text, and prepends the configured prefix. | `"1001"` with `"customer:"` → `"customer:1001"`. |
 | Append text | Converts both values to text, treating missing/null as empty text, and appends the configured text. | `"1001"` with `"-EU"` → `"1001-EU"`. |
 | Replace text | Replaces every occurrence of the **Find** text. The text is matched literally, not as a pattern. | `"a,b"` with `","` → `";"` gives `"a;b"`. |
@@ -150,11 +152,20 @@ visual editor does not silently rewrite it. Existing one-operation mappings rema
 | Map array to field | Projects a selected field from each array entry. | Items → SKU array. |
 | Filter array by field | Keeps entries whose field strictly equals the configured value. | Keep items with `status === "active"`. |
 | Join array into text | Joins array entries with the separator. Missing/null becomes an empty array. | `["a","b"]` with `", "` → `"a, b"`. |
+| Count items | Number of items in an array, or characters in text; missing or null is `0`. | `["a","b"]` → `2`. |
 | Sum array (decimal) | Totals decimal strings/numbers and returns decimal text; an empty array returns `"0"`. | `["0.10", "0.20"]` → `"0.30"`. |
 | Parse CSV text | Reads CSV text whose first record is the header and returns one object per row. Values stay text, including leading zeros. The **Delimiter** is one character (default `,`). Quoted delimiters, doubled quotes, line breaks inside quotes and a leading byte-order mark are read; headers must be non-empty and unique, and every row must have as many fields as the header. | `id;name` / `007;Ada` with `;` → `[{ "id": "007", "name": "Ada" }]`. |
 | Rows → CSV text | Writes an array of objects as CSV with a header from the rows' fields in the order first seen, or an array of arrays without a header. Every cell is quoted, quotes are doubled and records end with CRLF; null becomes an empty cell. Cells must be text, numbers, true/false or null. | `[{ "id": "1" }]` → `"id"` CRLF `"1"` CRLF. |
 | Parse XML text | Parses XML into its root element as `{ name, attributes, children }`; `children` holds text and elements in order. Namespace declarations appear as `xmlns` attributes. Comments are dropped and CDATA becomes text. DTDs and external entities are refused. | `<order id="7"><item>2</item></order>` → `{ "name": "order", "attributes": { "id": "7" }, "children": [{ "name": "item", "attributes": {}, "children": ["2"] }] }`. |
 | XML element → text | Writes an element `{ name, attributes, children }` as XML, escaping text and attribute values. Names must be ASCII qualified names and attribute values strings. | `{ "name": "ack", "children": ["ok"] }` → `<ack>ok</ack>`. |
+
+### Generated values
+
+A row's source can also be a value generated when the step runs, as Google Application Integration's base functions
+are. In the source picker, under system variables, choose `flow.utils.uuid()` for a new random UUID (each evaluation
+gives a different one) or `flow.utils.isoNow()` for the current time as an ISO-8601 UTC timestamp. Chain functions
+after them as after any source, for example **Format date** on the current time. The sample preview shows a fresh value
+each time, so compare its shape rather than the value.
 
 For a cache handoff, map a customer ID with **Add text prefix**, serialize a selected JDBC row
 with **JSON → text**, and bind those mapped fields to Redis **Set**. Use **Parse JSON text**
