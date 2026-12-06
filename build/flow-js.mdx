@@ -190,6 +190,11 @@ call policies** for anything that must run around the call. In a bundle with a F
 endpoint** starts on **Target Server** and can create the Target Server in a fleet
 ([Target Servers](/build/target-servers#native-targetendpoint-connection)).
 
+A request whose `Content-Type` is `application/json` (or another `+json` type) and whose body does not parse as
+JSON returns **400** with `code: INVALID_JSON` before any Flow step runs, for JavaScript and Canvas Flows alike; the
+run log records it as rejected. A body that parses but has the wrong fields reaches the Flow: declare a contract or
+validate it, as above, to answer `400` or `422`.
+
 An uncaught outbound HTTP send failure at the API Gateway returns **502**; an upstream request or
 buffered-body timeout returns **504**. An upstream error status that `http.getJson`, `http.postJson` or
 `http.expectSuccess` throws and the Flow does not catch returns **502** with `detailsCode: UPSTREAM_STATUS` and

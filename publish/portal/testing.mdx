@@ -132,6 +132,21 @@ save conflict, reload and review again. Changing context clears the pending revi
 
 OpenAPI import retains info.version as the API version displayed by the existing catalog/version view. Imported operation deprecated: true appears as a notice and in generated OpenAPI export. API IDs use fleet slugs; export resolves them to the tenant-owned fleet ID. Wasl bundle revision numbers are separate from API version labels. Import does not automatically retire traffic or notify consumers, and generated Portal specs remain a simplified view rather than a lossless copy of the source OpenAPI document. Review and communicate changes before publishing a replacement version.
 
+## What the generated OpenAPI describes
+
+The Portal's OpenAPI export describes the Flow behind each operation. When the Flow declares a contract, the request
+body schema is its `input` schema and the `200` response schema is its `result` schema (inline or a
+`resources/schemas/*.json` file), and the contract's first non-empty example becomes the request example. A Canvas
+Flow without a contract still lists its field names: request fields the steps read as `input.<name>`, and the
+top-level fields of the object its response step returns. Those properties carry no type and are marked
+`x-wasl-inferred: true`; add a contract to document types and required fields. A Flow written in JavaScript without
+a contract, or an operation that does not reach exactly one Flow, keeps a plain `object` schema.
+
+`components.securitySchemes` and `security` come from the API's authentication policies: `auth.apikey` becomes an
+API key in its header (`x-api-key` unless `headerName` is set), `auth.basic` HTTP Basic, `auth.jwt` and `auth.oauth2`
+HTTP bearer. Every listed scheme is required. OpenAPI 3.0 has no mutual TLS scheme, so `auth.mtls` sets
+`x-wasl-client-certificate: required` on the document instead.
+
 ### Author lifecycle notices in Studio
 
 API Gateway bundle **Bundle actions (⋮) → Bundle governance → API lifecycle** edits API version, bundle deprecation, planned
