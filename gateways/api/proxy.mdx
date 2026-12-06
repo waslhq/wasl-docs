@@ -13,7 +13,29 @@ Repeated ordinary request fields use comma separators; repeated Cookie fields us
 Transport fields and all fields nominated by Connection are removed on both proxy legs.
 The Wasl App key the gateway validated is never forwarded: the `x-api-key` header and the `apikey`
 query parameter are removed before the upstream call. Other caller headers follow **Propagate Headers**
-and **Strip Headers**.
+and **Strip Headers**, except caller credentials (below).
+
+## Caller credentials
+
+`Authorization`, `Proxy-Authorization` and `Cookie` authenticate the caller to Wasl or carry a browser session, so the
+proxy never forwards them to the backend by default, whatever **Propagate Headers** says. When a backend must see one
+(for example, it validates the caller's own bearer token), tick it under **Forward caller credentials** on the API or,
+for native Proxy endpoints, on the target endpoint:
+
+```yaml
+# Legacy API file (apis/*.yaml)
+directProxy:
+  target: orders-backend
+  forwardCredentials: [authorization]
+
+# Native target endpoint (targets/*.yaml)
+connection:
+  server: orders-backend
+  forwardCredentials: [authorization]
+```
+
+Only those three names are accepted. Credentials the backend needs from Wasl itself belong in target headers or target
+authentication, never in forwarded caller headers.
 
 Explicit HEAD APIs and 204/205/304 responses return no body. HEAD/304 retain the upstream declared
 representation length without consuming the response byte budget; missing Content-Type stays
