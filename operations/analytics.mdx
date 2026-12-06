@@ -157,12 +157,54 @@ days** or **Last 30 days**, one row per Flow and fleet, those with the most fail
 success rate, failed and rejected runs, 95th-percentile duration, its most frequent error (the step and code) and when
 it last ran. **Healthy** means no failed runs; **Failing** means fewer than 90% of runs succeeded; **Some failures**
 is in between. Rejected runs never lower the success rate, because a rejection is the Flow's answer to its input.
-Search by bundle, Flow or fleet, and select a row to open that Flow's failed runs in
-[Runs](/build/flow-canvas/release#find-a-deployed-run). The page reads per-minute run counts, not stored runs, so it
+Search by bundle, Flow or fleet, and select a row to open that Flow's failed runs in that fleet
+([below](#find-a-deployed-run)). The page reads per-minute run counts, not stored runs, so it
 covers every run whatever the Flow records, for as long as request analytics are kept (90 days by default). Durations
 are estimated from a latency histogram, as API metrics' are. Studio test runs and Flows called from another Flow are not
 counted. Every role can read it. It needs migration 163; see
 [migrations](/operations/database/migrations#flow-run-counts-163).
+
+### Find a deployed run
+
+Selecting a row in **Integrations** opens the run log of that Flow in that fleet; **Integrations** above the list
+returns to every integration. The run log is where you look into a deployed run that went wrong. It lists the Flow's
+failed runs on API Gateways and Workers by default, newest first: when each started, its status, run key, duration,
+trigger (API, Schedule, Queue, Webhook and others), revision and fleet.
+
+- **Succeeded**: the Flow completed with a status below 400.
+- **Rejected**: a configured check or validation rejected the input, or the Flow answered with a 4xx status.
+- **Failed**: a step failed, the Flow answered with a 5xx status, or the run stopped (timeout, client gone, error).
+
+Failed and rejected runs are always recorded. Successful runs are recorded only when the Flow's
+[Record runs](/build/flow-canvas/release#which-runs-are-recorded) setting is **Every run**. Studio test runs,
+simulations and Flows called from another Flow are not recorded separately; a called Flow is part of its caller's run.
+
+Change **Status** to list rejected, successful or all recorded runs, and set **From** and **To** to list runs that
+started in a time window (your local time; **From** is included, **To** is not). To find one run, enter its **Run key**
+(the record it handled) or the **Correlation ID** from a log, response or trace and choose **Find**; a lookup searches
+every recorded run, whatever its status. Select a run to see its trigger and Worker job attempt, response status, code,
+the step it failed at, the error and its correlation ID, and its recorded steps. The error of a failed step names the
+step and why it failed, for example `Step 'customer' failed (UPSTREAM_STATUS, HTTP 503): Upstream service returned
+HTTP 503`; it never contains upstream bodies or URLs. A Canvas run lists its steps by name, from the revision that
+ran: select one to see its status, time, failure reason and, when kept, its input and output. A JavaScript Flow's run
+lists its **Calls**: each `http.*` response with its status, each call that failed (also when the Flow caught the
+error), with a code such as `UPSTREAM_TIMEOUT`, `UPSTREAM_CONNECTION_FAILED` or `TARGET_NOT_FOUND` and whether it was
+sent, each status a helper such as `http.expectSuccess` rejected, and each connector call. When the Flow answers an
+error status itself after catching a failure, the error names the last failed call, for example `The Flow returned
+HTTP 502 after the call GET crm failed (UPSTREAM_TIMEOUT).` An error the Flow did not catch names its message and where
+it was raised, for example `TypeError: orders.items.map is not a function (scripts/orders.js, line 12, column 30)`.
+Calls keep the connection name, method, status, code and duration only, never URLs, headers or bodies.
+
+**Open Flow** opens the Flow in the revision that ran, where you fix it and test the fix with a Studio test. Use the
+correlation ID to open the run's trace under **Observability → Request traces**. Step inputs and outputs are shown to
+developers and administrators.
+
+### Reprocess a failed run
+
+Studio does not run a deployed run again. An API Flow answers its caller synchronously, so the caller retries. A Worker
+run's job retries transient failures on its own and, once its attempts run out, waits in the Worker
+[dead-letter queue](/gateways/worker/reliability), where you resubmit it after fixing the cause. The job link in a
+Worker run's detail opens that job.
 
 ## Studio workflow
 
