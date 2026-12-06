@@ -36,6 +36,9 @@ password. It is not a user: it cannot sign in to Studio and has no tenant role.
 2. Enter a name and create the principal. It starts with no rules and can do nothing.
 3. Add rules and save the principal. Each rule has an **Area**:
    - **Bundle release**: an action (`deploy`, `rollback`, `undeploy`), a bundle and a fleet.
+   - **Bundle source**: create new revisions of a bundle, by
+     [uploading a source archive](/api-reference/management/overview#upload-a-revision-from-source-control)
+     or copying a revision. It deploys nothing; pair it with a Bundle release rule for that.
    - **Configuration**: target servers, Values, Secrets and their grants in one fleet.
    - **Publishing**: products, plans, publications, developers, Apps and portal requests.
    - **MCP**: MCP servers, agents and grants.
@@ -59,9 +62,10 @@ apply to the next request; a release already admitted can finish.
 
 Area rules work through the [Management API](/api-reference/management/overview) only, and within
 what a rule names a principal acts with **administrator authority**. A Configuration rule therefore
-lets it write Secrets in its fleet. Grant the narrowest rule that works. A principal can never edit
-bundle source, approve releases or AI routes, read reports or the audit log, or manage users,
-principals or tokens. Policy baselines and other release checks still apply, and a baseline that
+lets it write Secrets in its fleet. Grant the narrowest rule that works. Without a Bundle source
+rule a principal cannot change bundle source; with one it creates new Draft revisions of the named
+bundle but never edits an existing revision. A principal can never approve releases or AI routes,
+read reports or the audit log, or manage users, principals or tokens. Policy baselines and other release checks still apply, and a baseline that
 requires an administrator refuses a principal. Changes are audited under the principal's name.
 Upgrade every Studio replica before adding area rules: an older one refuses the principal.
 
