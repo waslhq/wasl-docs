@@ -4,6 +4,18 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## One set of outbound settings for every runtime — December 6, 2026
+
+`WASL_EGRESS_ALLOW_INSECURE`, `_LOOPBACK`, `_PRIVATE` and `WASL_EGRESS_ALLOWLIST` looked like they opened every
+outbound call but reached only OAuth and AI providers, so API Gateway and Worker target calls were still refused with
+`EGRESS_REJECTED`. Now they are the base for every path: targets, AI providers, MCP upstreams and OAuth. The
+`WASL_GATEWAY_*`, `WASL_AI_*` and `WASL_MCP_*` settings, when set, replace the base for that one path, in either
+direction; before, an AI or OAuth setting and its base name were combined so either could open the path. Each runtime
+and Studio now log the policy each path uses and where each value came from at startup, and warn about a
+`WASL_*EGRESS*` name nothing reads. A refused target call names the settings and their current values. Check any
+`WASL_AI_*` or `WASL_MCP_*` setting set to `false` alongside a base setting set to `true`: the path now stays closed.
+See [Egress and SSRF controls](/security/egress#one-base-per-path-overrides).
+
 ## A JavaScript Flow's run shows the calls it made — December 6, 2026
 
 A JavaScript Flow that caught a failed call and answered an error status left a run showing only the status and
