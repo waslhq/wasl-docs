@@ -18,6 +18,16 @@ the bundled Event and MCP Helm deployments each require one replica with autosca
 3. Start one replica, verify readiness and shared policy state, then scale out.
 4. Exercise a rate limit, quota, circuit, and cache path from two replicas and compare decisions.
 
+## Limits on replicas without Redis
+
+Without Redis, each API Gateway replica counts `rate.limit`, `rate.limit.fixed`, `rate.limit.sliding`, `quota` and
+`traffic.spike-arrest` on its own, so two replicas admit up to twice each limit. Each API Gateway reports to Studio
+whether it connected to Redis. When a fleet has two or more live API Gateway replicas (reported in the last 90 seconds)
+and at least one has no Redis, the **Policy dependencies** readiness check fails for a revision that uses those
+policies, and its deploy is refused. It names how many replicas serve the fleet, how many have no Redis, and how many
+times each limit the fleet would admit. Connect every replica to the same Redis (`REDIS_URL` or `REDIS_HOST`), or run one replica.
+When every live replica reports Redis, the check passes without a warning; with one replica it warns, as before.
+
 ## Rate and quota admission on Redis
 
 By default every replica decides Portal key rate limits, plan rates and quotas, AI plan quotas, Event quotas, MCP
