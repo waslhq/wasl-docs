@@ -45,7 +45,18 @@ retain precedence. See [cache safety](/policies/limits-resilience#cache-safety).
 | `proxy.response` | Shape the final API response. |
 | `post.client` | After-response stage for `message.log` only; cannot change the committed response. |
 
-A normal returned response, including a returned `4xx` or `5xx`, can reach response attachments. An early request rejection or thrown execution failure can bypass that normal response chain. Verify error behavior separately.
+Response policies (`proxy.response`, and the Response lane of endpoint flows) run on every response
+the Flow or backend returns, including a `4xx` or `5xx`. They do not run when:
+
+- a request policy rejects the request, for example a missing API key (`401`), a rate limit (`429`) or
+  a schema violation (`400`): that rejection is the response;
+- a policy at `proxy.response` itself fails;
+- endpoint flows are enabled and the Flow throws or a target call fails without a response: the
+  endpoint's fault rules build that response instead.
+
+This matches Apigee, where response flows skip error responses and fault rules handle them. A header
+you add in a response policy, such as an API name, is therefore missing from request rejections; add
+it in a fault rule as well if callers need it on every response.
 
 A policy type must support the selected stage and runtime hook. Response caching, for example,
 needs a lookup before Flow execution and a store after a successful result. It is not simply a

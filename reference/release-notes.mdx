@@ -13,6 +13,24 @@ filters, the run's steps or calls, and its Worker job. **Open Flow** opens the F
 and test the fix. The Flow workspace keeps **Code**, **Settings** and the run panel; **Re-run with this input** is
 gone, and Studio still never runs a deployed run again. See
 [Find a deployed run](/operations/analytics#find-a-deployed-run).
+## Fewer internal headers, clearer fleets, traces and fallbacks — December 6, 2026
+
+- **Response headers:** API Gateway responses no longer reveal internals. `x-served-by` (the serving host) is sent only
+  with `GATEWAY_NODE_HEADER=true`, for testing replicas. Spike arrest adds its headers (`X-Spike-Arrest-Rate`,
+  `Retry-After`, `X-Spike-Arrest-Retry-After-Ms`) only to a throttled `429`, and never names its counter backend.
+  See [Limits and resilience](/policies/limits-resilience).
+- **Flow run panel fleets:** a platform administrator's run panel could list another tenant's fleet with the same slug,
+  such as "Default 2", in place of the tenant's own deployed fleet. It now lists the tenant's own and shared fleets,
+  as the deploy dialog does.
+- **Unresolved targets in traces:** a `503 TARGET_NOT_CONFIGURED` (or `TARGET_DISABLED`,
+  `TARGET_CONFIGURATION_UNAVAILABLE`) now leaves a failed target event in the request's trace naming the bundle target,
+  or the target server and fleet. The response still does not name them.
+- **Target call policies in the diagram:** policies attached at Target Request or Target Response, as OpenAPI import
+  attaches them, appear in the Proxy diagram under **Target call policies**. See
+  [Bundles and APIs](/build/bundles-apis).
+- **Circuit breaker fallback:** `fallbackResponse.body` may be a JSON object, sent as JSON, as well as text.
+- **Response policies and errors:** [Policy model](/policies/model#canonical-stages) now states when response policies
+  do not run: request rejections, a failing response policy, and, with endpoint flows, failures that fault rules handle.
 
 ## One set of outbound settings for every runtime — December 6, 2026
 

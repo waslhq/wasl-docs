@@ -254,8 +254,8 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 
 - **Purpose:** Fail fast after consecutive target failures and probe recovery after a cool-down.
 - **Phase/surface:** `target.request` around matching backend calls. The legacy `target.response` attachment is accepted for compatibility but does not govern admission; use `target.request` in new configurations.
-- **Essential fields:** `failureThreshold` (`5`), `timeoutMs` (`10000`), `recoveryTimeMs` (`30000`), and optional `fallbackResponse.statusCode` (`503`) / `fallbackResponse.body` (`{"error":"Service temporarily unavailable"}`).
-- **Minimal example:** `{"type":"traffic.circuitbreaker","failureThreshold":3,"timeoutMs":5000,"recoveryTimeMs":60000,"fallbackResponse":{"statusCode":503,"body":"{\"error\":\"temporarily unavailable\"}"}}`
+- **Essential fields:** `failureThreshold` (`5`), `timeoutMs` (`10000`), `recoveryTimeMs` (`30000`), and optional `fallbackResponse.statusCode` (`503`) / `fallbackResponse.body` (`{"error":"Service temporarily unavailable"}`; a JSON object, sent as JSON, or text sent as written).
+- **Minimal example:** `{"type":"traffic.circuitbreaker","failureThreshold":3,"timeoutMs":5000,"recoveryTimeMs":60000,"fallbackResponse":{"statusCode":503,"body":{"error":"temporarily unavailable"}}}`
 - **Common errors:** an open circuit returns `CIRCUIT_BREAKER_OPEN` with the configured fallback status; non-positive timing/threshold values fail setup. Redis state is shared when available; a memory fallback is per JVM.
 - **Related guide:** [Limits and resilience](/policies/limits-resilience#retry-and-circuit-example).
 

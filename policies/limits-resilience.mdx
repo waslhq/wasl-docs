@@ -48,8 +48,9 @@ caller key you choose (IP, App/user, header, query or global).
   the key (for example an API-key header) is never stored as written.
 
 Spike arrest keeps one schedule per API route template, so `/orders/1` and `/orders/2` share it.
-Its responses include `X-Spike-Arrest-Rate` and, when throttled, `Retry-After`; the internal key is
-not returned to callers. A throttled token bucket's `Retry-After` points at the next token, not a
+Only a throttled `429` carries its headers: `X-Spike-Arrest-Rate`, `Retry-After` and
+`X-Spike-Arrest-Retry-After-Ms`. An allowed response carries none, and the counter backend (memory or
+Redis) and the internal key are never returned to callers; traces show them. A throttled token bucket's `Retry-After` points at the next token, not a
 full refill. An exhausted quota's `429` carries `Retry-After` and `X-RateLimit-*` headers that point
 at the next UTC period boundary.
 
@@ -82,10 +83,12 @@ local. Daily, weekly and monthly quotas reset at UTC boundaries on every host.
   "recoveryTimeMs": 60000,
   "fallbackResponse": {
     "statusCode": 503,
-    "body": "{\"error\":\"dependency unavailable\"}"
+    "body": {"error": "dependency unavailable"}
   }
 }
 ```
+
+`fallbackResponse.body` is a JSON object (or array), sent as JSON, or text sent exactly as written.
 
 <Warning>
   Retry only idempotent or explicitly deduplicated operations. Keep attempts and backoff bounded; a
