@@ -25,13 +25,53 @@ export WASL_MCP_EGRESS_ALLOWLIST='mcp.example.invalid'
 ```
 
 Allowlists contain comma-separated **host names**, not full URLs. `*.example.invalid` allows
-the suffix and its base host; use exact hosts where possible. Neutral `WASL_EGRESS_*` aliases
-are honored only by consumers that implement those aliases; prefer runtime-specific settings
-when keeping provider and MCP egress boundaries separate. Studio provider tests and AI Gateway
-provider calls share one rule for the insecure/private/loopback exceptions: setting either the
-`WASL_AI_*` or the neutral `WASL_EGRESS_*` name to `true` opts in, so a provider that passes a
-Studio test is judged the same way at runtime. When a provider address is outside the policy,
-API consumers receive HTTP 502 `provider_egress_blocked` (the address itself is not disclosed).
+the suffix and its base host; use exact hosts where possible. When a provider address is outside
+the policy, API consumers receive HTTP 502 `provider_egress_blocked` (the address itself is not
+disclosed).
+
+## One base, per-path overrides
+
+Every outbound path starts from four base settings:
+
+| Setting | Effect on every path |
+| --- | --- |
+| `WASL_EGRESS_ALLOW_INSECURE` | Permit `http://`. |
+| `WASL_EGRESS_ALLOW_LOOPBACK` | Permit loopback addresses such as `127.0.0.1`. |
+| `WASL_EGRESS_ALLOW_PRIVATE` | Permit RFC 1918 and IPv6 ULA addresses. |
+| `WASL_EGRESS_ALLOWLIST` | Allow only these host names. Address checks still apply. |
+
+A path's own setting, when set, replaces the base for that path only, in either direction: it can
+open one path or keep one path closed while the base is open.
+
+| Path | Own settings |
+| --- | --- |
+| API Gateway and Worker targets, Studio target probes and test runs | `WASL_GATEWAY_ALLOW_INSECURE_EGRESS`, `WASL_GATEWAY_ALLOW_LOOPBACK_EGRESS`, `WASL_GATEWAY_ALLOW_PRIVATE_EGRESS`, `WASL_GATEWAY_EGRESS_ALLOWLIST` |
+| AI providers and Studio provider tests | `WASL_AI_ALLOW_*_EGRESS`, `WASL_AI_EGRESS_ALLOWLIST` |
+| External MCP upstreams | `WASL_MCP_ALLOW_*_EGRESS`, `WASL_MCP_EGRESS_ALLOWLIST` |
+| OAuth discovery, JWKS and introspection | The base settings only |
+
+For example, to keep AI providers and MCP upstreams on separate host lists while targets reach a
+private backend:
+
+```bash
+export WASL_EGRESS_ALLOW_PRIVATE=true
+export WASL_GATEWAY_EGRESS_ALLOWLIST='orders.internal.example'
+export WASL_AI_ALLOW_PRIVATE_EGRESS=false
+export WASL_AI_EGRESS_ALLOWLIST='api.example.invalid'
+export WASL_MCP_EGRESS_ALLOWLIST='mcp.example.invalid'
+```
+
+At startup each runtime and Studio log the policy each path uses and the setting each value came
+from, for example:
+
+```text
+[EGRESS] api-gateway outbound policy
+  targets: insecure=true (WASL_EGRESS_ALLOW_INSECURE), loopback=true (WASL_EGRESS_ALLOW_LOOPBACK), private=false (default), allowlist=any host (default)
+```
+
+A setting whose name contains `EGRESS` and starts with `WASL_` but that nothing reads, such as a
+mistyped name, is logged as a warning, so it is never silently ignored. Settings are read when the
+process starts; restart it after a change. A2A keeps its own `A2A_*` approval settings.
 
 <Warning>
   Keep `WASL_AI_ALLOW_INSECURE_EGRESS` and private-egress flags disabled outside a disposable
@@ -54,18 +94,16 @@ model discovery also connect directly. JVM proxy properties and the default prox
 ignored for these paths. Deployments relying on an ambient proxy need reviewed direct reachability
 before upgrading; no governed outbound proxy profile is delivered here.
 
-For API/Worker private enterprise backends, use a narrow `WASL_GATEWAY_EGRESS_ALLOWLIST` plus the
-applicable `WASL_GATEWAY_ALLOW_PRIVATE_EGRESS` or `WASL_GATEWAY_ALLOW_LOOPBACK_EGRESS` flag. HTTP
-also needs `WASL_GATEWAY_ALLOW_INSECURE_EGRESS`. These are process-wide exceptions, not new
-tenant-scoped approvals. Link-local/metadata, wildcard and multicast stay blocked while the guard
+For API/Worker private enterprise backends, use a narrow allowlist plus the private or loopback
+setting, from the base or the `WASL_GATEWAY_*` override; HTTP also needs the insecure setting.
+These are process-wide exceptions, not new tenant-scoped approvals. Link-local/metadata, wildcard and multicast stay blocked while the guard
 is active. Explicitly disabling the gateway guard retains legacy proxy/redirect behavior and
 removes that protection; it does not change the OAuth clients' direct transport.
 
-The neutral `WASL_EGRESS_*` aliases govern OAuth/JWKS/introspection clients; they do not
-replace the `WASL_GATEWAY_*` target settings above. Direct-proxy failures distinguish a malformed
+Direct-proxy failures distinguish a malformed
 URL (`PROXY_URL_INVALID`, configuration error) from a policy rejection (`EGRESS_BLOCKED`).
 A blocked direct-proxy call returns HTTP 502. In a request trace, look for the
-`EGRESS_REJECTED` target event and check the runtime logs for the reason. Studio preflight
+`EGRESS_REJECTED` target event; its message names the settings and the values the runtime uses. Studio preflight
 reports advisory warnings about HTTP or literal private addresses under **Gateway egress
 policy**. These checks do not resolve DNS or inspect the serving runtime's settings.
 
