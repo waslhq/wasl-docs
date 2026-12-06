@@ -5,8 +5,8 @@ icon: "terminal"
 ---
 
 The Management API lets a pipeline or script do what a release manager does in Studio: read bundles,
-revisions and fleets, check a release, deploy or promote it, watch it roll out, roll back and
-undeploy. It is served by Studio at `/mgmt/v1` and is versioned: fields and operations are only
+revisions and fleets, upload bundle source from git as a new revision, check a release, deploy or
+promote it, watch it roll out, roll back and undeploy. It is served by Studio at `/mgmt/v1` and is versioned: fields and operations are only
 added within `v1`.
 
 <Note>
@@ -75,6 +75,26 @@ secret itself is never accepted as a bearer token. Errors use OAuth's format (`i
 `unsupported_grant_type`, `invalid_scope`), not problem details; scopes are not used. Each client
 can exchange its secret up to 60 times a minute per Studio replica; failed attempts with a wrong
 secret don't count toward it.
+
+## Upload a revision from source control
+
+Keep a bundle's source in git as the tree **Download bundle** produces (`bundle.yaml` at the root),
+zip it in CI and upload it as the next revision of the existing bundle:
+
+```bash
+(cd orders-api && zip -qr ../orders-api.zip .)
+curl -si -X POST "$WASL/mgmt/v1/tenants/acme/bundles/orders-api/revisions:import?description=$(git rev-parse --short HEAD)" \
+  -H "Authorization: Bearer ${WASL_STUDIO_TOKEN}" -H 'Content-Type: application/zip' \
+  -H "Idempotency-Key: $(uuidgen)" --data-binary @orders-api.zip
+```
+
+The answer is `201` with the new Draft revision, its `ETag` and a `Location`. Nothing is deployed:
+preflight and deploy that revision as below, so release access and release approval still decide.
+The archive's `bundle.yaml` must name this bundle (or no bundle) and keep its bundle type
+(`BUNDLE_ARCHIVE_MISMATCH`, `409`); an unreadable or invalid archive answers `INVALID_BUNDLE_ARCHIVE`
+(`400`). Retry with the same `Idempotency-Key` to get the same revision. A person needs authoring
+access to the bundle; an automation principal needs a **Bundle source** rule naming it. In the Java
+SDK use `WaslManagement.importRevision`, which sends the archive bytes.
 
 ## Release a revision
 
@@ -280,7 +300,8 @@ by deploying an earlier one. Every active runtime in the fleet must support Even
 | List bundles / get a bundle | `GET /bundles`, `GET /bundles/{bundle}` |
 | A bundle's active placements | `GET /bundles/{bundle}/deployments` |
 | List revisions / get one (with `ETag`) | `GET /bundles/{bundle}/revisions`, `GET …/revisions/{revision}` |
-| Copy a revision to edit (personal tokens) | `POST /bundles/{bundle}/revisions` with `If-Match` |
+| Copy a revision to edit | `POST /bundles/{bundle}/revisions` with `If-Match` |
+| Upload a source archive as the next revision | `POST /bundles/{bundle}/revisions:import` (`application/zip`) |
 | Compare revisions | `GET …/revisions/{revision}/diff?base={revision}` |
 | List fleets / get a fleet | `GET /fleets`, `GET /fleets/{fleet}` |
 | Placements in a fleet | `GET /fleets/{fleet}/deployments` |
@@ -343,7 +364,8 @@ Errors are `application/problem+json` with a stable `code`:
 | `UNAUTHENTICATED`, `INVALID_PERSONAL_TOKEN`, `INVALID_AUTOMATION_TOKEN`, `COOKIE_NOT_ACCEPTED` | No valid bearer token, or a session cookie was sent (`401`). |
 | `RELEASE_SCOPE_DENIED` | The token's rules do not cover this bundle, fleet or action (`403`). |
 | `RELEASE_APPROVAL_REQUIRED` | The fleet needs an approved request for this exact release (`403`). |
-| `AUTOMATION_CANNOT_AUTHOR` | Automation tokens cannot change bundle source (`403`). |
+| `AUTOMATION_CANNOT_AUTHOR` | The automation principal has no Bundle source rule naming this bundle (`403`). |
+| `INVALID_BUNDLE_ARCHIVE`, `BUNDLE_ARCHIVE_MISMATCH` | The upload is not a valid bundle archive (`400`), or its `bundle.yaml` names another bundle or bundle type (`409`). |
 | `AUTOMATION_SCOPE_DENIED` | The automation principal has no rule for this area, fleet, route or endpoint; reports and the audit log are never available to it (`403`). |
 | `RELEASE_BLOCKED` | The AI route release review has blockers; run preflight to see them (`422`). |
 | `TARGET_CATALOG_ALIAS_REQUIRED` | The target server alias is not in the tenant target catalog (`409`). |
@@ -361,6 +383,7 @@ Errors are `application/problem+json` with a stable `code`:
 - The rate limit is per token per Studio replica (`WASL_MGMT_API_RATE_PER_MINUTE`, default 600).
 - `Idempotency-Key` needs [migration 142](/operations/database/migrations#management-api-idempotency-receipts-142);
   without it, requests that carry the header answer `503`. Requests without it work.
+- A revision upload is at most 10 MiB, 5,000 entries and 100 MiB expanded (`413` above 10 MiB).
 - A `202` records what the fleet should serve. Only the rollout status and a real request show that
   it is serving.
 - Studio's own UI API under `/api` is private and can change without notice; use `/mgmt/v1`.
