@@ -39,6 +39,15 @@ A successful status does not validate the business schema. Test 200, 404, 5xx, m
 
 A returned redirect status below 400 is not rejected by `expectSuccess` itself. Validate the exact status your business contract requires instead of assuming this helper accepts only 2xx. The envelope also exposes `rawBody` and header values as lists.
 
+Every result is a plain JavaScript value. A JSON `body` is a JS object or array, so array methods, `Object.keys` and `JSON.stringify` work directly; there is no need to `JSON.parse(res.rawBody)`:
+
+```javascript
+const res = http.get('orders-target', {path: '/orders', query: {customerId: '42'}});
+http.expectSuccess(res);
+const open = res.body.items.filter(order => order.status === 'OPEN').map(order => order.id);
+response.json({open, count: open.length});
+```
+
 With the egress guard enabled, the shipped Flow target client connects directly and ignores
 ambient JVM proxy settings. It returns redirect envelopes without replaying credentials/bodies.
 This does not pin DNS between validation and connection; see [egress limits](/security/egress).

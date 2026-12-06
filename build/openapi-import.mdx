@@ -26,6 +26,7 @@ the new bundle:
 | `servers[0].url` path              | Bundle `basePath`                                |
 | `servers[0].url` host              | Tenant catalog alias (for example, `api.example.com` → `api-example-com`) |
 | `paths./foo.get`                   | One API `GET /foo`                               |
+| `paths./foo/{id}` (direct-proxy)   | Path Rewrite `/foo/{id}`: the backend receives the contract path below the target's base path |
 | `operationId`                      | API name (falls back to `method-path-slug`)      |
 | `summary` / `description`          | API description                                  |
 | `x-wasl-target`                    | Target for `direct-proxy` mode                   |
@@ -52,6 +53,8 @@ headers: {}
 timeoutMs: 10000
 ```
 
+- The file is `targets/<alias>.yaml` and `name` is the alias itself, which is what operations,
+  preflight and the runtime use.
 - `basePath` is derived from the path component of `servers[0].url`.
 - `targetServer` is seeded to the same catalog alias for runtime compatibility.
   Each fleet must bind that alias in Fleet → Targets. The bundle stub stores only
@@ -148,7 +151,8 @@ paths:
 Creates:
 
 - Bundle `customer-api` with `basePath: /customer/v1`
-- API `getProfile` (`GET /profile`) in `direct-proxy` mode → `crm-target`
+- API `getProfile` (`GET /profile`) in `direct-proxy` mode → `crm-target`, with Path Rewrite `/profile`,
+  so `GET /customer/v1/profile` reaches the backend as `/profile`
 
 ### Mock with example payload
 
@@ -234,6 +238,16 @@ target-free even when a server URL is present.
   the reason per operation
 - `x-wasl-execution-mode: flow` → operation is skipped; author Flow(JS)
   explicitly when custom logic is required
+- An `x-wasl-policies` item without `name` or `type`, with a `config` that is not an object,
+  with a `config.type` that differs from `type`, or with a field the policy type does not have →
+  the operation is skipped with a warning in Preview. `type` is required; you do not repeat it
+  inside `config`.
+- Two operations with the same `operationId` → 400; each operation becomes an API named by its
+  `operationId`.
+- Import is all or nothing. If any API, policy or stub target cannot be created (for example a
+  `security.jsonschema` schema that is not valid JSON Schema), Studio removes the bundle it was
+  creating and returns 400 with `error` and an `errors` list; fix the spec and import again.
+  Catalog aliases ensured for the import's targets are kept, because other bundles may use them.
 - Empty `paths` → 400 (`error: Spec contains no operations to import`)
 
 ### Error response shape

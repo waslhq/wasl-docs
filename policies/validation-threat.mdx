@@ -45,9 +45,13 @@ Reject invalid contracts for new APIs; warning/log modes need an owner and expir
 }
 ```
 
-The current JSON Schema validator supports structural types, required properties, enum, item
-schemas/counts, string lengths, and numeric bounds. Do not assume `additionalProperties`, formats,
-or every JSON Schema keyword is enforced. Test the boundary fields your API relies on. See the
+The policy enforces every keyword of the schema's dialect: JSON Schema Draft 7 when `$schema` is
+absent, or 2020-12 when `$schema` is `https://json-schema.org/draft/2020-12/schema`. Set
+`additionalProperties: false` to refuse undeclared fields such as an injected `isAdmin`. `format` is
+asserted (for example `email`, `date-time`, `uuid`). References must be local (`#/definitions/...`
+or `#/$defs/...`); a remote `$ref`, another dialect or a schema that is not valid JSON Schema is
+refused when the policy is saved, so the policy never checks less than the schema says. A rejection
+lists up to 10 failing values by JSON Pointer. See the
 [configuration example](/policies/configuration#3-validate-the-json-contract).
 
 Use [OpenAPI import](/build/openapi-import) to package a spec, then inspect generated `specRef` and

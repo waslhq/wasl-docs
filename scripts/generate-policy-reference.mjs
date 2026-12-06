@@ -92,9 +92,9 @@ const verificationCases = {
     "Verify native peer TLS or an explicitly trusted certificate-proxy peer, 400/401/403 rejection and zero denied business work; true on the reserved revocation setting is rejected."
   ],
   "security.jsonschema": [
-    "A body within the documented supported structural schema subset.",
-    "Remove a required field and send a wrong type or out-of-range value.",
-    "Verify rejection for enforced keywords; do not infer unsupported format/additionalProperties enforcement."
+    "A body that matches the schema.",
+    "Send an undeclared property with additionalProperties false, remove a required field, and send a value that breaks a pattern or format.",
+    "Verify 400 JSON_SCHEMA_INVALID; the error names the JSON Pointer of each failing value (at most 10)."
   ],
   "config.kvm": [
     "A configured fleet secret alias required by the Flow.",
