@@ -31,7 +31,7 @@ In a Worker bundle, the Test drawer offers **Studio test** (the run panel above,
 selected fleet's configuration) and **Worker fleet**, the Worker job tester a Worker JavaScript Flow
 uses. For a Worker job, save or discard authoring edits, select an online Worker fleet with the required
 dependencies, then choose **Submit job** in **Operator test · saved revision** mode. When the job
-finishes, Studio draws its recorded run on the canvas, as **Runs** does; step inputs and outputs are
+finishes, Studio draws its recorded run on the canvas; step inputs and outputs are
 there only when the run kept them (failed runs by default, every run with Run log **All**). This pins the saved revision and does not prove deployment. **Deployed request · App API key** instead uses the fleet's public Worker endpoint and current bundle deployment with an existing scoped App key. Follow its status,
 **Open trace**, and **Review recovery in Worker**. See [Worker testing and recovery](/build/testing-debugging/flows#test-a-worker-flow).
 
@@ -45,7 +45,7 @@ fleet. Each case has:
 - **Mocked steps**: an HTTP, connector, AI or called-Flow step that **Returns** a fixed result (JSON) or **Fails**.
   A failing HTTP or AI step can carry a status from 400 to 599, which its error handling sees. A mocked step does not call out; the Flow's other steps, its
   mappings and conditions run as usual. Properties and the run mark the step **Mocked**.
-- **The run**: how it ends (succeeded, rejected or failed, as in [Runs](#find-a-deployed-run)), the response status,
+- **The run**: how it ends (succeeded, rejected or failed, as in the [run log](/operations/analytics#find-a-deployed-run)), the response status,
   and response checks on a field path such as `order.items[0].sku`: equals, contains, exists or absent.
 - **Steps**: the status a step should end with (passed, failed, rejected, skipped or did not run) and checks on its
   output.
@@ -145,47 +145,12 @@ For an API bundle, attach the Flow to an API and test through the API Gateway wi
 Confirm the revision, response, backend effect, and correlation ID. Follow [testing and debugging](/build/testing-debugging)
 for the distinction between Studio tests and deployed policy execution.
 
-## Find a deployed run
+## Run log
 
-**Runs**, beside **Save flow**, is where you look into a deployed run that went wrong. It lists the Flow's failed runs
-on API Gateways and Workers by default, newest first: when each started, its status, duration and trigger (API,
-Schedule, Queue, Webhook and others). A JavaScript Flow's **Runs** tab also shows the run key, revision and fleet in the
-list. To see how much an integration runs and how often it fails, use
-[Analytics → Integrations](/operations/analytics#integrations), which counts every run.
-
-- **Succeeded**: the Flow completed with a status below 400.
-- **Rejected**: a configured check or validation rejected the input, or the Flow answered with a 4xx status.
-- **Failed**: a step failed, the Flow answered with a 5xx status, or the run stopped (timeout, client gone, error).
-
-Failed and rejected runs are always recorded. Successful runs are recorded only when the Flow's
-[Record runs](#which-runs-are-recorded) setting is **Every run**. Studio test runs, simulations and Flows called from
-another Flow are not recorded separately; a called Flow is part of its caller's run.
-
-Change **Status** to list rejected, successful or all recorded runs, and set **From** and **To** to list runs that
-started in a time window (your local time; **From** is included, **To** is not). To find one run, enter its **Run key**
-(the record it handled) or the **Correlation ID** from a log, response or trace and choose **Find**; a lookup searches
-every recorded run, whatever its status. Select a run to see its trigger and Worker job attempt, response status, code, the
-step it failed at, the error and its correlation ID, and its recorded steps. The error of a failed step names the step
-and why it failed, for example `Step 'customer' failed (UPSTREAM_STATUS, HTTP 503): Upstream service returned HTTP
-503`; it never contains upstream bodies or URLs. A JavaScript Flow's run lists its **Calls**: each `http.*` response
-with its status, each call that failed (also when the Flow caught the error), with a code such as `UPSTREAM_TIMEOUT`,
-`UPSTREAM_CONNECTION_FAILED` or `TARGET_NOT_FOUND` and whether it was sent, each status a helper such as
-`http.expectSuccess` rejected, and each connector call. When the Flow answers an error status itself after catching a
-failure, the error names the last failed call, for example `The Flow returned HTTP 502 after the call GET crm failed
-(UPSTREAM_TIMEOUT).` An error the Flow did not catch names its message and where it was raised, for example
-`TypeError: orders.items.map is not a function (scripts/orders.js, line 12, column 30)`. Calls keep the connection name,
-method, status, code and duration only, never URLs, headers or bodies. On a Canvas Flow the selected run is drawn on the canvas: select a
-step to see its status, time, failure reason and, when kept, its input and output in Properties; selecting a step moves
-the Runs or Test panel aside, and its toolbar button brings it back as it was. **Re-run with this input** opens Test
-with the run's kept input (masked values stay masked; replace them first). Closing Runs takes the run off the canvas.
-Use the correlation ID to open the run's trace under **Observability → Request traces**.
-
-### Reprocess a failed run
-
-Studio does not run a deployed run again. An API Flow answers its caller synchronously, so the caller retries. A Worker
-run's job retries transient failures on its own and, once its attempts run out, waits in the Worker
-[dead-letter queue](/gateways/worker/reliability), where you resubmit it after fixing the cause. The job link in a
-Worker run's detail opens that job.
+API Gateways and Workers keep a run log of each deployed Flow: its failed and rejected runs, and every run when the Flow
+records every run. The settings below decide what the log keeps. Deployed runs are looked up in **Analytics →
+Integrations**, not in the Flow workspace, which is for building and testing; see
+[Find a deployed run](/operations/analytics#find-a-deployed-run).
 
 ### Which runs are recorded
 
