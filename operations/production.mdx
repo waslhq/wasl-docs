@@ -23,7 +23,7 @@ Every production data plane needs:
 | Runtime | Required posture |
 | --- | --- |
 | API Gateway | Database required; unauthenticated routes must be explicitly public. |
-| AI Gateway | Database and route authentication required; governance and provider egress fail closed; an egress allowlist is required. |
+| AI Gateway | Database and route authentication required; governance and provider egress refuse requests they cannot check; an egress allowlist is required. |
 | Event Gateway | Database required; ungoverned smoke routes disabled. |
 | Worker | Persistent job database required by construction. |
 | MCP Gateway | Database, bearer, and credential gates required; a separate MCP egress allowlist is required. |
@@ -36,7 +36,7 @@ Every production data plane needs:
 
 ## Studio HTTPS ingress
 
-Studio has its own session boundary. Behind a TLS terminator, configure
+Studio has its own sessions. Behind a TLS terminator, configure
 `WASL_STUDIO_PUBLIC_ORIGIN=https://studio.example.invalid` with your reviewed external origin.
 Restrict direct backend access and preserve the browser's Origin/Referer metadata. The middleware
 compares scheme, host and effective port; HTTP and HTTPS on the same host are different origins.
@@ -44,12 +44,10 @@ Only add reviewed complete origins to `WASL_STUDIO_ALLOWED_ORIGINS`. Forwarded h
 headers cannot expand the allowed set. Rehearse real browser sign-in, logout, tenant boundaries,
 and denied cross-site writes at the deployed edge before rollout.
 
-Optional [Studio OIDC sign-in](/security/studio-sso) remains a bounded Preview. Qualify the exact
-IdP/MFA, ingress and revocation contract before rollout. Default ordinary local-password denial
+Optional [Studio OIDC sign-in](/security/studio-sso) remains a Preview. Test the exact IdP/MFA, ingress and revocation setup before rollout. Default ordinary local-password denial
 retains a separate platform-admin recovery account. IdP account disable does not notify existing
 Wasl sessions without delivered signed logout; Wasl sign-out remains local-only. Verify session-required
-back-channel delivery, key rotation, provider outage and capacity for the deployed topology. Apply
-migrations 109 and 110 even on local-only Studio upgrades; 110 invalidates legacy untracked SSO credentials.
+back-channel delivery, key rotation, provider outage and capacity for the deployed topology. Apply the [Studio OIDC database migrations](/operations/database/migrations#studio-oidc-schema-upgrade) even on local-only Studio upgrades; they invalidate older untracked SSO credentials.
 
 ## Database and migrations
 

@@ -19,7 +19,7 @@ Keep a non-secret record for each service:
 | Product, Plan, App identifiers | Investigate authorization and usage limits |
 | Target/provider/broker/database connection names | Identify dependencies without copying credentials |
 | Owner, alert recipient, and response objective | Decide who acts and when |
-| Log destination, tracing settings, retention | Find evidence during an incident |
+| Log destination, tracing settings, retention | Find records during an incident |
 | Known-good revision and rollback procedure | Restore serving behavior |
 | Backup location and last successful recovery rehearsal | Recover state and artifacts |
 
@@ -38,7 +38,7 @@ Check at the frequency appropriate to your traffic and response objectives:
    correct tenant/fleet and time range. Compare with the normal workload, not only yesterday's total.
 4. **Dependencies:** review target/provider/broker/database failures, connection-pool pressure,
    Redis health for clusters, and storage usage.
-5. **Evidence:** confirm logs arrive at the collector and inspect queue-loss/dead-letter warnings.
+5. **Logs:** confirm logs arrive at the collector and inspect queue-loss/dead-letter warnings.
 6. **Changes:** review unexpected deployment, credential, secret, grant, and plugin actions in
    **Security → Audit log** with an administrator account.
 7. **Recovery:** confirm scheduled backups succeeded and the backup/artifact/key material needed
@@ -84,10 +84,10 @@ rewrite every existing subscription; verify the resulting access for each affect
 1. Record the time, tenant/fleet, affected URL/runtime, revision, sanitized error, and correlation/job ID.
 2. Determine scope: one App, one operation, one fleet/replica, or all consumers.
 3. Compare with recent deployments, grants, credential rotations, and dependency changes.
-4. Use the [troubleshooting index](/operations/troubleshooting) and trace the first failing boundary.
+4. Use the [troubleshooting index](/operations/troubleshooting) and trace the first failing step.
 5. Contain the failure: pause the affected listener/schedule, stop promotion, revoke a compromised
    credential, or roll back the serving revision as appropriate to the incident.
-6. Fix one identified boundary, run a fresh consumer check, and verify the business outcome.
+6. Fix one identified problem, run a fresh consumer check, and verify the business outcome.
 7. Confirm recovery in analytics and logs before closing the alert. Record the cause and a regression case.
 
 Avoid blind retries of writes, Event partial successes, and Worker DLQ entries. First determine what
@@ -117,7 +117,7 @@ Distinguish the three recovery queues:
 | Kafka topic/group offsets | Broker records and consumer progress | [Kafka](/plugins/kafka) |
 | Log-export disk dead letters | Failed collector delivery batches | [Log export](/operations/log-export#verify-export-and-recover-failures) |
 
-Fix the cause before replay. Inspect identity and previous effects, choose a bounded replay batch,
+Fix the cause before replay. Inspect identity and previous effects, choose a small replay batch,
 observe results, and stop if duplicates or repeated failures appear. Retain failed payloads under
 your data-access and retention controls. Replaying log batches does not retry a business job.
 
@@ -156,7 +156,7 @@ production database as a routine verification step.
 3. Remove/disable the relevant publication and revoke credentials that are no longer needed.
 4. Pause affected schedules/listeners and undeploy the revision from every relevant fleet.
 5. Verify fresh calls no longer reach the retired capability and pending work has been handled.
-6. Retain history and evidence for the required period, then remove unused resources deliberately.
+6. Retain history and records for the required period, then remove unused resources deliberately.
 
 Do not delete shared targets, plugins, or credentials while another integration uses them.
 

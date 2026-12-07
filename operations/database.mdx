@@ -4,7 +4,7 @@ description: "Initialize, upgrade, verify, and rehearse recovery of WASL state."
 icon: "database"
 ---
 
-PostgreSQL holds tenants, deployment intent, credentials, durable jobs, and operational evidence.
+PostgreSQL holds tenants, deployment intent, credentials, durable jobs, and audit and analytics records.
 Schema migration is an explicit operator action; application startup does not silently upgrade it.
 Run the following commands from the WASL application repository for the version being deployed.
 
@@ -86,12 +86,11 @@ or ACLs. A missing checksum is a failure to resolve, not an invitation to bypass
 
 Run with explicit `PG*` settings against the intended source. The drill uses a throwaway database,
 checks restore faithfulness and data parity, and measures a recovery-time proxy. Set
-`WASL_DR_RTO_TARGET_SECONDS` to your objective and `WASL_DR_EVIDENCE_FILE` when you need saved
-sanitized evidence. Ensure the drill account can create its temporary database.
+`WASL_DR_RTO_TARGET_SECONDS` to your objective and `WASL_DR_EVIDENCE_FILE` when you need a saved, sanitized drill report. Ensure the drill account can create its temporary database.
 
 Database recovery is one part of platform recovery. Preserve the bundle/artifact storage, encryption
 keys, external secret access, configuration, and connector dependencies required to use the restored
-rows. A green database drill alone does not prove a complete service recovery.
+rows. A green database drill alone does not mean the whole service recovers.
 
 ## Run with a replicated PostgreSQL
 
@@ -106,7 +105,7 @@ API requests and Worker job submissions succeeded again within about a second of
 value delays reaching a newly promoted primary (5 seconds took 5–8 seconds in the same drill). Asynchronous replication can lose the last commits of a primary that fails; synchronous
 replication or your provider's failover guarantees decide that, not Wasl.
 
-Fence the old primary when you promote a standby. A primary cut off from its standbys by a network partition keeps
+Fence the old primary (stop it accepting writes) when you promote a standby. A primary cut off from its standbys by a network partition keeps
 accepting writes from every Wasl runtime that can still reach it, and the URL cannot tell two primaries apart. If a
 standby is promoted while the old primary still runs, both write, and rebuilding the old primary as a standby discards
 what it accepted: in a lab drill, Worker jobs that had been accepted and run, and API usage records. Your failover tooling
@@ -142,9 +141,7 @@ replication details instead.
 Studio's hot paths and data-plane stores use separate pools. Event consume quota reservations use
 `WASL_EVENT_DB_POOL_SIZE` (default 4, range 1–256) on independent connections, in addition to the
 Event catalog connection. Include that pool in connection capacity planning. Reservations lock
-endpoint/App minute/day counters in one transaction; configured quotas fail closed when that
-transaction cannot be confirmed. No new migration is added beyond the existing Event quota schema
-including fragment 067. See [consume rollout](/operations/deployment-upgrades/event#event-consume-quota-enforcement). Production PgBouncer configuration
+endpoint/App minute/day counters in one transaction; configured quotas refuse the request when that transaction cannot be confirmed. No new migration is needed beyond the existing Event quota schema. See [consume rollout](/operations/deployment-upgrades/event#event-consume-quota-enforcement). Production PgBouncer configuration
 must preserve tenant isolation and prepared-statement safeguards; use the deployment chart's
 settings rather than placing an arbitrary pooling proxy in front of the database.
 

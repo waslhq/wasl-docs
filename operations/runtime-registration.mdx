@@ -57,8 +57,7 @@ while its record and fleet membership stay. This typically follows a pod whose v
 again as a new runtime. The fleet's **Runtimes** tab counts retired runtimes rather than listing them. If a retired
 runtime starts again with its saved credential and the key still in its environment, it enrolls again as a new
 runtime. Runtimes enrolled with one-time tokens are never retired. Creating and revoking
-keys needs a tenant administrator, and every key action and claim is recorded in the audit log. Enrollment keys need
-database migration 150.
+keys needs a tenant administrator, and every key action and claim is recorded in the audit log. Enrollment keys need the [enrollment keys database migration](/operations/database/migrations#runtime-enrollment-keys-150).
 
 ## Persist a distinct runtime identity
 
@@ -96,7 +95,7 @@ an accepted API runtime type.
 2. Run [liveness/readiness checks](/getting-started/verify) on the appropriate protected network.
 3. Inspect the deployment and loading status for the intended revision.
 4. Send an authorized synthetic request through the public consumer endpoint.
-5. Confirm its revision, response, correlation evidence, and backend effect.
+5. Confirm its revision, response, correlation ID, and backend effect.
 
 A ready process can still lack a usable fleet identity or active deployment. A heartbeat can be
 healthy while an individual target, consumer entitlement, or route fails.
@@ -105,7 +104,7 @@ healthy while an individual target, consumer entitlement, or route fails.
 
 An API, AI, Event or MCP Gateway can run with no connection to the Wasl database: set
 `WASL_DATA_PLANE_DATABASE=none`. It then takes its configuration, credentials and deployments from Studio, decides
-rate and quota limits in Redis, and sends analytics and audit evidence to Studio. It refuses to start, naming what is
+rate and quota limits in Redis, and sends analytics and audit records to Studio. It refuses to start, naming what is
 missing, unless all of these are set:
 
 - `WASL_CONFIGURATION_FEED=control-plane` and `WASL_TELEMETRY_DELIVERY=control-plane`;
@@ -116,8 +115,7 @@ missing, unless all of these are set:
 Until the first configuration arrives from Studio (or from its disk cache), the gateway reports not ready. API
 bundles must use pull distribution (`WASL_DEFAULT_DISTRIBUTION_MODE=pull` on Studio); deploy preflight fails the
 **Runtimes without database access** check otherwise. Every MCP Gateway, with or without database access, receives the
-deployed API bundles its servers list tools from the same way, so it does not need a filesystem shared with Studio, and the request ledger rows of AI and MCP calls are sent to Studio
-with their audit evidence. Some features keep their state in the database and are refused on such a gateway with
+deployed API bundles its servers list tools from the same way, so it does not need a filesystem shared with Studio, and the request ledger rows of AI and MCP calls are sent to Studio with their audit records. Some features keep their state in the database and are refused on such a gateway with
 `503` and code `requires_database`:
 
 - AI plan token and cost caps, metered pricing, requests that an AI budget applies to, and async jobs (AI requests no
@@ -134,7 +132,7 @@ blocked, it has been checked for:
 - serving API traffic, with exact analytics at Studio;
 - applying a key revocation in about 0.2 seconds;
 - serving from its cached configuration while Studio was stopped;
-- serving keyed AI, Event and MCP requests, with their audit evidence reaching Studio and the audit chain verified;
+- serving keyed AI, Event and MCP requests, with their audit records reaching Studio and the audit chain verified;
 - applying an AI emergency block and an MCP emergency stop within about 0.1 seconds;
 - holding a plan rate limit exactly across two API Gateway replicas.
 

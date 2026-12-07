@@ -11,7 +11,7 @@ Canvas Worker Flows offer **Triggers → Schedule trigger**. Save pending source
 edits first. This opens a new schedule directly in **Properties**, with the current bundle, Flow
 and revision selected. New Canvas schedules start paused. Select an existing Schedule card to edit
 its display name, frequency, timezone, automatic runs, payload and overlap inline. **Save schedule**
-is separate from **Save flow**. Use the schedule inventory for fleet deployment and run evidence.
+is separate from **Save flow**. Use the schedule inventory for fleet deployment and run history.
 The editor retains existing placement and explicit or fleet-deployed revision targets. Saved changes
 to an already deployed schedule apply to its next occurrences. Unsaved edits block task navigation
 until saved/discarded; closing/leaving prompts before discarding them. They are not Flow source recovery.
@@ -37,7 +37,7 @@ paused schedule does not start jobs. Deployment and manual execution remain sepa
   <figcaption>This saved synthetic schedule reopens with its Bundle, revision and Flow. It remains paused and undeployed. Open Flow preserves the selected revision and supplies a return link. Scroll to review timing, Automatic runs, payload and overlap; Cancel and Save remain reachable. Saving, deployment and execution are separate actions. Select the image to view it at full size.</figcaption>
 </figure>
 
-1. Create a bundle with a bounded, idempotent Flow. Test it with a synthetic payload.
+1. Create a bundle with a short, idempotent Flow. Test it with a synthetic payload.
 2. Deploy the required bundle revision to the Worker fleet.
 3. Open **Design → Worker schedules** and create a schedule with a stable ID, display name,
    bundle/Flow target, Basic frequency or Advanced cron expression, timezone, overlap policy, and JSON payload.
@@ -51,8 +51,8 @@ For a first demonstration, use `*/5 * * * *`, timezone `UTC`, overlap **Skip**, 
 `{"demoId":"docs-schedule-1"}`. Expect one job at the next five-minute boundary, not immediately
 on save. Use **Run now** when you deliberately want an immediate test and confirm its result separately.
 A deployed, disabled schedule can still be run manually; disabled state pauses automatic occurrences.
-Leave Target Revision blank to test admission against the fleet deployment. The
-[JDBC Worker tutorial](/tutorials/worker-jdbc) uses this bounded verification path.
+Leave Target Revision blank to test job creation against the fleet deployment. The
+[JDBC Worker tutorial](/tutorials/worker-jdbc) uses this verification path.
 
 Open a schedule by its name to edit it, or to inspect read-only **Schedule details** as a viewer.
 The selected schedule is reflected in the page link so it can reopen directly, including from
@@ -60,10 +60,10 @@ WASL Assistant. Closing its details returns to the schedule list. **Ask assistan
 help for the saved schedule when there are no unsaved changes; it does not save or deploy it.
 The row actions contain **View job history**, **Deploy**/**Redeploy**, **Run now** after placement,
 and **Delete**. **Last run: Unavailable** means the retained-job lookup failed; it does not mean
-no job ran. Refresh and inspect evidence before submitting another manual run. When retained
+no job ran. Refresh and inspect the recorded job before submitting another manual run. When retained
 history is empty but the scheduler recorded an automatic occurrence, Last run shows that timestamp
 and its automatic job link, with a history-unavailable note. Otherwise it says **No retained jobs**.
-A retained Last run can include **Run now** and does not prove an automatic occurrence.
+A retained Last run can include **Run now** and does not mean the schedule ran on its own.
 
 **View job history** reads the most recent 20 retained jobs for that schedule. Open a job ID to
 inspect its result, recovery state and trace. Loading, failed and empty reads remain distinct; a
@@ -82,27 +82,23 @@ editing uses the same version check. An automatic fire timestamp alone does not 
 
 ## Verify automatic execution and recovery
 
-**Run now** verifies a manual schedule job. It does not prove that cron fired. To verify automatic
+**Run now** verifies a manual schedule job. It does not mean that cron fired. To verify automatic
 execution, use an isolated schedule, leave **Target Revision** blank, deploy it to the Worker fleet,
 and wait past the next-fire time. Confirm the recorded job has `source: schedule`, the expected
-`sourceRef` schedule ID, fleet, concrete admitted revision and expected result. Check the schedule's
+`sourceRef` schedule ID, fleet, revision that ran and expected result. Check the schedule's
 last automatic job as well as the job inventory; previewing a time or seeing a deployed row is insufficient.
 
-An admission failure, such as an unavailable bundle target, shows **Admission delayed** under
-**Next fire**, a bounded reason and **Retry from** time. No job has been admitted for that failed
-occurrence. The original due occurrence is retained, and automatic admission waits 60 seconds
-before becoming eligible again; another failure starts another 60-second delay. This lets other
+A failure to create the job, such as an unavailable bundle target, shows **Admission delayed** under **Next fire**, a short reason and **Retry from** time. No job has been created for that failed occurrence. The original due occurrence is retained, and the scheduler waits 60 seconds before trying again; another failure starts another 60-second delay. This lets other
 due work progress instead of repeatedly filling the batch with the same invalid targets. The retry
-time is eligibility, not a promised start time or a tenant fairness guarantee. A successful retry
-admits one retained occurrence, then computes the next cron time from the current scheduler time;
-it does not backfill every boundary missed while admission was failing.
+time is eligibility, not a promised start time or a tenant fairness guarantee. A successful retry creates one job for the retained occurrence, then computes the next cron time from the current scheduler time;
+it does not backfill every occurrence missed while job creation was failing.
 
-Repair the target or invalid schedule, then refresh and verify the admitted job. Saving configuration
+Repair the target or invalid schedule, then refresh and verify the created job. Saving configuration
 or changing fleet placement clears the delay; a successful automatic fire or overlap skip also
 clears it. A stale failure result cannot overwrite a newer edit, placement or successful fire.
 The schedule API exposes `admissionFailureCode` (`target_unavailable`, `invalid_schedule` or
 `admission_failed`) and `admissionRetryAt` when this state is present. **Run now** remains a separate
-manual submission and does not prove automatic recovery.
+manual submission and does not show that the schedule recovered on its own.
 
 For a controlled failure test, use a read-only synthetic dependency. Pause automatic runs after the
 failed occurrence so additional jobs do not accumulate, then inspect its terminal state and trace.
@@ -148,8 +144,8 @@ every missed tick after downtime. Reconcile missed business periods using explic
 | Queue | Enqueue occurrences even while prior work remains active. | Each occurrence represents required work; monitor backlog. |
 | Cancel prior | Request cancellation of the prior job and enqueue the new occurrence. | Superseding work with cooperative cancellation. |
 
-Cancel prior does not prove the old job has stopped before the replacement starts. Check
-`job.isCancelRequested()` between bounded operations and use backend idempotency/ownership controls.
+Cancel prior does not guarantee the old job has stopped before the replacement starts. Check
+`job.isCancelRequested()` between short operations and use backend idempotency/ownership controls.
 Queue can create a growing backlog when execution takes longer than the interval.
 
 ## Retry behavior
@@ -173,7 +169,7 @@ Use `job.retryable('safe reason')` for a known transient failure. Do not retry p
 errors or indiscriminately wrap every write in both Flow retries and Worker retries. Record a
 business idempotency key that remains stable across attempts and replays.
 
-Inline and whole-Flow retries share the [bounded retry allowance](/gateways/worker/reliability#shared-retries-and-idempotency-keys).
+Inline and whole-Flow retries share the [retry allowance](/gateways/worker/reliability#shared-retries-and-idempotency-keys).
 An unknown write outcome is terminal to automatic Worker recovery. For persisted unknown writes,
 use **Review and replay**, record a non-secret upstream reconciliation reference, and verify that
 replay is safe; Wasl records the operator assertion without validating its truth. Ordinary replay
@@ -196,7 +192,7 @@ downstream record before deciding on replacement work; cancelled jobs are not el
 4. Call `POST /jobs/{jobId}/replay` using the authorized consumer path or the corresponding Studio action.
 5. Track the returned replay job to completion and verify exactly the intended backend effect.
 
-Replay keeps the original payload and concrete admitted revision. If you fixed Flow code, deploy
+Replay keeps the original payload and exact revision that ran. If you fixed Flow code, deploy
 the corrected revision and create a fresh job; for a schedule, leave **Target Revision** blank and
 use a fresh **Run now** to resolve the current deployment. A pinned schedule still targets its
 specified revision. Corrected payloads also require a new submission or updated schedule payload,

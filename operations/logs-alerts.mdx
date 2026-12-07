@@ -128,7 +128,7 @@ runtime-prefixed variable when only one gateway should export externally.
 
 ## Alert inputs
 
-Alert on evidence such as error rate, latency, policy rejection rate, egress rejection, AI cost or
+Alert on signals such as error rate, latency, policy rejection rate, egress rejection, AI cost or
 token budget, broker lag, Worker retry/DLQ growth, MCP catalog drift, and database/Redis health.
 Define the window, tenant/fleet scope, owner, and runbook for each alert. SLOs are planning
 targets—not a Wasl SLA—and should distinguish control-plane operations from data-plane request
@@ -138,12 +138,12 @@ For MCP, the private control scrape provides HTTP status-class counters and per-
 The packaged MCP dashboard separates gateway work, downstream dispatch and synchronous approval
 polling wait. Attach a trusted fleet label to scrape targets and use the served surface for
 non-5xx availability. See [MCP service measurements](/gateways/mcp/operations#browser-origins-and-service-measurements)
-for the timer boundaries and the limits of this evidence.
+for where each timer starts and stops and the limits of these measurements.
 
 ## Verify and recover
 
 1. Emit a disposable test request and locate it in the primary sink.
-2. Stop or isolate the sink endpoint and confirm bounded retries and dead-letter creation.
+2. Stop or isolate the sink endpoint and confirm limited retries and dead-letter creation.
 3. Restore the sink, replay or archive dead-letter events according to the retention policy, and
    close the alert only after the dashboard and trace agree.
 
@@ -154,8 +154,7 @@ for the timer boundaries and the limits of this evidence.
 - No logs: inspect runtime startup and file permissions; do not broaden filesystem permissions to
   world-writable.
 - Export retry storm: cap attempts/backoff and fix the sink or network; do not disable logging.
-- High AI cost: compare rate-card and model metadata with plan caps; do not infer provider billing
-  solely from Wasl estimates.
+- High AI cost: compare rate-card and model metadata with plan caps; Wasl estimates are not provider billing.
 - Event or Worker alert: inspect offsets, retry attempts, DLQ, and listener ownership before replay.
 
 ## Next steps
@@ -165,14 +164,14 @@ entry for every alert that your team owns.
 
 ## Control-plane audit delivery alerts
 
-Studio's DB-backed security audit has its own bounded private journal and replay scheduler. It is
+Studio's DB-backed security audit has its own size-limited private journal and replay scheduler. It is
 separate from data-plane structured log export. On Studio `/metrics/audit`, alert on
 `wasl_audit_dropped_total` increases, `wasl_audit_spool_failures_total`, unreadable spool state,
 quarantine, increasing pending-file age and approaching byte/file limits. Recoverable journal writes
 are pending rather than dropped; replay metrics count new DB inserts, not acknowledged duplicates.
 The audit-only endpoint performs no DB query, avoiding pool waits during an outage; the combined
 `/metrics` also exports the signals after its runtime-inventory query. Restrict both endpoints to operators.
-Read [audit delivery and recovery](/security/audit-incident) before repairing or removing evidence.
+Read [audit delivery and recovery](/security/audit-incident) before repairing or removing audit records.
 
 For actual Studio rule fields, units, SLA targets, history, and acknowledgement, follow
 [Configure alerts and service objectives](/operations/alerts).

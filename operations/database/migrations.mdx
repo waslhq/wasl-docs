@@ -41,7 +41,7 @@ proof/session queries use its nullable identity columns. Existing local proofs a
 their duration and null link. The new schema supports explicit issuer/subject links and shared
 five-minute browser state. Fresh consolidated installs include it; boot does not auto-apply it.
 Run the migration runner and `VERIFY_SCHEMA.sql`, then coordinate all Studio instances. Older
-binaries ignore link validation, so mixed versions must not serve SSO admission or sessions.
+binaries ignore link validation, so mixed versions must not serve SSO sign-in or sessions.
 
 The paired down fragment removes federated proofs/sessions and identity/browser state before
 restoring the local-only schema. Local proofs/sessions remain. Coordinate application and schema
@@ -70,21 +70,20 @@ then coordinate Studio replicas so an older role-only binary cannot bypass newly
 Policies survive grant revoke/regrant; deletion of their user or tenant cascades their own rows.
 The down fragment removes all restrictive policies. Export them and coordinate an explicit binary
 and schema rollback; an older binary restores broader role access. Restoring binaries alone does
-not undo schema. See [release access](/security/tenant-rbac/release-access#bundle-release-access-bounded-preview).
+not undo schema. See [release access](/security/tenant-rbac/release-access#bundle-release-access-preview).
 
-## API consumer admission upgrade
+## API consumer limits upgrade
 
 Apply fragment **113_consumer_api_plan_admission.sql** before upgrading API Gateway replicas.
 Fresh consolidated bootstrap includes it. It adds `consumer_api_plan_admit` over migration 104's
 reservation tables; it does not delete analytics, subscriptions or existing reservations.
 Use the explicit migration runner and `VERIFY_SCHEMA.sql`; startup does not auto-apply migrations.
 
-The function atomically admits managed API business quota and plan-rate reservations. API quota
+The function reserves managed API business quota and plan-rate allowance in one step. API quota
 history is tenant/App-wide across managed API subscriptions and credentials, including uncapped
-plans. Managed API attempts use reservations; since [migration 141](#credential-admission-cost-141)
+plans. Managed API attempts use reservations; since [migration 141](#credential-check-cost-141)
 usage analytics are never added to a window. Post-cutover AI/Event/MCP and unmanaged activity are outside this API quota.
-Admitted attempts count even if execution fails; no uncertain dispatch is refunded. Windows and
-history retention are bounded to 366 days; this is admission accounting, not financial billing.
+Accepted attempts count even if execution fails; no uncertain dispatch is refunded. Windows and history retention are limited to 366 days; this counts requests, it is not financial billing.
 Review ambiguous older timestamp data before relying on historical windows.
 
 Drain old API replicas and upgrade them together. A mixed fleet cannot enforce atomic API quotas:
@@ -106,8 +105,7 @@ client-credentials clients and developer subscriptions are not rewritten.
 
 The down fragment preserves code rows, bindings, denial receipts and used state. Downgrade code
 first; down/reapply must not resurrect legacy or consumed grants. Roll out current Portal/Studio
-code together; older Portal authorize handlers retain the earlier consent/redirect gaps. API Gateway
-bearer admission still uses the current ledger lifecycle rules. Approval/consumption are atomic
+code together; older Portal authorize handlers retain the earlier consent/redirect gaps. API Gateway bearer-token checks still use the current ledger lifecycle rules. Approval/consumption are atomic
 individually; code consumption and token mint are not one transaction.
 
 ## Consumer usage attribution upgrade
@@ -123,7 +121,7 @@ after earlier required fragments. It adds nullable `consumer_api_usage.correlati
 and App/correlation/time indexes. Schedule index creation for a maintenance window on large stores.
 Historical IDs are not backfilled; older binaries and other runtime writers may omit them. The down
 fragment retains the evidence and indexes. See [Portal diagnostics](/publish/portal/apps#app-readiness-and-request-diagnostics)
-for ownership boundaries, retained-window limits and best-effort recording semantics.
+for ownership rules, retained-window limits and best-effort recording semantics.
 
 ## Portal developer workspace (migration 117)
 
@@ -132,17 +130,15 @@ Apply **117_portal_developer_workspace.sql** explicitly before upgrading Portal.
 ## Worker retry and recovery upgrade
 
 Apply fragment **118_worker_retry_recovery.sql** explicitly before upgrading Worker or Studio.
-It adds persisted shared retry allowance/unknown-outcome/owner columns and admission receipt and
-reconciliation tables. Use the existing migration status/dryrun/apply procedure and
+It adds persisted shared retry allowance/unknown-outcome/owner columns and request receipt and reconciliation tables. Use the existing migration status/dryrun/apply procedure and
 `VERIFY_SCHEMA.sql`; fresh consolidated installation contains the same schema. Worker verifies
 required columns/tables at startup. No production boot-time column upgrade is introduced.
 
 Normal cleanup retains jobs referenced by receipts or reconciliation chains. Receipts have no
-automatic expiry; 50,000 per tenant is the admission cap for new keys. Plan storage retention
-before enabling keyed submission. Removing retained evidence ends the associated deduplication
-guarantee; this release adds no automatic expiry or evidence-deletion UI.
+automatic expiry; new keys are capped at 50,000 per tenant. Plan storage retention
+before enabling keyed submission. Removing retained receipts ends their deduplication guarantee; this release adds no automatic expiry or receipt-deletion UI.
 
-The paired downgrade retains columns and recovery evidence while removing the schema-version
+The paired downgrade retains columns and recovery records while removing the schema-version
 marker. Re-upgrade preserves them. An older runtime does not enforce the new retry/reconciliation
 contract and must not be advertised as doing so. See [Worker jobs](/api-reference/worker/jobs).
 
@@ -160,7 +156,7 @@ upgraded lease binds the checkpoint. Worker probes the required columns before a
 Downgrade retains checkpoints and watermarks. Stop upgraded source intake before a rollback;
 older runtimes do not enforce the new acknowledgment/fencing contract. Job cleanup preserves
 source watermarks. Deleting them removes deduplication protection, so review retired sources
-before any reset. Read [Worker source admission](/gateways/worker/reliability#source-acknowledgment-and-checkpoints).
+before any reset. Read [Worker source acknowledgment](/gateways/worker/reliability#source-acknowledgment-and-checkpoints).
 
 ## Worker metric snapshot upgrade
 
@@ -190,13 +186,11 @@ Older binaries do not understand native grants. Before downgrade, withdraw nativ
 and reconcile new selectors in both live Plans and captured subscriptions. The paired down fragment
 refuses unsafe downgrade and retains publication data. See [AI model access](/gateways/ai/models#choose-models-consumers-can-list-and-use).
 
-## Unified configuration candidate (124–128)
+## Unified configuration (124–128)
 
 Fragments **124–128** add typed definitions/bindings, dependency and resource versions,
 per-process evidence, immutable encrypted provider history and the cutover fence and journal. They are additive preparation,
-not credential conversion or permission approval. The current candidate retires old runtime lookup
-forms; do not upgrade existing serving fleets until the replacement manifest, source revisions,
-fencing/draining and coordinated recovery have been reviewed and qualified. Do not run unbaselined
+not credential conversion or permission approval. This release retires old runtime lookup forms; do not upgrade existing serving fleets until the replacement manifest, source revisions, fencing/draining and coordinated recovery have been reviewed and tested. Do not run unbaselined
 historical migrations against an existing consolidated database. Preview the exact pending files.
 See [Upgrade existing configuration](/security/secrets#upgrade-existing-configuration).
 
@@ -224,7 +218,7 @@ Apply migration `134_studio_authoring_access.sql` before Studio upgrade and run 
 Fresh core/full bootstrap includes `studio_authoring_access`. Existing users keep role access until
 an administrator saves restrictions in [Users → Authoring access](/security/tenant-rbac/authoring-access#resource-authoring-access).
 Upgrade all Studio replicas before use; older binaries ignore these restrictions. Missing or corrupt
-storage denies source mutation admission rather than restoring role-wide access. The migration’s
+storage refuses source changes rather than restoring role-wide access. The migration’s
 marker-only rollback preserves restrictions for coordinated recovery.
 
 ## Event endpoint releases (135)
@@ -233,12 +227,10 @@ Apply `135_event_endpoint_releases.sql` explicitly before upgrading Studio, Even
 Stop Event traffic and retain a private recovery backup first. Existing definitions and placements
 become revision 1 without changing subscriptions, Plan snapshots, quota counters, Worker jobs,
 receipts or reconciliation data. Run `VERIFY_SCHEMA.sql`, upgrade every serving replica and validate
-actual delivery before reopening traffic. Drain old streams/caches; the internal `released` lifecycle
-fences legacy readers and rejects old mutable-publication writes. Inventory cannot certify unregistered
+actual delivery before reopening traffic. Drain old streams/caches; the internal `released` lifecycle stops legacy readers and rejects old mutable-publication writes. Inventory cannot certify unregistered
 processes or load balancer membership.
 
-The downgrade fragment removes only the migration marker. Releases, pins and the old-reader fence
-remain, so it does not permit old binaries. Returning to old binaries requires a reviewed pre-upgrade
+The downgrade fragment removes only the migration marker. Releases, pins and the old-reader block remain, so it does not permit old binaries. Returning to old binaries requires a reviewed pre-upgrade
 restore. Use an exact reviewed migration plan on historically hand-migrated databases; do not apply
 unrelated pending fragments merely to clear the list. See [Event releases](/gateways/event/releases#publish-and-deploy-revisions).
 
@@ -252,7 +244,7 @@ tokens: an older replica does not recognize them and answers 401.
 
 The downgrade fragment removes only the migration marker. Principals and tokens are retained, and
 an older Studio ignores automation tokens, so pipelines stop authenticating while human access is
-unchanged. See [automation access](/security/tenant-rbac/release-access#automation-access-bounded-preview).
+unchanged. See [automation access](/security/tenant-rbac/release-access#automation-access-preview).
 
 ## Studio organization group access (137)
 
@@ -264,7 +256,7 @@ mapping, and a marker on accounts created at first sign-in. Existing links and g
 The downgrade fragment removes only the migration marker. An older Studio ignores group mappings,
 so access already granted from a mapping stays as ordinary access and is no longer removed at
 sign-in. Review those grants before downgrading. See
-[group mapping](/security/studio-sso#map-provider-groups-to-roles-optional-bounded-preview).
+[group mapping](/security/studio-sso#map-provider-groups-to-roles-optional-preview).
 
 ## Developer Portal organization sign-in (138)
 
@@ -287,8 +279,8 @@ fragment adds tables only; releases are admitted as before until a fleet is set 
 approval. Upgrade every Studio replica before setting that: an older replica does not enforce it.
 
 The downgrade fragment removes only the migration marker. Requirements and approval history are
-retained, but an older Studio admits releases on role and release rules alone, so review that
-before downgrading. See [release approval](/security/tenant-rbac/release-access#release-approval-bounded-preview).
+retained, but an older Studio allows releases on role and release rules alone, so review that
+before downgrading. See [release approval](/security/tenant-rbac/release-access#release-approval-preview).
 
 ## Request analytics summaries (140)
 
@@ -307,7 +299,7 @@ The downgrade fragment recreates the removed tables empty and drops the summarie
 history from either side of the change is not carried across. See
 [how request metrics are recorded](/operations/analytics#how-request-metrics-are-recorded).
 
-## Credential admission cost (141)
+## Credential check cost (141)
 
 Apply `141_consumer_admission_slices.sql` before upgrading any runtime that validates Portal
 credentials, with traffic to those runtimes stopped, then run `VERIFY_SCHEMA.sql`. Fresh
@@ -410,7 +402,7 @@ Apply `159_governed_request_reservations.sql` before upgrading AI and MCP Gatewa
 consolidated installations include it. It adds `governed_request_reservations`, one row for each plan reservation still
 in flight, and copies in the reservations that are live when it runs. The request ledger is unchanged.
 
-Plan-cap admission now reads only these rows and the allowed usage inside the windows the Plan caps, instead of the
+The Plan-cap check now reads only these rows and the allowed usage inside the windows the Plan caps, instead of the
 App's whole reservation history, so it no longer slows down as an App's usage grows. Without the table, AI and MCP
 Gateways answer requests that a Plan caps as temporarily unavailable (`503`); requests without Plan caps are unaffected.
 The down script drops the table; roll the gateways back first.
@@ -420,7 +412,7 @@ The down script drops the table; roll the gateways back first.
 Apply `158_connector_webhook_subscriptions.sql` before upgrading Workers and Studio that serve connector webhook
 triggers (bundle triggers of type `connector-webhook`), then run `VERIFY_SCHEMA.sql`. Fresh consolidated installations
 include it. It adds two tables: `connector_webhook_subscriptions`, one row for each subscription a Worker created at a
-provider, and `connector_webhook_events`, the events already admitted so a provider's retry does not run the Flow again.
+provider, and `connector_webhook_events`, the events already accepted so a provider's retry does not run the Flow again.
 Both are deleted with their tenant or fleet. No existing data changes.
 
 Without the tables, a Worker skips connector webhook triggers and logs why; its other sources, including connector
@@ -450,8 +442,7 @@ must be connected again.
 ## Remaining Plan allowance (155)
 
 Apply `155_consumer_admission_allowance.sql`, then run `VERIFY_SCHEMA.sql`. Fresh consolidated installations include
-it. It adds one function, `consumer_admission_used`, and lets `consumer_admit_batch` report what a Plan has left after an
-admission; the API Gateway sends that as `X-RateLimit-Limit` and `X-RateLimit-Remaining`. No data changes. Runtimes of
+it. It adds one function, `consumer_admission_used`, and lets `consumer_admit_batch` report what a Plan has left after a request; the API Gateway sends that as `X-RateLimit-Limit` and `X-RateLimit-Remaining`. No data changes. Runtimes of
 any version work with or without it: older runtimes do not ask for the allowance, and newer runtimes without it send no
 allowance headers. The down script restores the previous `consumer_admit_batch` and drops the function.
 
@@ -525,7 +516,7 @@ Gateways keep reading deployments from PostgreSQL. It changes no existing data. 
 
 Apply `148_telemetry_batches.sql` to Studio's database before any runtime uses `WASL_TELEMETRY_DELIVERY=control-plane`,
 then run `VERIFY_SCHEMA.sql`. Fresh consolidated installations include it. It adds one table, `telemetry_batches`:
-one row per delivery a runtime sends (analytics and audit evidence alike), so a delivery resent after a lost answer is not stored twice. Rows are kept for
+one row per delivery a runtime sends (analytics and audit records alike), so a delivery resent after a lost answer is not stored twice. Rows are kept for
 7 days and removed as new deliveries arrive. Without the table, Studio logs a warning and does not accept deliveries;
 runtimes keep them in their local folder. It changes nothing else. The down script drops the table; switch every
 runtime back to `database` first.

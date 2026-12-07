@@ -6,8 +6,7 @@ icon: "certificate"
 
 TLS normally terminates at the edge. Native runtime TLS is opt-in through `HTTPS_PORT` and
 keystore/truststore settings; native mTLS additionally validates a client certificate and exposes
-the verified peer certificate to `auth.mtls` through immutable runtime transport context. Use mTLS for a private service-to-
-service boundary, not as a substitute for tenant entitlement or a Product/Plan.
+the verified peer certificate to `auth.mtls` through immutable runtime transport context. Use mTLS for private service-to-service traffic, not as a substitute for tenant entitlement or a Product/Plan.
 
 In **Security → Certificates**, use Search to find an entry. Its filter icon contains Category,
 with an active count and Reset filters. The inventory retains certificate IDs and categories;
@@ -56,8 +55,8 @@ equivalent operator ACLs. Publication is not a transaction across every file and
 
 The runtime reads local files first and uses the encrypted DB mirror when an entry is absent.
 Successful source updates are observed on the next resolution; reconcile any mirror warning and
-stale local copy before declaring every replica rotated. An unavailable DB-only source fails closed,
-then recovers once valid material is available. This does not qualify Vault/KMS leases, multi-host
+stale local copy before declaring every replica rotated. An unavailable DB-only source makes calls fail,
+then recovers once valid material is available. Untested: Vault/KMS leases, multi-host
 propagation deadlines, CRL/OCSP or native listener keystore refresh.
 
 ## Import and rotate a tenant certificate
@@ -111,7 +110,7 @@ workflow; Studio has no certificate-to-App binding CRUD page. Have the operator 
 subject DN/SAN/fingerprint selected by `appBindingMode` to the owned App using the actual
 `fleets.fleet_id`. Keep product enforcement enabled for managed consumer access.
 
-Runtime binding lookup uses immutable tenant/fleet context. Tenant fleets use qualified IDs;
+Runtime binding lookup uses immutable tenant/fleet context. Tenant fleets use tenant-prefixed IDs;
 platform-shared fleets use raw IDs. A tenant fleet takes precedence over a shared fleet of the
 same slug. A missing/revoked binding or suspended tenant fleet cannot fall back to shared access.
 Only explicit `active` fleet/binding status qualifies; null/blank status denies. Missing runtime
@@ -124,8 +123,7 @@ blocks subsequent admissions without a Gateway restart. It does not cancel in-fl
 provide CRL/OCSP. Binding storage failure returns sanitized 503; restore storage before retrying.
 
 The locally rehearsed consumer profile is native HTTP/1.1, static stores, subject-DN binding and
-two Gateways with shared quota storage. Other binding modes, production edge/truststore rotation
-and complete onboarding require their own evidence.
+two Gateways with shared quota storage. Other binding modes, production edge/truststore rotation and complete onboarding are untested.
 
 ## Verify
 
@@ -142,7 +140,7 @@ is enabled. Test a missing, expired, and wrong-CA certificate to confirm the edg
 the request. Then inspect a redacted trace to verify the identity mapping without exporting
 certificate private keys.
 
-## Failure modes and security boundary
+## Failure modes and security
 
 - Handshake failure: check truststore chain, hostname, validity window, and edge-to-runtime mode.
 - `400`: a trusted certificate proxy forwarded a malformed certificate.
