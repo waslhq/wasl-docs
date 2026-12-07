@@ -5,8 +5,7 @@ icon: "key"
 ---
 
 For supported consumer execution paths, use the credential required by that surface and its
-published entitlement contract. Health probes and constrained Preview paths have different
-boundaries. Read the additional access requirements for [AI jobs](/api-reference/ai/jobs),
+published entitlement contract. Health probes and constrained Preview paths have different rules. Read the additional access requirements for [AI jobs](/api-reference/ai/jobs),
 [feedback](/api-reference/ai/feedback), and [A2A](/gateways/a2a).
 
 ## Credential headers
@@ -71,8 +70,8 @@ returns `200 {"revoked": false}`. Introspection and revocation responses prohibi
 
 Signed single-hop exchange keeps the subject App and actor client distinct. Both Apps and clients
 must remain active with coherent ownership, and the new token cannot exceed current subject grants.
-This is local internal-ledger qualification; external IdPs, public clients, nested
-actor-chain compatibility and production deployment remain separate.
+This was tested locally against the internal ledger only; external IdPs, public clients, nested
+actor-chain compatibility and production deployment are untested.
 
 ## Status codes
 
@@ -142,8 +141,7 @@ absent). Up to 100 unique rules use actions `deploy`, `rollback`, `undeploy`; se
 safe names or `*` within this tenant, at most 255 characters. `role` requires no rules; an empty
 `scoped` list denies all bundle releases and covered AI actions. There is no tenant override or DELETE shortcut.
 
-Stale/concurrent writes return `409 RELEASE_SCOPE_STALE`. Release admission without a matching
-scope returns `403 RELEASE_SCOPE_DENIED`; unavailable permission storage returns
+Stale/concurrent writes return `409 RELEASE_SCOPE_STALE`. A release without a matching scope returns `403 RELEASE_SCOPE_DENIED`; unavailable permission storage returns
 `503 RELEASE_SCOPES_UNAVAILABLE`. Rules cannot elevate tenant roles or bypass policy baselines.
 See [bundle release access](/security/tenant-rbac/release-access#bundle-release-access-preview) for current
 scope, recovery authority and in-flight limits.
@@ -201,7 +199,7 @@ Identity-link management at `/api/security/studio-oidc/identities` and safe conf
 is `403`; missing/invalid completion proof is `401`; unconfigured SSO operations are `404`;
 provider/DB outage is a generic `503` or fixed unavailable callback redirect.
 
-POST `/api/auth/oidc/backchannel-logout` accepts a bounded `application/x-www-form-urlencoded`
+POST `/api/auth/oidc/backchannel-logout` accepts a size-limited `application/x-www-form-urlencoded`
 `logout_token` without browser cookie or Origin. The signed session-required token is its authority:
 RS256, trusted issuer/audience, fresh `iat`, `exp`, `jti`, the logout event, mandatory `sid`, no nonce,
 and an optional matching `sub`. ID tokens and subject-only logout are rejected. A valid or repeated
@@ -226,8 +224,8 @@ App and client. Invalid bindings, PKCE, expiry or replay return `400 invalid_gra
 credentials return `401 invalid_client`. Approval replay returns `409 invalid_request`. Missing code
 binding storage returns sanitized `503 temporarily_unavailable`. Token responses prohibit caching.
 
-Apply migration 114 explicitly. Register the App callback when issuing a new Studio/Portal client;
-existing blank registrations fail closed. See the [complete bounded flow](/security/authorization-code).
+Apply the [consumer authorization database migration](/operations/database/migrations#consumer-authorization-upgrade) explicitly. Register the App callback when issuing a new Studio/Portal client;
+existing blank registrations are refused. See the [complete flow](/security/authorization-code).
 This profile requires a confidential client and its existing App owner; public-client or third-party
 user grants, OIDC login and production deployment are separate qualifications.
 

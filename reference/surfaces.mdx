@@ -1,10 +1,10 @@
 ---
 title: "Supported surfaces"
-description: "Current API, AI, Event, Worker, MCP, and A2A Preview boundaries"
+description: "What the API, AI, Event, Worker, MCP, and A2A Preview gateways support today"
 icon: "globe"
 ---
 
-This page is a deliberately short support boundary. Provider, client, and transport details can
+This page is a deliberately short list of what is supported. Provider, client, and transport details can
 change; match the installed version and confirm the provider/model and transport capability
 with your operator before depending on a Preview feature.
 
@@ -20,17 +20,16 @@ authoring option (its Tier 1 SaaS connectors are Preview); existing script and r
 The primary OpenAI-shaped surface is:
 
 - `POST /v1/chat/completions` — buffered and SSE responses.
-- `POST /v1/embeddings` — buffered embeddings for qualified provider/model combinations.
+- `POST /v1/embeddings` — buffered embeddings for tested provider/model combinations.
 - `GET /v1/models` — plan-filtered model catalog.
 - [Responses](/api-reference/ai/responses) — native OpenAI or legacy chat translation, Preview; streaming uses Responses events.
 - [Decisions](/api-reference/ai/responses#decisions) — native typed questions/answers, buffered Preview.
 - [Jobs and background retrieval](/api-reference/ai/jobs) — database-backed Preview, disabled by default; requires the owning Portal App and current route/fleet entitlement.
 - [Feedback](/api-reference/ai/feedback) — database-backed Preview; requires Portal App ownership of the audited correlation and current entitlement.
 
-Native Responses retains its provider payloads. Decisions preserves OpenAI answers or normalizes TypeSafe Jev answers into the shared typed result. Chat routes normalize other provider formats to OpenAI shapes. See each endpoint’s explicit support boundary.
-OpenAI, Anthropic, and Gemini have qualification evidence for specific tested provider/model
-combinations. TypeSafe Jev is a Decisions-only Preview with deterministic coverage; Azure OpenAI, Vertex, and Bedrock are Preview; discovery or a successful connection
-check alone does not prove endpoint compatibility. Images, audio, realtime, batch/files, and
+Native Responses retains its provider payloads. Decisions preserves OpenAI answers or normalizes TypeSafe Jev answers into the shared typed result. Chat routes normalize other provider formats to OpenAI shapes. See each endpoint's page for what it supports.
+OpenAI, Anthropic, and Gemini have recorded test results for specific provider/model combinations. TypeSafe Jev is a Decisions-only Preview with deterministic coverage; Azure OpenAI, Vertex, and Bedrock are Preview; discovery or a successful connection
+check alone does not mean the endpoint is compatible. Images, audio, realtime, batch/files, and
 fine-tuning are outside the declared surface.
 
 ## Event Gateway
@@ -51,7 +50,7 @@ The served surface is stateless Streamable HTTP at `POST /mcp/<server-slug>` for
 `2026-07-28`; `GET` and `DELETE` answer `405`, and no `initialize` handshake or session header is
 used. The governed egress proxy remains dual-era for approved upstreams. The runtime retains its Enterprise Preview label. The stateless served endpoint supports replicas
 behind plain round-robin without protocol session affinity; governed egress to session-era upstreams
-has a separate compatibility boundary.
+has its own compatibility limits.
 
 ## A2A Preview
 
@@ -65,20 +64,19 @@ Task state is in memory and message execution remains synchronous. Read the
 
 Use [terminology](/reference/terminology) to translate UI labels into runtime records, then choose a [gateway guide](/gateways/overview).
 
-## Event packaging boundary
+## Event packaging limits
 
 The bundled Event Helm chart accepts exactly one replica with HPA disabled, even with Redis.
 Deployment upgrades use `Recreate` and have an availability gap. Node-local consume sessions still
 require one intended owner per subscription; the chart does not supply distributed fencing or
 automatic failover. See [Event placement and handoff](/gateways/event/operations#replicas-backpressure-and-rolling-restarts).
 
-## MCP packaging boundary
+## MCP packaging limits
 
 Stateless transport removes protocol session affinity. The shipped MCP Helm deployment currently
 restricts MCP to one replica and disables its HPA; this is a packaging/support limit, even though
-the served protocol is stateless. Do not infer a qualified multi-replica installation from the
-protocol alone. See [clustering](/operations/clustering).
+the served protocol is stateless. A stateless protocol alone does not make a multi-replica installation tested. See [clustering](/operations/clustering).
 
 Worker also exposes opt-in [signed JSON webhook intake](/api-reference/worker/jobs#signed-webhook-intake-preview)
 on its existing listener. This Preview requires both Portal bearer authentication and the Wasl HMAC
-profile; provider-native signature compatibility and production edge TLS require separate qualification.
+profile; provider-native signature compatibility and production edge TLS are untested.
