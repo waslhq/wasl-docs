@@ -347,7 +347,11 @@ interpreters also require the actual provider contract, approved egress and flee
 A configured health check does not qualify every provider operation.
 
 Calls in a tenant and fleet share each connection's `maxConcurrentRequests` limit and circuit breaker.
+A call that finds every slot busy waits up to `acquireTimeoutMs`, then fails with `DECLARATIVE_CAPACITY_EXHAUSTED`.
 A call that takes longer than the connection's `timeoutMs` fails with `DECLARATIVE_HTTP_TIMEOUT`.
+After `breakerFailureThreshold` failed calls in a row (timeouts, network errors, `429` or `5xx`; other `4xx` responses
+do not count), the connection fails calls at once with `DECLARATIVE_CIRCUIT_OPEN` for `breakerOpenMs`; the first call
+after that is a trial, and a success closes the circuit. Each runtime process keeps its own breaker.
 
 A dispatched write with a lost or incomplete response can have an unknown outcome. Do not repeat
 it merely because the response failed; reconcile the upstream result or use a verified stable-key

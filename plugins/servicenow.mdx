@@ -136,7 +136,13 @@ access to the table.
 - A wrong or changed password returns 401 `User Not Authenticated`; basic credentials are not retried.
 - The connector does not upload or download attachments, and it does not receive ServiceNow outbound
   REST messages or business rule callbacks.
-- The connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.
+- The connection allows 10 concurrent calls per runtime process. A call waits up to 2 seconds for a free slot, then
+  fails with `DECLARATIVE_CAPACITY_EXHAUSTED`; a call that gets no response in 30 seconds fails with
+  `DECLARATIVE_HTTP_TIMEOUT`.
+- After 5 failed calls in a row (timeouts, network errors, `429` or `5xx`; other `4xx` responses do not count),
+  the connection stops calling the instance for 30 seconds: calls fail at once with `DECLARATIVE_CIRCUIT_OPEN`.
+  The first call after that is a trial, and a success closes the circuit. Each runtime process counts on its
+  own, and a restart closes the circuit.
 
 ## Rotate credentials
 

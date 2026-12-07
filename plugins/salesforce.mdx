@@ -139,7 +139,13 @@ query and counts toward the org's API limits. Deleted records are not returned.
   connector returns it without retrying; use the `limits` operation to watch what remains.
 - A sign-in failure, such as a key whose certificate is not on the connected app or a user who is
   not pre-authorized, fails the call with an OAuth error. It contains no key or secret.
-- Each connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.
+- Each connection allows 10 concurrent calls per runtime process. A call waits up to 2 seconds for a free slot, then
+  fails with `DECLARATIVE_CAPACITY_EXHAUSTED`; a call that gets no response in 30 seconds fails with
+  `DECLARATIVE_HTTP_TIMEOUT`.
+- After 5 failed calls in a row (timeouts, network errors, `429` or `5xx`; other `4xx` responses do not count),
+  the connection stops calling Salesforce for 30 seconds: calls fail at once with `DECLARATIVE_CIRCUIT_OPEN`.
+  The first call after that is a trial, and a success closes the circuit. Each runtime process counts on its
+  own, and a restart closes the circuit.
 
 ## Rotate the key
 
