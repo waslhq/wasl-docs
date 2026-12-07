@@ -26,40 +26,40 @@ A Canvas Flow's failed run is retried as a whole only when its failing step met 
 [step failure handling](/build/flow-canvas/control#shared-retry-allowance) for what counts as a write. Other failed
 runs are terminal and go to the DLQ; reconcile external writes before replaying them.
 
-## Shared retries and keyed admission
+## Shared retries and idempotency keys
 
 Whole-Flow attempts, inline `blocks.retry` and managed Canvas retries share a persisted allowance
 of 20 extra executions. A public submission can lower it with `retryBudget.maxRetries` (0–20).
 Initial runs/callbacks are free; existing attempt/deadline limits still apply. Studio job detail
-shows the shared allowance used. Caller data cannot reset it. Failed admission verification or
-exhaustion stops retries; ordinary calls, loops and plugin-internal retries are outside the count.
+shows the shared allowance used. Caller data cannot reset it. Retries stop when the allowance runs out
+or Wasl can't confirm the job is still active; ordinary calls, loops and plugin-internal retries are outside the count.
 
 Use optional `Idempotency-Key` on Worker `POST /jobs` to reuse a retained job for a canonical body
 within tenant/App-or-credential/fleet/bundle/Flow scope. Changed content conflicts; matching
 submissions reuse the original ID/status without enqueueing, even after redeployment. Keyed jobs
 and their replacements are restricted to the same App/credential on public reads/actions. Studio
 keeps existing operator RBAC. Receipts do not expire automatically; routine cleanup preserves
-these chains. The tenant cap is 50,000 receipts, then new keys receive 429. This deduplicates
-admission and does not guarantee exactly-once external effects.
+these chains. The tenant cap is 50,000 receipts, then new keys receive 429. This prevents duplicate
+jobs; it doesn't make external effects happen exactly once.
 See [the full API contract](/api-reference/worker/jobs#scoped-submission-idempotency).
 
 ## Source acknowledgment and checkpoints
 
-Upgrade Worker after applying migration **119** (118 remains required). For listeners with
-`async: true`, successful callback return means durable job admission. Failed or unverified
-admission propagates to the source and never falls back to in-process Flow execution. Kafka
+For listeners with `async: true`, a record counts as received once its Worker job is stored. If the
+job can't be stored, the source gets the failure and delivers the record again; the Flow never runs
+inline instead. Kafka
 commits a consumed batch only after all callbacks succeed. Later job retry, DLQ, cancellation
 or completion is independent of that acknowledgment.
 
-Tenant/fleet/source/partition watermarks suppress ordered Kafka redelivery after admission but
-before acknowledgment. The retained signed Kafka 0.1.0 plugin works with the upgraded host.
+The Worker remembers how far it has queued each partition (per tenant, fleet and source), so a
+record Kafka redelivers after it was queued but before it was acknowledged is skipped. The retained signed Kafka 0.1.0 plugin works with the upgraded host.
 Set a new trigger `sourceEpoch` after recreating a topic or intentionally starting new offset
 history; the default is `1`. Configured brokers, group, topic, bundle/Flow and fleet define the
-scope. Resetting Kafka offsets alone does not reset Wasl watermarks. Watermarks survive job
+scope. Resetting Kafka offsets alone does not reset these positions. They survive job
 cleanup; their last job ID is a historical reference and the job itself may be expired.
 
-Up to **10,000** partition scopes per tenant are retained. Existing redelivery works at the
-limit; new scopes fail admission. Review retired sources before removing state: deletion
+Up to **10,000** partition scopes per tenant are retained. At the limit, existing
+partitions keep working but records from new partitions are refused. Review retired sources before removing state: deletion
 resets the corresponding protection. Changing broker DNS aliases may create a new namespace.
 
 Custom `WorkerPollable` targets remain an opt-in extension without built-in target discovery.
@@ -70,28 +70,28 @@ to the configured bundle/Flow/capability on first upgraded poll; verify that tar
 Changing the target requires an explicit checkpoint/binding review while pollers are stopped.
 
 Expired Worker owners cannot renew leases, update progress, record outcomes or reserve retries,
-even after waiting on a row lock. An unverified renewal stops cooperative execution. This
-fences database state; effects already dispatched to a downstream system still require its
-idempotency contract or reconciliation. Source checkpoints mark admission, not Flow steps or
-exactly-once execution. New listeners created in Studio default to `async: true`. With
+even after waiting on a row lock. An unverified renewal stops cooperative execution. This protects
+the job's database state; calls already sent to a downstream system still rely on its idempotency
+or on reconciliation. Source checkpoints record that a job was queued, not that its Flow steps ran
+or ran exactly once. New listeners created in Studio default to `async: true`. With
 `async: false` (inline) the Worker runs the Flow in-process before the record is acknowledged. While
 the tenant's Flow capacity is full it waits up to `LISTENER_ADMISSION_WAIT_MS` (default 30 seconds)
 for a slot; if none frees, the record is not acknowledged and is delivered again. A Flow that fails
-is logged and its record acknowledged, without retry, DLQ or durable admission. Use `async: true`
+is logged and its record acknowledged, with no retry, DLQ or stored job. Use `async: true`
 when records must not be lost to Flow failures.
 
 ## JDBC business transactions and outbox dispatch
 
-The separately qualified JDBC 0.1.2-rc.2 candidate can commit a finite prepared-statement batch,
+The JDBC plugin release candidate 0.1.2-rc.2 (installed separately) can commit a finite prepared-statement batch,
 inbox receipt and outbox entries on one application database connection. See [the PostgreSQL Preview
 contract](/plugins/jdbc/transactions#bounded-transactions-and-inboxoutbox-candidate-preview) for explicit schema
-provisioning, bounds, supported operations and signing/install limits. A Worker schedule can run
+provisioning, size limits, supported operations and signing/install limits. A Worker schedule can run
 an ordinary dispatcher Flow using `outboxClaim`, a verified receiver operation, then `outboxAck`.
-The claim lease fences local acknowledgment; an expired claim can redeliver after a dispatcher crash.
+Only the holder of a current claim lease can acknowledge; an expired claim can redeliver after a dispatcher crash.
 Use stable event IDs and a receiving transactional inbox to deduplicate business effects. Monitor
 attempts and apply an explicit poison-event and retention policy.
 
-Verified serialization/deadlock rollback may permit a whole-call retry. Other bounded transaction
+Verified serialization/deadlock rollback may permit a whole-call retry. Other transaction
 validation/rollback failures are terminal to Worker. Unknown commit/rollback or outer adapter-policy
 timeout follows the existing uncertain-write reconciliation path; it must not be treated as a
 verified rollback. A database inbox protects retained matching commands when Worker reclaims a

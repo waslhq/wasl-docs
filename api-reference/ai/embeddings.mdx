@@ -6,13 +6,13 @@ icon: "chart-line"
 
 <Info>`POST http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/embeddings`</Info>
 
-Creates embeddings for qualified providers and models on the subscription's Plan. Buffered only —
+Creates embeddings for supported providers and models on the subscription's Plan. Buffered only —
 there is no streaming embeddings mode.
 
 ## Body
 
 <ParamField body="model" type="string" required>
-  A model allowed by the subscription's frozen Plan snapshot and qualified for embeddings.
+  A model allowed by the subscription's frozen Plan snapshot that supports embeddings.
 </ParamField>
 <ParamField body="input" type="string | string[]" required>
   The text (or list of texts) to embed.
@@ -55,15 +55,15 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/embeddings" \
 
 ## Notes
 
-- OpenAI embedding parsing is covered by the pinned SDK against a deterministic upstream.
-  Live embeddings and Gemini embeddings remain separately unqualified. Check the owner's
-  [provider evidence](/gateways/ai/models#sdk-and-provider-qualification) before selecting a model.
-  Listing an entitled alias does not certify the provider/model's embedding behavior.
-- See [AI governance](/governance/ai-governance) for the evidence and lifecycle model.
+- OpenAI embedding parsing is tested with the OpenAI SDK against a simulated provider. Live
+  embeddings and Gemini embeddings are not yet tested; see
+  [tested SDKs and providers](/gateways/ai/models#tested-sdks-and-providers) before choosing a model.
+  A model in the caller's list isn't necessarily a working embedding model.
+- See [AI governance](/governance/ai-governance) for evaluations and the route lifecycle.
 
 ## Execution budget and overload
 
-The [shared AI deadline and admission limits](/gateways/ai/operations#deadlines-and-concurrent-requests)
+The [shared AI deadline and concurrency limits](/gateways/ai/operations#deadlines-and-concurrent-requests)
 apply to this endpoint. Deadline expiry before commitment returns `504` with
 `error.code: request_deadline_exceeded`. Capacity saturation returns `429`, `Retry-After: 1`, and
 `gateway_concurrency_limit`, `tenant_concurrency_limit`, or `provider_concurrency_limit`.
@@ -75,8 +75,7 @@ OpenAI embedding usage is retained when the provider reports it; absent usage re
 not a fabricated exact charge. Each physical embedding call reserves its own reviewed price and
 budget exposure, including RAG/semantic-cache embeddings. An in-process vector-cache hit makes no
 new provider call; its scope includes tenant, fleet, endpoint and credential generation. Gemini
-embedding usage may be unavailable and therefore retain uncertain exposure. Exact provider/model
-qualification remains separate. See [metered pricing](/governance/ai-governance/pricing#metered-pricing-and-budgets).
+embedding usage may be unavailable, so its cost stays an estimate. Test your exact provider and model. See [metered pricing](/governance/ai-governance/pricing#metered-pricing-and-budgets).
 
 For new integrations send the provider-native model ID published by your Product, preserving case.
 Existing alias examples remain supported. `GET /v1/models` returns permitted IDs for this App and

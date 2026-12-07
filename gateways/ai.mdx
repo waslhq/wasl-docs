@@ -7,14 +7,14 @@ icon: "sparkle"
 The AI Gateway runs on port `8092`, with an internal control port `8192`. It accepts OpenAI-shaped requests and sends each one through an approved provider profile, an AI route, the consumer's Product and Plan, and their App credential.
 
 <Note>
-For reviewed model and cache prices and shared spending caps, use [AI metered pricing and budgets](/governance/ai-governance/pricing#metered-pricing-and-budgets). Migration 122 is explicit. Metered accounting separates provider contracts from consumer allocation, keeps unknown usage partial and unpriced, and reserves before every billable attempt. Legacy blended rate cards remain labeled estimates; no default price is fabricated.
+For reviewed model and cache prices and shared spending caps, use [AI metered pricing and budgets](/governance/ai-governance/pricing#metered-pricing-and-budgets). Metered accounting separates provider contracts from consumer allocation, keeps unknown usage partial and unpriced, and reserves before every billable attempt. Legacy blended rate cards remain labeled estimates; no default price is fabricated.
 </Note>
 
 ## In this section
 
 <CardGroup cols={2}>
   <Card title="Models and provider support" icon="brain" href="/gateways/ai/models">
-    Qualified SDKs and providers, native operations, and published models.
+    Tested SDKs and providers, native operations, and published models.
   </Card>
   <Card title="Configure AI routes in Studio" icon="route" href="/gateways/ai/routes">
     Inspect and edit a route, and release permissions.
@@ -44,7 +44,7 @@ is not a published consumer tariff or an invoice.
 ## Current HTTP surface
 
 - `POST /v1/chat/completions` — buffered or SSE streaming chat responses.
-- `POST /v1/embeddings` — buffered embeddings for qualified providers/models.
+- `POST /v1/embeddings` — buffered embeddings for supported providers/models.
 - `GET /v1/models` — subscription- and plan-filtered model catalog.
 - `POST /v1/responses` — [native Responses or retained chat translation](/api-reference/ai/responses), Preview.
 - `POST /v1/decisions` — [native typed Decisions](/api-reference/ai/responses#decisions), Preview.
@@ -52,10 +52,10 @@ is not a published consumer tariff or an invoice.
 - `GET /v1/jobs/{jobId}` — [database-backed async job state](/api-reference/ai/jobs), Preview and disabled by default.
 - `POST /v1/feedback` — [online feedback](/api-reference/ai/feedback), Preview with App ownership and current route entitlement checks.
 
-Choose **Responses** for native OpenAI requests or **Decisions** for OpenAI/TypeSafe Jev typed judgments. Native routes are a bounded Preview; chat routes retain the earlier Responses translation. Neither provides a general hosted-tool or conversation API. Images,
-audio, realtime, batch/files, and fine-tuning are outside the current surface. Provider and model support is qualification-specific: OpenAI, Anthropic, and Gemini have
-qualification evidence for specific tested provider/model combinations; TypeSafe Jev is a Decisions-only Preview, while Azure OpenAI, Vertex, and Bedrock remain Preview until
-their contracts are qualified. Confirm the installed build and provider/model capability before selecting a model.
+Choose **Responses** for native OpenAI requests or **Decisions** for OpenAI/TypeSafe Jev typed judgments. Native routes are in Preview; chat routes retain the earlier Responses translation. Neither provides a general hosted-tool or conversation API. Images,
+audio, realtime, batch/files, and fine-tuning are outside the current surface. Support depends on the provider and model: OpenAI, Anthropic and Gemini are tested with
+specific models; TypeSafe Jev is a Decisions-only Preview; and Azure OpenAI, Vertex and Bedrock are
+in Preview. Confirm the installed build and provider/model capability before selecting a model.
 
 ## Call shape
 
@@ -87,10 +87,10 @@ adapter fields return an explicit client error.
 Use [OpenAI-shaped request verification](/getting-started/verify) and keep the [ports reference](/reference/ports)
 near your client configuration.
 
-## Preview access boundaries
+## Preview access rules
 
 Background job/Response reads and feedback authenticate a Portal App credential, establish its
 tenant, verify recorded App ownership, and recheck current route/fleet subscription access.
 External JWT and Basic credentials alone do not satisfy these Preview resource endpoints.
-Public feedback cannot label itself baseline/canary promotion evidence. See [jobs](/api-reference/ai/jobs)
+Feedback sent through the public API can't be used as baseline or canary promotion results. See [jobs](/api-reference/ai/jobs)
 and [feedback](/api-reference/ai/feedback) for status codes, historical-resource limits, and recovery.

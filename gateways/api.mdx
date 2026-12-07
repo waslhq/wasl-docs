@@ -22,21 +22,21 @@ The API Gateway serves your HTTP APIs on port `8090`. Each request runs pre-flow
 4. Execute Flow(JS) with the request, response, target, adapter, and policy bindings.
 5. Run post-flow policies and return the response.
 
-## Consumer plan admission
+## Consumer plan limits
 
 Managed consumer APIs enforce captured plan terms before execution. Business quotas and plan-rate
-caps reserve atomically across replicas after [migration 113](/operations/database/migrations#api-consumer-admission-upgrade).
-For managed consumer access, Basic, OAuth, JWT and mTLS tenant evidence cannot replace the API route's owning
-tenant for App/subscription/publication checks, captured counters or usage attribution. A conflicting
+caps are counted atomically across replicas.
+For managed consumer access, a tenant named by Basic, OAuth, JWT or mTLS credentials never replaces the
+tenant that owns the API route for App/subscription/publication checks, captured counters or usage attribution. A conflicting
 tenant returns `403` before Flow/backend dispatch, including cached responses and policies with
 `enforceProductPlan: false`. An absent claim still uses the route owner for managed entitlement
 lookup; a foreign App cannot supply another tenant's grants. Disabling product-plan enforcement
 continues to skip that lookup; it does not let an authenticated tenant claim select a foreign tenant.
-Malformed/unavailable external OAuth introspection evidence returns sanitized `503`; inactive,
-expired or contradictory returned issuer/validity evidence returns `401`.
+If external OAuth introspection is unavailable or returns a malformed answer, the gateway returns
+`503` without details; an inactive or expired token, or a contradictory issuer or validity, returns `401`.
 
-Quota history is tenant/App-wide for managed API admissions, including uncapped plans; credential
-changes and plan refresh do not reset it. Admitted failures still count. This is not per-plan billing
+Quota history is counted per tenant and App for managed API requests, including uncapped plans; credential
+changes and plan refresh do not reset it. Requests that were accepted and then failed still count. This is not per-plan billing
 or the quota contract of other product gateways. See [products and plans](/publish/products-plans).
 
 ### Rejection responses clients can rely on

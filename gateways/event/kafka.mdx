@@ -88,7 +88,7 @@ are a separate concern and do not authenticate Kafka connections.
    and closes all Event consumer sessions on that node. Fresh clients recheck logical bindings and permissions.
    A request without `refreshClients=true` only clears endpoint/authorization caches.
 3. In-flight producer borrowers may finish with their old client. Reconnect SSE/long-poll readers
-   with bounded backoff and resume from committed checkpoints; expect possible duplicates.
+   with a capped backoff and resume from committed checkpoints; expect possible duplicates.
    Verify produce, long-poll, SSE and a next-offset commit on the refreshed node, then repeat on
    every affected replica. This action does not broadcast to a fleet or refresh Studio/Worker.
 4. Verify the saved binding generation from Studio separately where needed, then
@@ -96,11 +96,11 @@ are a separate concern and do not authenticate Kafka connections.
    probe, but an already-running probe can retain its previous material.
 5. Remove old broker credentials/trust only after replacement clients work. Prove rejection using
    a **fresh** connection with the retired password/certificate, and prove the new credential still
-   works. An existing authenticated session is not evidence of revocation.
+   works. An existing session that still works doesn't tell you whether the old credential is revoked.
 
-Local qualification covers Apache Kafka 3.9.2, SCRAM-SHA-256/512 over TLS, PKCS12 client certificates,
+We test with Apache Kafka 3.9.2, SCRAM-SHA-256/512 over TLS, PKCS12 client certificates,
 same-reference Vault-provider cache refresh, same-path client-keystore replacement, and old-client-CA
-trust removal followed by broker restart. The secret endpoint is a controlled KV-v2 response fixture.
-This does not establish Vault HA, cloud Kafka/IAM, GSSAPI/OAUTHBEARER, CRL/OCSP revocation, broker-side
-hot reload, zero-downtime rotation or distributed consumer failover. Qualify those with the actual
+trust removal followed by broker restart. The secret store in that test is a simulated Vault KV-v2 endpoint.
+The test doesn't cover Vault HA, cloud Kafka/IAM, GSSAPI/OAUTHBEARER, CRL/OCSP revocation, broker-side
+hot reload, zero-downtime rotation or distributed consumer failover. Test those with your own
 provider and deployment topology.

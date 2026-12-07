@@ -41,9 +41,9 @@ Explicit HEAD APIs and 204/205/304 responses return no body. HEAD/304 retain the
 representation length without consuming the response byte budget; missing Content-Type stays
 missing for these no-body responses. Range metadata, gzip bytes and terminal redirect Location
 pass through. The gateway does not generate ranges or transparently recompress content.
-A local TLS Nginx profile also exercises two Gateway replicas, shared Redis admission, streaming,
-failover and graceful drain. Repeat it on the intended production ingress. Duplicate singleton
-authentication and the full HTTP/2/trailer matrix remain separate qualification work.
+We also test two Gateway replicas behind TLS Nginx with shared Redis limits, streaming, failover
+and graceful drain. Repeat that test on your production ingress. Duplicate singleton
+authentication headers and every HTTP/2/trailer combination are not yet tested.
 
 Direct-proxy upstream deadlines before stream handoff, or while buffering a response body, return
 **504 Gateway Timeout**. Other incomplete transport responses, oversized buffered content and
@@ -55,7 +55,7 @@ Direct proxy makes one application send and adds no retry/failover loop. A timeo
 cannot prove that an upstream write stopped or was undone. A stable Idempotency-Key passes through,
 but only the upstream's actual deduplication contract can make a retry safe. Reconcile uncertain
 writes before replaying them. Local HTTP/1.1 POST tests cover timeout/disconnect with one upstream
-execution; they do not qualify every JDK/HTTP2 recovery or custom client. Update clients and alerts
+execution; other JDK/HTTP/2 recovery paths and custom clients are not tested. Update clients and alerts
 that previously expected all direct-proxy transport failures to be 502.
 
 ## Upstream pool health
@@ -64,11 +64,11 @@ Fleet [target pools](/build/target-servers#weighted-upstream-pools) provide weig
 passive health for direct proxy and Flow HTTP. Optional [active health checks](/build/target-servers#active-health-checks)
 probe enabled members on safe HEAD/GET endpoints using saved TLS and egress rules, and restore
 paused members without a customer request. Checks start on first target use, stop after five
-minutes of inactivity and are cancelled during gateway shutdown. Observations are bounded and
-process-local; background work has four concurrent requests and no queue. A failed business
-request is returned once without automatic peer replay. Qualify the selected production topology.
+minutes of inactivity and are cancelled during gateway shutdown. Health results are kept per
+gateway process, with a size limit; background work has four concurrent requests and no queue. A failed business
+request is returned once without automatic peer replay. Test it in your production topology.
 
-## Direct-proxy response streaming (bounded Preview)
+## Direct-proxy response streaming (Preview)
 
 For native proxies, see [Stream a response from a Bundle](/build/bundles-apis/advanced#stream-a-response-from-a-bundle).
 
@@ -98,13 +98,13 @@ streams per process (default 128, valid 1–10000); saturation returns 503 befor
 Supported request-stage authentication, rate/quota, CORS/IP, request validation/security,
 header transform and AI guardrail policies still run. This initial profile rejects every response
 or post-client attachment, masking/cache/callout/custom/concurrency/circuit policies and HTTP
-operation contracts before calling the upstream, including conditional attachments. Missing policy
-files fail closed. Use buffered mode when complete response inspection or mutation is required.
+operation contracts before calling the upstream, including conditional attachments. If a policy file is
+missing, the request is refused. Use buffered mode when complete response inspection or mutation is required.
 
 Use a streaming HTTP client such as `curl -N` against the deployed API with its normal credential;
-a buffered Studio Flow test does not qualify streamed delivery. Declared oversized responses return
+a buffered Studio Flow test doesn't exercise streamed delivery. Declared oversized responses return
 502 before forwarding. A byte/time/transport failure after delivery starts aborts the response;
-received bytes cannot be recalled and a 200 header alone does not prove completion. There is no
+received bytes cannot be recalled, and a 200 header alone doesn't mean the response completed. There is no
 retry after emission. Stream bodies are not accumulated/captured in target traces; completion
 records report outcome and bytes accepted by the writer.
 
@@ -117,7 +117,7 @@ while waiting. Once a streamed response has started, transport-detected disconne
 an HTTP/1.1 client close while the upstream is idle may only become visible on the next write, and the
 idle deadline bounds cleanup in that case.
 Immediate passive detection, production ingress/drain/replica sizing, request upload streaming,
-WebSocket proxying and gRPC streaming remain outside this Preview qualification.
+WebSocket proxying and gRPC streaming are not part of this Preview.
 
 Create a revision, deploy it to an `api-gateway` fleet, publish it through a Product and Plan, and
 call it with the App credential. Deployment is a database operation; it does not copy files into a
@@ -143,9 +143,9 @@ immutable runtime context for HTTP and WebSocket Flow events. For edge terminati
 headers require both policy `trustProxyHeader: true` and a socket peer in
 `GATEWAY_TRUSTED_CERT_PROXY_CIDRS` (empty by default). Source-IP forwarding trust and XFF never
 authorize certificate headers. The edge must validate client TLS and replace inbound copies.
-Read [mTLS and certificates](/security/mtls-certificates), including the explicit revocation boundary.
+Read [mTLS and certificates](/security/mtls-certificates), including how certificate revocation is (and isn't) checked.
 
-## WebSocket and unary framing boundaries
+## WebSocket and unary framing limits
 
 Registered GET APIs can serve governed WebSocket Flow events when `WEBSOCKET_ENABLED=true`.
 The gateway resolves tenant/fleet and credentials, checks the route and request policies before

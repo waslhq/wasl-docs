@@ -74,12 +74,12 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
 | `200` | Successful HTTP response as reported by the API implementation; verify the body and backend effect. |
 | `401` | Missing, malformed, or revoked App key. |
 | `403` | Valid key without subscription, Plan scope, or published surface. |
-| `429` | Credential/plan rate or managed API business quota admission denied before dispatch. |
-| `503` | Admission storage/function unavailable or captured plan terms invalid; verify migration 113 and dependency health. |
+| `429` | Credential or Plan rate limit, or managed API business quota, exceeded before the request was sent on. |
+| `503` | The limit store is unavailable, or the subscription's captured Plan terms are invalid; check database health and the [upgrade notes](/operations/database/migrations#api-consumer-admission-upgrade). |
 | `404` | API not deployed to the requested fleet, or hostname resolved no tenant/fleet. |
 | `413` | Body exceeded `GATEWAY_MAX_BODY_BYTES` or a policy size limit. |
 | `502` | Uncaught Flow HTTP send failure; inspect the correlation ID and reconcile unknown writes before retrying. |
-| `504` | Upstream Flow HTTP request/body timeout; this does not prove a write was not applied. |
+| `504` | Upstream Flow HTTP request/body timeout; the write may still have been applied. |
 | `5xx` | Other backend, configuration, script or policy failure, according to the execution path. |
 
 ## Notes
@@ -94,7 +94,7 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
 ## Policy Set workspace lifecycle
 
 These Studio control-plane endpoints are tenant-session authenticated. They are distinct from
-Bundle-local `/api/policy-sets` resources. Apply migrations 129–131 before using the workspace.
+Bundle-local `/api/policy-sets` resources.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -102,7 +102,7 @@ Bundle-local `/api/policy-sets` resources. Apply migrations 129–131 before usi
 | GET | `/api/policy-set-library/detail?name=Common&version=1` | Inspect draft, selected publication, placements, consumers and history |
 | PUT | `/api/policy-set-library?name=Common` | Save draft with tenant intent and edit generation |
 | POST | `/api/policy-set-library/publish?name=Common` | Publish the saved generation as the next immutable version |
-| POST | `/api/policy-set-library/preview?name=Common` | Review a candidate fleet placement |
+| POST | `/api/policy-set-library/preview?name=Common` | Review a proposed fleet placement |
 | POST | `/api/policy-set-library/deploy?name=Common` | Apply the reviewed placement; earlier version means rollback |
 
 Draft/publish writes require developer or administrator access. Fleet placement is administrator-only.
@@ -138,9 +138,9 @@ older pinned imports keep their previous lifecycle. See [Policy Sets and hooks](
 Administrator-only, tenant-owned API Gateway fleets use `GET /api/fleet-policy-hooks?fleet=<id>`,
 `POST /api/fleet-policy-hooks/preview?fleet=<id>` and `PUT /api/fleet-policy-hooks?fleet=<id>`.
 Preview accepts the current `generation` and `bindings` with up to four positions. It returns the
-checked `bundles`, normalized `bindings` and an opaque `reviewToken`. Apply sends the same candidate
+checked `bundles`, normalized `bindings` and an opaque `reviewToken`. Apply sends the same proposal
 plus this token. A missing token or changed hook head, catalog, selection or active Bundle inventory
-returns 409 without a write. Refresh/review the retained candidate before retrying. Developer and
+returns 409 without a write. Refresh and review the proposal again before retrying. Developer and
 viewer sessions cannot preview or apply administrator hook changes. The review token is stale-state
 protection and does not grant access or represent independent release approval.
 
@@ -149,14 +149,14 @@ protection and does not grant access or represent independent release approval.
 A native Proxy can pass through all methods and path suffixes while a REST Product grants a narrower
 resource path and method set. These rules do not create routing operations. Authorization uses the
 original ingress identity before Target URL changes. Read [Product resource access](/publish/products-plans/access#native-api-path-and-method-access)
-for All, segment wildcards, upgrade requirements and retained Plan admission.
+for All, segment wildcards, upgrade requirements and how existing Plans keep working.
 
 Public boolean debug headers cannot independently enable detailed recording by default. Use the
-[bounded metadata capture](/operations/traces#enable-detailed-capture) in existing Request traces.
+[metadata capture](/operations/traces#enable-detailed-capture) in existing Request traces.
 Management endpoints on Studio are `GET/POST /api/analytics/diagnostic-captures`,
 `POST /api/analytics/diagnostic-captures/{id}/stop`, and
 `GET /api/analytics/diagnostic-captures/{id}/requests/{correlationId}`. They require the selected-tenant
 Studio session; start/stop require administrator access. A data-plane App credential does not
-authorize management requests. Storage unavailable returns 503; invalid filters/evidence return 400;
+authorize management requests. Storage unavailable returns 503; invalid filters or capture settings return 400;
 changed deployment/active capture capacity return 409. These are metadata-only native buffered HTTP
 captures, not a payload-testing API.

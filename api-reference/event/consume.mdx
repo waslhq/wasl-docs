@@ -56,7 +56,7 @@ redaction apply before envelope encoding. The HTTP produce endpoint does not acc
 partition-key parameter.
 
 Start a new consumer before producing the demonstration record. With no committed offset its
-group starts at latest; an empty first result does not prove the producer lost data.
+group starts at latest; an empty first result doesn't mean the producer lost data.
 
 An SSE request:
 
@@ -82,7 +82,7 @@ curl -N "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>/s
 | `403` | App not subscribed, or subscription not entitled to this endpoint. |
 | `404` | Endpoint/fleet not found or endpoint not deployed to the requested fleet. |
 | `405` | Endpoint does not allow consumption. |
-| `409` | Endpoint is not published (`endpoint_not_published`), the backing Kafka cluster is disabled (`cluster_disabled`), the served revision differs from `X-Wasl-Expected-Event-Revision` (`event_revision_changed`), an overlapping long-poll, or an SSE admission replaced by a newer request (`consumer_reader_conflict`). Inspect `reasonCode`. |
+| `409` | Endpoint is not published (`endpoint_not_published`), the backing Kafka cluster is disabled (`cluster_disabled`), the served revision differs from `X-Wasl-Expected-Event-Revision` (`event_revision_changed`), an overlapping long-poll, or an SSE stream replaced by a newer request (`consumer_reader_conflict`). Inspect `reasonCode`. |
 | `429` | Long-poll has buffered records but its consume quota is exhausted (`consume_quota_exceeded`). Honor `Retry-After`. |
 | `503` | Reconnect seek, consumer initialization/session capacity, or unavailable configured quota enforcement (`consume_quota_unavailable`); inspect `reasonCode`. |
 
@@ -95,7 +95,7 @@ An overlapping long-poll receives `409` with `reasonCode: consumer_reader_confli
 active reader closes. SSE takeover can also interrupt an in-flight long-poll with that response.
 
 Use one active consumer connection per subscription, retain processed partition checkpoints, and
-use monitored, bounded reconnect/backoff. This ownership is node-local: requests on other replicas
+reconnect with a capped, monitored backoff. This ownership is node-local: requests on other replicas
 still follow Kafka group assignment and rebalancing. A reconnect seek that cannot complete returns
 `503` (`reconnect_seek_timeout`). This does not provide seamless cross-replica failover, an independent
 copy on every connection, exactly-once processing, or global ordering. Clients must handle duplicates.
@@ -117,9 +117,9 @@ fetching again from the requested offset. Records for other partitions remain av
 The private session snapshot distinguishes `bufferSize` from `pendingPollRecords`.
 
 Keep SSE, long-poll and commits for a subscription on its active node. For a planned move, stop
-admission, finish processing, confirm per-partition next offsets, close the old owner and reconnect
-to the new one with bounded backoff. Uncommitted delivery can replay and spend quota again.
-Follow the [rolling-restart procedure and qualification limits](/gateways/event/operations#replicas-backpressure-and-rolling-restarts).
+sending new requests, finish processing, confirm per-partition next offsets, close the old owner and reconnect
+to the new one with a capped backoff. Uncommitted delivery can replay and spend quota again.
+Follow the [rolling-restart procedure and its tested limits](/gateways/event/operations#replicas-backpressure-and-rolling-restarts).
 Behind a load balancer, use the same sticky route for SSE, long-poll, warm-up and commit; retain
 the survivor after failover. See the [single-proxy profile](/gateways/event/proxies#load-balancer-failover).
 With multiple proxies, use a [persisted common owner](/gateways/event/proxies#multiple-proxies-and-reloads);
@@ -127,16 +127,16 @@ independent stick tables do not coordinate ownership, and commits can otherwise 
 
 ## Process session capacity
 
-`EVENT_GATEWAY_MAX_CONSUMER_SESSIONS` bounds admitted consumer sessions per Event process
+`EVENT_GATEWAY_MAX_CONSUMER_SESSIONS` caps open consumer sessions per Event process
 (default 500; `0` disables this cap). Slots include sessions being constructed, so concurrent opens
-cannot bypass the configured limit. Capacity rejection returns `503`; use bounded backoff and
+cannot bypass the configured limit. Capacity rejection returns `503`; back off with a capped delay and
 inspect the owning runtime. The private session snapshot distinguishes `reservedSessions` from
 active sessions. This is a process count limit, not a byte-memory bound, tenant fairness policy or
 fleet-wide quota.
 
 ## Consume quotas
 
-Consume counts **records admitted for delivery**, not HTTP requests, stream duration or completed
+Consume counts **records released for delivery**, not HTTP requests, stream duration or completed
 business processing. Each batch reserves capacity atomically in PostgreSQL against both the endpoint
 `policies.quota` and the approved App subscription's captured quota. The stricter remaining budget
 wins. The endpoint budget is counted per tenant, endpoint and fleet, since each fleet runs its own endpoint
@@ -165,9 +165,9 @@ existing subscription terms.
   events have no `id`; never treat them as data or advance your checkpoint from them.
 - **Observe:** reports optional endpoint violations and permits delivery within the required App
   Plan allowance. **Off:** skips optional endpoint counters; required App Plan reservations remain.
-  An exhausted App Plan clamps delivery in every mode. An unavailable configured App Plan store
-  fails closed in every mode; endpoint-only Observe store failures remain advisory.
-- In Enforce, or for a required App Plan in any mode, a budget whose reservation cannot be confirmed fails closed: long-poll returns
+  An exhausted App Plan clamps delivery in every mode. If a configured App Plan store is unavailable,
+  requests are refused in every mode; endpoint-only Observe store failures remain advisory.
+- In Enforce, or for a required App Plan in any mode, a budget whose reservation cannot be confirmed refuses delivery: long-poll returns
   `503 consume_quota_unavailable`; SSE emits the corresponding terminal event. Errors omit database
   details. Empty polls, heartbeats and `max=0` warm-up do not reserve records.
 
@@ -178,14 +178,14 @@ data: {"ok":false,"reasonCode":"consume_quota_exceeded","message":"Consume recor
 ```
 
 After exhaustion, commit only successfully processed offsets and wait at least the supplied delay
-before reconnecting. For an unavailable store, use bounded backoff and investigate database health.
+before reconnecting. For an unavailable store, back off with a capped delay and check database health.
 An empty buffer can still return an empty `200` even when the budget is exhausted. Ordinary session
 expiry, restart and partition ownership still apply: retain processed partition checkpoints; do not
 rely on an in-memory buffer as durable storage.
 
 Replay consumes quota again. A committed reservation is not refunded after a disconnected socket,
 unknown database acknowledgement, reader replacement or process crash; delivery may be uncertain.
-Counts therefore represent admitted delivery attempts, not verified client receipt. Quota reservations
+Counts therefore show delivery attempts, not confirmed receipt by the client. Quota reservations
 do not commit Kafka offsets, deduplicate events or make consume routing transparent across replicas.
 
 ## Notes
@@ -249,4 +249,4 @@ change it. An optional `X-Wasl-Expected-Event-Revision` header requires that exa
 replica returns `409 event_revision_changed` before delivery or consumer initialization. Refresh the
 fleet placement before retrying. Studio tests send this precondition automatically. Rollback changes
 the policy pin without resetting managed App Plan counters, restoring credentials or rewriting Worker
-jobs. Apply migration 135 and upgrade all Studio/Event Gateway/Portal readers before using releases.
+jobs.
