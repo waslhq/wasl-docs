@@ -158,7 +158,13 @@ creation onward; use `eventsCreated` with **Start from** for earlier ones.
   trigger, which creates its own endpoint, or `eventsCreated`.
 - File uploads and operations not listed above are not available; use a
   [declarative connector](/plugins/declarative) of your own for them.
-- The connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.
+- The connection allows 10 concurrent calls per runtime process. A call waits up to 2 seconds for a free slot, then
+  fails with `DECLARATIVE_CAPACITY_EXHAUSTED`; a call that gets no response in 30 seconds fails with
+  `DECLARATIVE_HTTP_TIMEOUT`.
+- After 5 failed calls in a row (timeouts, network errors, `429` or `5xx`; other `4xx` responses do not count),
+  the connection stops calling Stripe for 30 seconds: calls fail at once with `DECLARATIVE_CIRCUIT_OPEN`.
+  The first call after that is a trial, and a success closes the circuit. Each runtime process counts on its
+  own, and a restart closes the circuit.
 
 ## Rotate the key
 

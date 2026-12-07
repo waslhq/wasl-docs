@@ -147,7 +147,13 @@ identifies spaces by their numeric `id`: find it with `listSpaces`.
   check Jira or Confluence before repeating it.
 - The connector does not use Jira Data Center or Confluence Data Center, webhooks, attachments, or the Jira
   Software (boards and sprints) and Jira Service Management APIs.
-- The connection allows 10 concurrent calls per runtime process; a call times out after 30 seconds.
+- The connection allows 10 concurrent calls per runtime process. A call waits up to 2 seconds for a free slot, then
+  fails with `DECLARATIVE_CAPACITY_EXHAUSTED`; a call that gets no response in 30 seconds fails with
+  `DECLARATIVE_HTTP_TIMEOUT`.
+- After 5 failed calls in a row (timeouts, network errors, `429` or `5xx`; other `4xx` responses do not count),
+  the connection stops calling Atlassian for 30 seconds: calls fail at once with `DECLARATIVE_CIRCUIT_OPEN`.
+  The first call after that is a trial, and a success closes the circuit. Each runtime process counts on its
+  own, and a restart closes the circuit.
 
 ## Rotate the token
 
