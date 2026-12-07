@@ -36,10 +36,10 @@ confirmation stays pending. The per-runtime detail calls this **Prepared revisio
 requires a fresh heartbeat and the required capabilities. Preparation replaces any Flow definition
 cached by an earlier test of that editable draft before confirming the sealed revision.
 
-Applied does not prove that a job succeeded, a backend is reachable, or a listener/schedule is
-running. Submit a fresh job and inspect its admitted revision and result. A failed replacement
+**Applied** doesn't mean a job succeeded, a backend is reachable, or a listener or schedule is
+running. Submit a fresh job and check which revision it ran and its result. A failed replacement
 does not automatically restore the previous revision for new jobs: roll back explicitly and
-verify again. Already admitted jobs retain their pinned revision when a deployment changes or
+verify again. Jobs already queued keep their revision when a deployment changes or
 is removed; revision files remain available for those jobs.
 
 A minimal synthetic Flow:
@@ -57,16 +57,16 @@ Shared Flow HTTP supports [weighted target pools](/build/target-servers#weighted
 and opt-in [active health checks](/build/target-servers#active-health-checks). Worker starts probes
 on first target use, keeps them active while accepted jobs drain, and cancels them afterward. Health is local to the Worker process and
 independent of API Gateway observations. A target pool does not retry a failed HTTP call; job
-retries retain their own write-safety contract. Local qualification uses two real Worker processes for guarded target health, Portal-key admission,
-lease renewal, graceful drain, forced stop and crash recovery. Separate-host production rollout,
-sustained capacity and multi-broker operation remain deployment-specific qualification.
+retries follow their own write-safety rules. Wasl tests target health, Portal key checks, lease renewal,
+graceful drain, forced stop and crash recovery with two Worker processes on one host. Test multi-host
+rollout, sustained load and multiple brokers in your own deployment.
 
 ## Verify the deployed execution path
 
-Use a small synthetic input and retain the job ID, source, fleet, admitted revision, terminal result
+Use a small synthetic input and note the job ID, source, fleet, revision it ran, final result
 and correlation trace for the path you intend to operate:
 
-| Entry path | What proves admission | What proves execution |
+| Entry path | How you know the job was accepted | How you know it ran |
 | --- | --- | --- |
 | Consumer `POST /jobs` | Approved App credential, bundle/fleet subscription and a returned job ID. Omit `target.revisionNumber` to resolve the deployed revision. | The job records a concrete revision and reaches `SUCCEEDED` with the expected result. |
 | Automatic schedule | An actual cron occurrence creates a job with the schedule ID as `sourceRef`. | Inspect the resulting job; **Run now** and time previews are separate checks. |
@@ -75,7 +75,7 @@ and correlation trace for the path you intend to operate:
 
 Use [schedule recovery](/operations/worker-schedules#verify-automatic-execution-and-recovery) and
 [Event-to-Worker recovery](/tutorials/event-worker#verify-ingestion-and-failure-recovery) to verify
-failure paths. Operator pinned-revision tests alone do not qualify these deployed entry paths.
+failure paths. A Studio test of a saved revision doesn't exercise these deployed entry paths; test each one.
 
 ## Submit a job
 
@@ -95,7 +95,7 @@ curl --silent --show-error --include "${WASL_WORKER_URL}/jobs" \
 `GET /jobs/{jobId}` with the same credential.
 
 For delayed execution, add a valid `scheduledAt` timestamp. Omitted or `null` means immediate;
-a valid past time also becomes immediately eligible. Malformed dates are rejected before admission.
+a valid past time also becomes immediately eligible. Malformed dates are rejected before the job is created.
 See [accepted formats and bounds](/api-reference/worker/jobs#body).
 
 The target is a nested object. An unpinned target needs an active bundle deployment on the Worker
@@ -142,7 +142,7 @@ submitting replacement business work.
 - A second replay of the same dead-letter record returns `409`; it does not create unlimited copies.
 
 Before replay, fix the root cause and inspect whether the original attempt partially changed a
-backend. Replay only a reviewed bounded set; bulk replay can overload a recovering service.
+backend. Replay a small, reviewed set at a time; bulk replay can overload a recovering service.
 
 ## Troubleshoot
 

@@ -8,8 +8,8 @@ icon: "server"
 
 Use public `GET /__health/ready` for load-balancer readiness and keep control port `8192` private.
 The public and private readiness checks use the same PostgreSQL monitor: an unavailable database
-returns `503`, including DB-less development startup. Liveness is separate and does not establish
-readiness. This check does not certify provider health or every deployed route.
+returns `503`, including DB-less development startup. Liveness is separate and doesn't mean the
+replica is ready. This check doesn't test provider health or every deployed route.
 
 AI outbound HTTP now uses direct connections and ignores ambient JVM proxies. Review direct
 network reachability and [egress configuration](/security/egress#ai-gateway-transport), then restart
@@ -28,9 +28,9 @@ HTTP/1 stream may not expose a disconnect until the next write or transport fail
 deadline still bounds it. Cancellation interrupts
 execution, closes tracked provider connections, and prevents subsequent attempts. Unwritten stream
 bodies also release their slots and reservations. Observed partial usage remains accounted;
-disconnecting does not prove the provider stopped inference or cancelled its charges.
+disconnecting doesn't mean the provider stopped generating or won't charge for it.
 
-Each replica also enforces immediate admission ceilings:
+Each replica also caps how much work it accepts at once:
 
 | Environment variable | Default | Scope / overload code |
 |---|---:|---|
@@ -38,8 +38,8 @@ Each replica also enforces immediate admission ceilings:
 | `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_TENANT` | 32 | Authorized route executions for one tenant across credentials, routes and fleets; `tenant_concurrency_limit` |
 | `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_PROVIDER` | 64 | Active primary chat/embedding calls and streams for one provider vendor type, across tenants; `provider_concurrency_limit` |
 
-Saturation returns `429` and `Retry-After: 1` without queuing. Use bounded backoff with jitter.
-Tenant admission follows authorization and precedes quota reservation. A provider slot lasts for
+Saturation returns `429` and `Retry-After: 1` without queuing. Back off with jitter and a capped delay.
+The tenant cap is checked after authorization and before quota is reserved. A provider slot lasts for
 one attempt or stream; request/tenant slots remain occupied through stream cleanup or buffered
 HTTP completion. Changing App credentials does not give a tenant a new allowance.
 
@@ -53,14 +53,14 @@ migration is required.
 The budget starts after the inbound body has been read and parsed. Keep finite edge/Jetty upload
 and idle limits. Cancellation is cooperative: JDBC/native/custom work that ignores interruption
 can delay completion and cleanup, so dependency timeouts still matter. Preview background work
-gets a fresh admitted budget at execution; queue wait and completion callbacks are outside it.
-This change does not promote Preview features or certify production-ingress capacity.
+gets a fresh time budget when it starts; queue wait and completion callbacks are outside it.
+These limits don't change what is in Preview, and they don't tell you your production ingress capacity.
 
 ## Replicas and recovery
 
 Use shared PostgreSQL and Redis with `GATEWAY_CLUSTER_MODE=true` on every replica. With
 `AI_GATEWAY_FALLBACK_MODE=FAIL_CLOSED`, unavailable Redis circuit reads or weighted routing counters
-reject provider admission with `503 shared_state_unavailable`. After a failed Redis call, requests are
+reject provider calls with `503 shared_state_unavailable`. After a failed Redis call, requests are
 decided at once for two seconds without contacting Redis (refused, or served from node-local state
 under `DEGRADED_LOCAL`); then one request tries Redis again. A recovered backend is used again as soon
 as that request succeeds; restarting every replica is unnecessary. Optional cache misses and the
@@ -68,7 +68,7 @@ node-local concurrency ceilings remain separate.
 
 Routes, provider profiles, approvals and emergency blocks are held in memory on each AI Gateway and
 updated within about a second of a change in Studio, so a revocation applies to the next request.
-Admission (budgets, quota reservations and governed records) still needs PostgreSQL on every
+Budgets, quota reservations and governed records still need PostgreSQL on every
 request. While the database is unreachable, new requests
 are refused with `503` within about 3 seconds instead of waiting, and serve again as soon as it
 returns. The body is the OpenAI error shape with `type` and `code` `service_unavailable` and the message "Service
@@ -82,9 +82,9 @@ A disconnected stream is incomplete, and a provider may still charge for it. Kee
 private `WASL_DATA_ROOT` for each replica so database-outage accounting can survive its restart.
 See [accounting recovery](/operations/ai-investigation#recover-accounting-after-a-database-interruption).
 
-The local two-replica profile uses one build, a deterministic provider and a simple HTTP ingress.
-It does not qualify mixed versions, a production TLS/HTTP2 ingress, cross-host availability,
-Redis data loss, a sustained soak or provider invoices. Verify those boundaries for your deployment.
+We test two replicas of one build with a simulated provider behind a simple HTTP ingress.
+That doesn't cover mixed versions, a production TLS/HTTP2 ingress, cross-host availability,
+Redis data loss, sustained load or provider invoices. Test those in your deployment.
 
 ## Operator order
 
@@ -99,7 +99,7 @@ Follow [Connect an AI application](/tutorials/ai-application) for the complete w
 
 1. Approve a provider profile, keep its credential in a secret reference and test discovery.
 2. Register/review an AI System when binding governed use, including owners, purpose and risk.
-3. Create a route with the profile/model, App authentication, plugins and bounded limits.
+3. Create a route with the profile/model, App authentication, plugins and limits.
 4. Record required evaluation evidence for the exact revision/model and run the provider test.
 5. Review release and deploy that revision to the selected AI fleet.
 6. Publish the deployed provider model ID through an active Product and Plan on the same fleet.
@@ -107,4 +107,4 @@ Follow [Connect an AI application](/tutorials/ai-application) for the complete w
 
 Deployment or promotion can be rejected when required evaluation evidence is missing, stale, revoked,
 future-dated, failed, or for a different revision. See [AI governance](/governance/ai-governance)
-for the lifecycle and evidence model.
+for how evaluations are recorded and checked.

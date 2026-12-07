@@ -18,25 +18,26 @@ republishing an archived endpoint does not restore its placements.
 
 **Test & evidence** uses the selected fleet's deployed revision and operations. A revision precondition
 stops a stale replica before producing or opening a consumer (`409 event_revision_changed`). Refresh
-after a release change. When the runtime rejects a step, the result and stored evidence include its
+after a release change. When the runtime rejects a step, the result and the stored test record include its
 `reasonCode` (for example `cluster_disabled`), and the runtime's request log records the same code. **Client examples** shows that fleet's snippets and raw AsyncAPI. Deployment
 intent is not an applied-runtime receipt. Serving Event Gateways apply a deploy, undeploy, archive or a
 source, cluster or contract change within about a second; verify an actual request after the change.
 
 Connection/source health, fleet Values/Secrets, managed App credentials, approved subscriptions and
 captured Product/Plan allowances stay live. Rollback does not restore credentials, reset quotas or
-rewrite admitted Worker jobs. Event publication captures the explicit Worker revision; deploy-current
-bindings retain the existing resolution at admission. Kafka acknowledgement and Worker enqueue are
-separate writes; acceptance is not Worker completion, atomic handoff or an ordering guarantee.
+change Worker jobs already queued. Publishing captures the Worker revision you chose; a handoff set
+to the deployed revision resolves it when each job is created. Kafka acknowledgement and the Worker
+job are separate writes: an accepted event doesn't mean the Worker finished, the two aren't written
+atomically, and their order isn't guaranteed.
 
-Operators must apply migration **135** explicitly before upgrading Studio, Event Gateway and Portal.
-Stop Event traffic, retain a private recovery backup, upgrade every serving replica and verify before
-reopening traffic. Existing definitions and placements become revision 1. The old-reader fence rejects
-legacy mutable serving/publication. Marker-only rollback retains releases and cannot support old
-binaries; use a reviewed pre-upgrade restore for that path. Deployment requires fresh enrolled
-`event.endpoint-releases.v1` evidence from every active, non-revoked fleet member: enrolled for the
-tenant, holding an unexpired credential and seen in the last two minutes. Inventory does not certify
-unregistered processes or load balancer membership.
+Upgrading an existing installation? Follow the
+[Event endpoint release upgrade](/operations/database/migrations#event-endpoint-releases-135); existing
+definitions and placements become revision 1.
+
+To deploy, every active runtime in the fleet must support Event releases
+(`event.endpoint-releases.v1`), be enrolled for the tenant with an unexpired credential, and have
+reported in the last two minutes. Otherwise deployment answers `FLEET_NOT_READY`. Studio only knows
+about registered runtimes: an unregistered process behind your load balancer is not checked.
 
 When a member blocks a deployment, Studio lists each such runtime with its name and reason (not
 online, needs an upgrade, credential expired, no longer registered) and the time it was last seen. A

@@ -28,7 +28,7 @@ not expose a client-selected Kafka key or partition. A field named `key` is ordi
 
 Validation uses the endpoint's bound active contract or configured inline schema in Enforce mode.
 Validation supports Draft 7 (default) and explicitly declared 2020-12, including `const`,
-`additionalProperties`, local references and composition. See the [schema boundaries](/gateways/event/limits#contract-and-governance-limits).
+`additionalProperties`, local references and composition. See [schema limits](/gateways/event/limits#contract-and-governance-limits).
 Malformed persisted schemas return `schema_compile_failed`; invalid event values return
 `schema_violation`. Neither is sent to Kafka in Enforce mode.
 
@@ -96,7 +96,7 @@ An acknowledgement timeout returns `504`, `reasonCode: "timeout"`, `outcome: "un
 and in governed produce audit details. `EVENT_PRODUCE_FAILED` records the unsuccessful wait; it is
 not proof of broker rejection.
 
-A `504` or interrupted request does not prove Kafka rejected the event. The record can become
+A `504` or interrupted request doesn't mean Kafka rejected the event. The record can become
 visible after recovery. Preserve an application `eventId`, reconcile the broker/consumer result
 and use application deduplication before retrying. The gateway does not deduplicate HTTP produce
 by that field or provide a cross-Kafka/Worker transaction.
@@ -114,7 +114,7 @@ Off skips optional endpoint policies; Observe permits optional endpoint violatio
 bypasses Plan exhaustion (429) or an unavailable configured Plan store (503). Produce counts
 requests, including schema-denied attempts; broker failure backs out the accepted count only.
 These request counters remain separate from consume record reservations. Upgrade every Event
-replica before relying on this boundary.
+replica before relying on these limits.
 
 ## Endpoint revision precondition
 
@@ -123,4 +123,4 @@ change it. An optional `X-Wasl-Expected-Event-Revision` header requires that exa
 replica returns `409 event_revision_changed` before delivery or consumer initialization. Refresh the
 fleet placement before retrying. Studio tests send this precondition automatically. Rollback changes
 the policy pin without resetting managed App Plan counters, restoring credentials or rewriting Worker
-jobs. Apply migration 135 and upgrade all Studio/Event Gateway/Portal readers before using releases.
+jobs.

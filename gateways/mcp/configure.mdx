@@ -25,7 +25,7 @@ Secret references. Available types come from the Studio process; a serving runti
 the stage and eligible configuration readers. Configuration validity alone is not a readiness check.
 
 Policies execute in the gateway's fixed order. Identity, grants, input schema, call approvals,
-Product/Plan admission, settlement and audit remain required controls, outside detachable policies.
+Product/Plan limits, usage settlement and audit always run; they are not policies you can detach.
 The diagram covers tool calls, not every discovery/resource/prompt method. **Response inspection**
 currently applies only to tools classified medium, high or critical risk; a blocked response cannot
 undo an upstream side effect. Server traffic caps do not replace Product/Plan allowances. For external results, JSON-output checks
@@ -46,7 +46,7 @@ On an external connection, **Edit connection** opens the same-size right-side fo
 fleet, transport and typed host authentication. Fields are visible without expanding form sections;
 the connection ID stays fixed. Traffic limits and other policies are configured in Develop. Existing
 tags and unknown governance fields are retained. An unchanged connection cannot be saved in Studio;
-the backend also preserves its approval and generation on an identical version-fenced save. Real
+if one is saved through the API unchanged, it keeps its approval and generation. Real
 connection or policy changes return the entry to Pending; inspection and catalog approval remain
 separate steps. Save errors preserve the draft. Editing does not grant consumer access.
 External connection credentials use [logical Secret bindings](/security/secrets), with an exact
@@ -54,7 +54,7 @@ External connection credentials use [logical Secret bindings](/security/secrets)
 `timeoutMs` and `authentication` fields. Endpoint/timeout accept typed Value or Configuration;
 Basic, Bearer and API-key authentication resolve secret leaves inside the host request builder.
 Literal `authToken` and direct provider/environment references require migration. A Studio
-inspection uses the selected explicit fleet; it does not prove serving-runtime readiness.
+inspection uses the fleet you select; it doesn't show that the serving runtime is ready.
 
 External connections expose **MCP runtime fleet** and **Save MCP fleet** in **Configuration**.
 Saving placement returns the entry to pending; inspect and approve its catalog again before running
@@ -66,10 +66,10 @@ For delegated API tools, explicit OAuth audiences preserve spaces within an audi
 spaces as separators. After saving, reopen the policy and verify each complete audience.
 
 For external connections, **Test connection** discovers the upstream catalog through the instance
-inspection gateway. This is separate from the serving fleet readiness check and does not prove that
-a consumer is entitled to call a tool. Review the discovered schemas under **Tools**, then use
+inspection gateway. This is separate from the serving fleet readiness check and doesn't show that
+a consumer is allowed to call a tool. Review the discovered schemas under **Tools**, then use
 **Catalog actions → Review changes** before approving a catalog. See the
-[external MCP tutorial](/tutorials/mcp-external) for inspection and approval boundaries.
+[external MCP tutorial](/tutorials/mcp-external) for how inspection and approval work.
 
 ## Editing and verification in Studio
 
@@ -85,9 +85,9 @@ token, under the same roles. Its `If-Match` uses the same configuration revision
 answers `412`.
 
 The read-only tool display resolves the selected API fleet’s deployment intent and shows its source
-revision. This is separate from live, credential-filtered `tools/list`; it does not prove a runtime
-has applied that intent. Missing declared business schemas retain a JSON fallback rather than invented
-form fields. Declared/inferred effect and risk are metadata, not a safety certification.
+revision. This is separate from live, credential-filtered `tools/list`; a runtime may not have
+applied it yet. Missing declared business schemas retain a JSON fallback rather than invented
+form fields. Declared or inferred effect and risk are labels to guide review; they don't make a tool safe.
 
 External catalog review shows added/removed tools and before/after descriptions, schemas and risk
 metadata. Approval from this Studio review is bound to the observed catalog version. Older approval
@@ -98,7 +98,7 @@ Tenant admins can select **Create test access** under **Consumer authentication*
 a token:
 
 - Studio subscribes the tenant's dedicated **Studio test access** App to an active MCP Product that
-  publishes this server. It chooses automatically when exactly one Product and Plan qualify.
+  publishes this server. It chooses automatically when exactly one Product and Plan fit.
 - It issues an App API key that expires after 60 minutes and sends it to the MCP Gateway as `x-api-key`.
 
 The gateway then resolves the App, Product and Plan tool scope as it does for any consumer, so
@@ -112,8 +112,8 @@ for that check.
 One-time tokens use separate autofill-resistant field names and are cleared after every test and on
 context exit. A write or unknown-effect tool prompts a review before dispatch. The compact
 **Response checks & reusable case** section imports/exports one synthetic argument case with HTTP
-and JSON-Pointer checks; it exports no token, fleet, result or readiness evidence. No automatic retry,
-rollback or batch dispatch is implied. Checks can match an expected error without proving execution.
+and JSON-Pointer checks; it exports no token, fleet, result or readiness state. No automatic retry,
+rollback or batch dispatch is implied. A check can match an expected error even if the tool never ran.
 
 A result with `approval_pending` reads **Awaiting approval** and states that the tool has not
 executed. **Review approval** opens the existing per-call review. It never automatically approves or
@@ -123,4 +123,4 @@ Plan tool scope, freeze/revocation, credential validity and endpoint health inde
 
 ## Invoke from Portal
 
-The [Portal MCP tool explorer](/publish/portal/workspace#mcp-tool-explorer) provides bounded live discovery, schema-based argument fields, explicit invocation, structured/text result inspection and personal parameterized templates. It uses the existing backend proxy and gateway authorization. Catalog visibility alone does not grant invocation rights. This embedded client targets WASL's served stateless revision; it is not a general external-server client.
+The [Portal MCP tool explorer](/publish/portal/workspace#mcp-tool-explorer) provides live discovery (with size limits), schema-based argument fields, explicit invocation, structured/text result inspection and personal parameterized templates. It uses the existing backend proxy and gateway authorization. Catalog visibility alone does not grant invocation rights. This embedded client targets WASL's served stateless revision; it is not a general external-server client.

@@ -17,10 +17,10 @@ function-only `tools`, `tool_choice`, `parallel_tool_calls`, `temperature`, `top
 supported cache/safety controls. Native function definitions use top-level `name` and `parameters`,
 not Chat Completions’ nested `function` shape. Wasl returns function requests; it does not execute them.
 
-Input supports text, text/JSON messages and text function-call evidence. Provider storage is forced
+Input supports text, text/JSON messages and text function-call results. Provider storage is forced
 off. `store:true`, previous-response IDs, background execution, hosted tools, images/audio/files,
-opaque stored-item references and unknown fields fail before dispatch. This is a bounded implementation,
-not full OpenAI API parity or real-provider/SDK qualification.
+opaque stored-item references and unknown fields are rejected before anything is sent. Only part of the
+OpenAI Responses API is implemented, and it isn't yet tested with live providers or SDKs.
 
 Native streaming retains `response.*` events. Treat `response.completed` as completion; there is no
 chat `[DONE]` terminator. Incomplete, malformed or unsupported streams must not be treated as success.
@@ -68,7 +68,7 @@ probability is not a separate confidence. TypeSafe input/output tokens are requi
 computes total tokens. Configure a reviewed TypeSafe rate card; discovery does not supply prices.
 
 The upstream is `POST https://api.typesafe.ai/v1/systemone`. This Preview accepts text or one user
-message containing one text/JSON part. Conversation/function evidence, metadata, cache/safety/
+message containing one text/JSON part. Conversation/function history, metadata, cache/safety/
 service-tier controls, images/box, long-context opt-in and streaming are rejected. TypeSafe cannot
 back chat, Responses or embeddings routes. Credentials, egress checks, App/Plan authorization,
 pre/post policies, quotas and retry/circuit behavior use the existing gateway path.
@@ -144,7 +144,7 @@ for supported credentials and historical/unmanaged resource limits.
 
 Background state and results are database-backed. Recovery does not guarantee exactly-once provider
 execution: work interrupted while running can be failed to avoid repeating an uncertain external
-operation. See [async jobs](/api-reference/ai/jobs) for the current retrieval security boundary.
+operation. See [async jobs](/api-reference/ai/jobs) for who can retrieve a job's result.
 
 ## Unsupported and separately gated features
 
@@ -164,7 +164,7 @@ Continue with [AI Gateway](/gateways/ai), [chat completions](/api-reference/ai/c
 
 ## Execution budget and overload
 
-The [shared AI deadline and admission limits](/gateways/ai/operations#deadlines-and-concurrent-requests)
+The [shared AI deadline and concurrency limits](/gateways/ai/operations#deadlines-and-concurrent-requests)
 apply to this endpoint. Deadline expiry before commitment returns `504` with
 `error.code: request_deadline_exceeded`. Capacity saturation returns `429`, `Retry-After: 1`, and
 `gateway_concurrency_limit`, `tenant_concurrency_limit`, or `provider_concurrency_limit`.

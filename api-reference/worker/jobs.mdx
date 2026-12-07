@@ -88,8 +88,8 @@ curl -s -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8093/jobs" \
 | `422` | `target_not_deployable` — unpinned target has no active deployment on the Worker fleet. |
 
 A job failure containing `EXTERNAL_WRITE_OUTCOME_UNKNOWN` is terminal/DLQ for an observed
-HTTP write send IO failure or interruption. It is execution evidence, not a submission HTTP
-status or proof of upstream rollback. Reconcile before replay; see
+HTTP write send IO failure or interruption. It describes what happened while the job ran; it is not
+the status of the submission, and it doesn't mean the upstream rolled back. Reconcile before replay; see
 [unknown write recovery](/gateways/worker/reliability#recover-an-unknown-http-write).
 
 ## Notes
@@ -129,27 +129,27 @@ This is a retry-execution budget, not a count of ordinary I/O, loops or arbitrar
 Optional `Idempotency-Key` on `POST /jobs` accepts 1–128 ASCII letters, digits, dots, underscores,
 colons or hyphens. Scope is tenant + authenticated App (credential ID for App-less keys) + fleet +
 bundle + Flow + key. A matching retained canonical JSON body returns the original job and current
-status with `202` and `reused: true`, including `replayedAs` when present. New admission returns
+status with `202` and `reused: true`, including `replayedAs` when present. A new job returns
 `reused: false`. Changed content returns `409 IDEMPOTENCY_CONFLICT` without enqueueing.
 
 Object-key order is ignored; array order, values and all request fields participate. Transport
-correlation headers do not participate; body headers/fields do. An omitted revision pins once at
-first admission: duplicates retain that revision even after deployment changes. Current
+correlation headers do not participate; body headers/fields do. An omitted revision is fixed when the
+first job is created: duplicates retain that revision even after deployment changes. Current
 credential and bundle authorization are checked before receipt access; new keys still require a
 valid target. Keyed jobs and replacements are restricted to the submitting App/credential on the
 public get/cancel/replay surface (another principal receives `404`). Unkeyed/legacy jobs retain
 existing target authorization. Studio retains tenant/RBAC operator access.
 
-Receipt and job are committed atomically. New keyed admissions retain current target validation;
-unavailable validation fails closed without a partial job/receipt. If an admission response is lost,
+Receipt and job are committed atomically. New keyed jobs still go through target validation;
+if validation can't run, the request is refused and nothing is stored. If a response is lost,
 retry the same key and request content to resolve the retained result rather than allocating a new
 key. This does not remove database capacity limits or make external effects exactly once.
 
 Receipts have no automatic expiry; routine job cleanup
 preserves receipt/reconciliation chains. At 50,000 receipts per tenant, new keys receive `429`;
 existing keys remain usable. Retention changes require an operator procedure and end the retained
-key guarantee. Wasl stores hashes, not the raw key or a second payload copy. This protects job
-admission only; passing a header to an upstream HTTP call has a separate upstream contract.
+key guarantee. Wasl stores hashes, not the raw key or a second payload copy. This prevents duplicate
+jobs only; passing a header to an upstream HTTP call has a separate upstream contract.
 
 ## Reconcile an unknown write before replay
 
@@ -167,14 +167,14 @@ Verify the operation upstream, then submit a JSON object (maximum 4096 bytes):
 ```
 
 `outcome` must be `not_applied` or `upstream_deduplicated`; `reference` must be a non-secret,
-nonblank 1–256 character reference without control characters. Wasl records the caller's
-assertion; it does not validate upstream evidence. If the work completed, keep the original as
-evidence and do not replay. Reconciliation, replacement insertion and original replay linkage
+nonblank 1–256 character reference without control characters. Wasl records what the caller
+states; it doesn't check the upstream. If the work completed, keep the original as a record
+and do not replay. Reconciliation, replacement insertion and original replay linkage
 commit atomically. A concurrent/second replay returns `409`; the original uncertainty/failure is
 retained. The replacement gets a fresh allowance and preserves its public owner restriction.
 Original job detail exposes the recorded `reconciliation` reference, actor and replacement ID.
 
-Apply migration 118 before upgrading Worker or Studio. A crash before uncertainty is persisted,
+A crash before the unknown outcome is recorded,
 adapter writes and successful writes followed by later errors still require independent upstream
 idempotency/reconciliation. Persisted known uncertainty prevents expired-lease redispatch.
 
@@ -195,7 +195,7 @@ webhook:
 Only `signingKey: {secret: name}` is accepted. Create a logical Secret containing an unpredictable
 UTF-8 value of at least 32 bytes, with a different key per source. An administrator allows the exact
 `worker-source:<bundle>/<flow>` consumer in the executing fleet. Missing/revoked grants, unavailable
-sources, raw values and retired references fail closed before new job/idempotency admission.
+sources, raw values and retired references are refused before any job or idempotency receipt is created.
 Use Flow YAML source; no separate webhook editor is added. Connector YAML triggers remain unsupported.
 
 This is a Wasl HMAC profile plus a Portal API key. It does not claim native GitHub/Stripe/vendor
@@ -231,8 +231,8 @@ changes the retained fingerprint. Synchronize clocks. The body must be one JSON 
 keys, no trailing document and nesting at most 80. WORKER_PAYLOAD_MAX_BYTES bounds raw bytes
 (default 262144). Rejection statuses include 400 malformed input, 401 invalid authentication/signature
 or timestamp, 404 absent/unconfigured source, 413 oversize, 415 wrong media type, 422 unavailable
-fleet/deployment, and 503 unavailable source/secret/admission. HTTP concurrency and per-tenant rate
-limits remain bounded.
+fleet/deployment, and 503 unavailable source, secret or job storage. HTTP concurrency and per-tenant rate
+limits still apply.
 
 202 returns jobId, status and reused. Receipt and job commit atomically, scoped to tenant, App
 (or credential), server fleet, bundle, Flow and event ID. Identical retained bytes return the original
@@ -241,13 +241,13 @@ revision; redeployment does not repin an existing receipt. Current authenticatio
 entitlement, active deployment and HMAC checks still precede reuse. Undeployment disables delivery,
 including repeats. Changing App/credential can create a different receipt namespace.
 
-The existing 50000-per-tenant receipt cap and evidence-preserving cleanup apply. No automatic
+The 50,000-per-tenant receipt cap applies, and cleanup keeps receipts and recovery records. No automatic
 receipt expiry or retention-management UI is added. Only a generated correlation header is stored;
 bearer and signature headers are not persisted. Event ID is retained as sourceRef: use identifiers,
 not secrets. Payload remains application data under the normal access/retention model.
 
 Execution uses revision-pinned integration policies and the existing Worker retry/DLQ contract.
-Configure business schema validation explicitly. Admission deduplication does not guarantee
+Configure business schema validation explicitly. Duplicate detection doesn't guarantee
 exactly-once downstream effects after crashes or later Flow failures.
 
 To set up the signing key, open **Management → Configuration**, create a Secret, bind its value in the
@@ -263,14 +263,14 @@ including requests for retained event IDs. Coordinate sender cutover: this Previ
 a multi-key overlap window. Revoking the exact Secret grant blocks intake; restoring it can allow
 a retained receipt to be returned without executing its job again.
 
-External provider caching, availability and rotation behavior still require qualification for the
-selected provider profile. Environment-backed deployment configuration changes require restart.
-Vendor signature adapters and production edge TLS remain separate qualification boundaries.
+Test caching, availability and rotation of the secret provider you
+use before production. Environment-backed deployment configuration changes require restart.
+Vendor-specific signature formats and your production edge TLS are not covered; test them separately.
 
 
 ## Verify from Studio
 
-The Worker Flow tester offers **Deployed request · App API key** for the real public admission
+The Worker Flow tester offers **Deployed request · App API key** for the real public submission
 and status paths described here. It omits an explicit revision and uses the selected deployment,
-checks that the key belongs to the Studio tenant, and retains a bounded redacted result preview.
+checks that the key belongs to the Studio tenant, and keeps a short, redacted result preview.
 The Studio operator mode remains separate. See [test modes and endpoint configuration](/gateways/worker/studio#test-from-studio).

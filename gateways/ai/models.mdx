@@ -1,10 +1,10 @@
 ---
 title: "Models and provider support"
-description: "Which SDKs and providers are qualified, the native Preview operations, and how to choose the models consumers can list and use."
+description: "Which SDKs and providers are tested, the native Preview operations, and how to choose the models consumers can list and use."
 icon: "brain"
 ---
 
-## SDK and provider qualification
+## Tested SDKs and providers
 
 The tested Python client is **`openai==2.45.0`**. Its deterministic WASL checks cover chat and
 stream usage, entitled model listing, typed client errors, OpenAI structured-output parsing,
@@ -12,15 +12,14 @@ embeddings and Preview Responses. Parallel tool calls, streamed argument assembl
 tool-result conversations are checked through the OpenAI, Anthropic and Gemini adapters using
 mock upstreams. This does not establish compatibility with every SDK version or schema.
 
-Live evidence is separate. The reviewed October 12, 2026 protected baseline tested
-`gpt-4.1-mini-2025-04-14`, `claude-haiku-4-5-20251001`, and `gemini-3.5-flash` for chat, streaming
-and tool calls. An October 14 local OpenAI check additionally passed a small structured schema and
-tool-result follow-up. These results do not qualify a later release automatically: obtain the full
-protected provider result and pinned SDK result for your release candidate. Live embeddings,
-other model families, cloud IAM and a combined live-provider SDK matrix need separate evidence.
+Against the real providers, Wasl has tested `gpt-4.1-mini-2025-04-14`,
+`claude-haiku-4-5-20251001` and `gemini-3.5-flash` for chat, streaming and tool calls, and OpenAI
+for a small structured-output schema and a tool-result follow-up. Embeddings, other model
+families, cloud IAM and other SDK versions are not covered by those tests; check them with your
+own providers and each new Wasl release.
 
-Discovery and a successful Studio provider test do not replace deployed consumer qualification.
-See [provider evidence](/governance/ai-providers#qualification-evidence) and
+Discovery and a successful Studio provider test don't replace a test call from a real consumer
+through the deployed route. See [provider testing](/governance/ai-providers#qualification-evidence) and
 [the pinned Python example](/api-reference/ai/chat-completions#python-client).
 
 ## Native operations (Preview)
@@ -36,8 +35,8 @@ Provider-specific reasoning/output controls still depend on the selected physica
 
 A native response needing buffered redaction is withheld; provider usage is still recorded.
 For streams, **Output delivery** determines whether post checks occur before release. The default
-post-stream audit cannot retract output. Deterministic local contracts establish implementation,
-not live-provider or pinned SDK qualification. See [native requests and limits](/api-reference/ai/responses).
+post-stream audit cannot retract output. These behaviors are tested with simulated providers,
+not live providers or every SDK version. See [native requests and limits](/api-reference/ai/responses).
 
 ## Choose models consumers can list and use
 
@@ -60,9 +59,9 @@ This configuration is under **Distribution → Products**, rather than the route
 
 A native ID pins routing to approved connections configured for **that same model**. Same-model
 connection failover is allowed; another model is not substituted through fallback, canary or shadow
-execution. If several Products publish the same route, admission selects a subscription permitting
+execution. If several Products publish the same route, the gateway picks a subscription that allows
 this model and applies that Plan's limits. The endpoint selects the operation. The same model can be published for both Chat and Responses; ambiguous mappings within one operation return `409`. Retained Responses-to-chat translation applies when no entitled native Responses route exists.
-Listing a model establishes entitlement, not provider readiness or live-provider qualification.
+A listed model is one the caller may use; it doesn't mean the provider is ready to serve it.
 
 ### Existing aliases and subscription terms
 
@@ -90,7 +89,7 @@ route's real authentication and warns when a revision has no Verify App policy o
 rollback removes it. The Product editor marks such routes **Needs Verify App**.
 
 Anonymous access is never implied. A route serves callers without credentials only when its
-definition sets `allowAnonymous: true`; such routes sit outside the App/Plan entitlement boundary.
+definition sets `allowAnonymous: true`; such routes skip App and Plan checks.
 Older routes saved without an auth policy may carry a `public` flag; it is no longer treated as
 consent and is dropped the next time the route is saved.
 
@@ -98,6 +97,7 @@ Route authentication is required by default and always in production
 (`AI_GATEWAY_REQUIRE_ROUTE_AUTH`). For local development only, `WASL_DEV_INSECURE=true` relaxes it,
 so routes without an auth policy serve anonymously again.
 
-Apply migration **123** before upgrading Studio, Portal and AI Gateway. Upgrade these together;
-older binaries do not understand native grants. Withdraw native publications and reconcile affected
-Plans/subscriptions before downgrading. The migration refuses an unsafe downgrade and retains data.
+Upgrade Studio, Portal and AI Gateway together after the
+[native model ID upgrade](/operations/database/migrations#ai-native-model-publication-upgrade); older
+versions don't understand native model grants. Before downgrading, withdraw native publications and
+review the affected Plans and subscriptions.

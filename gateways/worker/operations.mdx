@@ -6,7 +6,7 @@ icon: "server"
 
 ## Drain and restart
 
-Use SIGTERM for a planned restart. Pickup admission closes before HTTP/listener/scheduler/polling
+Use SIGTERM for a planned restart. The Worker stops picking up new jobs before HTTP, listener, scheduler and polling
 sources stop. With a healthy database, the internal `/health/ready` and `/control/health` return
 503 with `status: DRAINING`, `running: false`, and `db: UP`. `/health/live` remains 200 until
 accepted work finishes or is forced to stop and the control listener closes. Keep control ports private.
@@ -53,7 +53,7 @@ Connector webhook triggers (Stripe `eventsReceived`, Microsoft Graph `resourceCh
 trigger is no longer deployed, checking which triggers are deployed in the database, so one Worker that has not
 reloaded yet cannot delete a subscription another just created. Services deliver to
 `POST /webhooks/connectors/{token}` on the Worker port; route that path from the public address. Stopping a Worker
-leaves subscriptions in place. They need database migration 158. Admitted event IDs are kept for
+leaves subscriptions in place. Received event IDs are kept for
 `WORKER_CONNECTOR_WEBHOOK_DEDUP_DAYS` (default 7) and subscriptions are checked every
 `WORKER_CONNECTOR_WEBHOOK_RECONCILE_MS` (default 15000). See
 [Declare a webhook trigger](/plugins/declarative#declare-a-webhook-trigger).
@@ -67,12 +67,12 @@ backlog remains, each scheduler tick deletes at most one batch from each enabled
 After a class drains, it is checked again after 60 seconds. Failed cycles retry on the next tick.
 Cleanup depends on the Worker scheduler being enabled; there is no shared cleanup leader.
 
-Each cleanup is constrained to the registered Worker's exact fleet. Tenant-qualified fleets also
+Each cleanup is constrained to the registered Worker's exact fleet. Fleets that belong to one tenant also
 constrain the tenant; a platform-shared fleet can contain jobs from participating tenants. A Worker
 cannot use cleanup to remove jobs from another fleet. Unknown-write rows, idempotency receipts and
 reconciliation/replay chains remain protected. Cleanup selects the oldest eligible rows, skips
-rows another transaction holds, and uses bounded batches and query timeouts. Those limits do not
-establish production deletion throughput. Rehearse retention and recovery with your data volume
+rows another transaction holds, and uses limited batches and query timeouts, so how fast it deletes
+depends on your data. Rehearse retention and recovery with your data volume
 before enabling it for historical jobs.
 
 The private control metrics expose `worker_retention_completed_` and `worker_retention_dlq_`
@@ -84,12 +84,12 @@ The last successful timestamp remains available to identify stale observations. 
 means cleanup is disabled, not that its backlog is empty. `deleted_total` and `cycle_errors_total`
 are process counters; fleet backlog observations overlap across replicas and must not be summed.
 
-Apply migration **120** explicitly before upgrading Worker **or Studio**. The existing Worker
+The Worker
 heartbeat publishes concurrency, in-flight jobs, picked/succeeded/failed counters and uptime.
 **Management → Worker operations → Runtimes** shows the sample time and labels counters as since process start.
 Restarting clears the old sample; a delayed publisher from the previous boot cannot overwrite it.
 
-Tenant users can read counters for their own tenant-qualified fleet. Shared-fleet aggregates are
+Tenant users can read counters for fleets that belong to their tenant. Shared-fleet aggregates are
 visible only to platform administrators. `—` means missing, restricted or stale data, never zero.
 Samples expire after 90 seconds even if liveness is fresh; samples over five seconds in the future
 are rejected. Older Workers keep reporting liveness without fresh metrics. Recorded zero is shown
@@ -112,8 +112,8 @@ payload and response-status configuration. Use Header Transformation for header 
 specialist policies and URL assignment are outside the Worker contract. **Request** means before an outbound HTTP/connector call;
 **Response** means after that call, not asynchronous job completion. Select all outbound calls or
 narrow the scope by alias, alias pattern or connector type. Conditions remain optional. Configure,
-detach or reorder supported attachments; the draft save boundary remains unchanged for edits made
-directly in the attachment list.
+detach or reorder supported attachments; edits made directly in the attachment list are saved with the
+draft, as before.
 
 **Edit attachment source** retains advanced JSON configuration. Guided edits preserve unrelated
 fields; unsupported configuration is not silently rewritten. Save, reload and reopen the same
@@ -121,20 +121,20 @@ revision to inspect persisted values. Failed saves retain drafts and changed wor
 confirmation. Sealed revisions and viewer access remain read only.
 
 Schedule creation/editing, placement, history and replay use the common right-side form. Schedule
-payload and overlap fields stay visible. A job's **Open Flow** links to its admitted revision and
-fleet; schedule links retain pinned or deployment-selected behavior. A return action restores the
+payload and overlap fields stay visible. A job's **Open Flow** links to the revision and fleet
+it ran with; schedule links retain pinned or deployment-selected behavior. A return action restores the
 originating job/schedule context. Opening a Flow does not replay or execute it.
 
 These policies govern outbound Flow calls. Worker does not inherit API authentication or the API’s
-bundle defaults. Saving a draft does not deploy, submit a job or prove enforcement. Deploy the intended
-Worker revision and verify positive and denied calls with runtime evidence separately.
+bundle defaults. Saving a draft doesn't deploy, submit a job or turn the policies on. Deploy the
+Worker revision, then check both an allowed and a denied call on the running Worker.
 
 ## Signed webhook intake (Preview)
 
 Opt-in `POST /webhooks/{bundle}/{flow}` accepts signed JSON on the existing Worker port, using a
 Portal API key, current bundle/fleet entitlement, a typed HMAC Secret binding with an exact
-consumer grant, and a five-minute timestamp window. The server selects the active revision and stores a scoped durable admission
-receipt. Concurrent duplicates reuse one job; changed bytes conflict. Deployed integration policies
+consumer grant, and a five-minute timestamp window. The server selects the active revision and stores a durable receipt for the
+request. Concurrent duplicates reuse one job; changed bytes conflict. Deployed integration policies
 still govern execution before external effects. This Wasl profile requires both bearer and signature
 headers; vendor-native signatures and a separate webhook editor are outside the Preview.
 See [configuration, exact signing bytes, rotation and retention limits](/api-reference/worker/jobs#signed-webhook-intake-preview).
@@ -154,7 +154,7 @@ overlap, cancellation, and safe DLQ replay.
 ## Event release handoff
 
 An Event endpoint revision captures its Worker handoff target. Publishing or rolling back Event
-policies does not rewrite admitted jobs: they keep their admitted Bundle revision and existing retry,
-lease, idempotency and recovery rules. Kafka acknowledgement precedes a separate durable Worker
-admission; `fanout.status: queued` is not Flow completion. If enqueue fails after broker acceptance,
+policies does not change jobs already queued: they keep their bundle revision and existing retry,
+lease, idempotency and recovery rules. Kafka acknowledges the record first, then the Worker job is
+stored as a separate step; `fanout.status: queued` doesn't mean the Flow has finished. If enqueue fails after broker acceptance,
 reconcile before retrying. See [Event release configuration](/gateways/event/releases#publish-and-deploy-revisions).

@@ -5,7 +5,7 @@ icon: "thumbs-up"
 ---
 
 `POST /v1/feedback` is a database-backed **Preview** for recording online feedback. Send the
-correlation ID from the AI response's `X-Correlation-ID` header. A rating records an observation; it does not itself approve evaluation evidence. If an operator
+correlation ID from the AI response's `X-Correlation-ID` header. A rating is recorded as feedback; it doesn't approve an evaluation. If an operator
 enables the [automatic canary promotion Preview](/governance/ai-governance#canary-and-automatic-promotion-preview),
 trusted variant-attributed feedback can change the live canary fraction. Public feedback cannot select that variant.
 
@@ -21,9 +21,9 @@ Use a unique correlation ID for each request. Audit persistence can lag or be un
 is rejected until ownership can be established. Feedback for unmanaged or historical requests with
 no recorded App owner is unavailable through this public endpoint.
 
-Public feedback is stored with `variant: "unknown"`. Callers cannot assert `baseline` or `canary`
-and thereby supply automatic-promotion evidence. Trusted operator evaluation evidence follows
-its separate governance workflow. Client-supplied `source`, ratings, scores, and comments remain
+Public feedback is stored with `variant: "unknown"`. Callers cannot mark feedback as `baseline` or `canary`,
+so it can't drive automatic promotion. Operator evaluations go through their own governance
+workflow. Client-supplied `source`, ratings, scores, and comments remain
 caller assertions, not independently verified evaluation results.
 
 
@@ -66,5 +66,5 @@ Invalid required fields or enumerations return `400`. Authorization database/sch
 `503`; database write failures return `500`. Do not automatically retry an
 uncertain write expecting deduplication: this endpoint creates a new feedback ID per accepted call.
 
-See [AI investigation](/operations/ai-investigation) for request evidence and
+See [AI investigation](/operations/ai-investigation) for request details and
 [AI governance](/governance/ai-governance) for governed evaluation and release decisions.

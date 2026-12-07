@@ -44,7 +44,7 @@ work remains accounted for even when delivery is blocked. Streaming has separate
   One non-empty string or an array of one to four non-empty strings. Translated to provider stop sequences.
 </ParamField>
 <ParamField body="max_tokens" type="integer">
-  Positive output limit, used for admission projection and sent to the selected provider.
+  Positive output limit, used to estimate the request's cost before it is accepted and sent to the selected provider.
   An enforced plan reservation can lower it. Do not combine with `max_completion_tokens`.
   On a route with a daily token or cost cap, a request that sets no output limit reserves 4,096
   output tokens against the cap until it completes, so set this to what you need: a small
@@ -79,8 +79,8 @@ OpenAI/Azure also forward `seed`, `frequency_penalty`, `presence_penalty`, `logi
 `top_logprobs`, `user`, `reasoning_effort`, `store`, `metadata`, `service_tier`, and legacy
 `functions`/`function_call`. Those fields return `422 unsupported_parameter` on the other adapters.
 Only one completion is supported (`n` omitted or `1`). Audio, modalities and prediction fields return
-`422`; multimodal messages remain outside this text-chat contract. This is a bounded compatibility
-surface, not a promise to forward arbitrary new provider fields. Streaming usage collection is
+`422`; multimodal messages remain outside this text-chat contract. Only the documented fields are
+supported; new provider fields are not forwarded automatically. Streaming usage collection is
 controlled by the gateway (`include_usage: true` for OpenAI/Azure).
 
 OpenAI/Azure preserve assistant `tool_calls` (including `content: null`) and the matching tool-result
@@ -92,12 +92,12 @@ public aliases are not sent as cloud model identifiers.
 The selected provider is checked before semantic-cache lookup and each fallback is checked before
 invocation. An unsupported field stops execution with a typed client error; it is not retried or
 silently stripped to reach another provider. Choose fields supported by every intended fallback.
-Model acceptance, structured-output conformance and cloud IAM remain qualification-specific.
+Which models accept a field, how closely structured output matches, and cloud IAM vary by provider and model; test yours.
 
 
 ## Python client
 
-The qualification lane pins `openai==2.45.0`. Use the deployed tenant/fleet base URL and an App
+Wasl is tested with `openai==2.45.0`. Use the deployed tenant/fleet base URL and an App
 credential with access to the public model alias:
 
 ```python
@@ -123,7 +123,7 @@ provider charges. Add retries deliberately for your application's policy. For to
 assistant `tool_calls[].id` and return the corresponding `tool_call_id` in a tool message. The pinned
 SDK checks this conversation and streamed parallel tool arguments through three deterministic adapters.
 Structured-output parsing is checked with a small OpenAI schema; it does not extend `response_format`
-to the adapters that reject it above. See [qualification scope](/gateways/ai/models#sdk-and-provider-qualification).
+to the adapters that reject it above. See [what is tested](/gateways/ai/models#tested-sdks-and-providers).
 
 ## Headers
 
@@ -185,21 +185,21 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/chat/completions" \
 | `422` | A known field is unsupported by the selected adapter (`unsupported_parameter`). |
 | `401` | Missing or invalid App credential. |
 | `403` | Model not in the subscription's frozen `allowedModels` snapshot, or provider profile not approved. |
-| `429` | Route quota, rate limit, or cost cap exceeded. When a Plan cost cap or a blocking budget cannot admit the attempt, `error.code` is `ai_budget_exceeded`. |
+| `429` | Route quota, rate limit, or cost cap exceeded. When a Plan cost cap or a blocking budget doesn't allow the attempt, `error.code` is `ai_budget_exceeded`. |
 | `5xx` | Provider failure after retry/circuit/fallback policy stages. |
 
 ## Notes
 
-- Provider and model support is qualification-specific: OpenAI, Anthropic, and Gemini have
-  qualification evidence for specific tested provider/model combinations; Azure OpenAI, Vertex, and Bedrock remain Preview.
+- Support depends on the provider and model: OpenAI, Anthropic and Gemini are tested with specific
+  models; Azure OpenAI, Vertex and Bedrock are in Preview.
 - [Responses compatibility](/api-reference/ai/responses) is a separate constrained Preview. Images,
   audio, realtime, batch/files, and fine-tuning are outside the declared surface.
 - See the [AI Gateway guide](/gateways/ai) and [AI governance](/governance/ai-governance) for the
-  operator order (provider profile → AI System → route → evidence → Plan → App).
+  operator order (provider profile → AI System → route → evaluations → Plan → App).
 
 ## Execution budget and overload
 
-The [shared AI deadline and admission limits](/gateways/ai/operations#deadlines-and-concurrent-requests)
+The [shared AI deadline and concurrency limits](/gateways/ai/operations#deadlines-and-concurrent-requests)
 apply to this endpoint. Deadline expiry before commitment returns `504` with
 `error.code: request_deadline_exceeded`. Capacity saturation returns `429`, `Retry-After: 1`, and
 `gateway_concurrency_limit`, `tenant_concurrency_limit`, or `provider_concurrency_limit`.

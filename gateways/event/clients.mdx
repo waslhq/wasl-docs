@@ -15,8 +15,8 @@ With several placements, choose the intended fleet before copying. No deployment
 endpoint is not ready to serve. Portal selects the originating App's approved Event subscription
 when available. In Studio's **App access**, choose the intended **App to check**; **Use endpoint**
 carries that App and its approved subscription into the client examples. Ready access requires an
-approved subscription, an active App and a known active credential. Missing or failed App evidence
-is shown as unknown; choose **Retry App access**, **Review App credential** or **Review App access**
+approved subscription, an active App and a known active credential. If Studio can't read the App's state,
+access is shown as unknown; choose **Retry App access**, **Review App credential** or **Review App access**
 as appropriate. An explicitly selected unavailable App stays unknown even if another App is usable.
 
 Each operation is a separate example. Before running Produce, save a JSON value satisfying the
@@ -57,7 +57,7 @@ shows **Delivery outcome: Unknown — reconcile before retrying**. The event may
 Reconcile your application event ID before another produce; Wasl does not deduplicate these writes.
 The response includes `produce.outcome: "unknown"` and `produce.retrySafe: false`; the saved run
 retains the `produce_outcome_unknown` failure status. Raw broker responses, event bodies and keys
-are not saved in that evidence. A confirmed rejection and a partial Worker handoff remain separate
+are not saved in that result. A confirmed rejection and a partial Worker handoff remain separate
 outcomes. See [commit recovery](/api-reference/event/consume#long-poll-and-commit-example) for
 consumer checkpoint handling.
 
@@ -87,8 +87,8 @@ records can trigger Worker fan-out. Studio never commits offsets in this test.
 - Studio keeps one dedicated App per tenant, **Studio test access**, owned by a developer at the
   reserved `studio-test-access@wasl.invalid` address, which cannot receive mail.
 - It subscribes that App to an active Product that publishes this endpoint. Studio chooses
-  automatically when exactly one Product and Plan qualify, and otherwise asks you to choose. With
-  no qualifying Product, add the endpoint to a Product first.
+  automatically when exactly one Product and Plan fit, and otherwise asks you to choose. With
+  no suitable Product, add the endpoint to a Product first.
 - It issues an App API key that expires after 60 minutes and selects the App's approved
   subscription in the dialog.
 
@@ -98,8 +98,8 @@ to create access again. Audit records `STUDIO_TEST_ACCESS_ISSUED` with the App, 
 key ID, never the key. Studio never reactivates a paused or revoked test subscription; review it
 under **Distribution → Apps**. Plan quotas and consumer analytics apply to the test App like any other App.
 
-**Expected HTTP status** and optional JSON Pointer checks evaluate the observed test stage and
-bounded evidence, not the event payload. Examples are `/produce/kafkaAccepted`,
+**Expected HTTP status** and optional JSON Pointer checks evaluate the test result Studio recorded
+(a small summary), not the event payload. Examples are `/produce/kafkaAccepted`,
 `/consume/recordMatched` and `/prepare/ok`. A consumer-initialization rejection is distinct from a
 produce rejection. Expected 4xx responses can pass the checks; an uncertain write, partial fan-out
 or incomplete successful delivery blocks further batch dispatch instead of becoming a green delivery result.
@@ -107,7 +107,7 @@ or incomplete successful delivery blocks further batch dispatch instead of becom
 Portable Event cases use JSON object payloads; single runs retain the existing array/scalar support. Expand **Reusable test cases** to add the current request or import a portable case. Review up to
 ten selected snapshots, acknowledge real requests and run them sequentially. One key applies to the
 batch. The key is not exported or stored; cases contain synthetic request data and expectations,
-without fleet, subscription identity or runtime evidence. Download a case to reuse it later.
+without fleet, subscription identity or runtime results. Download a case to reuse it later.
 **Stop remaining cases** stops future dispatch; an active request can still complete. There is no
 rollback or automatic retry. Closing the dialog or changing its account, tenant, endpoint or test
 context clears session results. Studio checks the reviewed endpoint timestamp before each dispatch;
@@ -115,8 +115,8 @@ this is not immutable release isolation during a running request.
 
 A manual subscription takes a **Subscription ID** and an optional **Gateway consumer group** directly in its form. Resource row actions provide **Copy ID** without using machine identities as the primary name.
 
-The endpoint flow shows placement, a runtime heartbeat snapshot and dated passing evidence with a
-trace link. Historical evidence does not establish current delivery after configuration, subscription,
-cluster or contract changes. Refresh and rerun. SSE/reconnect and explicit commit remain separate
+The endpoint flow shows placement, a runtime heartbeat snapshot and the date of the last passing test
+with a trace link. An old passing test doesn't show that delivery still works after configuration,
+subscription, cluster or contract changes. Refresh and rerun. SSE/reconnect and explicit commit remain separate
 client checks described in the [consume reference](/api-reference/event/consume); batch tests do not
 claim streaming failover, checkpoint correctness or Worker completion.
