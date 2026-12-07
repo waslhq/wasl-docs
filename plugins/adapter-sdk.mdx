@@ -27,7 +27,7 @@ The SDK compiles at Java 17 for contributor compatibility even though the platfo
 ## Author workflow
 
 1. Implement the adapter against `adapter-sdk` only.
-2. Keep calls bounded, close resources idempotently, and avoid static tenant/global state.
+2. Give calls time limits, close resources idempotently, and avoid static tenant/global state.
 3. Add a manifest with stable ID/version, capabilities, config schema, and `engineRange`.
 4. Use secret refs in configuration schemas; never hard-code credentials. Studio uses each field's
    `title` as its label (falling back to the key) and masks fields marked `x-sensitive`, `x-secret`,
@@ -40,7 +40,7 @@ The SDK compiles at Java 17 for contributor compatibility even though the platfo
 ## TCK checks
 
 The TCK checks lifecycle behavior, idempotent close, optional connection/discovery contracts, manifest
-required fields, implementation/kind, and compatibility range shape. A green TCK is evidence of
+required fields, implementation/kind, and compatibility range shape. A green TCK shows
 contract conformance, not production maturity or backend availability. TCK review runs before
 publication; installation does not execute arbitrary plugin operations as a TCK check. Test the
 exact packaged/signed bytes in an isolated runtime as well.
@@ -83,11 +83,11 @@ constraints remain compatible with older manifests. Signature/content verificati
 Read [Marketplace operations](/plugins/marketplace) and [adapter maturity](/plugins/adapters), then consult the parent
 repository's SDK/TCK source when implementing code.
 
-## Optional source admission contracts
+## Optional source acknowledgment contracts
 
 `OrderedListenerRecord` is an additive optional SDK value, attached under its `ATTRIBUTE` key
 to listener callback attributes. Use it only for a strictly ordered partition and offset.
-In durable async mode, callback success means admission; a thrown exception must prevent
+In durable async mode, callback success means the record became a job; a thrown exception must prevent
 source acknowledgment. Confirm each provider's actual acknowledgment behavior before adoption.
 
 `WorkerPollable` remains a custom extension seam without built-in production discovery. Polling

@@ -57,7 +57,7 @@ work longer than the execution timeout, see [Limits and workarounds](/build/flow
 
 Parallel supports two to eight branches with concurrency of 1–4. Branches run in isolated contexts
 and receive snapshots of input and preceding state. Use Call REST API with **GET**, Data mapping,
-Check, Transform modules, conditions, and bounded loops inside a branch.
+Check, Transform modules, conditions, and loops (with limits) inside a branch.
 
 Adapters, JavaScript tasks, resource mappings, HTTP writes, and nested Parallel tasks are rejected
 inside parallel branches. Transform modules in a branch receive the restricted parallel bindings;
@@ -65,7 +65,7 @@ they cannot bypass those restrictions to invoke adapters or write HTTP methods.
 
 Results are joined by declared branch ID, independent of completion order. A branch failure cancels
 siblings on a best-effort basis; it cannot undo a backend request already received by a service.
-Parallel contexts also share the runtime's admission limit and the invocation deadline.
+Parallel contexts also share the runtime's concurrency limit and the invocation deadline.
 
 ## Call another Flow
 
@@ -139,7 +139,7 @@ lists the limits described below.
 | AI | Retryable response statuses are `429`, `502`, `503`, and `504`. Each attempt is a new AI request, counted against quotas and cost. |
 | Check, mapping, script, or module | No automatic repeat; use an eligible fallback or error-handler body for recovery. |
 
-Attempts are bounded to 1–5 total, including the first attempt; configured backoff is 0–1000 ms.
+Attempts are limited to 1–5 total, including the first attempt; configured backoff is 0–1000 ms.
 With **Fixed**, every retry waits that long. With **Exponential, with jitter**, the wait doubles
 after each failed attempt, up to 8 seconds, and is randomized by up to half so that many callers do
 not retry at the same moment.
@@ -165,7 +165,7 @@ It is kept in memory on each runtime, so every replica decides on its own and a 
 A fallback result or handler receives safe error metadata such as step ID, category, attempts,
 and HTTP status where available. It does not receive unrestricted exception text or a downstream
 payload. Cancellation and the execution deadline are not recoverable failures. Check rejection and
-connector result-check rejection have different handling boundaries: do not use a fallback to hide
+connector result-check rejection are handled differently: do not use a fallback to hide
 a missing required business record.
 
 When nothing recovers a failure, the Flow stops and later steps do not run. The caller receives the same error as from

@@ -32,7 +32,7 @@ Studio authoring.
 For AI, copy the route's published **public model alias**. For MCP, copy the server URL and protocol
 requirements. For Event, open the endpoint's **Connect to this endpoint** panel, select its deployed
 fleet and your owned approved Event subscription, then copy one operation. Supply a contract-valid
-`payload.json` for Produce and your App's API key privately. Do not infer these identifiers from an
+`payload.json` for Produce and your App's API key privately. Do not guess these identifiers from an
 internal provider model name, bundle folder, or Studio URL.
 
 ## 2. Create or select an App
@@ -57,9 +57,9 @@ restores App selection and rechecks access, while secret values must be entered 
 The tester shows the next required action beside the request rather than a separate walkthrough.
 
 App **Overview → Access and testing** separates **Access active**, credential **Available**, and
-historical response **Observed**. A previous HTTP 2xx does not prove current access. Loading and
+historical response **Observed**. A previous HTTP 2xx does not mean access is still active. Loading and
 failed checks remain Checking/Unknown; refresh after an access decision. The tester's last response
-is evidence for the last sent request. Redirects do not count as a successful first call.
+belongs to the last request you sent. Redirects do not count as a successful first call.
 
 ## 3. Obtain the credential the policy accepts
 
@@ -128,9 +128,9 @@ Expected result: the operation's documented status and response body. Capture it
 when returned. For other surfaces, use the exact [AI](/api-reference/ai/chat-completions),
 [Event](/api-reference/event/produce), [Worker](/api-reference/worker/jobs), or
 [MCP](/api-reference/mcp/served-tools) request shape. Some surfaces accept App keys as bearer values;
-that is a surface-specific contract, not evidence that the key is an OAuth token.
+that is specific to those surfaces and does not make the key an OAuth token.
 
-## 5. Verify the boundary
+## 5. Verify access is enforced
 
 In a test environment, repeat the request without a credential and to an operation excluded by the
 Plan. Confirm rejection and verify the allowed request still succeeds. Share the time, correlation
@@ -177,10 +177,10 @@ after headers have arrived. Do not log keys, bearer tokens, private prompts, or 
 
 Continue with [entitlement troubleshooting](/publish/entitlements) or the [Portal guide](/publish/portal).
 
-A managed API `503` after upgrade can also mean its required admission function/storage is missing
-or unavailable. Apply [migration 113](/operations/database/migrations#api-consumer-admission-upgrade) before
-upgrading all API replicas. A `429` quota denial can include earlier admitted attempts that later
-failed; credential replacement and plan refresh do not erase that history.
+A managed API `503` after an upgrade can also mean the database is missing the consumer-limit
+functions or is unavailable; ask your operator to check the
+[upgrade steps](/operations/database/migrations#api-consumer-admission-upgrade). A `429` quota denial can
+include earlier accepted attempts that later failed; credential replacement and plan refresh do not erase that history.
 
 ## Approve your App's confidential OAuth client
 
@@ -189,8 +189,7 @@ For an interactive code journey, set the App callback before issuing a new OAuth
 Sign in as the App owner and review the client, scopes and exact callback before approving. Another
 developer or tenant cannot approve that client. Approval does not add subscriptions or widen captured
 REST/client terms. Denial is final for that approval request. Changing the App callback requires a
-replacement client; existing registrations remain fixed. Migration 114 is required before rollout.
-Public clients, external identity providers and complete saved Portal subscription journeys remain separate.
+replacement client; existing registrations remain fixed. Public clients, external identity providers and complete saved Portal subscription journeys remain separate.
 
 ## Certificate consumer access
 
@@ -201,20 +200,20 @@ fleet. App status, publication, captured rate/quota and binding revocation still
 consumers do not need an OAuth scope claim merely because the plan lists scopes.
 
 Use a real TLS client certificate at the configured edge or native HTTPS listener. A caller-supplied
-certificate header cannot replace verified transport evidence. `403` can mean missing/revoked binding
+certificate header cannot replace a certificate verified on the TLS connection. `403` can mean missing/revoked binding
 or entitlement; `503` can mean binding storage is unavailable. Binding revocation affects later
-admissions, not in-flight requests. See [certificate access and current boundaries](/security/mtls-certificates#certificate-access-to-a-managed-api).
+requests, not in-flight ones. See [certificate access and current limits](/security/mtls-certificates#certificate-access-to-a-managed-api).
 
 ## External OAuth consumers
 
 Use the tenant Identity Provider and bearer profile selected by the operator for the published API.
 External authentication does not create an App or subscription. Owned active App bindings,
 publication method/fleet, current subscription/product state and captured plan scope/rate/quota
-still govern each admission, including cached identity. API Gateway uses the route owner tenant
+still decide each request, including with a cached identity. API Gateway uses the route owner tenant
 for entitlement and usage; conflicting authenticated tenant claims return `403`. A token cannot
 select another tenant's subscription, even when product-plan enforcement is disabled.
 
-For introspection, malformed provider evidence returns sanitized `503` on API Gateway; an inactive,
+For introspection, a malformed provider answer returns a sanitized `503` on API Gateway; an inactive,
 expired, future-not-before or conflicting returned issuer is denied with `401`. Optional issuer and
 validity claims can be absent; the trusted endpoint's active decision and configured audience/scope
 checks then apply. Successful external identity caches expire no later than returned/verified token

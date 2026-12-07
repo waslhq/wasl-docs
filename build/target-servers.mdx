@@ -39,7 +39,7 @@ For native API endpoint authentication, prefer a policy on the Target request fl
 Cancel, close and navigation away from a dirty editor ask before discarding changes.
 
 Configuration Values and Secrets remain under **Management → Configuration** with an explicit fleet.
-A successful configuration save does not prove runtime reachability; verify a deployed request.
+A successful configuration save does not check runtime reachability; verify a deployed request.
 
 ## Native TargetEndpoint connection
 
@@ -208,7 +208,7 @@ unavailable, direct proxy returns 503 and Flow HTTP throws through its existing 
 
 Health and scheduling are local to each Gateway or Worker process and isolated by tenant, fleet
 and alias. Redis does not share these observations. Restart, pool membership/settings changes or eviction
-from the bounded 4096-pool registry reset observations. Upgrade all participating runtimes before
+from the registry (at most 4096 pools) reset observations. Upgrade all participating runtimes before
 enabling pools; older runtimes only understand the primary endpoint. Shared health is not included.
 
 Saved endpoint changes, whole-binding disablement, and member removal/disablement affect new
@@ -236,9 +236,9 @@ are unhealthy. No redirects are followed, even with insecure development egress 
 send no caller/API-key/application headers or body, use saved TLS/mTLS references, validate egress
 and reread the binding and certificate source before each request. Use mTLS if the health endpoint
 requires client authentication; token/header authentication and response-body assertions are unsupported.
-GET bodies are closed after headers; health proves the exact response status, not its content.
-Probes do not run bundle/API/Flow target-stage policies or caller authorization. Their boundary
-is the saved binding, process egress rules, configured TLS and validated health settings.
+GET bodies are closed after headers; health checks the exact response status, not its content.
+Probes do not run bundle/API/Flow target-stage policies or caller authorization. They use only
+the saved binding, process egress rules, configured TLS and validated health settings.
 
 Intervals are 1000–300000 ms, timeouts 100–10000 ms, and timeout must not exceed interval.
 Healthy/unhealthy thresholds are consecutive observations from 1–10 (defaults 2 and 3).
@@ -249,19 +249,19 @@ failures still return once without pool-level replay. An already submitted busin
 to finish; its late success cannot override a newer unhealthy observation.
 
 API Gateway and Worker start checks on the first target use, not at deployment/startup. Each
-process admits at most four simultaneous health requests with no queued probe work and no
+process runs at most four simultaneous health requests with no queued probe work and no
 member/cycle overlap. Members are checked sequentially per pool. The interval is a delay after a
 completed cycle; slow members or saturation can delay checks. An inactive pool is retired after
 five minutes without target use; later use starts fresh observations. Restart, eviction and active
 pool TLS-reference changes also reset observations. Binding deletion/disablement, member edits
 and shutdown stop obsolete work; an already dispatched request can still reach its endpoint.
-A missing/invalid certificate fails closed on business calls even before a probe marks it unhealthy.
+A missing or invalid certificate makes business calls fail even before a probe marks it unhealthy.
 
 Studio **Test** remains a separate reachability check. Studio Flow tests use local passive selection
 and do not start background probes. Studio does not show aggregate data-plane health. Health is
 process-local; two replicas can have different observations. Validate every deployed runtime's
 network/egress permissions, health endpoint and recovery behavior before enabling this option.
-This local qualification does not establish production capacity or DNS/connect pinning.
+Local tests do not cover production capacity or DNS/connect pinning.
 
 ## TLS and egress
 

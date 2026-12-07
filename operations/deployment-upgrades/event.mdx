@@ -12,11 +12,11 @@ legacy programmatic edits without `expectedUpdatedAt` remain unguarded. Portal E
 exports apply the same Product publication and managed-Portal exposure as the catalog. Verify an
 exposed endpoint, an intentionally hidden endpoint, and the intended anonymous/sign-in behavior.
 
-Worker preserves acknowledged cancellation when a failing attempt finishes and retains observed
-unknown-write evidence on cancelled jobs. Keyed job and webhook admission continue to validate
-current access/targets without a partial receipt/job. Failed automatic schedule admission retains
-the due occurrence and delays its next eligibility by 60 seconds, with **Admission delayed** evidence.
-Verify cancellation/failure, safe duplicate admission and [schedule recovery](/operations/worker-schedules#verify-automatic-execution-and-recovery)
+Worker preserves acknowledged cancellation when a failing attempt finishes and keeps the
+unknown-write record on cancelled jobs. Keyed jobs and webhooks are still checked against current
+access and targets, and a refused one leaves no partial receipt or job. When a schedule cannot queue
+its job, it keeps the due occurrence, tries again 60 seconds later and shows **Admission delayed**.
+Verify cancellation and failure, safe duplicate submission and [schedule recovery](/operations/worker-schedules#verify-automatic-execution-and-recovery)
 with disposable work. These fixes add no schema migration; existing retry, source and unified
 configuration migration requirements still apply. Older processes retain the previous behavior.
 
@@ -29,9 +29,9 @@ before applying the chart to an existing installation.
 The follow-up requires clients to read `valueBase64`, `keyBase64` and ordered `headerEntries` when
 present; malformed/binary Event data is no longer converted to replacement text. Monitor the
 process session cap, separate SSE close metrics and Worker retention sample freshness. Verify
-strict `scheduledAt` rejection, bounded retention catch-up and a consumer's processed checkpoint
+strict `scheduledAt` rejection, retention catch-up and a consumer's processed checkpoint
 before using its separate Commit example. Regenerate copied Event clients from the upgraded
-Studio or Portal. Treat missing App evidence as unknown and retry failed Portal loads explicitly.
+Studio or Portal. If App details are missing, treat them as unknown and retry the Portal load.
 
 For webhook intake, use [typed Secret bindings and exact consumer grants](/api-reference/worker/jobs#signed-webhook-intake-preview).
 After a managed binding rotation, verify fresh new-key acceptance and old-key rejection on every
@@ -54,7 +54,7 @@ through each proxy or reset offsets to work around an audit lock.
 After rollout, check SSE reconnect plus produce/consume/commit, PostgreSQL transaction waits and
 `event_gateway_audit_dropped_total{reason="write_failed"}`. Verify historical audit chains with
 `scripts/verify-audit-chain.sh --json --table audit_log` against the intended database. The fix does
-not repair previously divergent chains or recreate missing audit rows. Preserve any such evidence
+not repair previously divergent chains or recreate missing audit rows. Keep any such rows
 for investigation. A produce response lost during recovery still needs application reconciliation
 before retry. See [the diagnosed failure](/gateways/event/operations#request-timeout-after-reconnect).
 
@@ -65,7 +65,7 @@ Upgrade Studio and all Event Gateway replicas together. Event produce now enforc
 local references and composition that older Event runtimes silently ignored. No database migration
 is required for this change. Review existing schemas and representative events before rollout:
 formerly accepted invalid events can now receive HTTP 400. Invalid definitions must be corrected
-before they can be saved or activated; persisted invalid definitions fail closed in Enforce mode.
+before they can be saved or activated; a saved invalid definition rejects traffic in Enforce mode.
 Observe mode continues to record optional schema violations while allowing traffic.
 
 During mixed-version rollout, old replicas still use the previous subset, so do not rely on uniform
@@ -89,7 +89,7 @@ upgrading before the next applicable UTC bucket starts. Historical totals are no
 
 The Event process uses a separate PostgreSQL pool for atomic consume reservations:
 `WASL_EVENT_DB_POOL_SIZE=4` by default (1–256). Include these connections in database capacity planning.
-Configured quotas fail closed when that pool/store is unavailable. Long-poll clients must handle
+Configured quotas refuse requests when that pool or store is unavailable. Long-poll clients must handle
 `429`/`503`; SSE clients must handle terminal named quota events and back off. See
 [consume quotas](/api-reference/event/consume#consume-quotas) for reservation, replay and recovery limits.
 
@@ -107,13 +107,13 @@ recovery source; the SQL mirror is not promoted to authoritative storage. This d
 cross-node coordination or monotonic-offset enforcement. Older replicas retain the request-thread
 commit race and older error responses, so update every Event replica before relying on this contract.
 
-## Event inventory and round-trip evidence
+## Event inventory and round-trip checks
 
 Upgrade Studio with matching core libraries for native Event fleet inventory counts and
-contract-preserving round-trip verification. No migration is added. Historical evidence using
-`markerMatched` remains historical; new evidence uses `recordMatched` and
+contract-preserving round-trip verification. No migration is added. Earlier results using
+`markerMatched` stay as they are; new results use `recordMatched` and
 `matchBy: "topic-partition-offset"`. A round-trip needs a complete broker receipt and the same
-record returned by consume. Counts alone do not prove runtime application or broker health.
+record returned by consume. Counts alone do not show that runtimes applied a change or that the broker is healthy.
 
 ## Event client and Portal workflows
 
@@ -134,11 +134,11 @@ responses. Old replicas can still let an abandoned handler drain resumed records
 checkpoints and verify an immediate reconnect followed by a new event on each upgraded node.
 This change requires no new database migration and does not coordinate readers across replicas.
 
-Upgrade Studio for tenant-visible Event audit evidence and timezone-labelled local display. The
+Upgrade Studio for tenant-visible Event audit records and timezone-labelled local display. The
 shared audit writer now explicitly stores UTC; upgrade other audit-writing runtimes too before
 relying on uniform timestamps across the installation. Mixed binaries can still write different
 time conventions. Historical rows are not rewritten or tenant-backfilled. Rollback restores the
-previous reader race and audit behavior. See [audit evidence boundaries](/security/audit-incident).
+previous reader race and audit behavior. See [audit and incident response](/security/audit-incident).
 
 ## Event secured Kafka and rotation
 
@@ -162,8 +162,8 @@ reassignment preserves that pause until delivery makes room. No schema migration
 
 Use the [active/passive consume handoff procedure](/gateways/event/operations#replicas-backpressure-and-rolling-restarts).
 Preserve per-partition checkpoints, close the old owner before opening the new one, and reconcile
-unknown writes or commits. Local rolling-restart evidence uses the same build on both nodes and
-does not qualify a mixed-version upgrade. The separately tested HAProxy profile is described below. Existing Kafka, PostgreSQL and Redis
+unknown writes or commits. The rolling-restart test used the same build on both nodes and
+did not cover a mixed-version upgrade. The separately tested HAProxy profile is described below. Existing Kafka, PostgreSQL and Redis
 availability requirements still apply.
 
 ## Event load-balancer readiness and failover
@@ -171,13 +171,13 @@ availability requirements still apply.
 Upgrade every Event node to make public `/__health/ready` share the private control probe's
 PostgreSQL readiness check. Older builds can report public readiness while the database is down.
 No migration or new port is required. Configure the proxy to require HTTP `200` from that probe;
-readiness does not certify Kafka or subscription ownership.
+readiness does not check Kafka or subscription ownership.
 
-Follow the [load-balancer profile and handoff boundaries](/gateways/event/proxies#load-balancer-failover).
+Follow the [load-balancer profile and handoff rules](/gateways/event/proxies#load-balancer-failover).
 Keep produce and consume routing separate, preserve one owner across every subscription operation,
 disable automatic request replay, and retain survivor affinity after a node rejoins. Confirm
 processed commits before removing the old consume route, close the old session, then reconnect.
-Qualify ingress reload/failover separately: loss of the affinity table can change the consume owner.
+Test ingress reload and failover yourself: loss of the affinity table can change the consume owner.
 
 ## Event proxy HA and reload
 
@@ -213,10 +213,10 @@ Stop Event traffic and retain a private recovery backup first. Existing definiti
 become revision 1 without changing subscriptions, Plan snapshots, quota counters, Worker jobs,
 receipts or reconciliation data. Run `VERIFY_SCHEMA.sql`, upgrade every serving replica and validate
 actual delivery before reopening traffic. Drain old streams/caches; the internal `released` lifecycle
-fences legacy readers and rejects old mutable-publication writes. Inventory cannot certify unregistered
+blocks old Event Gateways and rejects old mutable-publication writes. Inventory cannot see unregistered
 processes or load balancer membership.
 
-The downgrade fragment removes only the migration marker. Releases, pins and the old-reader fence
+The downgrade fragment removes only the migration marker. Releases, pins and the block on old Event Gateways
 remain, so it does not permit old binaries. Returning to old binaries requires a reviewed pre-upgrade
 restore. Use an exact reviewed migration plan on historically hand-migrated databases; do not apply
 unrelated pending fragments merely to clear the list. See [Event releases](/gateways/event/releases#publish-and-deploy-revisions).

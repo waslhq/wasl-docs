@@ -12,7 +12,7 @@ environment variables of the runtime that runs the Flow (API Gateway or Worker);
 ## Choose where the work runs
 
 Most limits come from one rule: an API Gateway Flow answers a caller, so it must finish quickly, and a single run of
-any Flow is one bounded execution. Work that is long, large or must survive a failure belongs in Worker jobs:
+any Flow is one time-limited execution. Work that is long, large or must survive a failure belongs in Worker jobs:
 
 - **Answer quickly, work later.** An API Flow that starts long work submits a [Worker job](/api-reference/worker/jobs)
   and returns `202` with the job ID; the caller polls `GET /jobs/{jobId}`.
@@ -30,7 +30,7 @@ any Flow is one bounded execution. Work that is long, large or must survive a fa
 | 2–100 steps in a plan; 100 unique step, body and branch IDs; 100 local variables | The plan cannot be saved | Move a self-contained part into another Flow and run it with **Call Flow**, or into a JavaScript module step. |
 | Nesting depth 4 (branches and loop bodies inside each other) | The plan cannot be saved | Flatten conditions into one Condition with up to 8 ordered cases, or move the inner part into a called Flow. |
 | Condition: 1–8 cases and a default | The step cannot be saved | Chain a second Condition in the default branch, or compute a route key in a mapping and branch on it. |
-| Parallel: 2–8 branches, concurrency 1–4, reads only (GET calls, mappings, checks, modules, bounded loops) | The step cannot be saved | Run writes after the Parallel step; for more concurrent work use one Worker job per unit. Process-wide, at most `WASL_CANVAS_MAX_PARALLEL_CONTEXTS` (default 32) parallel contexts run at once. |
+| Parallel: 2–8 branches, concurrency 1–4, reads only (GET calls, mappings, checks, modules, loops with limits) | The step cannot be saved | Run writes after the Parallel step; for more concurrent work use one Worker job per unit. Process-wide, at most `WASL_CANVAS_MAX_PARALLEL_CONTEXTS` (default 32) parallel contexts run at once. |
 | Call Flow: same bundle revision, up to 4 levels, no cycles, no retries | The call fails with the called Flow's status and code | Put shared logic in a [module](/build/flow-modules) for use across Flows; for work in another bundle, call its API or submit a Worker job. |
 | Delay: 1–10,000 ms, counted in the execution timeout | The step cannot be saved | For longer waits, submit a Worker job with `scheduledAt`, or use a Worker Schedule. Waits of hours with human approval are not part of Canvas. |
 
@@ -72,7 +72,7 @@ any Flow is one bounded execution. Work that is long, large or must survive a fa
 | Calls per connector connection per process (for example 10 for Tier 1 connectors) and a per-call timeout (for example 30 seconds) | Calls wait for a free slot up to the connection's acquire timeout, then fail; a slow call fails at its timeout | Fewer concurrent items, or spread work across Worker replicas. |
 | Polling triggers: at most 1,000 records per check; every 15–3,600 seconds | The rest is taken on the next check | Shorten the interval, or use a webhook trigger where the connector offers one. |
 | Webhook triggers: at most 1,000 events per delivery; repeated events suppressed for `WORKER_CONNECTOR_WEBHOOK_DEDUP_DAYS` (default 7) | `413` for a larger delivery (providers send far fewer) | Make the Flow idempotent for events a provider repeats after that period. |
-| Deployed run history: 30 days and 10,000 runs per Flow and fleet; captured values about 32 KB per run | Older runs are removed; larger values omitted | Raise `WASL_FLOW_RUN_RETENTION_DAYS` and `WASL_FLOW_RUN_MAX_PER_FLOW` on Studio; keep business evidence in your own store. |
+| Deployed run history: 30 days and 10,000 runs per Flow and fleet; captured values about 32 KB per run | Older runs are removed; larger values omitted | Raise `WASL_FLOW_RUN_RETENTION_DAYS` and `WASL_FLOW_RUN_MAX_PER_FLOW` on Studio; keep business records in your own store. |
 
 ## Not supported in Canvas
 

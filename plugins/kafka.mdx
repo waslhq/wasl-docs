@@ -5,14 +5,13 @@ icon: "tower-broadcast"
 ---
 
 <Note>
-Connection examples use the unified configuration candidate. Create their logical Secrets in the
-executing fleet and allow the exact connector/connection consumer before testing. Retired inline
-credentials and raw bindable scalars need migration. See [Configuration and its cutover limits](/security/secrets).
+Connection examples read credentials from Secrets. Create the Secrets in the executing fleet and
+grant them to the connector and connection before testing. See [Secrets](/security/secrets).
 </Note>
 
 Use `wasl-kafka` to publish records from a Flow. A producer result reports the broker acknowledgement,
 topic, partition, and offset. Continuous background consumption belongs on a Worker listener;
-a synchronous `consume` operation performs a bounded poll inside the Flow call.
+a synchronous `consume` operation polls once, with limits, inside the Flow call.
 
 These examples use a test topic named `wasl.docs.orders` and an API route
 `POST /adapter-demo/events`. Create the topic with your broker administration tools first and
@@ -108,7 +107,7 @@ use typed Value/Configuration bindings and sensitive leaves use Secret bindings.
 | `circuitBreaker` | Fail-fast behavior after repeated connection/operation failures. |
 
 Run **Test fleet connections** in the selected fleet. The Kafka health path uses a cluster metadata
-request. Then test an actual permitted publish: cluster discovery alone does not prove topic write
+request. Then test an actual permitted publish: cluster discovery alone does not check topic write
 permissions. When Wasl runs on the host and Kafka runs in Docker, use the host-reachable advertised
 address. A container's `localhost` refers to that container.
 
@@ -182,7 +181,7 @@ same `eventId`, `orderId`, and correlation ID. Test invalid input (`400`), a dis
 broker unavailability. A failure or timeout can leave the publish outcome uncertain; do not blindly
 retry a business event without a deduplication strategy.
 
-## Perform a bounded consume
+## Poll messages from a Flow
 
 Use this as a dedicated test Flow, not a public production read API:
 
@@ -221,7 +220,7 @@ to the total call time; keep the runtime execution budget in mind.
 Follow [Event and Worker integration](/tutorials/event-worker) when a listener should enqueue
 background jobs. Configure the listener's connection/topic/group, attach it to the intended bundle
 revision, deploy that revision to its Worker placement, and verify both the listener and job state.
-A listener hands work to the Worker; Kafka producer success does not prove enqueue or job success.
+A listener hands work to the Worker; a successful Kafka publish does not mean a job was queued or succeeded.
 Design job side effects for repeated deliveries and verify retries and dead-letter behavior.
 
 ### Start a Flow from Canvas
@@ -257,11 +256,10 @@ Combine a database read and Kafka publish with [adapter recipes](/build/flow-js-
 
 ## Worker listener acknowledgment
 
-Configure continuous processing with trigger `async: true`. Callback success commits admission
-to Worker storage; Kafka acknowledges a batch only after every callback succeeds. A failed
-admission leaves it unacknowledged. The upgraded host supports retained signed Kafka 0.1.0
-coordinates and records ordered partition watermarks to suppress previously admitted redelivery.
-Admission does not confirm Flow success: a job can still retry, fail or reach DLQ afterward.
+Configure continuous processing with trigger `async: true`. Each record becomes a Worker
+job when its callback succeeds; Kafka acknowledges a batch only after every callback succeeds, and
+leaves it unacknowledged otherwise. Wasl records each partition's position to skip records that
+already became jobs if Kafka redelivers them. A queued job can still retry, fail or reach the DLQ.
 
 After applying migration119 before Worker rollout, use a new explicit trigger `sourceEpoch`
 (default `1`) when recreating a topic or beginning new offset history. The namespace includes
@@ -269,19 +267,19 @@ configured broker addresses, group and topic, scoped by tenant/fleet/bundle/Flow
 those identities can create a new scope. Kafka offset reset alone does not reset Wasl state.
 
 Watermarks survive routine job cleanup, with at most 10,000 partition scopes per tenant.
-Review retired sources before deleting state; deletion removes its admission protection.
+Review retired sources before deleting state; deletion removes that redelivery protection.
 New listeners created in Studio use `async: true`. The inline `async: false` path runs the Flow
 before acknowledging and redelivers a record whose Flow could not get capacity, but it has no
-retry, DLQ or durable admission; see [Worker source acknowledgment](/gateways/worker/reliability#source-acknowledgment-and-checkpoints).
-These admission guarantees do not provide downstream exactly-once effects. See
+retry, DLQ or durable job; see [Worker source acknowledgment](/gateways/worker/reliability#source-acknowledgment-and-checkpoints).
+Downstream effects can still happen more than once. See
 [Worker source acknowledgment](/gateways/worker/reliability#source-acknowledgment-and-checkpoints).
 
 ## Rotation and outage checks
 
 Set trust-store/CA properties and `ssl.endpoint.identification.algorithm:"https"` on both producer
-and consumer connections. JAAS and trust-store passwords can use secret references. The locally
-qualified mechanism is SASL/PLAIN over TLS on a single broker; advertised broker hostnames must
-match their certificates. Other SASL mechanisms, mTLS and multi-broker failover need their own evidence.
+and consumer connections. JAAS and trust-store passwords can use secret references. The tested
+mechanism is SASL/PLAIN over TLS on a single broker; advertised broker hostnames must
+match their certificates. Other SASL mechanisms, mTLS and multi-broker failover are untested.
 
 Follow [the shared rotation procedure](/plugins/adapters#tls-and-credential-rotation). After secret
 refresh, validate a real call on the executing runtime/fleet and reject the retired credential on

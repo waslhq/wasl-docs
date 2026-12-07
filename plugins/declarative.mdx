@@ -238,7 +238,7 @@ triggers:
   field; without it, duplicates are recognized by a digest of the event.
 - `renewBeforeSeconds` defaults to a quarter of the lifetime.
 
-Each event starts one Worker job whose input is the event. An event already admitted (by ID or digest, for 7 days by
+Each event starts one Worker job whose input is the event. An event already received (by ID or digest, for 7 days by
 default) does not start another, so a service's retry runs the Flow once. A delivery that fails verification is
 refused with `401` and starts nothing.
 
@@ -250,7 +250,7 @@ Webhook triggers need:
 - A Worker with `WASL_WORKER_PUBLIC_URL` set to the `https` address the service can reach (an `http` address only with
   `WASL_DEV_INSECURE`). Every Worker that serves the trigger needs it; route `POST /webhooks/connectors/` on that
   address to the Workers' HTTP port. Deliveries do not use Portal API keys.
-- Database migration 158 (see [migrations](/operations/database/migrations#connector-webhook-subscriptions-158)).
+- The [connector webhook database migration](/operations/database/migrations#connector-webhook-subscriptions-158).
 - The connector's credentials allowed to manage subscriptions at the service.
 
 A failed subscribe or renewal is retried after 1 minute, doubling to at most 1 hour; a subscription whose renewal
@@ -338,13 +338,13 @@ can enter URL logs; prefer a header when the upstream supports one. Protocols al
 and SOAP; their operation body must follow the actual upstream contract. REST YAML is not itself a
 GraphQL schema or SOAP envelope generator.
 
-## Protocol and write-safety boundaries
+## Protocol limits and write safety
 
-The signed SOAP template in [Marketplace](/plugins/marketplace) is a bounded Preview.
+The signed SOAP template in [Marketplace](/plugins/marketplace) is a Preview with fixed limits.
 Supply the provider-specific SOAP envelope, operation/action and fault contract; WSDL import,
 WS-Security, MTOM and attachments are not supplied by this template. REST/OpenAPI and GraphQL
 interpreters also require the actual provider contract, approved egress and fleet credentials.
-A configured health check does not qualify every provider operation.
+A configured health check does not test every provider operation.
 
 Calls in a tenant and fleet share each connection's `maxConcurrentRequests` limit and circuit breaker.
 A call that finds every slot busy waits up to `acquireTimeoutMs`, then fails with `DECLARATIVE_CAPACITY_EXHAUSTED`.
@@ -369,6 +369,6 @@ deduplication contract. Worker retry and replay follow the
 5. Deploy a bundle revision and repeat through ingress; inspect the correlation trace.
 6. Remove the disposable order, revoke its token, and uninstall only when no deployed bundle uses it.
 
-A healthy endpoint does not prove every operation's schema or write permissions. Empty config
+A healthy endpoint does not confirm every operation's schema or write permissions. Empty config
 substitutions usually mean a missing saved key or wrong fleet. A rejected URL requires correcting
 the approved target/egress configuration. Do not disable the guard for production connectivity.

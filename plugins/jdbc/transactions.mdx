@@ -1,18 +1,18 @@
 ---
 title: "JDBC transactions and outbox"
-description: "Bounded PostgreSQL transactions and inbox/outbox dispatch with the JDBC candidate plugin."
+description: "PostgreSQL transactions and inbox/outbox dispatch with the JDBC release-candidate plugin."
 icon: "database"
 ---
 
-## Bounded transactions and inbox/outbox (candidate Preview)
+## Transactions and inbox/outbox (Preview)
 
-The **0.1.2-rc.2 JDBC candidate** adds PostgreSQL 17+ transactions. The signed
+The JDBC plugin's **0.1.2-rc.2 release candidate** adds PostgreSQL 17+ transactions. The signed
 Marketplace **0.1.0** release supports the query/update recipes above; upgrading Wasl alone does
-not add these candidate operations to that installed archive. Promote the separately versioned
-candidate through your approved install workflow before using it outside a test fixture. The
+not add these operations to that installed archive. Install the release candidate through your
+approved install workflow before using it outside a test fixture. The
 production-signed archive is available through the separate `connectors-jdbc-v0.1.2-rc.2` prerelease
 in your trusted distribution channel; verify its publisher signature and full content inventory.
-rc.2 replaces rc.1 for new installs: it adds the bounded login handshake (`connectTimeoutMs`), and
+rc.2 replaces rc.1 for new installs: it adds a login timeout (`connectTimeoutMs`), and
 the transaction and inbox/outbox operations are unchanged. The `connectors-jdbc-v0.1.2-rc.1`
 prerelease stays available with its original bytes.
 
@@ -37,10 +37,9 @@ response.json(result);
 ```
 
 `results` follows step order with `{updated}` or `{rows,rowCount}`. A count mismatch or failed
-statement rolls back the whole call. Ordinary separate `query`/`update` calls keep their separate
-transaction boundaries. No connection handle or JavaScript callback escapes the operation.
+statement rolls back the whole call. Separate `query`/`update` calls each commit on their own. No connection handle or JavaScript callback escapes the operation.
 
-| Bound | Supported value |
+| Limit | Supported value |
 |---|---|
 | Transaction deadline after connection acquisition | `timeoutMs`: 1–30000 ms; default 5000. Pool opening/borrowing retains its own configured waits. |
 | Steps | 1–50 prepared SELECT queries or INSERT/UPDATE/DELETE updates. |
@@ -48,23 +47,20 @@ transaction boundaries. No connection handle or JavaScript callback escapes the 
 | Input commands / output column data | 1 MiB each; at most 1000 returned rows across the call. |
 | Isolation | `read_committed` (default), `repeatable_read`, `serializable`. |
 
-PostgreSQL transaction/statement/lock/idle timeouts and the qualified JDBC network deadline bound
+PostgreSQL transaction, statement, lock and idle timeouts and the JDBC network deadline limit
 work on the leased connection. Keep SQL functions free of external/nontransactional side effects
 when relying on atomic business writes, and restrict the database principal. This API is not a SQL
-security sandbox. PostgreSQL 17.10 with the candidate's qualified driver is the local tested profile;
-other JDBC drivers and production deployment configurations require separate evidence.
-The local candidate profile also exercised PostgreSQL 17.10 with PGJDBC 42.7.12 over verified TLS,
-two hosts selected with `targetServerType=primary`, synchronous `remote_apply` replication and manual
-standby promotion. Replicated inbox/outbox receipts and recovery through the same adapter passed.
-That controlled test passed first with an isolated test publisher and then with the exact
-production-signed candidate. It does not provide automatic HA, failback or a guarantee for every
-database topology. The separately published, production-signed candidate remains Preview.
+security sandbox. Wasl tested it with PostgreSQL 17.10 and the bundled driver (PGJDBC 42.7.12); test
+other drivers and your production setup yourself. The tests also covered verified TLS, two hosts
+selected with `targetServerType=primary`, synchronous `remote_apply` replication and manual standby
+promotion, with inbox/outbox receipts surviving the failover. The plugin does not provide automatic
+failover or failback, and other database topologies are untested. The release candidate is Preview.
 
 ### Provision application messaging tables
 
 Inbox/outbox state belongs in the **same application database** as the business mutation. The
-operator must create a dedicated schema and apply the candidate's `sql/001_inbox_outbox.sql` with
-that schema on `search_path`. The file is included in the candidate JAR under `sql/` and maintained
+operator must create a dedicated schema and apply the plugin's `sql/001_inbox_outbox.sql` with
+that schema on `search_path`. The file is included in the plugin JAR under `sql/` and maintained
 in the source plugin's `sql/` directory. No Wasl platform migration or automatic table creation
 performs this step. Review table privileges and apply the script with SQL error handling enabled.
 Then add these fields to the selected connection:
@@ -99,10 +95,10 @@ response.json(result);
 ```
 
 Validate input and authorization before constructing the command. Include the correct business or
-principal identity in the key for your workload. Inbox admission, business changes and events commit
-atomically. A repeated key with identical canonical commands returns `duplicate:true` and empty
-`results`/`outboxIds`; a changed command conflicts. SQL text and step order matter. Duplicate admission
-is not a cached business response; read current state separately when needed. Stable event IDs are
+principal identity in the key for your workload. The inbox receipt, business changes and events commit
+together. A repeated key with identical canonical commands returns `duplicate:true` and empty
+`results`/`outboxIds`; a changed command conflicts. SQL text and step order matter. A duplicate does not
+return the first call's business response; read current state separately when needed. Stable event IDs are
 required. Reusing an event ID without a retained inbox receipt rejects the whole transaction.
 
 Each scope is capped at 100000 retained inbox receipts and separately 100000 outbox records,
@@ -123,8 +119,8 @@ const claim = adapters.invoke('wasl-jdbc', {
 
 `events` contains `event_id`, `destination`, `payload`, `attempts` and `lease_expires_at`; `leaseId`
 is the current token. Limits are 1–100 records and 1–300 seconds. Large payloads may require a
-smaller batch to fit the result byte bound. Parallel dispatchers skip locked records. Deliver the
-payload under the receiver's proven stable-event-ID contract, then acknowledge each successful
+smaller batch to fit the result size limit. Parallel dispatchers skip locked records. Deliver the
+payload to a receiver that deduplicates by event ID, then acknowledge each successful
 receiver response:
 
 ```javascript
@@ -151,8 +147,8 @@ retry budget. An unverified COMMIT/rollback reply or an outer circuit-policy tim
 `EXTERNAL_WRITE_OUTCOME_UNKNOWN`: inline retry stops and an uncaught Worker error requires
 [reconciliation](/gateways/worker/reliability#recover-an-unknown-http-write).
 
-Do not treat a network timeout as proof of rollback. Retained inbox receipts can protect replay after
+A network timeout does not mean the transaction rolled back. Retained inbox receipts can protect replay after
 a confirmed commit followed by a JVM crash. Catching the failure or failing later in a flow still
-requires deliberate recovery design. A local outbox lease fences acknowledgment, not an HTTP request
-already sent. HTTP, JDBC and Kafka do not share a distributed ACID transaction; receivers without
-verified deduplication retain at-least-once side-effect risk.
+requires deliberate recovery design. An outbox lease guards the acknowledgment, not an HTTP request
+already sent. HTTP, JDBC and Kafka do not share a distributed ACID transaction; a receiver that
+does not deduplicate may apply an event more than once.

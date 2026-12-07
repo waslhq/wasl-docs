@@ -5,14 +5,12 @@ icon: "cloud-arrow-up"
 ---
 
 <Note>
-Connection examples use the unified configuration candidate. Create their logical Secrets in the
-executing fleet and allow the exact connector/connection consumer before testing. Retired inline
-credentials and raw bindable scalars need migration. See [Configuration and its cutover limits](/security/secrets).
+Connection examples read credentials from Secrets. Create the Secrets in the executing fleet and
+grant them to the connector and connection before testing. See [Secrets](/security/secrets).
 </Note>
 
-The `wasl-aws-messaging` connector is **Beta**. Qualify the installed plugin version against your backend,
-TLS, failure recovery, and workload before production. A simulation or connection test alone does
-not establish production readiness.
+The `wasl-aws-messaging` connector is **Beta**. Before production, test the installed plugin version against your backend,
+TLS, failure recovery, and workload. A simulation or connection test alone is not enough.
 
 ## Prerequisites and setup
 
@@ -78,13 +76,13 @@ response.json({messageId: sent.payload.messageId, count: received.payload.messag
 - Omit static keys to use the AWS SDK default credential chain. When explicit credentials are
   needed, supply `accessKeyId` and `secretAccessKey` together, optionally `sessionToken`, in protected
   fleet configuration. Grant only required queue/topic permissions.
-- Emulators can use `endpoint`, `sqsEndpoint`, or `snsEndpoint`. Emulator success does not qualify
+- Emulators can use `endpoint`, `sqsEndpoint`, or `snsEndpoint`. Emulator success does not test
   AWS IAM, network paths, or regional behavior.
-- SQS can return an empty batch even after a send. Use bounded polling during verification; do
+- SQS can return an empty batch even after a send. Poll a limited number of times during verification; do
   not automatically resend the business message because the first receive is empty.
 - Delete using the current receipt handle only after successful processing. Visibility timeout
   and redrive policy belong to the queue configuration; processing retries can redeliver messages.
-- SNS publish acceptance does not prove subscriber delivery. Confirm delivery at a test subscription.
+- An accepted SNS publish does not mean subscribers received it. Confirm delivery at a test subscription.
 - Do not assume FIFO-specific deduplication/group fields are supported by this operation surface.
 - Use a disposable queue for deep health probes: queue probes can consume messages.
 
@@ -106,7 +104,7 @@ Remove the test queue/topic/subscription only after all test consumers stop.
 After the isolated test, create a revision and [deploy it](/build/deployments) to the intended fleet.
 Repeat the operation through the actual gateway or Worker path with a consumer credential and
 check the backend side effect. Record the serving revision and correlation ID. Studio success
-alone does not prove runtime placement or consumer access.
+alone does not test runtime placement or consumer access.
 
 ## Troubleshoot
 

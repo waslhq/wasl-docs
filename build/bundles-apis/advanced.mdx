@@ -15,9 +15,9 @@ Open **Develop → an API → Fault rules** on an editable draft.
   Pick a trigger such as **Request fails schema validation** and edit the JSON under
   **What the client receives**. The first matching API rule wins, followed by the first matching
   bundle default and then the gateway fallback. If custom errors are off, choose
-  **Enable custom errors for this revision**. The operator must first upgrade or drain serving
-  API readers and enable `WASL_API_BEHAVIOR_V1_ROLLOUT_FENCED`; deployment also requires fresh
-  runtime capability evidence.
+  **Enable custom errors for this revision**. The operator must first upgrade every API Gateway
+  and set `WASL_API_BEHAVIOR_V1_ROLLOUT_FENCED`; deployment also checks that the fleet's API Gateways
+  report support for it.
 
 Choose **Save rules**, reopen the drawer to check the saved rule, then deploy the revision
 and send a request that triggers it. Viewers and sealed revisions are read-only.
@@ -52,8 +52,8 @@ Before creating/releasing the revision you intend to deploy:
   releasing a revision, deploying it, and publishing a Product remain separate operations.
 
 Preflight checks known static resource references. A dynamic resource may not fail until its execution
-path runs. Include a case that invokes each required helper/mapping/backend boundary; syntax checks
-alone do not establish dependency availability.
+path runs. Include a case that calls each required helper, mapping and backend; syntax checks
+alone do not show that dependencies are available.
 Use [Flow testing](/build/testing-debugging) and [the release workflow](/operations/ci-cd), then verify
 the same contract through deployed ingress.
 
@@ -111,9 +111,9 @@ intended fleets, and adjust Product/publication access. No new migration is need
 
 ## Source editing and traces
 
-The saved source panel offers **Edit source** after form drafts are saved or discarded. Policy YAML can be edited directly. API source permits policy attachments, sets, endpoint flows and error rules; target source permits endpoint flows. Use forms for identity and connection settings. Saves preserve comments/formatting and validate one YAML object, duplicate keys, role, revision seal, optimistic edit token and the complete candidate policy graph. A failed save retains the draft.
+The saved source panel offers **Edit source** after form drafts are saved or discarded. Policy YAML can be edited directly. API source permits policy attachments, sets, endpoint flows and error rules; target source permits endpoint flows. Use forms for identity and connection settings. Saves preserve comments/formatting and validate one YAML object, duplicate keys, role, revision seal, optimistic edit token and the complete edited policy graph. A failed save retains the draft.
 
-The bundle has no Trace tab or deployed-API tester. To see what a deployed revision did, [call the deployed API](/build/testing-debugging#call-the-deployed-api) with an App credential, then open the request in **Analytics → Request traces** and inspect the actual fleet and revision evidence. An administrator can [start a capture](/operations/traces#enable-detailed-capture) there to record policy occurrences. Endpoint segment, named flow, condition outcome and source hash help distinguish executed, skipped and unreached steps. Missing events are not success; design-time Flow tests do not prove deployment.
+The bundle has no Trace tab or deployed-API tester. To see what a deployed revision did, [call the deployed API](/build/testing-debugging#call-the-deployed-api) with an App credential, then open the request in **Analytics → Request traces** and inspect the fleet and revision that actually served it. An administrator can [start a capture](/operations/traces#enable-detailed-capture) there to record policy occurrences. Endpoint segment, named flow, condition outcome and source hash help distinguish executed, skipped and unreached steps. Missing events are not success; design-time Flow tests do not prove deployment.
 
 ## Reuse policies across Bundles
 
