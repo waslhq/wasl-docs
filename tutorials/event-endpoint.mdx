@@ -134,7 +134,7 @@ requests to a deployed managed endpoint return 401.
 If you are upgrading an existing installation, follow the [Event endpoint release upgrade](/operations/database/migrations#event-endpoint-releases-135)
 first; existing placements become revision 1.
 
-After completing the Product/App authorization in step 5, open **Test & evidence**, select the approved test subscription and supply its App key and the same contract-valid JSON. Tenant admins can instead select **Create test access**, which issues a 60-minute key for the tenant's **Studio test access** App through the same Product and selects its subscription; see [repeatable checks](/gateways/event/clients#repeatable-checks-in-studio). Studio preserves its fields and
+After completing the Product/App authorization in step 5, open **Test endpoint**, select the approved test subscription and supply its App key and the same contract-valid JSON. Tenant admins can instead select **Create test access**, which issues a 60-minute key for the tenant's **Studio test access** App through the same Product and selects its subscription; see [repeatable checks](/gateways/event/clients#repeatable-checks-in-studio). Studio preserves its fields and
 matches the broker acknowledgement's topic, partition and offset to the consumed record. Confirm
 **Round-trip test passed** and **Record match: Matched**, then reopen the endpoint’s **App access** tab to see the
 dated passing result and its trace link. Add positive and expected-rejection snapshots under **Reusable test cases**; see [repeatable checks](/gateways/event/clients#repeatable-checks-in-studio). If Studio reports an unknown delivery outcome, reconcile the application
@@ -295,19 +295,19 @@ is not proof that every runtime has immediately refreshed it. Recheck effective 
 | `404 fleet_not_found` | Explicit tenant/fleet URL or operator-approved routing headers |
 | `404 endpoint_not_deployed` | Actual Event placement; publication alone is insufficient |
 | `409` endpoint not published | Publish state; archived endpoints cannot serve |
-| `409 cluster_disabled` (Test & evidence: "The Kafka cluster behind this endpoint is disabled") | The source's cluster status under **Clusters**. A cluster showing **Configuration required** must be migrated or replaced by a registered cluster before it can serve |
+| `409 cluster_disabled` (Test endpoint: "The Kafka cluster behind this endpoint is disabled") | The source's cluster status under **Clusters**. A cluster showing **Configuration required** must be migrated or replaced by a registered cluster before it can serve |
 | `401 no_valid_keys_configured` | Optional static-key policy was enabled without keys; use the managed App configuration in step 3 |
 | `403` with a valid key | App ownership, Product approval and the Event subscription's current status |
 | `400` schema violation | Compare the whole request body with the bound active contract |
 | Empty poll or stalled SSE | Initial group position, new records, offsets, broker health and overlapping/reconnecting requests |
-| Studio Test & evidence rejects the fleet URL | Have the operator configure a trusted registered Event URL; do not disable URL validation |
+| Studio Test endpoint rejects the fleet URL | Have the operator configure a trusted registered Event URL; do not disable URL validation |
 | Broker timeout / `504` | Treat write outcome as unknown; the record can appear after broker recovery |
 
 For a timed-out produce, retain `eventId` and any available response/correlation data, reconcile
 with the broker or consumer, and apply application deduplication before retrying. A failed HTTP
 response doesn't mean Kafka rejected the write. Avoid restarting a shared broker to test this.
 
-The workbench's **Test & evidence** also depends on the registered runtime URL passing Studio's
+The workbench's **Test endpoint** also depends on the registered runtime URL passing Studio's
 trust checks. If blocked, record that setup failure and validate with the intended public client
 path; do not describe the Studio round-trip as passed. New governed runtime Event audit rows include
 the resolved endpoint tenant and appear in **Security → Audit log → Event Gateway** for that tenant's
