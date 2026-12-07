@@ -4,7 +4,7 @@ description: "Bundle and AI route release scopes, automation principals and inde
 icon: "rocket"
 ---
 
-## Bundle release access (bounded Preview)
+## Bundle release access (Preview)
 
 As an administrator in the selected tenant, open **Users** and choose **Release access** from an ordinary user's row menu.
 Choose **Only allow listed rules** and specify action (`deploy`, `rollback`, `undeploy`), bundle name
@@ -19,15 +19,14 @@ Policies survive revoking and re-granting the same user's tenant access.
 This stage covers API Gateway/Worker bundle release preflight, deploy/promotion, rollback and
 undeploy. Bundle source editing, Event/MCP releases, secrets, Product publication and runtime/fleet
 infrastructure administration retain their existing privileges. AI route scopes are described below. These rules are not two-person release approval; that is the separate
-[release approval](#release-approval-bounded-preview) setting. Pipelines use separate
-[automation access](#automation-access-bounded-preview), not a user's release rules.
+[release approval](#release-approval-preview) setting. Pipelines use separate
+[automation access](#automation-access-preview), not a user's release rules.
 
-Apply [migration 111](/operations/database/migrations#studio-release-scope-upgrade) before upgrading Studio.
-Every admission reads current database permissions; an unavailable store denies access. Scope
-changes affect the next admission, while already admitted work can finish and running traffic
+Apply the [release scope database migration](/operations/database/migrations#studio-release-scope-upgrade) before upgrading Studio.
+Every release reads current database permissions; an unavailable store denies access. Scope changes affect the next release, while work already under way can finish and running traffic
 continues. Successful changes use the existing RBAC audit category and best-effort audit contract.
 
-## Automation access (bounded Preview)
+## Automation access (Preview)
 
 An automation principal lets a pipeline or a tool such as Terraform work without a person's
 password. It is not a user: it cannot sign in to Studio and has no tenant role.
@@ -58,7 +57,7 @@ Tokens and client secrets always expire, by default within 90 days at most. A pr
 active ones in total, so you can issue a replacement, switch the pipeline and then revoke the old
 one. Revoking a client secret also ends the access tokens issued from it. Disabling a principal
 refuses all of its credentials; deleting it removes them. Rule changes, revocation and expiry
-apply to the next request; a release already admitted can finish.
+apply to the next request; a release already under way can finish.
 
 Area rules work through the [Management API](/api-reference/management/overview) only, and within
 what a rule names a principal acts with **administrator authority**. A Configuration rule therefore
@@ -69,12 +68,12 @@ read reports or the audit log, or manage users, principals or tokens. Policy bas
 requires an administrator refuses a principal. Changes are audited under the principal's name.
 Upgrade every Studio replica before adding area rules: an older one refuses the principal.
 
-Apply migrations 136 and 144 before upgrading Studio. Treat a token or client secret like a
+Apply the [automation principal](/operations/database/migrations#studio-automation-principals-136) and [OAuth client](/operations/database/migrations#studio-automation-oauth-clients-144) database migrations before upgrading Studio. Treat a token or client secret like a
 password: a leaked one works until it expires or is revoked. Client secret exchanges are limited per
 client, but bearer token attempts are not rate-limited. Tokens from a CI provider's own identity
 (workload identity federation) are not available.
 
-## Release approval (bounded Preview)
+## Release approval (Preview)
 
 A tenant administrator can require a second person's approval before a bundle is deployed to, or
 rolled back on, a fleet. Nothing changes until a fleet is set to require it.
@@ -96,15 +95,15 @@ An approval covers one release of one exact revision by the person who asked for
   changes nothing.
 
 Undeploy never needs approval, so you can always withdraw traffic. A pipeline using
-[automation access](#automation-access-bounded-preview) can request approval and release with it,
+[automation access](#automation-access-preview) can request approval and release with it,
 but can never approve. A platform administrator can release without approval in an emergency by
 giving a written reason through the API; that is recorded in the audit log.
 
-Apply migration 139 before upgrading Studio. Approval currently covers bundles only, needs one
+Apply the [release approval database migration](/operations/database/migrations#studio-release-approval-139) before upgrading Studio. Approval currently covers bundles only, needs one
 approver, and sends no notifications: approvers look in the panel. A tenant administrator can
 remove a fleet's requirement, which is audited, so limit who holds that role.
 
-## AI route release access (bounded Preview)
+## AI route release access (Preview)
 
 In **Users → Release access**, add a rule with resource type **AI route**, an exact route ID or `*`,
 an action, and a fleet slug or `*`. Bundle wildcard rules never grant AI permissions. Existing users
@@ -133,11 +132,10 @@ requires an exact positive revision and the provider/evaluation release prerequi
 
 On `403 RELEASE_SCOPE_DENIED`, ask the selected tenant's administrator to review the route, action
 and destination fleet under **Users → Release access**. On `503 RELEASE_SCOPES_UNAVAILABLE`, restore
-the permission database; do not remove the policy as a workaround. Scope changes affect the next
-admission; they do not cancel admitted work or automatically remove running traffic. Undeployment
+the permission database; do not remove the policy as a workaround. Scope changes affect the next release; they do not cancel work already under way or automatically remove running traffic. Undeployment
 is placement withdrawal, not an instantaneous cancellation of active provider calls.
 
-The extension reuses migration 111. Upgrade every Studio replica before configuring AI rules:
+It uses the same database migration as bundle release access. Upgrade every Studio replica before configuring AI rules:
 older binaries ignore AI restrictions and cannot parse new rules. Existing scoped bundle users are
 restricted from AI actions until explicitly granted them. Preserve/export policies before a binary
 rollback. These scopes do not grant machine principals a Studio session, replace infrastructure

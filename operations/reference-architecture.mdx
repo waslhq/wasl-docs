@@ -14,14 +14,14 @@ links to the pages that configure each part. Features marked Preview, and the li
 - **Separate management from traffic.** Studio and Portal are the control plane and sit in a management zone. The API,
   AI, Event, MCP Gateways and the Worker are the data plane and sit next to the traffic. Consumer requests never pass
   through Studio, and a Studio outage does not stop serving (see [Control-plane availability](#control-plane-availability)).
-- **Keep shared state outside the gateways.** Rate, quota and Plan admission, circuit state, jobs and deployments live in
+- **Keep shared state outside the gateways.** Rate, quota and Plan counters, circuit state, jobs and deployments live in
   PostgreSQL, Redis and Kafka, so any replica of a gateway that supports several can serve any request.
-- **Fail closed.** Run every data plane with `WASL_PROFILE=production` (see [Production safety](/operations/production)):
+- **Refuse when unsafe.** Run every data plane with `WASL_PROFILE=production` (see [Production safety](/operations/production)):
   external encryption keys, control-plane authentication, required database, egress allowlists, and no
   `WASL_DEV_INSECURE`. A gateway that cannot check a credential or a limit answers `503`; it does not serve ungoverned.
 - **Terminate TLS at the edge.** Gateways serve HTTP behind your ingress, load balancer or mesh. Use native TLS or mTLS
   only for direct exposure or internal mutual authentication (see [Security baseline](/operations/security#transport-and-egress)).
-- **One fleet per placement and configuration boundary.** A [fleet](/operations/fleets) owns its runtimes, target
+- **One fleet per placement and configuration scope.** A [fleet](/operations/fleets) owns its runtimes, target
   servers, Secrets and deployments. Separate regulated traffic, regions or sites into their own fleets rather than
   sharing one fleet's credentials.
 
@@ -80,11 +80,11 @@ replicas it can have and what keeps their decisions consistent.
 
 | Runtime | Replicas | What keeps replicas consistent |
 | --- | --- | --- |
-| API Gateway | Several, any balancing method | `GATEWAY_CLUSTER_MODE=true` and Redis on every replica (rate limits, quotas, circuit state); Portal key and Plan admission in PostgreSQL by default, or Redis (see [Clustering](/operations/clustering#rate-and-quota-admission-on-redis)) |
+| API Gateway | Several, any balancing method | `GATEWAY_CLUSTER_MODE=true` and Redis on every replica (rate limits, quotas, circuit state); Portal key and Plan counters in PostgreSQL by default, or Redis (see [Clustering](/operations/clustering#rate-and-quota-counting-on-redis)) |
 | AI Gateway | Several | Plan token and cost caps reserved in PostgreSQL under one lock per App and Plan; route limits in PostgreSQL or Redis |
 | Worker | Several | Jobs are leased from the job table by fleet and capability, so each job runs on one Worker; exactly one process owns the Kafka listeners |
 | Event Gateway | One per fleet in the shipped chart | Consume sessions need a single owner; the chart refuses more replicas and autoscaling (see [Event Gateway operations](/gateways/event/operations#replicas-backpressure-and-rolling-restarts)) |
-| MCP Gateway (Preview) | One in the shipped chart | The served protocol is stateless, but the chart keeps one replica and no autoscaling until multi-replica governance and failover are qualified |
+| MCP Gateway (Preview) | One in the shipped chart | The served protocol is stateless, but the chart keeps one replica and no autoscaling until multi-replica governance and failover are tested |
 | Studio, Portal | Off the request path | Gateways keep serving while they are unavailable |
 
 Start one replica, verify readiness and shared decisions, then scale out, as described in
@@ -110,10 +110,9 @@ Details: [Run with a replicated PostgreSQL](/operations/database#run-with-a-repl
 
 ### Redis
 
-- Use one Redis primary managed by Sentinel (`REDIS_SENTINELS`, `REDIS_MASTER_NAME`). Redis Cluster is not supported
-  for admission.
-- Turn persistence on (`appendonly yes`, `appendfsync everysec`) before you move admission to Redis.
-- While Redis is unreachable, requests that need an admission answer `503`, and a clustered node refuses to start.
+- Use one Redis primary managed by Sentinel (`REDIS_SENTINELS`, `REDIS_MASTER_NAME`). Redis Cluster is not supported for rate and quota counting.
+- Turn persistence on (`appendonly yes`, `appendfsync everysec`) before you move rate and quota counting to Redis.
+- While Redis is unreachable, requests that need a rate or quota check answer `503`, and a clustered node refuses to start.
 
 ### Kafka
 
@@ -154,8 +153,7 @@ another's.
 
 For a DMZ that must hold no database credentials, run the API, AI, Event or MCP Gateways with
 `WASL_DATA_PLANE_DATABASE=none` (see [Gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)).
-They take configuration and bundles from Studio, decide admission in Redis, and send analytics and audit evidence to
-Studio. The chart runs them as StatefulSets that enroll from one key and can limit their egress to Studio, Redis and
+They take configuration and bundles from Studio, count rates and quotas in Redis, and send analytics and audit records to Studio. The chart runs them as StatefulSets that enroll from one key and can limit their egress to Studio, Redis and
 your upstreams ([Install on Kubernetes](/operations/kubernetes#gateways-without-database-access-preview)).
 
 Features that keep state in the database answer `503` with `requires_database` on such a gateway: AI Plan token and
@@ -176,7 +174,7 @@ Wasl has one write primary, so run a second region as a warm standby rather than
 1. Replicate PostgreSQL to the standby region asynchronously and accept its recovery point.
 2. Replicate Studio's data volume (bundle source) and your secret manager to the standby region.
 3. Mirror the Kafka topics you need with your Kafka tooling.
-4. Keep rate and quota admission in PostgreSQL (the default) if counters must survive a region switch: Wasl does not
+4. Keep rate and quota counting in PostgreSQL (the default) if counters must survive a region switch: Wasl does not
    replicate Redis, and a fresh Redis starts its windows empty.
 5. Keep the standby gateways stopped or out of the load balancer until you promote the standby database, then switch
    DNS or the global load balancer.
@@ -194,7 +192,7 @@ meets them.
 - **Hub and sites** for regional or edge points of presence, one fleet per site, enrolled from per-site keys.
 - **Event Gateway on Kafka** for high-volume event flows. Plan its single-owner limit per fleet and put independent
   event domains in separate fleets.
-- **Redis admission** (`WASL_ADMISSION_STORE=redis`) for very high per-key request rates, with persistence on.
+- **Redis counting** (`WASL_ADMISSION_STORE=redis`) for very high per-key request rates, with persistence on.
 - **Partner APIs** through the API Gateway with mTLS at the edge and Plans per partner App.
 - **Capacity:** size from your own load tests. Start from the chart's resource limits, measure at your target rate,
   and leave headroom for a zone failure.
@@ -204,11 +202,10 @@ meets them.
 - **Separate fleets** for regulated flows (for example payments or core banking), each with its own runtimes, target
   servers, Secrets and egress allowlist.
 - **Separation of duties:** require a second person's approval for production releases, restrict who may release to
-  which fleet, and give pipelines automation principals instead of personal credentials (see
-  [Release, automation and approval access](/security/tenant-rbac/release-access), bounded Preview).
+  which fleet, and give pipelines automation principals instead of personal credentials (see [Release, automation and approval access](/security/tenant-rbac/release-access), Preview).
 - **Transport:** mTLS to core systems through outbound certificates (see [mTLS and certificates](/security/mtls-certificates)),
   verified client certificates for partners.
-- **Evidence:** export structured logs to your SIEM ([Log export](/operations/log-export)) and review the tenant audit
+- **Records:** export structured logs to your SIEM ([Log export](/operations/log-export)) and review the tenant audit
   log; audit rows for Secrets never contain the value.
 - **Resilience:** synchronous PostgreSQL replication within the region and the active–passive pattern across regions,
   with scheduled recovery rehearsals.
@@ -225,8 +222,7 @@ meets them.
   with a pinned trust key; do not install unsigned plugins.
 - **Isolation:** one tenant per agency or department, and a separate installation where classification levels must
   not share infrastructure.
-- **Identity:** connect Studio to your identity provider only after qualifying it ([Studio sign-in with OIDC](/security/studio-sso),
-  bounded Preview), and keep a local platform-administrator recovery account.
+- **Identity:** connect Studio to your identity provider only after testing it ([Studio sign-in with OIDC](/security/studio-sso), Preview), and keep a local platform-administrator recovery account.
 
 ## Production checklist
 
@@ -243,11 +239,11 @@ meets them.
 ## What Wasl does not provide
 
 - **Active–active across regions:** one PostgreSQL primary accepts writes.
-- **Redis Cluster** for admission: use a single primary with Sentinel.
+- **Redis Cluster** for rate and quota counting: use a single primary with Sentinel.
 - **More than one Event or MCP Gateway replica** in the shipped chart.
 - **Standby promotion:** your PostgreSQL tooling or managed service promotes and fences.
-- **Qualified identity-provider integrations:** Studio and Portal OIDC sign-in, release access, approval and
-  automation access are bounded Previews; qualify them with your provider and MFA policy.
+- **Tested identity-provider integrations:** Studio and Portal OIDC sign-in, release access, approval and
+  automation access are Previews; test them with your provider and MFA policy.
 
 ## Next steps
 

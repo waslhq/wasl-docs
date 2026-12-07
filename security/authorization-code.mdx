@@ -4,9 +4,8 @@ description: "Let a Portal developer approve their own App's confidential OAuth 
 icon: "stamp"
 ---
 
-After explicit [migration 114](/operations/database/migrations#consumer-authorization-upgrade), an existing
-Portal developer can approve their own App's confidential OAuth client. This is a bounded local
-profile; it does not provide arbitrary third-party user delegation, public clients or OIDC login.
+After the [consumer authorization database migration](/operations/database/migrations#consumer-authorization-upgrade), an existing
+Portal developer can approve their own App's confidential OAuth client. This is a limited profile; it does not provide arbitrary third-party user delegation, public clients or OIDC login.
 
 ## Register the callback
 
@@ -35,11 +34,9 @@ state only to the registered callback. Approval returns a ten-minute, single-use
 At `/oauth/token`, authenticate the same confidential client and send `grant_type=authorization_code`,
 `code`, the exact `redirect_uri` and original `code_verifier`. Verify the returned state in your client.
 Wrong client/redirect/verifier attempts cannot burn another valid code. Concurrent redemption has
-one winner. Current App status/ownership, client identity and grants still govern issuance and gateway
-admission. Consent and bearer JWTs use separate purposes; an approval proof is not an access token.
+one winner. Current App status/ownership, client identity and grants still decide issuance and gateway access. Consent and bearer JWTs use separate purposes; an approval proof is not an access token.
 
 ## Limits
 
 Code consumption precedes token issuance. If issuance fails after consumption, start a new approval
-request. Key rotation can require restarting consent. Production HTTPS/ingress, external IdPs and
-capacity qualification remain separate; this is not complete OAuth-AS or replacement certification.
+request. Key rotation can require restarting consent. Production HTTPS/ingress, external IdPs and capacity are untested; this is not a complete OAuth authorization server.

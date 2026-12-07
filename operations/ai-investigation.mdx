@@ -4,9 +4,8 @@ description: "Follow a model call through route selection, provider attempts, po
 icon: "magnifying-glass-chart"
 ---
 
-Begin with the request's correlation ID, tenant, fleet, requested model ID, and time. AI evidence comes
-from different checks: provider discovery, route tests, release review, and deployed consumer
-requests. Use the evidence for the path you are investigating.
+Begin with the request's correlation ID, tenant, fleet, requested model ID, and time. AI results come from different checks: provider discovery, route tests, release review, and deployed consumer
+requests. Use the results for the path you are investigating.
 
 ## Open the request
 
@@ -22,7 +21,7 @@ request filters and selected detail, including in an already-open investigation 
 5. Inspect token usage, cost source, and accounting status.
 6. Follow trace and governance provenance when available.
 
-**Check:** the evidence belongs to this consumer request. A green provider test for another revision
+**Check:** the records belong to this consumer request. A green provider test for another revision
 cannot explain why a published App call was denied.
 
 ## Read usage and cost correctly
@@ -35,25 +34,24 @@ cannot explain why a published App call was denied.
 | Missing price or unavailable cost | Unknown/unavailable, not measured zero. |
 | Reservation/accounting failure | A cap may block the request when usable accounting is required. |
 
-Use a positive rate card or configured rate when dollar caps require reservation. A bounded
-maximum output keeps a test's exposure predictable. Plan snapshots preserve subscribed terms;
+Use a positive rate card or configured rate when dollar caps require reservation. A small maximum output keeps a test's exposure predictable. Plan snapshots preserve subscribed terms;
 changing the current Plan does not silently rewrite an existing subscription.
 
-## Diagnose by boundary
+## Diagnose by stage
 
-| Symptom | Evidence to inspect | Action |
+| Symptom | What to inspect | Action |
 |---|---|---|
 | `401` before provider work | App key/token status and authentication mode | Use the intended active credential. |
 | `404 model_not_found` | Alias, publication, Plan alias selector, fleet | Check the published consumer contract. |
 | `403 model_not_in_plan` | Resolved provider/model and frozen Plan restriction | Review provider change or subscription terms. |
-| `429` with `gateway_concurrency_limit`, `tenant_concurrency_limit`, or `provider_concurrency_limit` | Serving replica, active calls/streams and configured node-local ceilings | Use bounded retry with jitter; investigate long-lived work before raising capacity. |
+| `429` with `gateway_concurrency_limit`, `tenant_concurrency_limit`, or `provider_concurrency_limit` | Serving replica, active calls/streams and configured node-local ceilings | Use a limited retry with jitter; investigate long-lived work before raising capacity. |
 | Other `429` or cap denial | Token/request/cost counters and remaining allowance | Wait for reset or review authorized limits. |
 | `504 request_deadline_exceeded` | Total execution time across policies, retries/backoff, fallback and delivery | Review the shared request budget and slow dependency. A shorter per-operation timeout can still fire first. |
-| `503 shared_state_unavailable` | Redis-backed circuit or weighted routing operation failed under fail-closed mode | Restore Redis reachability and retry a bounded request; do not disable cluster mode. |
+| `503 shared_state_unavailable` | Redis-backed circuit or weighted routing operation failed and the request was refused | Restore Redis reachability and retry one small request; do not disable cluster mode. |
 | `503 plan_usage_unavailable` | Accounting and pricing availability | Restore the required accounting dependency. |
 | Long latency | Attempt count, timeout, fallback, and provider duration | Bound retries and fix the slow dependency. |
 | Unexpected provider | Released route, provider profile, fallback order | Compare current serving revision with release intent. |
-| Missing request detail | Filters, export/retention state, correlation support | Check the evidence source rather than assuming zero traffic. |
+| Missing request detail | Filters, export/retention state, correlation support | Check where the records come from rather than assuming zero traffic. |
 
 ## Streaming needs a separate check
 
@@ -62,8 +60,7 @@ matching request accounting can provide the observed revision, resolved provider
 ID, and cost source. Missing accounting is unavailable, not zero. A completed stream does not
 update the route's readiness proof.
 
-Output already sent to a client cannot be retracted. A post-stream inspection verdict may provide
-observational evidence without preventing those bytes from being delivered. Review the configured
+Output already sent to a client cannot be retracted. A post-stream inspection verdict may record a finding without preventing those bytes from being delivered. Review the configured
 streaming policy mode and inspection coverage; do not describe post-audit as output blocking.
 See [AI policies](/policies/ai).
 
@@ -71,8 +68,7 @@ Deadline expiry after response commitment aborts delivery; the original HTTP sta
 `200`. Inspect the terminal outcome and expected stream completion marker. On cancellation, observed
 partial usage is reconciled and unused reservations are released; missing provider billing data
 remains unknown. During provider silence, a client disconnect may be detected only on the next
-write or transport failure; the request deadline remains the bound. An upstream socket close does not establish charge reversal. See
-[deadline and admission scopes](/gateways/ai/operations#deadlines-and-concurrent-requests).
+write or transport failure; the request deadline remains the bound. An upstream socket close does not establish charge reversal. See [deadlines and concurrent requests](/gateways/ai/operations#deadlines-and-concurrent-requests).
 
 ## Recover accounting after a database interruption
 
@@ -99,7 +95,7 @@ names. Writers and replayers coordinate through filesystem locks; retain those l
    `scripts/ai-cost-reconciliation.sh --tenant <tenant-id> --since-hours 1 --ttl-seconds 0`.
    Review estimation drift and unresolved holds rather than deleting them to make a check pass.
 4. Preserve quarantined files for investigation. A conflicting prior release or unavailable ledger
-   keeps the recovery file pending. An audit row count alone does not prove completed settlement.
+   keeps the recovery file pending. An audit row count alone does not mean usage was settled.
 
 This recovery covers records successfully preserved on disk. It does not recreate records lost
 before the fallback write, after permanent volume loss, or from earlier overwritten files. Abrupt
@@ -113,18 +109,17 @@ separate ledger/reservation review; do not run an older replayer against new rec
 Historical receipts from the previous timestamp mapping are not rewritten automatically. See
 [upgrade requirements](/operations/deployment-upgrades/platform#ai-accounting-and-shared-state-recovery).
 
-## Save useful incident evidence
+## Save useful incident records
 
 Record identifiers, timestamps, serving revision, provider attempt outcomes, token/cost provenance,
 and the governing decision. Keep credentials and raw sensitive prompts/outputs out of tickets and
-screenshots. Use the supported retention and legal-hold workflow if evidence must be preserved.
+screenshots. Use the supported retention and legal-hold workflow if records must be preserved.
 
-After a fix, repeat a bounded consumer request with a new correlation ID and compare its path.
+After a fix, repeat one small consumer request with a new correlation ID and compare its path.
 Continue with [traces](/operations/traces) or [release workflow](/tutorials/ai-application).
 
 
-**Requested model** identifies the native consumer model ID or retained alias. Compare it with
-physical provider/model attempt evidence. Native calls keep the same requested model across
+**Requested model** identifies the native consumer model ID or retained alias. Compare it with the physical provider/model attempt records. Native calls keep the same requested model across
 connections; legacy aliases may retain cross-model fallback. The applied Product/Plan belongs to
 an active subscription permitting that consumer ID. Pricing uses each actual attempt's exact model,
 operation and connection context; a consumer ID is not a generic blended tariff.

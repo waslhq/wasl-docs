@@ -80,7 +80,7 @@ several events.
 
 Apply migration `107_control_audit_replay.sql` before Studio or MCP Gateway rollout, using the explicit
 [migration workflow](/operations/database). Chain-v1 is also required. Missing prerequisites leave
-new events pending in the journal. Normal pooled Studio and MCP Gateway automatically retry bounded batches;
+new events pending in the journal. Normal pooled Studio and MCP Gateway automatically retry failed batches a limited number of times;
 DB-free development boot retains its no-op writers.
 
 Configure `STUDIO_AUDIT_SPOOL_DIR` on a persistent volume owned by the Studio account. The default is
@@ -114,9 +114,9 @@ fails, the journal service attempts a receipt/hash-chain-backed DB-only write; i
 availability behavior and a drop is counted. A process can still die between an action and journal
 publication, and a lost volume requires backup recovery. This is recoverable delivery, not an atomic
 business-action/outbox or zero-loss guarantee. Network-filesystem locking, Windows ACLs, host/disk
-loss and external signed anchoring need their own qualification.
+loss and external signed anchoring are untested.
 
-## Retrieve a bounded audit history
+## Retrieve audit history
 
 1. Open **Security → Audit log** with admin access and confirm the tenant scope.
 2. Choose a narrow time range and relevant event category/type or actor. Start from the deployment,
@@ -125,7 +125,7 @@ loss and external signed anchoring need their own qualification.
 4. Preserve only redacted evidence in restricted storage; widen the range only when needed.
 
 The API accepts filters including `category`, `eventType`, `actorUserId`, `targetUserId`,
-`startTime`, `endTime`, and bounded `limit`. Its time filters use UTC wall-clock date-time strings
+`startTime`, `endTime`, and `limit` (capped). Its time filters use UTC wall-clock date-time strings
 without a suffix, such as `2026-10-03T09:00:00`. Response timestamps use ISO-8601 UTC with `Z`;
 Studio displays the instant in your browser's local timezone with a timezone label. Tenant
 admins are scoped to their tenant. Super admins can have cross-tenant access; explicitly constrain
@@ -162,7 +162,7 @@ and the request ledger are still written to the database directly.
 | Situation | What happens |
 | --- | --- |
 | Studio unreachable | Evidence waits in the folder and is sent oldest first when Studio answers. Nothing is dropped. |
-| Folder full (`WASL_EVIDENCE_JOURNAL_MAX_BYTES`, default 1 GiB) | AI, Event and MCP Gateways answer `503` with `Retry-After: 30` until Studio has stored older evidence. AI requests that are already admitted write their audit row to the database instead. |
+| Folder full (`WASL_EVIDENCE_JOURNAL_MAX_BYTES`, default 1 GiB) | AI, Event and MCP Gateways answer `503` with `Retry-After: 30` until Studio has stored older evidence. AI requests that were already accepted write their audit row to the database instead. |
 | Evidence for a tenant the runtime does not serve | Studio refuses that delivery; it stays in the folder's `rejected/` directory for review. |
 
 ## Failure modes

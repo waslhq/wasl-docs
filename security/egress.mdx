@@ -4,7 +4,7 @@ description: "Approve model and external-MCP destinations explicitly with allowl
 icon: "route"
 ---
 
-Outbound calls are a separate security boundary from inbound authentication. The AI Gateway and
+Outbound calls are secured separately from inbound authentication. The AI Gateway and
 MCP egress proxy reject loopback/private destinations unless an operator explicitly allows them;
 the AI and MCP allowlists are separate so a model-provider exception cannot silently permit an
 external tool call.
@@ -95,7 +95,7 @@ restriction.
   even when an operator has turned the gateway guard off.
 - **No restart.** Runtimes receive the list through the configuration view, so a change applies within seconds,
   database-free runtimes included.
-- **Fails closed.** When a runtime cannot read the list, outbound calls in that fleet are refused rather than sent.
+- **Refuses when unsure.** When a runtime cannot read the list, outbound calls in that fleet are refused rather than sent.
 - **Audited.** Every save records `FLEET_EGRESS_ALLOWLIST_SAVE` with the fleet and the hosts in the audit log.
 - Anyone in the tenant can read the list; only tenant administrators can change it.
 
@@ -141,10 +141,10 @@ validated connections may be reused; every new connection resolves and validates
 and negotiated HTTP/2 are supported. Redirects and transport-level retries stay disabled.
 
 Cancellation prevents dispatch after a blocked DNS lookup returns; an uninterruptible resolver may
-retain work until it drains. Streaming remains demand-driven with bounded transport buffers, and
+retain work until it drains. Streaming remains demand-driven with limited transport buffers, and
 certificate rotation drains active responses. Pools allow 256 connections total and 64 per route;
-these bounds are not tenant quotas or capacity qualification. Shared buffered OAuth calls retain
-at most 32 policy-separated pools and fail closed when all are leased.
+these limits are not tenant quotas or tested capacity. Shared buffered OAuth calls retain
+at most 32 policy-separated pools and refuse calls when all are leased.
 
 Built-in AI provider/callback and secret-provider HTTP calls, Portal tester and internal MCP API
 delegation also validate DNS at connect time using a direct HTTP/1.1 bridge. It closes its single
@@ -186,7 +186,7 @@ contracts and do not inherit a universal tenant-scoped SSRF allowlist. See [prov
 
 ## Verify and troubleshoot
 
-- Approved public host succeeds; an unapproved host fails closed with a typed policy/egress error.
+- Approved public host succeeds; an unapproved host is refused with a typed policy/egress error.
 - Loopback, link-local, and private-network probes are rejected unless the explicit operator
   exception and route policy allow them.
 - DNS changes or redirects require a fresh review; do not work around a rejection by adding a broad
@@ -194,7 +194,7 @@ contracts and do not inherit a universal tenant-scoped SSRF allowlist. See [prov
 - If external MCP discovery is empty, inspect quarantine, catalog review, SSRF approval, drift, and
   agent grant state before the network.
 
-## Security boundary
+## Security
 
 An allowlist is not a destination trust guarantee. Validate the upstream certificate, authentication,
 response size, timeout, and data classification as well.

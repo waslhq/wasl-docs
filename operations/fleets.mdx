@@ -15,9 +15,8 @@ backend connections, and operational settings. Choose names such as `sandbox-api
 that express your workload and ownership. Names such as `dev`, `staging`, and `prod` have no special
 runtime behavior; `tierLabel` is descriptive metadata.
 
-Open a fleet name for its overview, then use **Runtimes**, **Applied state** and **Activity** to
-inspect the evidence behind its status. The overview uses flat sections for attention, placement,
-recent activity and configuration context. Status colors, stale/missing evidence and the distinction
+Open a fleet name for its overview, then use **Runtimes**, **Applied state** and **Activity** to see what its status is based on. The overview uses flat sections for attention, placement,
+recent activity and configuration context. Status colors, stale/missing reports and the distinction
 between management-agent health and Worker queue heartbeats remain visible. Saving a Gateway/Worker
 URL is configuration; it does not verify a governed consumer request.
 
@@ -98,7 +97,7 @@ explicit super-admin choice. A shared runtime/fleet does not make tenant credent
 
 Use the returned `fleetId` in fleet-management resource URLs. Use `fleetSlug` in deployment bodies,
 routed hostnames, and named configuration. Do not assemble a fleet ID from a guessed prefix.
-Two tenants can use the same slug while their management IDs and access boundaries differ.
+Two tenants can use the same slug while their management IDs and access differ.
 
 With an authenticated Studio administrator cookie jar, create and inspect a test fleet:
 
@@ -153,16 +152,16 @@ absent deployment or `403` for an unentitled consumer.
 
 ## Understand health and rollout state
 
-| Evidence | What it means | What it does not prove |
+| Signal | What it means | What it does not mean |
 |---|---|---|
 | Registered member | Identity and membership exist | Process is alive or serving the correct artifact. |
 | Recent heartbeat | Control plane recently heard from the runtime | Every backend is usable or every request is entitled. |
 | Liveness | Process can answer its liveness probe | Configuration/deployment readiness. |
 | Readiness | Startup checks pass and (API Gateway) the fleet's deployments were applied | Correct business response for every API. |
 | Applied deployment status | Runtime reports its observed artifact/state | End-to-end consumer success. |
-| Successful gateway call | Actual request path works for that test | Every replica/fleet/backend variant is qualified. |
+| Successful gateway call | Actual request path works for that test | Every replica/fleet/backend variant works. |
 
-Use the matching runtime's public health port through your deployment's probe boundary:
+Use the matching runtime's public health port through your deployment's health probes:
 
 ```bash
 curl --fail-with-body 'http://<runtime-host>:8090/health/live'
@@ -181,7 +180,7 @@ in fleet configuration. Repeat the real consumer test after promotion.
 
 **Scaling:** register another matching runtime, verify the needed plugin/artifact/secret access, and
 wait for the intended deployment to be applied before adding traffic. Configure shared rate/quota
-state before treating multiple replicas as one limit boundary. Plugin pools are per instance/process;
+state before treating multiple replicas as one shared limit. Plugin pools are per instance/process;
 calculate backend capacity across all replicas.
 
 **Recovery:** compare desired deployment with per-runtime observed state. Correct missing artifact,
@@ -212,11 +211,11 @@ servers, Values and Secrets that were deleted earlier; it cannot be recovered fr
 | Registration fails | Token expiry/consumption, runtime type, fleet binding, and reachable control-plane URL. |
 | Member rejected | Fleet/runtime type and tenant scope. |
 | Registered but stale/offline | Runtime process, credential validity, heartbeat connectivity and timestamps. |
-| Deployment pending/failed | Per-runtime artifact application, capabilities, plugin/secret availability, and error evidence. |
+| Deployment pending/failed | Per-runtime artifact application, capabilities, plugin/secret availability, and error details. |
 | Wrong fleet serves requests | Hostname/ingress preservation, selected fleet slug, default placement and entitlement. |
 | Studio connection test passes, runtime fails | Separate network, secret environment, installed driver/plugin and fleet config. |
 | Configuration unavailable to Flow | Logical Value name/type/state and the trusted execution fleet; `flow.config.get` does not read Secrets. |
-| Fleet deletion returns 409 | Existing memberships and deployments; plan retirement first. With code `FLEET_HAS_DEPENDENT_RECORDS`, apply [migration 145](/operations/database/migrations#fleet-deletion-removes-configuration-145). |
+| Fleet deletion returns 409 | Existing memberships and deployments; plan retirement first. With code `FLEET_HAS_DEPENDENT_RECORDS`, apply the [fleet deletion database migration](/operations/database/migrations#fleet-deletion-removes-configuration-145). |
 
 ## Next steps
 

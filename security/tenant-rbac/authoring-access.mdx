@@ -15,8 +15,7 @@ existing role access.
 Bundle scope includes endpoints, policy configuration and attachments, local Policy Sets, Flow JS,
 resources, lifecycle and revision copies. Independent Policy Set scope includes draft saves and
 version publication. Product scope includes metadata, resource publications, Plans and Portal
-exposure through both Product and Portal-specific APIs. Reading resources keeps the existing tenant
-role boundary; these restrictions do not hide other resources in the tenant.
+exposure through both Product and Portal-specific APIs. Reading resources still follows the tenant role; these restrictions do not hide other resources in the tenant.
 
 Roles remain the upper bound. Developers can author permitted Bundles and Policy Sets; Product
 writes still require administrator access, and existing deletion requirements remain. A selected
@@ -31,14 +30,14 @@ tenant-role access because the final identity can be derived or generated later.
 can create a new draft of an existing publication.
 
 Deployment permissions are separate: **Release access** still controls Bundle releases. Policy Set
-fleet deployments and global hooks retain administrator admission. App subscriptions/credentials,
+fleet deployments and global hooks remain administrator-only. App subscriptions/credentials,
 Portal and infrastructure administration, plugin-managed provisioning and AI route permissions
 remain separate. Authoring permission is not independent author/reviewer approval.
 
-Apply migration **134** and upgrade every Studio replica before configuring restrictions. Older
+Apply the [authoring access database migration](/operations/deployment-upgrades/platform#resource-authoring-access-134) and upgrade every Studio replica before configuring restrictions. Older
 binaries do not enforce them. Every source mutation rereads current database permissions; missing
 or corrupt storage returns `503 AUTHORING_ACCESS_UNAVAILABLE`, including a degraded/file-only
-Studio. Revocation affects the next admission, not already admitted work or running gateway
+Studio. Revocation affects the next change, not work already under way or running gateway
 traffic. Permission changes retain the existing best-effort RBAC audit contract.
 
 Saving uses a version: `409 AUTHORING_ACCESS_STALE` preserves the unsaved form and asks you to

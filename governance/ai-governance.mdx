@@ -6,7 +6,7 @@ icon: "sparkle"
 
 Wasl's AI Gateway separates the model-provider call from the governance record around it. An AI
 request is only useful when a reviewer can answer: what system was this for, which route and model
-were used, who could call it, what controls ran, and what evidence supports the deployment?
+were used, who could call it, what controls ran, and which evaluations support the deployment?
 
 ```mermaid
 flowchart TB
@@ -16,9 +16,9 @@ flowchart TB
   Route --> Controls[Request controls]
   Controls --> Provider[Approved provider]
   Provider --> Response[Response and correlation]
-  Route -. evidence required .-> Eval[Evaluation and independent review]
+  Route -. evaluation required .-> Eval[Evaluation and independent review]
   Eval -. governs .-> System[AI System registry]
-  Response --> Audit[Trace audit and cost evidence]
+  Response --> Audit[Trace, audit and cost records]
 ```
 
 ## In this section
@@ -42,7 +42,7 @@ flowchart TB
 
 ## Operator and consumer authority
 
-[AI release scopes](/security/tenant-rbac/release-access#ai-route-release-access-bounded-preview) distinguish route
+[AI release scopes](/security/tenant-rbac/release-access#ai-route-release-access-preview) distinguish route
 editing, evaluation review, deployment, promotion, rollback and emergency undeployment. Evaluation
 review permission never bypasses the existing author/executor independence rule, and a preflight
 fingerprint is not deployment approval. Independent two-person deployment approval remains separate.
@@ -87,15 +87,13 @@ for the exact route revision and `modelProfileKey`, then deploy to a development
 promotion.
 
 Deployment and promotion gates can reject missing, failed, stale, future-dated, expired, revoked,
-or mismatched evidence with `AI_EVALUATION_REQUIRED`. Do not bypass the gate by copying a different
-revision's report; the evidence chain is revision- and tenant-qualified.
+or mismatched evaluations with `AI_EVALUATION_REQUIRED`. Do not bypass the gate by copying a different revision's report; an evaluation applies to one revision in one tenant.
 
-## Oversight and evidence
+## Oversight and records
 
 Oversight captures the human or operational review mode for the system. Evaluation records must keep
-the metric values and artifact digest without storing raw prompts, outputs, or samples in the evidence
-row. Provenance identifies the dataset and artifact used for a run. Retention policies govern how
-usage, trace, audit, and evidence records remain available; they do not turn the gateway into a
+the metric values and artifact digest without storing raw prompts, outputs, or samples in the evaluation row. Provenance identifies the dataset and artifact used for a run. Retention policies govern how
+usage, trace, audit, and evaluation records remain available; they do not turn the gateway into a
 general data lake.
 
 Keep these decisions separate:
@@ -125,8 +123,8 @@ allowance. Provider/configuration authorization and deployment/evaluation checks
 
 The data plane resolves the credential to an App and subscription, checks the effective Plan's
 model access and quotas, then executes route policies. Chat streams use OpenAI
-`chat.completion.chunk` SSE, translating qualified non-OpenAI chat providers. Native Responses
-uses its own `response.*` events within the documented Preview boundary. Correlation, route,
+`chat.completion.chunk` SSE, translating the supported non-OpenAI chat providers. Native Responses
+uses its own `response.*` events within the documented Preview limits. Correlation, route,
 provider and fallback metadata is available where supported; consumer-visible cost metadata does
 not disclose private provider contract prices.
 
@@ -148,10 +146,9 @@ Start with [approved provider profiles](/governance/ai-providers), bind the rout
 
 ## Canary and automatic promotion (Preview)
 
-A canary can serve a candidate model to a sampled fraction of **buffered, tool-free** requests.
+A canary can serve a new model to a sampled fraction of **buffered, tool-free** requests.
 Set `WASL_AI_CANARY_MODEL` and a fraction from 0 to 1 in `WASL_AI_CANARY_SAMPLE_RATE`; a blank model
-or zero fraction disables it. Streaming and requests with tools do not take this path. The
-candidate still needs to be allowed by the applicable Plan. Served canary responses are flagged
+or zero fraction disables it. Streaming and requests with tools do not take this path. The canary model still needs to be allowed by the applicable Plan. Served canary responses are flagged
 with `X-WASL-Canary`; this traffic reaches the consumer, unlike a shadow experiment.
 
 Automatic promotion is a separate opt-in loop, disabled by default.
@@ -161,7 +158,7 @@ fraction on regression. It does not act while either variant has too few samples
 300-second interval, 60-minute window, 30 samples per variant, fraction increment 0.10, and maximum
 fraction 1.0; the `WASL_AI_AUTO_PROMOTE_*` variables configure these values.
 
-Keep feedback provenance and the [feedback access boundary](/api-reference/ai/feedback) enforced
+Keep feedback provenance and [feedback access rules](/api-reference/ai/feedback) enforced
 before using its ratings to influence rollout. The feedback `variant` distinguishes `baseline`
 and `canary`; missing/unknown variants do not establish a valid comparison. Monitor decisions and
 verify backend/provider outcomes before enabling automation. This changes a live, process-local
@@ -180,4 +177,4 @@ Each actual connection attempt uses its own exact price match and budget reserva
 Existing aliases and captured `allowedModelAliases` remain compatible. An old explicit alias allowlist
 cannot implicitly authorize newly published native IDs. Review and explicitly refresh terms to grant
 them. Publication remains live; captured Plan terms do not freeze route revisions or prices. See
-[model publication and migration 123](/gateways/ai/models#choose-models-consumers-can-list-and-use).
+[model publication](/gateways/ai/models#choose-models-consumers-can-list-and-use).

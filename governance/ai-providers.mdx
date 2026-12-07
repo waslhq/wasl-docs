@@ -1,6 +1,6 @@
 ---
 title: "Approve and test AI providers"
-description: "Manage reusable provider profiles, credentials, model discovery, and the distinction between profile and runtime evidence."
+description: "Manage reusable provider profiles, credentials, model discovery, and the difference between profile checks and runtime tests."
 icon: "cloud-check"
 ---
 
@@ -9,8 +9,8 @@ and model; a Product explicitly publishes deployed provider-native model IDs and
 credentials centrally without exposing physical provider details as the consumer contract.
 
 The provider inventory uses the shared Studio heading, Search and row-action menu. Status, approval/
-governance mode, fleet scope and model evidence remain separate facts. **Governance modes** below the
-list explains enforce/observe/off and the always-enforced kill-switch boundary; expand it when needed.
+governance mode, fleet scope and tested models remain separate facts. **Governance modes** below the
+list explains enforce/observe/off and the always-enforced kill switch; expand it when needed.
 Metadata is readable and status labels retain their original meanings.
 
 ## Create a profile
@@ -35,8 +35,7 @@ that a remote runtime has the same environment or egress access. Buffered and st
 resolve the approved profile credential for each provider attempt. If that credential is missing
 or unavailable, the attempt fails before contacting the provider; it does not substitute the
 process-wide vendor API key. Bedrock and Vertex also reject malformed configured credential
-content instead of switching to ambient AWS/GCP credentials. Their Preview qualification limits
-remain unchanged. Binding/provider generation and permission checks apply before each new attempt.
+content instead of switching to ambient AWS/GCP credentials. Their Preview limits remain unchanged. Binding/provider generation and permission checks apply before each new attempt.
 
 ## TypeSafe Jev (Preview)
 
@@ -56,10 +55,8 @@ status and disables saving until an active, approved profile is selected.
 TypeSafe supports Decisions only in Wasl. Chat, Responses, embeddings, streaming, images/box and
 long-context opt-in are unavailable. Choice/score results show reported confidence and optional
 probabilities without adding new route fields. Configure reviewed provider-specific rates for cost
-limits. Provider discovery proves connectivity, not decision quality or deployment. Initial adapter
-coverage is deterministic; qualify the live service, exact model and representative cases before
-release. Switching providers or configuring fallback also requires evaluating decision thresholds.
-See [the API boundary](/api-reference/ai/responses#typesafe-jev-preview).
+limits. Provider discovery shows connectivity, not decision quality or deployment. The adapter's own tests use fixed responses; test the live service, exact model and representative cases before release. Switching providers or configuring fallback also requires evaluating decision thresholds.
+See [the API reference](/api-reference/ai/responses#typesafe-jev-preview).
 
 ## Test the stored configuration
 
@@ -70,16 +67,16 @@ credential is valid and the provider lists models at `GET /models`. Provider sta
 governance mode together, for example **Awaiting approval · governance not set**.
 
 Inspect the outcome, discovery timestamp, and model list. Select an endpoint-compatible discovered
-model when configuring the route. Manual model IDs remain unqualified until independently verified.
+model when configuring the route. Manual model IDs remain untested until you verify them.
 
-| Evidence | What it tells you |
+| Check | What it tells you |
 |---|---|
 | Profile discovery | Studio can use this profile to perform the provider check. |
-| Provider configuration test | A bounded route/provider request worked for the recorded configuration. |
+| Provider configuration test | A small route/provider request worked for the recorded configuration. |
 | Release review | Current deployment prerequisites and governance checks passed. |
 | Consumer test | A published model ID worked with an App through the deployed fleet. |
 
-Keep all four distinct. Discovery does not certify every model, streaming feature, tool-call shape,
+Keep all four distinct. Discovery does not confirm every model, streaming feature, tool-call shape,
 or provider endpoint. Check [AI compatibility](/gateways/ai).
 
 Built-in OpenAI, Anthropic, Gemini and TypeSafe model discovery connects directly and does not follow
@@ -96,37 +93,35 @@ band, cache rates and effective dates are part of that match. A consumer's publi
 supply a universal rate for its backing models.
 
 A route can select a book containing multiple model prices. Price fallback candidates as well as
-the default model; each physical attempt is admitted and accounted separately. Select a separate
+the default model; each physical attempt is checked against budgets and accounted separately. Select a separate
 consumer book on the route when consumer accounting needs different rates. The Product Plan sets
 consumer allowances rather than those rates. See
 [how different models are priced](/governance/ai-governance/pricing#how-different-models-are-priced), including
 the [worked cache example](/governance/ai-governance/pricing#worked-example-two-models-and-cached-input).
 
-## Qualification evidence
+## Test results to keep
 
 Keep the release build, provider adapter, exact physical model and client version with each result.
 A protected live-provider result should show successful required cases, requested and returned model
 IDs, usage, reviewed price estimates and the source revision. Failed, partial-provider, mock or stale
-results cannot establish the full release matrix. API-version labels supplied by an operator are
+results do not cover the full release matrix. API-version labels supplied by an operator are
 configuration metadata unless explicitly observed by the test.
 
 The current [SDK and provider scope](/gateways/ai/models#tested-sdks-and-providers) distinguishes
-mock SDK coverage from live provider checks. OpenAI, Anthropic and Gemini have recorded model-specific
-chat/stream/tool evidence; Azure OpenAI, Vertex and Bedrock remain Preview. OpenAI embedding SDK
-coverage is deterministic; live embeddings and Gemini embeddings need separate qualification.
+mock SDK coverage from live provider checks. OpenAI, Anthropic and Gemini have recorded model-specific chat, stream and tool test results; Azure OpenAI, Vertex and Bedrock remain Preview. OpenAI embedding SDK
+coverage is deterministic; live embeddings and Gemini embeddings need separate testing.
 
 For a model or credential change, run an authenticated consumer check through the target fleet with
 synthetic prompts, explicit output limits and a small spending allowance. Stop on missing usage or
 an uncertain response before making more calls. Reviewed gateway cost is not a provider invoice guarantee. Keep exact operation, hosting channel, region, service tier and cache/TTL rates in an active [price version](/governance/ai-governance/pricing#metered-pricing-and-budgets); price books do not follow provider model discovery automatically.
-Retain sanitized evidence without credentials or customer prompts. A full release also needs its
-security review and deployment-topology evidence.
+Keep sanitized results without credentials or customer prompts. A full release also needs its security review and a review of the deployment topology.
 
 ## Change or rotate a provider safely
 
 1. Identify routes using the profile and Apps whose Plans restrict backing models.
 2. Make the replacement credential available through the supported secret reference.
 3. Update the profile through Studio; confirm approval and fleet restrictions.
-4. Retest profile discovery and affected route configurations. Earlier evidence may become stale.
+4. Retest profile discovery and affected route configurations. Earlier results may become stale.
 5. Review the route release and its Plan impact before deployment.
 6. Run an authenticated consumer test, inspect attempts/usage, then retire the old credential when
    your rotation window permits.
@@ -164,9 +159,9 @@ database is not seen until the gateway's next full configuration reload (up to 5
 |---|---|
 | Secret not found | Logical name/type/state, exact profile grant, source availability and fleet scope. |
 | Egress rejected | HTTPS, destination allowlist, DNS/private-address controls, and runtime context. |
-| Model discovered but unavailable in picker | Endpoint compatibility and qualification metadata. |
+| Model discovered but unavailable in picker | Endpoint compatibility and test metadata. |
 | Profile test passes but consumer fails | Route release, public alias, App subscription, and serving fleet. |
-| Old evidence remains displayed | The tested configuration/revision and current stale-state indicator. |
+| Old results remain displayed | The tested configuration/revision and current stale-state indicator. |
 
 Continue with [the AI application tutorial](/tutorials/ai-application), or
 [secret rotation](/security/secrets) for credential handling.
@@ -174,7 +169,7 @@ Continue with [the AI application tutorial](/tutorials/ai-application), or
 ## Studio setup labels
 
 Provider selection labels OpenAI, Anthropic and Gemini **GA candidate**, and Azure, Vertex and Bedrock
-**Preview**. These adapter labels do not qualify every model or native operation. Native Responses
+**Preview**. These adapter labels do not cover every model or native operation. Native Responses
 and Decisions remain Preview even with an approved profile. Credential references must resolve in
 Studio and each serving runtime through the same logical `{secret: name}` binding and exact
 profile/fleet permission, never a raw credential or direct environment reference. Optional region/lifecycle controls are under Advanced. See [native operations](/gateways/ai/models#native-operations-preview).

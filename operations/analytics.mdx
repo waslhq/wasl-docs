@@ -4,9 +4,8 @@ description: "Request traces, aggregate analytics, and structured log exports at
 icon: "chart-line"
 ---
 
-Wasl exposes operational evidence at three levels: request traces, aggregate analytics, and
-structured log exports. Use all three for an investigation. A dashboard can show what Wasl saw; it
-does not prove that a provider, broker, or downstream system completed work.
+Wasl shows what happened at three levels: request traces, aggregate analytics, and
+structured log exports. Use all three for an investigation. A dashboard can show what Wasl saw; it does not mean that a provider, broker, or downstream system completed work.
 
 In **API metrics**, select the bundle and time range from the compact selectors, then Refresh.
 Time range, bundle and the active metric category remain in the URL when reopening the page.
@@ -32,13 +31,11 @@ For tenant administrators, **AI spend → Metered pricing** separately shows set
 and settled/partial/unpriced attempt counts for the selected UTC calendar-day period. **Pending /
 uncertain exposure** includes earlier periods and is not a settled invoice amount. Unknown cost
 is excluded from settled totals, not interpreted as free. The legacy daily estimate table does not
-sum the authoritative metered ledger. Provider contract amounts and attempt evidence remain
-administrator-only.
+sum the authoritative metered ledger. Provider contract amounts and per-attempt records remain administrator-only.
 
 **Management → AI pricing & budgets** contains Pricing and Budgets with centered save/reopen dialogs. Its subsection
 stays in the URL. Configure reviewed prices, effective times, explicit free meters and all matching
-budget scopes before depending on a hard spending cap. Read the
-[financial governance boundary](/governance/ai-governance/pricing#metered-pricing-and-budgets).
+budget scopes before depending on a hard spending cap. Read the [pricing and budgets guide](/governance/ai-governance/pricing#metered-pricing-and-budgets).
 
 **App usage** in the same workspace shows consumer charges and governed requests across gateways,
 with 7/30/90-day windows and grouping by App or agent, gateway or resource. It does not replace the
@@ -52,7 +49,7 @@ recorded provider/policy events, accounting source and trace links.
 
 **MCP Tool Calls** opens **Request history**. Search by agent ID; Decision, Server and Correlation ID
 are inside Search options. Reset preserves the agent search. Expand **View lifecycle events** for
-identities, evidence IDs, missing-correlation/trace labels and trace actions. **About this history**
+identities, record IDs, missing-correlation/trace labels and trace actions. **About this history**
 explains grouping and the 200-activity bound. The **Usage** tab has a separate 7-, 30- or 90-day
 aggregate window; switching that window does not narrow request history. Section and existing
 history filters remain in the URL, including the return link to the owning MCP page. Preview and
@@ -67,7 +64,7 @@ name hover. These controls filter retained reporting data; they do not change su
 
 ## What to observe
 
-| Signal | Useful questions | Boundary |
+| Signal | Useful questions | Limits |
 | --- | --- | --- |
 | Request metrics | Which tenant, fleet, route, status, or latency bucket changed? | Aggregates can hide a single failing request. |
 | Correlation trace | Which policy, Flow, target, provider, adapter, Worker job, or MCP tool ran? | Only Wasl-emitted events are present; payloads are truncated. |
@@ -108,8 +105,7 @@ They are not computed from stored copies of individual requests.
 | History | 90 days unless the operator changes `WASL_ANALYTICS_ROLLUP_RETENTION_DAYS`. |
 
 Each summary row also records the bundle revision that served the requests, so while a new revision rolls out its
-traffic and errors are counted apart from the old one's. This needs
-[migration 152](/operations/database/migrations#bundle-revision-in-request-analytics-152); earlier rows have no revision.
+traffic and errors are counted apart from the old one's. This needs the [revision analytics database migration](/operations/database/migrations#bundle-revision-in-request-analytics-152); earlier rows have no revision.
 
 A failed request counts as a target error when one of its outbound calls answered 4xx or 5xx, or
 was sent and got no complete answer (connection refused or reset, timeout). A call the gateway
@@ -132,8 +128,7 @@ by this.
 
 By default each runtime writes its summaries, stored request records and App usage to the database itself. A runtime
 that should not write to the analytics tables can send them to Studio instead: set `WASL_TELEMETRY_DELIVERY=control-plane`
-on the runtime, with `WASL_CONTROL_PLANE_URL` and a [registered runtime](/operations/runtime-registration). Apply
-[migration 148](/operations/database/migrations#telemetry-batch-receipts-148) to Studio's database first.
+on the runtime, with `WASL_CONTROL_PLANE_URL` and a [registered runtime](/operations/runtime-registration). Apply the [telemetry receipts database migration](/operations/database/migrations#telemetry-batch-receipts-148) to Studio's database first.
 
 The runtime keeps what it records in a local folder (`WASL_TELEMETRY_DIR`, default `data/telemetry/<runtime type>`) and
 sends it to Studio every second. Studio stores each delivery once, even when the runtime resends it after a lost
@@ -147,7 +142,7 @@ answer, so counts stay exact. Figures appear a second or two later than with dir
 | Runtime not registered yet | Records wait until it has its credential. |
 
 Give each runtime process its own folder. AI Gateway route and provider metrics and MCP tool usage travel the same
-way. Audit evidence uses a separate folder that never drops records; see
+way. Audit records use a separate folder that never drops records; see
 [evidence sent through Studio](/security/audit-incident#evidence-sent-through-studio).
 
 ## Integrations
@@ -161,8 +156,7 @@ Search by bundle, Flow or fleet, and select a row to open that Flow's failed run
 ([below](#find-a-deployed-run)). The page reads per-minute run counts, not stored runs, so it
 covers every run whatever the Flow records, for as long as request analytics are kept (90 days by default). Durations
 are estimated from a latency histogram, as API metrics' are. Studio test runs and Flows called from another Flow are not
-counted. Every role can read it. It needs migration 163; see
-[migrations](/operations/database/migrations#flow-run-counts-163).
+counted. Every role can read it. It needs the [Flow run counts database migration](/operations/database/migrations#flow-run-counts-163).
 
 ### Find a deployed run
 
@@ -219,7 +213,7 @@ Worker run's detail opens that job.
    MCP tool calls, Governance activity, Identity health, or Request traces. Use the time and fleet filters offered by that view.
 2. Use **Analytics** for Developer analytics and Custom reports. From an operational dashboard, pivot to a correlation ID from a request or Worker job.
 3. Compare the trace timeline with policy decisions, deployment revision, and structured logs.
-4. Export only redacted evidence needed for the incident or capacity review.
+4. Export only the redacted data needed for the incident or capacity review.
 
 The control-plane read surfaces include `/api/analytics/dashboard` and
 `/api/analytics/advanced?period=1h`; operators can configure tracing through
@@ -243,12 +237,11 @@ operator path.
 Generate one known request with a disposable App credential and record its correlation ID. If the
 dashboard is empty, confirm the time zone/window, tenant, fleet, deployed revision, and tracing
 configuration. If logs and traces disagree, use the event timestamp and runtime identity to
-separate a stale replica from a missing upstream event; do not infer success from a `202` alone.
+separate a stale replica from a missing upstream event; a `202` alone does not mean success.
 
 ## Adapter traces and plugin metrics
 
-Each Flow adapter call contributes one execution step with its call result, duration and available
-request/response evidence. Plugin counters, gauges and timing emissions use `PLUGIN_METRIC`; they
+Each Flow adapter call contributes one execution step with its call result, duration and available request/response details. Plugin counters, gauges and timing emissions use `PLUGIN_METRIC`; they
 are operational telemetry rather than extra adapter execution steps. Plugin analytics accepts
 legacy `ADAPTER_INVOKED` metric records marked `source: plugin.metrics` as well as the new event
 kind. Call/error counts and mean timing are tenant-scoped; timing-only records do not add calls.
@@ -262,8 +255,8 @@ before adding an SLO or cost report.
 
 The authenticated tenant-scoped `/api/analytics/consumer` and `/api/analytics/consumer/export` endpoints accept App, Product, Plan and day-window filters. Product/Plan filtering and top lists use IDs recorded for that request, rather than the App's newest subscription. Plan changes, revocation and subscription removal preserve earlier grouping. Top lists contain at most ten entries; they are not a complete export of raw usage. Portal **Apps → Usage** shows up to 100 Product/Plan combinations for the owned App.
 
-Apply [migration 115](/operations/database/migrations#consumer-usage-attribution-upgrade) before the new binaries. The columns are nullable; older traffic, older writers and requests without a matched selection remain unattributed. No backfill guesses historical entitlements. Labels come from the current tenant-owned catalog, with captured IDs as fallback.
+Apply the [usage attribution database migration](/operations/database/migrations#consumer-usage-attribution-upgrade) before the new binaries. The columns are nullable; older traffic, older writers and requests without a matched selection remain unattributed. No backfill guesses historical entitlements. Labels come from the current tenant-owned catalog, with captured IDs as fallback.
 
-These are best-effort gateway outcome records. Errors and matched plan-rate/quota denials appear in request counts even when Flow does not run. Independent client retries are separate inbound requests; internal retries contribute one final record. Crashes or DB write failures can leave a gap. Do not equate counts with quota reservations, downstream completion, delivery acknowledgments, price snapshots or billable usage. AI/Event/MCP attribution and billing reconciliation require their own evidence. If migration storage is unavailable, the new reporting request fails; it does not assign traffic using current subscriptions.
+These are best-effort gateway outcome records. Errors and matched plan-rate/quota denials appear in request counts even when Flow does not run. Independent client retries are separate inbound requests; internal retries contribute one final record. Crashes or DB write failures can leave a gap. Do not equate counts with quota reservations, downstream completion, delivery acknowledgments, price snapshots or billable usage. AI/Event/MCP attribution and billing reconciliation are checked separately. If migration storage is unavailable, the new reporting request fails; it does not assign traffic using current subscriptions.
 
 Raw request query strings are redacted in logging context and observability events, including custom credential parameter names. Query values are unavailable for troubleshooting through these fields; use correlation IDs and non-secret structured context.

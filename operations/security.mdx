@@ -1,6 +1,6 @@
 ---
 title: "Security baseline"
-description: "Secure-by-default controls across identity, boundaries, transport, policies, and evidence"
+description: "Secure-by-default controls across identity, tenancy, transport, policies, and audit"
 icon: "lock"
 ---
 
@@ -10,15 +10,15 @@ development test explicitly opts out, and document each exception with its scope
 ## Identity and tenant isolation
 
 - Use database-backed sessions and tenant-scoped RBAC.
-- Resolve tenant context from a verified credential or trusted routing boundary, not a client header
+- Resolve tenant context from a verified credential or trusted routing layer, not a client header
   that can be spoofed.
 - Give developers the authoring, testing, deployment, and read access their role permits; reserve user and tenant management for
   tenant admins and super admins.
-- Restrict bundle releases and AI route actions through [Users → Release access](/security/tenant-rbac/release-access#bundle-release-access-bounded-preview) where required; AI editing/evaluation review are explicit actions, while bundle source authoring and other resource privileges remain separate.
+- Restrict bundle releases and AI route actions through [Users → Release access](/security/tenant-rbac/release-access#bundle-release-access-preview) where required; AI editing/evaluation review are explicit actions, while bundle source authoring and other resource privileges remain separate.
 - Treat App credentials, runtime enrollment tokens, OAuth client secrets, and provider references as
   secrets. Store values in a vault or secret reference, never in a bundle or docs page.
 
-## Control-plane and data-plane boundaries
+## Control-plane and data-plane separation
 
 Bind control APIs to loopback or a private network and require `CONTROL_AUTH_TOKEN` when they are
 reachable off-host. The public data plane should sit behind an ingress, load balancer, or mesh. Keep
@@ -30,7 +30,7 @@ Set `WASL_STUDIO_PUBLIC_ORIGIN` to the canonical HTTPS origin behind TLS termina
 additional allowed origins narrow. Forged forwarded host/protocol headers do not grant trust.
 An ordinary session may read only its active tenant's detail; platform super administrators retain
 cross-tenant access. The [Studio OIDC Preview](/security/studio-sso) supports signed session-required
-back-channel logout; protect delivery and qualify the exact provider/MFA policy. Provider disable
+back-channel logout; protect delivery and test the exact provider/MFA policy. Provider disable
 alone does not notify Wasl, and local sign-out does not initiate provider logout. See [Studio sessions](/security/studio-sessions).
 
 ## Transport and egress
@@ -40,20 +40,17 @@ native mTLS can require a verified client certificate, which is surfaced to the 
 `auth.mtls`. AI and MCP provider/upstream egress is HTTPS-only and blocks private or loopback
 addresses unless the operator opts in with an allowlist.
 
-Outbound target certificate references fail closed and are reread on every resolution. Configure
+Outbound target certificate references refuse the call when they cannot be read, and are reread on every resolution. Configure
 HTTPS, valid trust/client material and hostname verification. Studio never exports a certificate
 private key, including to administrators. Protect owner-only PEM files and verify each runtime's
 source after rotation; see [certificate lifecycle limits](/security/mtls-certificates).
 
 Guarded shipped API/Worker target clients, Studio target probes, and OAuth/JWKS/introspection
 clients connect directly. Ambient JVM proxies are ignored and redirects require a new reviewed
-endpoint decision. Confirm direct network reachability before upgrade. DNS address pinning and
-broader connector/callback transport qualification remain open; see [egress scope](/security/egress).
+endpoint decision. Confirm direct network reachability before upgrade. Broader connector/callback transport testing is still open; see [egress scope](/security/egress).
 
 Built-in external secret-provider calls also use direct connections and terminal redirects.
-Their successful JSON is bounded and provider error bodies are not echoed. This is a credential
-transport boundary, not a substitute for provider ACLs, DNS/network controls, or production
-Vault/cloud lifecycle qualification. See [provider support limits](/security/secrets).
+Their successful JSON is size-limited and provider error bodies are not echoed. It protects how credentials travel; it does not replace provider ACLs or DNS/network controls, and production Vault/cloud lifecycle is untested. See [provider support limits](/security/secrets).
 
 ## Policies and secrets
 
@@ -68,7 +65,7 @@ production, require a verified bearer for MCP, require credentials, and keep the
 separate from the AI allowlist. Review external MCP catalogs after drift and freeze or revoke the
 identity that actually appears in the credential, not a friendly label.
 
-## Audit and evidence
+## Audit
 
 Privileged control-plane actions are written to immutable, tenant-scoped audit rows. Correlation IDs
 connect data-plane and Worker activity; AI evaluation and provenance records should contain digests

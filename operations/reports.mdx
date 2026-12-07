@@ -1,22 +1,22 @@
 ---
 title: "Dashboards, consumer analysis, and custom reports"
-description: "Select the right analytics view, run bounded reports, and interpret usage and cost honestly."
+description: "Select the right analytics view, run reports over a limited period, and interpret usage and cost honestly."
 icon: "chart-pie"
 ---
 
-Use the current tenant's data and a bounded time range. **Analytics** groups consumer reporting, runtime metrics, cost views, and request evidence. Find identity health and governance activity under **Security**. A saved
+Use the current tenant's data and a limited time range. **Analytics** groups consumer reporting, runtime metrics, cost views, and request records. Find identity health and governance activity under **Security**. A saved
 report definition is not a frozen export of its results.
 
 ## Choose a view
 
-| Studio view | Useful task | Interpretation boundary |
+| Studio view | Useful task | What it does not tell you |
 | --- | --- | --- |
 | Analytics → API metrics | Select a bundle and period; compare volume, status, response latency, target calls, and cache behavior. | Aggregated metrics do not prove a specific backend write completed. |
 | Analytics → Developer analytics | Filter by fleet, bundle, developer, App, or Product; inspect usage, quota, and engagement. | Consumer identity and usage depend on the configured credential path. |
 | Analytics → Usage & cost → AI spend | Compare providers/models, tokens, and recorded cost. | Wasl accounting is not the provider invoice. |
 | Analytics → Usage & cost → App usage | Choose 7/30/90 days and group by App or agent, gateway, or resource. | Missing accounting appears as untracked/volume; do not interpret it as zero billed cost. |
-| Analytics → MCP tool calls | Compare tool call outcomes and access decisions. | Discovery success does not prove subsequent invocation succeeds. |
-| Security → Governance activity | Inspect interventions/denials and pivot to a correlation ID. | This is request governance evidence, separate from privileged-change Audit Log. |
+| Analytics → MCP tool calls | Compare tool call outcomes and access decisions. | Discovery success does not mean a later call succeeds. |
+| Security → Governance activity | Inspect interventions/denials and pivot to a correlation ID. | This is a record of governed requests, separate from privileged-change Audit Log. |
 | Security → Identity health | Inspect issuer validation success/failure and latency. | This view is tenant-wide across fleets and depends on actual validation traffic. |
 
 API metrics offers a bundle selector and time-range selector; do not assume every dashboard has a
@@ -26,7 +26,7 @@ and `30d`. Align scope/time before comparing two views.
 ## Run an ad-hoc report
 
 1. Open **Analytics → Custom reports → Ad-hoc query**.
-2. Select a template, period, optional fleet/bundle filter, and bounded row limit.
+2. Select a template, period, optional fleet/bundle filter, and row limit.
 3. Run the query and inspect returned rows and scope before sharing a conclusion.
 4. Generate a known synthetic request if necessary, refresh, and confirm a corresponding result.
 
@@ -72,7 +72,7 @@ Example definition for authenticated management automation:
 The management routes include `GET/POST /api/analytics/reports`,
 `POST /api/analytics/reports/{id}/run`, and `GET /api/analytics/reports/run` for an ad-hoc template.
 Use the authenticated Studio tenant session on its protected network. Do not substitute an App API
-key. Preserve the definition, run time, scope, and redacted result when you need repeatable evidence;
+key. Preserve the definition, run time, scope, and redacted result when you need a repeatable record;
 this workflow does not promise scheduled email or a built-in downloadable export.
 
 ## Validate a conclusion
@@ -83,6 +83,5 @@ latency; aggregate totals need not update immediately or include every external 
 Verify accounting dependencies before using cost as a budget signal. MCP rate-card accounting is not
 available in the current cross-plane cost view; request volume is still useful.
 
-An empty result can mean no traffic, the wrong scope/time, retention, or missing telemetry. It does
-not prove zero usage or healthy service. Investigate one [trace](/operations/traces) and the runtime
+An empty result can mean no traffic, the wrong scope/time, retention, or missing telemetry. It does not mean zero usage or a healthy service. Investigate one [trace](/operations/traces) and the runtime
 logs before escalating or closing an incident. Pair ongoing monitoring with [alerts](/operations/alerts).

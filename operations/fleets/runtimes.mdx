@@ -9,7 +9,7 @@ icon: "server"
 An administrator opens the fleet's **Runtimes** tab and chooses **Revoke enrollment**.
 Confirming revokes every credential held by that runtime and marks its registration revoked,
 including access through other fleets. Registration and history remain visible, and the action
-records `RUNTIME_REVOKE` audit evidence. This is a credential cutoff, not credential rotation.
+records a `RUNTIME_REVOKE` audit event. This is a credential cutoff, not credential rotation.
 
 Stop or isolate the runtime process separately: revocation cuts off control-plane authentication;
 it does not stop its public traffic or erase cached data. **Remove** changes fleet membership only
@@ -42,7 +42,7 @@ establishes runtime connectivity.
 
 For remote/container runtimes, the advertised control-plane URL must be reachable from that runtime.
 `localhost:9090` inside a container points to the container itself. Configure the control-plane
-public URL to an approved reachable address and follow the deployment's authenticated/TLS boundary.
+public URL to an approved reachable address and use the deployment's authenticated TLS path.
 
 Verify the new member appears with the expected runtime ID/type, version, and declared capabilities.
 Registration establishes identity and placement; readiness and workload application are separate checks.
@@ -76,23 +76,22 @@ Start a disposable runtime with an empty bundle/plugin tree, deploy through an a
 session, and verify the fleet hostname, real API request and Worker job. Check required signatures,
 connector configuration and publisher trust on the destination. Gateway Applied requires verified
 activation. Worker Applied requires verified artifact bytes, parse-only script/policy validation
-and loaded Flow definitions. It does not prove job completion or listener/scheduler health; verify
+and loaded Flow definitions. It does not mean jobs complete or listeners and schedulers are healthy; verify
 a real job separately. Older Workers without revision confirmation remain pending. An outage may
 preserve cached serving state.
-Credential revocation is a control-plane access fence: remove the instance from ingress or stop it
+Credential revocation only cuts control-plane access: remove the instance from ingress or stop it
 when serving must end immediately.
 
 Signed pull also qualifies plugin upgrade/downgrade and owned removal on API Gateway/Worker Flow
-calls and control tests. A private scoped ownership receipt protects unrelated installations and
-fences interrupted removal across restart. Pre-existing stores without receipts are preserved;
+calls and control tests. A private scoped ownership receipt protects unrelated installations and safely resumes an interrupted removal after a restart. Pre-existing stores without receipts are preserved;
 provision an empty dedicated remote store or explicitly reseed after draining. Offline, malformed or
 incomplete inventory reads cannot authorize removal. Verify real operations after each native
 60-second poll, and coordinate graceful restart of bootstrapped source listeners. See
 [plugin lifecycle](/plugins/architecture#runtime-lifecycle).
 
-The local qualification uses two Gateway JVMs, a Worker and TLS Nginx with isolated PostgreSQL/Redis
-and pinned JDBC candidate 0.1.2-rc.1. Fixture TLS/transport keys, shared local dependencies and
-single-host execution do not qualify a customer perimeter, Kubernetes or multi-host deployment.
+The local test uses two Gateway JVMs, a Worker and TLS Nginx with isolated PostgreSQL/Redis
+and JDBC release candidate 0.1.2-rc.1. Fixture TLS/transport keys, shared local dependencies and
+single-host execution do not cover a customer perimeter, Kubernetes or multi-host deployment.
 Repeat the failure/recovery matrix on the intended production topology.
 
 
