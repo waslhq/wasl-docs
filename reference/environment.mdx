@@ -32,7 +32,7 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 | `GATEWAY_CLUSTER_MODE` | Declare shared Redis state for multi-replica data-plane operation. |
 | `GATEWAY_NODE_HEADER` | `true` adds `x-served-by: <node id>` to every API Gateway response, for telling replicas apart while testing. Default off: the node id names the host. Traces and logs record the node either way. |
 | `WASL_CP_DB_POOL_SIZE` | Studio control-plane connection pool size; tune with PostgreSQL/PgBouncer capacity. |
-| `WASL_EVENT_DB_POOL_SIZE` | Event governance pool for independent audit transactions, consume quota reservations and Worker fan-out jobs; default `4`, range 1–256. Configured quotas fail closed when reservations are unavailable; audit failures remain best-effort and increment the audit-drop counter. |
+| `WASL_EVENT_DB_POOL_SIZE` | Event governance pool for independent audit transactions, consume quota reservations and Worker fan-out jobs; default `4`, range 1–256. Configured quotas refuse requests when reservations are unavailable; audit failures remain best-effort and increment the audit-drop counter. |
 
 Cluster mode is an honesty switch: every replica must set it and reach Redis or startup fails.
 It does not remove the bundled Helm chart's one-replica/no-HPA limits for Event Gateway and MCP.
@@ -44,7 +44,7 @@ Event upgrades use `Recreate` with downtime; see [Kubernetes placement limits](/
 | --- | --- |
 | `WORKER_CONNECTOR_POLL_ENABLED` | Run connector polling triggers; default `true`. |
 | `WASL_WORKER_PUBLIC_URL` | The `https` address services deliver connector webhook events to (`http` only with `WASL_DEV_INSECURE`). Unset, the Worker creates no webhook subscriptions. |
-| `WORKER_CONNECTOR_WEBHOOK_DEDUP_DAYS` | How long admitted webhook event IDs are kept to suppress a service's retries; default 7. |
+| `WORKER_CONNECTOR_WEBHOOK_DEDUP_DAYS` | How long accepted webhook event IDs are kept to suppress a service's retries; default 7. |
 | `WORKER_CONNECTOR_WEBHOOK_RECONCILE_MS` | How often subscriptions are created, renewed and removed; default 15000 (at least 1000). |
 
 See [Declare a webhook trigger](/plugins/declarative#declare-a-webhook-trigger).
@@ -92,12 +92,11 @@ control the label, expiry, local recovery policy and exact ACR requirement.
 `WASL_STUDIO_OIDC_DEV_LOOPBACK` is restricted to non-production HTTP loopback fixtures.
 Use [Studio organization sign-in](/security/studio-sso) for the full profile and explicit identity
 links and the required session-scoped back-channel profile. Required ACR is requested as an essential
-ID-token claim and checked against the signed value. Apply migrations 109 and 110 before Studio
-upgrade even when SSO is disabled. The first 110 upgrade invalidates legacy untracked SSO credentials.
+ID-token claim and checked against the signed value. Apply the [Studio OIDC database migrations](/operations/database/migrations#studio-oidc-schema-upgrade) before upgrading Studio, even when SSO is disabled. The first 110 upgrade invalidates legacy untracked SSO credentials.
 
 | Variable | Default and purpose |
 | --- | --- |
-| `WASL_STUDIO_OIDC_GROUPS_CLAIM` | Unset. Name of the top-level ID-token claim that holds an array of group names, for example `groups`. Setting it turns on [group mapping](/security/studio-sso#map-provider-groups-to-roles-optional-preview) and requires migration 137. |
+| `WASL_STUDIO_OIDC_GROUPS_CLAIM` | Unset. Name of the top-level ID-token claim that holds an array of group names, for example `groups`. Setting it turns on [group mapping](/security/studio-sso#map-provider-groups-to-roles-optional-preview) and requires the [group access database migration](/operations/database/migrations#studio-organization-group-access-137). |
 | `WASL_STUDIO_OIDC_AUTO_PROVISION` | `false`. `true` creates an ordinary account at first sign-in for someone in a mapped group. Requires the groups claim. |
 
 ## Developer Portal organization sign-in Preview
@@ -107,7 +106,7 @@ Set on the Portal. Unset issuer leaves password sign-in unchanged. See
 
 | Variable | Default and purpose |
 | --- | --- |
-| `WASL_PORTAL_OIDC_ISSUER` | Unset. Exact trusted OIDC issuer; setting it turns the feature on and requires migration 138. |
+| `WASL_PORTAL_OIDC_ISSUER` | Unset. Exact trusted OIDC issuer; setting it turns the feature on and requires the [Portal sign-in database migration](/operations/database/migrations#developer-portal-organization-sign-in-138). |
 | `WASL_PORTAL_OIDC_CLIENT_ID`, `WASL_PORTAL_OIDC_CLIENT_SECRET` | Unset. Confidential client registered with redirect URI `<public origin>/portal/api/auth/oidc/callback`. |
 | `WASL_PORTAL_OIDC_PUBLIC_ORIGIN` | `PORTAL_BASE_URL`. External HTTPS origin developers use, with no path. |
 | `WASL_PORTAL_OIDC_DISPLAY_NAME` | `Organization SSO`. Label on the sign-in button. |
@@ -140,15 +139,13 @@ Set on the Portal. Unset issuer leaves password sign-in unchanged. See
 | `STUDIO_AUDIT_REPLAY_INTERVAL_SECONDS` | `10`; delay between replay passes. |
 | `STUDIO_AUDIT_REPLAY_BATCH_SIZE` | `100`; maximum candidates per pass. |
 
-Restart Studio after changing these settings. Replay requires migration 107 and chain-v1; storage
-limits never evict unresolved evidence. Read [audit delivery and recovery](/security/audit-incident).
+Restart Studio after changing these settings. Replay requires the [audit receipt database migration](/operations/database/migrations#control-plane-audit-receipt-upgrade) and chain-v1; storage limits never evict audit records that are not yet stored. Read [audit delivery and recovery](/security/audit-incident).
 
 MCP Gateway uses the same bounds under the `MCP_AUDIT_` prefix: `MCP_AUDIT_SPOOL_DIR`,
 `MCP_AUDIT_SPOOL_MAX_BYTES`, `MCP_AUDIT_SPOOL_MAX_EVENT_BYTES`, `MCP_AUDIT_SPOOL_MAX_FILES`,
 `MCP_AUDIT_REPLAY_INTERVAL_SECONDS` and `MCP_AUDIT_REPLAY_BATCH_SIZE`. Its default directory is
 `$WASL_DATA_ROOT/mcp-audit-spool` (or `data/mcp-audit-spool`). Keep the directory private and unique
-to the process. `WASL_MCP_AUDIT_DB_POOL_SIZE` defaults to `2`. Existing migration 107 and chain-v1
-are required for database replay; this adds no new schema migration.
+to the process. `WASL_MCP_AUDIT_DB_POOL_SIZE` defaults to `2`. The [audit receipt database migration](/operations/database/migrations#control-plane-audit-receipt-upgrade) and chain-v1 are required for database replay; nothing new is needed.
 
 MCP Gateway also has these settings for its database use while serving tool calls:
 
@@ -164,7 +161,7 @@ MCP Gateway also has these settings for its database use while serving tool call
 | Variable | Purpose |
 | --- | --- |
 | `WASL_AI_REQUEST_TIMEOUT_MS` | Shared AI execution/delivery budget in milliseconds; default `120000`. Includes retries, fallback and active streams; begins after inbound body parsing. |
-| `WASL_AI_MAX_CONCURRENT_REQUESTS` | Node-local global AI compatibility admission ceiling; default `256`. |
+| `WASL_AI_MAX_CONCURRENT_REQUESTS` | Most AI compatibility requests one node runs at once; default `256`. |
 | `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_TENANT` | Authorized route executions per tenant on this node, across credentials/routes/fleets; default `32`. |
 | `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_PROVIDER` | Active primary chat/embedding calls and streams per vendor type across tenants on this node; default `64`. |
 | `WASL_AI_STREAM_IDLE_TIMEOUT_MS` | Upstream streaming read-idle timeout; default `60000`. Does not renew the shared request deadline. |
@@ -177,18 +174,18 @@ MCP Gateway also has these settings for its database use while serving tool call
 | `WASL_AI_ASYNC_JOBS_ENABLED` | Enable database-backed background AI Preview; defaults to `false`. Protect result lookup as documented in the job API. |
 | `WASL_AI_ASYNC_DISPATCH` | Background dispatcher: in-process by default, or `worker` when that runtime is configured. |
 | `WASL_AI_RESPONSES_MCP_ENABLED` | Opt into buffered Responses MCP tools, with separate approved egress and identity requirements. |
-| `WASL_AI_CANARY_MODEL` / `WASL_AI_CANARY_SAMPLE_RATE` | Candidate model and fraction for buffered, tool-free canary traffic; disabled by default. |
+| `WASL_AI_CANARY_MODEL` / `WASL_AI_CANARY_SAMPLE_RATE` | Canary model and fraction for buffered, tool-free canary traffic; disabled by default. |
 | `WASL_AI_AUTO_PROMOTE_ENABLED` / `WASL_AI_AUTO_PROMOTE_TENANT` | Opt into feedback-driven canary promotion for one tenant; protect feedback and coordinate replicas. |
 | `WASL_AI_AUTO_PROMOTE_*` | Promotion interval, window, minimum samples, step, and maximum fraction. |
 | `MCP_ALLOWED_ORIGINS` | Exact HTTP(S) browser origins, comma-separated, without paths or wildcards. Empty denies every presented Origin with 403 on served and egress MCP. Clients without Origin remain allowed. |
-| `MCP_APPROVAL_HOLD_MS` | Bounded wait for per-call human approval; default 30,000 ms. |
+| `MCP_APPROVAL_HOLD_MS` | How long to wait for per-call human approval; default 30,000 ms. |
 | `MCP_APPROVAL_STUDIO_URL` | Operator-facing Studio URL used in approval links. |
 | `FLOW_EXECUTION_TIMEOUT_MS` | Invocation wall-clock ceiling for Flow JS, modules, and Canvas plans; default 30000. API Gateway returns `504` with `detailsCode: FLOW_TIMEOUT`; a Worker job records a retryable failure. Completed writes are not undone. |
 | `WASL_FLOW_ADMISSION_WAIT_MS` | `100`. How long a request waits for Flow capacity (0–5000 ms) when the process or its tenant already runs the maximum number of Flows, before it is answered `503` with `FLOW_CAPACITY_EXCEEDED`. Short bursts are absorbed; the maximum itself is never exceeded. `0` answers at once. |
 | `WASL_FLOW_MAX_ACTIVE_PER_FLOW` | Most Flow slots one Flow (bundle and Flow) may hold within its tenant's budget (`WASL_FLOW_MAX_ACTIVE_PER_TENANT`, default 8; process budget `WASL_FLOW_MAX_ACTIVE_EXECUTIONS`, default 32). Unset leaves a quarter of the tenant's slots, at least one, for the tenant's other Flows (6 of 8), so one Flow waiting on a slow backend cannot block the tenant's other APIs. Several slow Flows together can still fill the tenant's budget. Beyond its share a request waits as above, then gets `503` `FLOW_CAPACITY_EXCEEDED`. |
-| `WASL_FLOW_MAX_RUNNING_SCRIPTS` | How many Flow scripts run JavaScript at the same moment in one process (1–1024). Unset: half the processor count, at least 1 (raise it on nodes that run only CPU-heavy Flows). A Flow gives its turn up while it waits on `http.*`, a connector call or a retry back-off, so waiting Flows are not limited by it; CPU-heavy scripts beyond it wait their turn, which leaves CPU for the direct proxy and the runtime. A wait for a turn still ends at `FLOW_EXECUTION_TIMEOUT_MS`. Canvas parallel branches are bounded by their own limit instead. |
+| `WASL_FLOW_MAX_RUNNING_SCRIPTS` | How many Flow scripts run JavaScript at the same moment in one process (1–1024). Unset: half the processor count, at least 1 (raise it on nodes that run only CPU-heavy Flows). A Flow gives its turn up while it waits on `http.*`, a connector call or a retry back-off, so waiting Flows are not limited by it; CPU-heavy scripts beyond it wait their turn, which leaves CPU for the direct proxy and the runtime. A wait for a turn still ends at `FLOW_EXECUTION_TIMEOUT_MS`. Canvas parallel branches have their own limit instead. |
 | `LISTENER_ADMISSION_WAIT_MS` | Worker inline (`async: false`) listeners: how long a record waits for Flow capacity before it is left unacknowledged for redelivery; default 30000. Keep it well below the Kafka consumer's `max.poll.interval.ms`. |
-| `WASL_CANVAS_MAX_PARALLEL_CONTEXTS` | Process-wide Canvas parallel admission ceiling (default 32, supported range 1–256). |
+| `WASL_CANVAS_MAX_PARALLEL_CONTEXTS` | Most Canvas parallel contexts one process runs at once (default 32, supported range 1–256). |
 | `AI_TRANSPARENCY_HEADER` | Add configured AI transparency headers to `/v1/*` responses. |
 | `HTTPS_PORT` | Optional native runtime TLS listener when TLS does not terminate at the edge. |
 | `TLS_KEYSTORE_*` / `TLS_TRUSTSTORE_*` | Protected server/client certificate material references. |
@@ -210,10 +207,9 @@ MCP Gateway also has these settings for its database use while serving tool call
 | `AI_GATEWAY_ACCOUNTING_FLUSH_MS` | `250`. How often waiting records are written (10–60000). |
 | `AI_GATEWAY_ACCOUNTING_QUEUE_SIZE` | `50000`. Records that may wait in memory (500–1000000); beyond it a request writes its own records before responding. |
 
-## Portal credential admission and usage
+## Portal credential checks and usage
 
-These apply to every gateway that validates Portal credentials and need
-[migration 141](/operations/database/migrations#credential-check-cost-141).
+These apply to every gateway that validates Portal credentials and need the [credential check database migration](/operations/database/migrations#credential-check-cost-141).
 
 | Variable | Default and purpose |
 | --- | --- |
@@ -223,7 +219,7 @@ These apply to every gateway that validates Portal credentials and need
 
 ## Request analytics
 
-These apply to every runtime and require migration 140. See
+These apply to every runtime and require the [request analytics database migration](/operations/database/migrations#request-analytics-summaries-140). See
 [how request metrics are recorded](/operations/analytics#how-request-metrics-are-recorded).
 
 | Variable | Default and purpose |
@@ -237,7 +233,7 @@ These apply to every runtime and require migration 140. See
 
 ## Flow run log
 
-The [run log](/operations/analytics#find-a-deployed-run) needs database migration 157.
+The [run log](/operations/analytics#find-a-deployed-run) needs the [run log database migration](/operations/database/migrations#flow-run-log-157).
 
 | Variable | Default and behavior |
 |---|---|
@@ -259,7 +255,7 @@ Raw HTTP retries use `LOG_EXPORT_RETRY_MAX` (default 3 additional retries), and 
 ## Next steps
 
 Apply variables through the [production safety](/operations/production) and [egress](/security/egress)
-guides, then use [Ports](/reference/ports) to verify the resulting network boundary.
+guides, then use [Ports](/reference/ports) to verify the resulting network exposure.
 
 ### Studio deployed AI consumer testing
 
@@ -276,7 +272,7 @@ Capacity denial is immediate `429` with `Retry-After: 1`; deadline expiry is
 `504 request_deadline_exceeded` before commitment and aborts delivery after commitment. Limits
 are node-local and independent of shared token/cost/request quotas. Keep finite edge upload/idle
 and dependency timeouts; cancellation is cooperative. See [AI request limits](/gateways/ai/operations#deadlines-and-concurrent-requests)
-for exact scopes, cleanup and Preview boundaries.
+for exact scopes, cleanup and Preview limits.
 
 ### Studio deployed Worker testing
 
