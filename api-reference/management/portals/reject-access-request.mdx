@@ -1,0 +1,64 @@
+---
+title: "Reject a developer access request"
+description: "POST /mgmt/v1/tenants/{tenant}/portals/{portal}/accessRequests/{request}:reject"
+icon: "list"
+---
+
+## HTTP request
+
+```http
+POST https://{studioHost}/mgmt/v1/tenants/{tenant}/portals/{portal}/accessRequests/{request}:reject
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="portal" type="string" required>
+   
+</ParamField>
+
+<ParamField path="request" type="string" required>
+   
+</ParamField>
+
+## Request body
+
+A JSON object.
+
+<ParamField body="reason" type="string">
+  At most 500 characters.
+</ParamField>
+
+## Response
+
+**200**: OK
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role, as in Studio's **Distribution** screens. An automation principal needs a `publishing` rule.
+
+## Example
+
+```bash
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/portals/{portal}/accessRequests/{request}:reject" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -d '{"reason":"<reason>"}'
+```

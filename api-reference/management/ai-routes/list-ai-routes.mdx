@@ -1,0 +1,114 @@
+---
+title: "List AI routes"
+description: "GET /mgmt/v1/tenants/{tenant}/aiRoutes"
+icon: "file-search"
+---
+
+Every AI route in the tenant with its current source revision and fleet deployments.
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/tenants/{tenant}/aiRoutes
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+## Query parameters
+
+<ParamField query="pageSize" type="integer">
+  Default: `50`. Minimum 1, maximum 200.
+</ParamField>
+
+<ParamField query="pageToken" type="string">
+  The `nextPageToken` from the previous page.
+</ParamField>
+
+## Response
+
+**200**: A page of AI routes.
+
+<ResponseField name="aiRoutes" type="array of AiRoute" required />
+
+<ResponseField name="aiRoutes[].id" type="string" required />
+
+<ResponseField name="aiRoutes[].name" type="string" />
+
+<ResponseField name="aiRoutes[].routeType" type="string">
+  For example chat or embeddings.
+</ResponseField>
+
+<ResponseField name="aiRoutes[].version" type="integer" required>
+  The latest source revision.
+</ResponseField>
+
+<ResponseField name="aiRoutes[].providers" type="array of map" />
+
+<ResponseField name="aiRoutes[].defaultProvider" type="string" />
+
+<ResponseField name="aiRoutes[].fallbackProviders" type="array of string" />
+
+<ResponseField name="aiRoutes[].plugins" type="array of AiRoutePlugin" />
+
+<ResponseField name="aiRoutes[].plugins[].id" type="string" required>
+  `auth`, `guardrail`, `limits`, `retry`, `circuit-breaker`, `quota`, `cost`, `pii`, `rag`,
+`semantic-cache`, `prompt-management` or `llm-load-balancing`.
+</ResponseField>
+
+<ResponseField name="aiRoutes[].plugins[].name" type="string">
+  Display name; Studio fills it in.
+</ResponseField>
+
+<ResponseField name="aiRoutes[].plugins[].enabled" type="boolean">
+  Default: `true`.
+</ResponseField>
+
+<ResponseField name="aiRoutes[].pluginConfigs" type="map">
+  Settings per plugin ID.
+</ResponseField>
+
+<ResponseField name="aiRoutes[].deployments" type="array of AiRouteDeployment" />
+
+<ResponseField name="aiRoutes[].deployments[].fleet" type="string" required />
+
+<ResponseField name="aiRoutes[].deployments[].revision" type="integer" />
+
+<ResponseField name="aiRoutes[].deployments[].deployedAt" type="string (date-time)" />
+
+<ResponseField name="aiRoutes[].deployments[].deployedBy" type="string" />
+
+<ResponseField name="aiRoutes[].deployments[].promotedFrom" type="string" />
+
+<ResponseField name="aiRoutes[].deployments[].rolledBackFrom" type="integer" />
+
+<ResponseField name="nextPageToken" type="string">
+  Present when more results exist.
+</ResponseField>
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role and AI route release access, as in Studio. An automation principal needs `ai-route` rules for the route and action.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/aiRoutes" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

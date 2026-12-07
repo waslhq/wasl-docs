@@ -1,0 +1,59 @@
+---
+title: "Identify the caller"
+description: "GET /mgmt/v1/whoami"
+icon: "file-search"
+---
+
+Returns the principal behind the token, its tenant and when the token expires.
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/whoami
+```
+
+## Response
+
+**200**: The caller.
+
+<ResponseField name="tenant" type="string" required>
+  Tenant slug to use in paths.
+</ResponseField>
+
+<ResponseField name="tenantId" type="string" required>
+  Stable internal tenant ID
+</ResponseField>
+
+<ResponseField name="principalId" type="string" required />
+
+<ResponseField name="principalName" type="string" required />
+
+<ResponseField name="kind" type="string" required>
+  `user` for a personal access token, which acts with its owner's current tenant role. One of: `automation`, `user`.
+</ResponseField>
+
+<ResponseField name="role" type="string">
+  The owner's current tenant role (personal tokens only). One of: `admin`, `developer`, `viewer`.
+</ResponseField>
+
+<ResponseField name="tokenExpiresAt" type="string (date-time)" />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Any role in the tenant. An automation principal sees only the bundles and fleets its rules name.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/whoami" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

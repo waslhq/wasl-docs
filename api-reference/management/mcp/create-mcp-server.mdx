@@ -1,0 +1,134 @@
+---
+title: "Create an MCP server"
+description: "POST /mgmt/v1/tenants/{tenant}/mcpServers"
+icon: "square-pen"
+---
+
+Creates the server and serves it at once at `POST /mcp/{slug}` on its MCP fleet: there is no
+separate release step. Its tools are the selected `apis` as deployed to `apiFleet`. Needs write
+permission.
+
+## HTTP request
+
+```http
+POST https://{studioHost}/mgmt/v1/tenants/{tenant}/mcpServers
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+## Headers
+
+<ParamField header="Idempotency-Key" type="string (uuid)">
+  A UUID. Retrying with the same key and body returns the original outcome for 24 hours.
+</ParamField>
+
+## Request body
+
+A JSON object.
+
+<ParamField body="slug" type="string" />
+
+<ParamField body="name" type="string" />
+
+<ParamField body="description" type="string" />
+
+<ParamField body="apiFleet" type="string" />
+
+<ParamField body="mcpFleet" type="string" />
+
+<ParamField body="apis" type="array of object" />
+
+<ParamField body="apis[].bundle" type="string" required />
+
+<ParamField body="apis[].ref" type="string" required />
+
+<ParamField body="governance" type="map" />
+
+<ParamField body="prompts" type="array of map" />
+
+<ParamField body="resources" type="array of map" />
+
+<ParamField body="resourceTemplates" type="array of map" />
+
+## Response
+
+**201**: The created server. Its `ETag` is its configuration revision.
+
+| Header | Meaning |
+| --- | --- |
+| `ETag` | The server's configuration revision. Send it in `If-Match` to replace the server. A server saved before revisions existed answers `"0"`. |
+| `Location` | URL of the created or affected resource. |
+
+<ResponseField name="slug" type="string" required>
+  The server's ID, also its endpoint path: `POST /mcp/{slug}`.
+</ResponseField>
+
+<ResponseField name="name" type="string" />
+
+<ResponseField name="description" type="string" />
+
+<ResponseField name="apiFleet" type="string">
+  The API Gateway fleet whose deployed APIs become tools.
+</ResponseField>
+
+<ResponseField name="mcpFleet" type="string">
+  The MCP Gateway fleet that serves the server.
+</ResponseField>
+
+<ResponseField name="apis" type="array of object" />
+
+<ResponseField name="apis[].bundle" type="string" />
+
+<ResponseField name="apis[].ref" type="string">
+  The API operation, for example `POST /summarize`.
+</ResponseField>
+
+<ResponseField name="tools" type="array of map">
+  Projected from `apis` as deployed to `apiFleet`. Read-only.
+</ResponseField>
+
+<ResponseField name="catalogState" type="string">
+  Read-only.
+</ResponseField>
+
+<ResponseField name="governance" type="map">
+  Rate limit and guard stages.
+</ResponseField>
+
+<ResponseField name="prompts" type="array of map" />
+
+<ResponseField name="resources" type="array of map" />
+
+<ResponseField name="resourceTemplates" type="array of map" />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role, as in Studio. An automation principal needs an `mcp` rule.
+
+## Example
+
+```bash
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/mcpServers" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H 'Content-Type: application/json' \
+  -d '{"slug":"support-tools","apiFleet":"prod","mcpFleet":"mcp-prod","apis":[{"bundle":"support","ref":"GET /tickets"}]}'
+```

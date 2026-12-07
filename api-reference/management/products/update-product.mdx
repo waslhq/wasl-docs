@@ -1,0 +1,94 @@
+---
+title: "Update a product"
+description: "PUT /mgmt/v1/tenants/{tenant}/products/{product}"
+icon: "file-text"
+---
+
+Fields you omit keep their current values.
+
+## HTTP request
+
+```http
+PUT https://{studioHost}/mgmt/v1/tenants/{tenant}/products/{product}
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="product" type="string" required>
+  Product ID or slug.
+</ParamField>
+
+## Request body
+
+A JSON object.
+
+<ParamField body="name" type="string" />
+
+<ParamField body="slug" type="string" />
+
+<ParamField body="description" type="string" />
+
+<ParamField body="visibility" type="string" />
+
+<ParamField body="status" type="string" />
+
+<ParamField body="productType" type="string" />
+
+<ParamField body="metadata" type="map" />
+
+## Response
+
+**200**: OK
+
+<ResponseField name="productId" type="string" required />
+
+<ResponseField name="name" type="string" required />
+
+<ResponseField name="slug" type="string" required />
+
+<ResponseField name="description" type="string" />
+
+<ResponseField name="visibility" type="string" />
+
+<ResponseField name="status" type="string" required />
+
+<ResponseField name="productType" type="string">
+  rest, ai, mcp, event or worker.
+</ResponseField>
+
+<ResponseField name="metadata" type="map" />
+
+<ResponseField name="createdAt" type="string (date-time)" />
+
+<ResponseField name="updatedAt" type="string (date-time)" />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role, as in Studio's **Distribution** screens. An automation principal needs a `publishing` rule.
+
+## Example
+
+```bash
+curl -s -X PUT "$WASL/mgmt/v1/tenants/acme/products/orders" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"<name>","slug":"<slug>"}'
+```

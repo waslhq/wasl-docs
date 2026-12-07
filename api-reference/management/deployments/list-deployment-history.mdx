@@ -1,0 +1,114 @@
+---
+title: "List deployment history"
+description: "GET /mgmt/v1/tenants/{tenant}/fleets/{fleet}/bundles/{bundle}/deployment/history"
+icon: "play"
+---
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/tenants/{tenant}/fleets/{fleet}/bundles/{bundle}/deployment/history
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="fleet" type="string" required>
+  Fleet slug, for example `prod-eu`.
+</ParamField>
+
+<ParamField path="bundle" type="string" required>
+  Bundle name.
+</ParamField>
+
+## Query parameters
+
+<ParamField query="pageSize" type="integer">
+  Default: `50`. Minimum 1, maximum 200.
+</ParamField>
+
+<ParamField query="pageToken" type="string">
+  The `nextPageToken` from the previous page.
+</ParamField>
+
+## Response
+
+**200**: Past and current deployments, newest first.
+
+<ResponseField name="deployments" type="array of Deployment" required />
+
+<ResponseField name="deployments[].deploymentId" type="integer" />
+
+<ResponseField name="deployments[].bundle" type="string" required />
+
+<ResponseField name="deployments[].fleet" type="string" required>
+  Fleet slug.
+</ResponseField>
+
+<ResponseField name="deployments[].revision" type="integer" required />
+
+<ResponseField name="deployments[].previousRevision" type="integer">
+  The revision this one replaced in the fleet, if any.
+</ResponseField>
+
+<ResponseField name="deployments[].status" type="string" required>
+  Stored `inactive` is reported as `superseded`, and `rolled_back` as `rolled-back`. One of: `active`, `superseded`, `undeployed`, `rolled-back`.
+</ResponseField>
+
+<ResponseField name="deployments[].rollout" type="object" />
+
+<ResponseField name="deployments[].rollout.state" type="string">
+  `not-applicable` for Worker fleets, which apply deployments through the Worker runtime. One of: `accepted`, `applying`, `applied`, `partial`, `failed`, `revoked`, `not-applicable`.
+</ResponseField>
+
+<ResponseField name="deployments[].rollout.artifactDigest" type="string" />
+
+<ResponseField name="deployments[].runtimes" type="array of object">
+  Per-runtime observed status.
+</ResponseField>
+
+<ResponseField name="deployments[].runtimes[].runtimeId" type="string" required />
+
+<ResponseField name="deployments[].runtimes[].observedStatus" type="string" required />
+
+<ResponseField name="deployments[].runtimes[].observedAt" type="string (date-time)" />
+
+<ResponseField name="deployments[].deployedBy" type="string" />
+
+<ResponseField name="deployments[].deployedAt" type="string (date-time)" />
+
+<ResponseField name="deployments[].notes" type="string" />
+
+<ResponseField name="deployments[].approvalId" type="string (uuid)">
+  The release approval consumed
+</ResponseField>
+
+<ResponseField name="nextPageToken" type="string">
+  Present when more results exist.
+</ResponseField>
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Any role in the tenant. An automation principal sees only the bundles and fleets its rules name.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/deployment/history" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

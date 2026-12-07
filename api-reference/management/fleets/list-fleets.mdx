@@ -1,0 +1,115 @@
+---
+title: "List fleets"
+description: "GET /mgmt/v1/tenants/{tenant}/fleets"
+icon: "file-search"
+---
+
+For an automation principal, only fleets its rules name (or all, for a `*` rule).
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/tenants/{tenant}/fleets
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+## Query parameters
+
+<ParamField query="pageSize" type="integer">
+  Default: `50`. Minimum 1, maximum 200.
+</ParamField>
+
+<ParamField query="pageToken" type="string">
+  The `nextPageToken` from the previous page.
+</ParamField>
+
+## Response
+
+**200**: A page of fleets.
+
+<ResponseField name="fleets" type="array of Fleet" required />
+
+<ResponseField name="fleets[].slug" type="string" required />
+
+<ResponseField name="fleets[].fleetId" type="string" required>
+  Stable internal ID; different from the slug.
+</ResponseField>
+
+<ResponseField name="fleets[].displayName" type="string" />
+
+<ResponseField name="fleets[].description" type="string" />
+
+<ResponseField name="fleets[].runtimeType" type="string" required>
+  One of: `api-gateway`, `ai-gateway`, `event-gateway`, `worker`, `mcp-gateway`.
+</ResponseField>
+
+<ResponseField name="fleets[].tierLabel" type="string">
+  A display hint only; it does not change behavior.
+</ResponseField>
+
+<ResponseField name="fleets[].isDefault" type="boolean" />
+
+<ResponseField name="fleets[].labels" type="map" />
+
+<ResponseField name="fleets[].requiredCapabilities" type="array of string" />
+
+<ResponseField name="fleets[].status" type="string">
+  Aggregate health.
+</ResponseField>
+
+<ResponseField name="fleets[].runtimes" type="object" />
+
+<ResponseField name="fleets[].runtimes.active" type="integer" />
+
+<ResponseField name="fleets[].runtimes.healthy" type="integer" />
+
+<ResponseField name="fleets[].runtimes.stale" type="integer" />
+
+<ResponseField name="fleets[].runtimes.offline" type="integer" />
+
+<ResponseField name="fleets[].deployments" type="object" />
+
+<ResponseField name="fleets[].deployments.active" type="integer" />
+
+<ResponseField name="fleets[].deployments.applied" type="integer" />
+
+<ResponseField name="fleets[].deployments.drifted" type="integer" />
+
+<ResponseField name="fleets[].deployments.capabilityMismatch" type="integer" />
+
+<ResponseField name="fleets[].lastHeartbeatAt" type="string (date-time)" />
+
+<ResponseField name="fleets[].createdAt" type="string (date-time)" />
+
+<ResponseField name="fleets[].updatedAt" type="string (date-time)" />
+
+<ResponseField name="nextPageToken" type="string">
+  Present when more results exist.
+</ResponseField>
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Any role in the tenant. An automation principal sees only the bundles and fleets its rules name.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/fleets" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

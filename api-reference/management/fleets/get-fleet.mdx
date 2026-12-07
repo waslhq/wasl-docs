@@ -1,0 +1,102 @@
+---
+title: "Get a fleet"
+description: "GET /mgmt/v1/tenants/{tenant}/fleets/{fleet}"
+icon: "square-pen"
+---
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/tenants/{tenant}/fleets/{fleet}
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="fleet" type="string" required>
+  Fleet slug, for example `prod-eu`.
+</ParamField>
+
+## Response
+
+**200**: The fleet with runtime and deployment counts.
+
+<ResponseField name="slug" type="string" required />
+
+<ResponseField name="fleetId" type="string" required>
+  Stable internal ID; different from the slug.
+</ResponseField>
+
+<ResponseField name="displayName" type="string" />
+
+<ResponseField name="description" type="string" />
+
+<ResponseField name="runtimeType" type="string" required>
+  One of: `api-gateway`, `ai-gateway`, `event-gateway`, `worker`, `mcp-gateway`.
+</ResponseField>
+
+<ResponseField name="tierLabel" type="string">
+  A display hint only; it does not change behavior.
+</ResponseField>
+
+<ResponseField name="isDefault" type="boolean" />
+
+<ResponseField name="labels" type="map" />
+
+<ResponseField name="requiredCapabilities" type="array of string" />
+
+<ResponseField name="status" type="string">
+  Aggregate health.
+</ResponseField>
+
+<ResponseField name="runtimes" type="object" />
+
+<ResponseField name="runtimes.active" type="integer" />
+
+<ResponseField name="runtimes.healthy" type="integer" />
+
+<ResponseField name="runtimes.stale" type="integer" />
+
+<ResponseField name="runtimes.offline" type="integer" />
+
+<ResponseField name="deployments" type="object" />
+
+<ResponseField name="deployments.active" type="integer" />
+
+<ResponseField name="deployments.applied" type="integer" />
+
+<ResponseField name="deployments.drifted" type="integer" />
+
+<ResponseField name="deployments.capabilityMismatch" type="integer" />
+
+<ResponseField name="lastHeartbeatAt" type="string (date-time)" />
+
+<ResponseField name="createdAt" type="string (date-time)" />
+
+<ResponseField name="updatedAt" type="string (date-time)" />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Any role in the tenant. An automation principal sees only the bundles and fleets its rules name.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/fleets/prod" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

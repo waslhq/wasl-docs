@@ -1,0 +1,56 @@
+---
+title: "Delete an Event endpoint"
+description: "DELETE /mgmt/v1/tenants/{tenant}/eventEndpoints/{endpoint}"
+icon: "list"
+---
+
+Deletes the endpoint, its revisions and its consumer subscriptions. Undeploy it from every fleet
+first, or the call answers 409. Needs an administrator.
+
+## HTTP request
+
+```http
+DELETE https://{studioHost}/mgmt/v1/tenants/{tenant}/eventEndpoints/{endpoint}
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="endpoint" type="string" required>
+  Event endpoint ID, for example `orders`.
+</ParamField>
+
+## Response
+
+**200**: The endpoint was deleted.
+
+<ResponseField name="removed" type="boolean" />
+
+<ResponseField name="endpointId" type="string" />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role; changes need a tenant administrator. An automation principal needs `event-endpoint` rules for the endpoint and action.
+
+## Example
+
+```bash
+curl -s -X DELETE "$WASL/mgmt/v1/tenants/acme/eventEndpoints/orders" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

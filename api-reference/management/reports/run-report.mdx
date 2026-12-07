@@ -1,0 +1,76 @@
+---
+title: "Run a report"
+description: "GET /mgmt/v1/tenants/{tenant}/reports/{report}"
+icon: "square-pen"
+---
+
+Reads the per-minute request rollups. Counts are exact; percentiles are interpolated from a
+fixed latency histogram. Any role may run reports.
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/tenants/{tenant}/reports/{report}
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="report" type="string" required>
+  One of: `trafficSummary`, `topApis`, `errorBreakdown`, `latencyPercentiles`, `cacheEfficiency`, `developerUsage`.
+</ParamField>
+
+## Query parameters
+
+<ParamField query="period" type="string">
+  One of: `1h`, `6h`, `24h`, `7d`, `30d`. Default: `"24h"`.
+</ParamField>
+
+<ParamField query="fleet" type="string">
+  Only this fleet.
+</ParamField>
+
+<ParamField query="bundle" type="string">
+  Only this bundle.
+</ParamField>
+
+<ParamField query="limit" type="integer">
+  Default: `20`. Minimum 1, maximum 100.
+</ParamField>
+
+## Response
+
+**200**: The report rows.
+
+<ResponseField name="report" type="string" required />
+
+<ResponseField name="period" type="string" required />
+
+<ResponseField name="rows" type="array of map" required />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+A personal access token. Automation principals are refused. The audit log needs a tenant administrator.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/reports/trafficSummary" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

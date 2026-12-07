@@ -1,0 +1,66 @@
+---
+title: "List an Event endpoint's published revisions"
+description: "GET /mgmt/v1/tenants/{tenant}/eventEndpoints/{endpoint}/revisions"
+icon: "history"
+---
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/tenants/{tenant}/eventEndpoints/{endpoint}/revisions
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="endpoint" type="string" required>
+  Event endpoint ID, for example `orders`.
+</ParamField>
+
+## Response
+
+**200**: The revisions, newest first.
+
+<ResponseField name="revisions" type="array of EventEndpointRevision" required />
+
+<ResponseField name="revisions[].revision" type="integer" required />
+
+<ResponseField name="revisions[].createdAt" type="string (date-time)" />
+
+<ResponseField name="revisions[].createdBy" type="string" />
+
+<ResponseField name="revisions[].accessMode" type="string" />
+
+<ResponseField name="revisions[].backendTopicPattern" type="string" />
+
+<ResponseField name="revisions[].governanceMode" type="string" />
+
+<ResponseField name="revisions[].matchesDraft" type="boolean">
+  Whether the current draft is identical to this revision.
+</ResponseField>
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role; changes need a tenant administrator. An automation principal needs `event-endpoint` rules for the endpoint and action.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/eventEndpoints/orders/revisions" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

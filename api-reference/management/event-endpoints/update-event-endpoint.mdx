@@ -1,0 +1,146 @@
+---
+title: "Change an Event endpoint's draft"
+description: "PUT /mgmt/v1/tenants/{tenant}/eventEndpoints/{endpoint}"
+icon: "file-text"
+---
+
+Fields you send replace the stored ones; fields you leave out are kept. Send the `ETag` in
+`If-Match`; a stale one answers 412. Fleets keep serving their deployed revision until you
+publish and deploy the change. Needs an administrator.
+
+## HTTP request
+
+```http
+PUT https://{studioHost}/mgmt/v1/tenants/{tenant}/eventEndpoints/{endpoint}
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="endpoint" type="string" required>
+  Event endpoint ID, for example `orders`.
+</ParamField>
+
+## Headers
+
+<ParamField header="If-Match" type="string" required>
+  The endpoint's `ETag` from the last read.
+</ParamField>
+
+## Request body
+
+A JSON object.
+
+<ParamField body="endpointId" type="string" />
+
+<ParamField body="sourceId" type="string" />
+
+<ParamField body="contractId" type="string" />
+
+<ParamField body="displayName" type="string" />
+
+<ParamField body="description" type="string" />
+
+<ParamField body="accessMode" type="string">
+  One of: `produce`, `consume`, `produce_consume`.
+</ParamField>
+
+<ParamField body="backendTopicPattern" type="string" />
+
+<ParamField body="protocolModes" type="array of string" />
+
+<ParamField body="governanceMode" type="string" />
+
+<ParamField body="policies" type="map" />
+
+<ParamField body="fanout" type="map" />
+
+## Response
+
+**200**: The saved draft with its new `ETag`.
+
+| Header | Meaning |
+| --- | --- |
+| `ETag` | The draft's version. Send it in `If-Match` to change or publish the draft. |
+
+<ResponseField name="endpointId" type="string" required />
+
+<ResponseField name="sourceId" type="string" />
+
+<ResponseField name="contractId" type="string" />
+
+<ResponseField name="displayName" type="string" />
+
+<ResponseField name="description" type="string" />
+
+<ResponseField name="accessMode" type="string">
+  One of: `produce`, `consume`, `produce_consume`.
+</ResponseField>
+
+<ResponseField name="publicPath" type="string">
+  Read-only.
+</ResponseField>
+
+<ResponseField name="backendTopicPattern" type="string" />
+
+<ResponseField name="protocolModes" type="array of string" />
+
+<ResponseField name="governanceMode" type="string" />
+
+<ResponseField name="policies" type="map" />
+
+<ResponseField name="fanout" type="map">
+  Worker fan-out; `fleet` is a Worker fleet slug.
+</ResponseField>
+
+<ResponseField name="status" type="string" required>
+  One of: `draft`, `published`, `archived`.
+</ResponseField>
+
+<ResponseField name="latestRevision" type="integer">
+  Read-only.
+</ResponseField>
+
+<ResponseField name="hasDraftChanges" type="boolean">
+  Read-only.
+</ResponseField>
+
+<ResponseField name="createdAt" type="string (date-time)" />
+
+<ResponseField name="createdBy" type="string" />
+
+<ResponseField name="updatedAt" type="string (date-time)" />
+
+<ResponseField name="updatedBy" type="string" />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| `412` | The `If-Match` token is stale. Read the revision or run preflight again. |
+| `428` | `If-Match` is required for this write. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role; changes need a tenant administrator. An automation principal needs `event-endpoint` rules for the endpoint and action.
+
+## Example
+
+```bash
+curl -s -X PUT "$WASL/mgmt/v1/tenants/acme/eventEndpoints/orders" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H "If-Match: ${ETAG}" \
+  -H 'Content-Type: application/json' \
+  -d '{"endpointId":"<endpointId>","sourceId":"<sourceId>"}'
+```

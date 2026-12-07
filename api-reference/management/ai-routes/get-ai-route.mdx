@@ -1,0 +1,105 @@
+---
+title: "Get an AI route"
+description: "GET /mgmt/v1/tenants/{tenant}/aiRoutes/{route}"
+icon: "trash-2"
+---
+
+The latest source revision. Provider credentials are never returned.
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/tenants/{tenant}/aiRoutes/{route}
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="route" type="string" required>
+  AI route ID, lowercase, for example `support-chat`.
+</ParamField>
+
+## Response
+
+**200**: The route.
+
+| Header | Meaning |
+| --- | --- |
+| `ETag` | The route's source revision. Send it in `If-Match` to replace the route. |
+
+<ResponseField name="id" type="string" required />
+
+<ResponseField name="name" type="string" />
+
+<ResponseField name="routeType" type="string">
+  For example chat or embeddings.
+</ResponseField>
+
+<ResponseField name="version" type="integer" required>
+  The latest source revision.
+</ResponseField>
+
+<ResponseField name="providers" type="array of map" />
+
+<ResponseField name="defaultProvider" type="string" />
+
+<ResponseField name="fallbackProviders" type="array of string" />
+
+<ResponseField name="plugins" type="array of AiRoutePlugin" />
+
+<ResponseField name="plugins[].id" type="string" required>
+  `auth`, `guardrail`, `limits`, `retry`, `circuit-breaker`, `quota`, `cost`, `pii`, `rag`,
+`semantic-cache`, `prompt-management` or `llm-load-balancing`.
+</ResponseField>
+
+<ResponseField name="plugins[].name" type="string">
+  Display name; Studio fills it in.
+</ResponseField>
+
+<ResponseField name="plugins[].enabled" type="boolean">
+  Default: `true`.
+</ResponseField>
+
+<ResponseField name="pluginConfigs" type="map">
+  Settings per plugin ID.
+</ResponseField>
+
+<ResponseField name="deployments" type="array of AiRouteDeployment" />
+
+<ResponseField name="deployments[].fleet" type="string" required />
+
+<ResponseField name="deployments[].revision" type="integer" />
+
+<ResponseField name="deployments[].deployedAt" type="string (date-time)" />
+
+<ResponseField name="deployments[].deployedBy" type="string" />
+
+<ResponseField name="deployments[].promotedFrom" type="string" />
+
+<ResponseField name="deployments[].rolledBackFrom" type="integer" />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role and AI route release access, as in Studio. An automation principal needs `ai-route` rules for the route and action.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/aiRoutes/support-chat" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

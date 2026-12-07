@@ -1,0 +1,82 @@
+---
+title: "List products"
+description: "GET /mgmt/v1/tenants/{tenant}/products"
+icon: "file-search"
+---
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/tenants/{tenant}/products
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+## Query parameters
+
+<ParamField query="pageSize" type="integer">
+  Default: `50`. Minimum 1, maximum 200.
+</ParamField>
+
+<ParamField query="pageToken" type="string">
+  The `nextPageToken` from the previous page.
+</ParamField>
+
+## Response
+
+**200**: OK
+
+<ResponseField name="products" type="array of Product" required />
+
+<ResponseField name="products[].productId" type="string" required />
+
+<ResponseField name="products[].name" type="string" required />
+
+<ResponseField name="products[].slug" type="string" required />
+
+<ResponseField name="products[].description" type="string" />
+
+<ResponseField name="products[].visibility" type="string" />
+
+<ResponseField name="products[].status" type="string" required />
+
+<ResponseField name="products[].productType" type="string">
+  rest, ai, mcp, event or worker.
+</ResponseField>
+
+<ResponseField name="products[].metadata" type="map" />
+
+<ResponseField name="products[].createdAt" type="string (date-time)" />
+
+<ResponseField name="products[].updatedAt" type="string (date-time)" />
+
+<ResponseField name="nextPageToken" type="string">
+  Present when more results exist.
+</ResponseField>
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role, as in Studio's **Distribution** screens. An automation principal needs a `publishing` rule.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/products" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

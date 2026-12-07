@@ -1,0 +1,114 @@
+---
+title: "Create an App"
+description: "POST /mgmt/v1/tenants/{tenant}/apps"
+icon: "square-pen"
+---
+
+An App created with a credential returns the credential's secret once. Store it; it is never shown again.
+
+## HTTP request
+
+```http
+POST https://{studioHost}/mgmt/v1/tenants/{tenant}/apps
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+## Request body
+
+A JSON object.
+
+<ParamField body="appName" type="string" />
+
+<ParamField body="userId" type="string">
+  The owning developer (required on create).
+</ParamField>
+
+<ParamField body="displayName" type="string" />
+
+<ParamField body="description" type="string" />
+
+<ParamField body="callbackUrl" type="string" />
+
+<ParamField body="notes" type="string" />
+
+<ParamField body="portalId" type="string" />
+
+<ParamField body="status" type="string" />
+
+<ParamField body="credential" type="object" />
+
+<ParamField body="credential.type" type="string">
+  api-key or oauth-client.
+</ParamField>
+
+<ParamField body="credential.products" type="array of map">
+  Products (and optional plans) the credential subscribes to.
+</ParamField>
+
+<ParamField body="credential.scopes" type="array of string" />
+
+<ParamField body="credential.expiresInDays" type="integer">
+  Minimum 1.
+</ParamField>
+
+## Response
+
+**201**: The new App.
+
+| Header | Meaning |
+| --- | --- |
+| `Cache-Control` | Always no-store; the body carries a secret shown once. |
+
+<ResponseField name="appId" type="string" />
+
+<ResponseField name="appName" type="string" />
+
+<ResponseField name="displayName" type="string" />
+
+<ResponseField name="userId" type="string">
+  The owning developer.
+</ResponseField>
+
+<ResponseField name="status" type="string" />
+
+<ResponseField name="callbackUrl" type="string" />
+
+<ResponseField name="credentials" type="array of map" />
+
+<ResponseField name="products" type="array of map" />
+
+<ResponseField name="credential" type="map">
+  Only when the App was created with a credential; carries its secret once.
+</ResponseField>
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role, as in Studio's **Distribution** screens. An automation principal needs a `publishing` rule.
+
+## Example
+
+```bash
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/apps" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -d '{"appName":"<appName>","userId":"<userId>"}'
+```

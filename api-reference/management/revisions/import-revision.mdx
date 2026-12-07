@@ -1,0 +1,107 @@
+---
+title: "Import a revision from a source archive"
+description: "POST /mgmt/v1/tenants/{tenant}/bundles/{bundle}/revisions:import"
+icon: "trash-2"
+---
+
+Creates the next revision of an existing bundle from a bundle source archive: the zip that
+Studio's bundle download produces, with `bundle.yaml` at its root. The archive's
+`bundle.yaml` must name this bundle (or no bundle) and keep the bundle's type; it is
+validated like any revision. The new revision is not deployed: preflight and deploy it as
+usual, so release access and release approval still decide. Archives are limited to 10 MiB,
+5,000 entries and 100 MiB expanded. Retrying with the same `Idempotency-Key`, archive and
+description returns the original result. People need bundle authoring access; automation
+principals need a `bundle-source` rule naming the bundle.
+
+## HTTP request
+
+```http
+POST https://{studioHost}/mgmt/v1/tenants/{tenant}/bundles/{bundle}/revisions:import
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="bundle" type="string" required>
+  Bundle name.
+</ParamField>
+
+## Query parameters
+
+<ParamField query="description" type="string">
+  The new revision's description. Defaults to "Imported archive". At most 500 characters.
+</ParamField>
+
+## Headers
+
+<ParamField header="Idempotency-Key" type="string (uuid)">
+  A UUID. Retrying with the same key and body returns the original outcome for 24 hours.
+</ParamField>
+
+## Request body
+
+The raw `application/zip` content.
+
+## Response
+
+**201**: The new revision.
+
+| Header | Meaning |
+| --- | --- |
+| `ETag` | Reviewed-source token for the revision. Send it in `If-Match` on dependent writes. |
+| `Location` | URL of the created or affected resource. |
+
+<ResponseField name="bundle" type="string" required />
+
+<ResponseField name="revision" type="integer" required />
+
+<ResponseField name="state" type="string" required>
+  Sealed revisions cannot change; copy one to edit it. One of: `draft`, `sealed`.
+</ResponseField>
+
+<ResponseField name="description" type="string" />
+
+<ResponseField name="sourceDigest" type="string">
+  Server-computed content digest; release approvals bind to it.
+</ResponseField>
+
+<ResponseField name="deployedTo" type="array of string">
+  Fleet slugs where this revision is the active deployment.
+</ResponseField>
+
+<ResponseField name="createdBy" type="string" />
+
+<ResponseField name="createdAt" type="string (date-time)" />
+
+<ResponseField name="updatedAt" type="string (date-time)" />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Authoring access to the bundle. An automation principal needs a **Bundle source** rule naming the bundle.
+
+## Example
+
+```bash
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/bundles/orders-api/revisions:import" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H 'Content-Type: application/zip' \
+  --data-binary @bundle.zip
+```
