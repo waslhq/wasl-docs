@@ -102,14 +102,14 @@ Plan reviews the saved selected revision and one fleet using preflight, placemen
 comparison. It changes no source, revision, bindings or deployment intent. JSON records scope,
 source digest, check statuses and changed file names/statuses, without source previews, diagnostic
 payloads or credentials. Check rereads source/placement drift and current preflight without deploying.
-Plans are at most 1 MiB; deployment read responses are bounded. A plan is review data, not a signed artifact or
-release approval. Investigate failed check IDs in Studio.
+Plans are at most 1 MiB, and deployment reads return a limited amount of data. A plan is a record for
+review: it is not signed and it is not a release approval. Investigate failed check IDs in Studio.
 
 Apply requires matching explicit Studio/tenant/bundle/fleet/revision flags, ready reviewed/current
 preflight and the reviewed source/placement. It sends one normal deployment with source and
 placement conditions, replaces previous placement and disables binding auto-copy. Studio still
-rechecks current release permissions and governance. A configuration race can still be refused
-by admission; existing sealing-before-placement behavior remains.
+rechecks current release permissions and governance, so a configuration change made in the
+meantime can still refuse the deployment. The revision is sealed before it is placed, as in Studio.
 
 If the revision is already selected, apply observes it without submitting again. It retains source
 drift explicitly and exits 1 when the digest differs. Sealing changes manifest metadata and can
@@ -149,7 +149,8 @@ after a result returns, stdout retains the result and the error explains the fil
 For plan/check/apply and rollback variants, exit 0 means a ready plan, unchanged ready check, or accepted/already-selected intent without source
 drift. Exit 1 means blocked plan/check, detected drift or already-selected source drift. Exit 2
 means setup/request/refused-apply/file/logout failure or unknown submission. This is a repository
-session client; machine credentials, approval automation and rollout qualification remain separate.
+session client. To release from a pipeline without a person, use
+[automation access](/security/tenant-rbac/release-access#automation-access-bounded-preview).
 
 ### Observe current activation from the repository
 
@@ -174,25 +175,24 @@ It excludes raw runtime messages, metadata and credentials. Status matches the t
 fleet, revision and projection intent generation, then rereads intent after fleet coverage.
 Replacement during this read returns `intent-changed` without Applied.
 
-For matched intent/projection, Studio's existing fleet evidence determines coverage. Applied
-requires a nonempty expected fleet, current-generation/revision observations, fresh member
-heartbeats, required capabilities, verified activation/serving revision and matching content digest
-for every expected member. Register and place runtimes before expecting fleet coverage. Empty
-fleets, staging, stale heartbeat, wrong digest/generation and partial/failed activation do not
-qualify. The artifact digest differs from the source edit token; use `check` for source/preflight drift.
+Status is `applied` only when every runtime expected in the fleet has a recent heartbeat, has
+the required capabilities, and reports that it serves the requested revision with the matching
+content digest. Register and place runtimes before expecting fleet coverage. An empty fleet, a
+staged revision, a stale heartbeat, a different digest or a partial or failed activation is not
+`applied`. The artifact digest differs from the source edit token; use `check` for source/preflight drift.
 
 | Status result | Meaning and exit |
 |---|---|
-| `applied` with matching intent/projection | Studio coverage qualifies the selected current intent; exit 0. |
+| `applied` with matching intent/projection | Every expected runtime serves the requested revision; exit 0. |
 | `accepted`, `applying`, `partial`, `failed` | Activation is incomplete; exit 1. |
 | `not-deployed`, `intent-mismatch`, `intent-changed` | The requested intent is missing or changed; exit 1. |
-| `projection-missing`, `projection-drift`, `unverified` | Current derived placement or activation evidence cannot qualify; exit 1. |
-| Invalid, contradictory, ambiguous or unavailable evidence | No activation claim; exit 2. Setup/request/file/logout failure also exits 2. |
+| `projection-missing`, `projection-drift`, `unverified` | Studio cannot confirm the placement or the activation; exit 1. |
+| Invalid, contradictory, ambiguous or unavailable status data | Activation unknown; exit 2. Setup/request/file/logout failure also exits 2. |
 
 Status takes one observation without waiting or continuous monitoring. Separate reads are not
-an atomic database snapshot, and state can change afterward. Applied does not prove public ingress,
-future health, consumer entitlement, production topology or reversal of external effects. Verify
-a fresh authenticated deployed request separately. A failed status read never retries deployment.
+an atomic database snapshot, and state can change afterward. `applied` says nothing about public
+ingress, future health or consumer access. Send a fresh authenticated request to the deployed API
+to check it. A failed status read never retries deployment.
 
 ### Promotion and reviewed rollback from the repository
 
@@ -216,7 +216,7 @@ node scripts/deployment.mjs rollback-apply --studio-url http://localhost:9090 --
 
 Each stage uses rollback-action preflight. Deploy-only release access cannot authorize recovery.
 A rollback plan must match the previous distinct revision reported by the selected active placement;
-this bounded history selection does not establish that it is healthy. To restore another reviewed
+being the previous revision does not mean it is healthy. To restore another reviewed
 number, use normal deployment under deploy permission. Planning/checking changes neither source
 nor intent. Check reports source, placement and previous-history drift.
 
@@ -228,7 +228,7 @@ without proof remain supported; supplying stale/mismatched proof returns 409. Th
 always supplies it. HTTP normal deployment still requires proof (428 when missing).
 
 If the requested revision is already selected, apply observes it without another rollback or toggling
-history. It does not prove who selected it. Source drift remains explicit. Accepted intent does not
+history. It does not say who selected it. Source drift is still reported. Accepted intent does not
 mean Applied: verify fleet activation and a fresh authorized consumer request. Rollback does not
 reverse database migrations, downstream writes/events or edited fleet bindings. Private outputs,
 unknown outcomes and no automatic retries follow the repository client rules above.

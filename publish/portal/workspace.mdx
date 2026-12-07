@@ -10,7 +10,7 @@ Open **Apps → your App → Usage**. **Product and plan usage** shows the top 1
 
 Counts describe best-effort recorded gateway outcomes, including failed requests. A request appears here a moment after its response (within about a quarter of a second by default), because gateways write usage in the background. They are separate from atomic quota reservations, downstream completion and billing totals. Separate inbound retries count separately; an internal retry does not create another completed-request row. A crash, storage outage or delivery failure can prevent an outcome from being recorded. Other gateway writers retain their existing telemetry; this increment does not add their Plan attribution.
 
-Apply [migration 115](/operations/database/migrations#consumer-usage-attribution-upgrade) before upgrading Portal, Studio and API Gateway. Older binaries leave new attribution fields empty; mixed replicas provide partial attribution. Display names come from the current tenant catalog, while captured IDs retain the historical grouping.
+Attribution needs an [upgraded database](/operations/database/migrations#consumer-usage-attribution-upgrade), Portal, Studio and API Gateway. Older versions leave the attribution fields empty, so a mix of versions gives partial attribution. Display names come from the current tenant catalog, while captured IDs retain the historical grouping.
 
 ## Personal notifications and API comparison
 
@@ -18,16 +18,16 @@ Apply [migration 115](/operations/database/migrations#consumer-usage-attribution
 
 Expiry covers the preceding and following 30 days; access changes cover the preceding 30 days. Results are capped at 100 per credential type and for access changes, with up to 500 subscribed Products. The inbox reports truncation. Expiry reminders renew in the final week and after expiry.
 
-**Updates → API changes** compares two currently published REST catalog contracts and suggests migration checks. It highlights selected operation, parameter, schema, response and security changes. Review the warnings for unsupported references or composed schemas. Comparison is bounded to 200 changes and limited schema traversal; it is not a compatibility guarantee or historical revision archive. Open the target Reference or tester to validate your integration manually. **Published releases** retains the general release view.
+**Updates → API changes** compares two currently published REST catalog contracts and suggests migration checks. It highlights selected operation, parameter, schema, response and security changes. Review the warnings for unsupported references or composed schemas. Comparison stops at 200 changes and a limited schema depth; it is not a compatibility guarantee or historical revision archive. Open the target Reference or tester to validate your integration manually. **Published releases** retains the general release view.
 
-Operators must apply migration **117** before upgrading Portal. OpenAPI and SDK exports enforce selected/authenticated tenant context alongside existing publication checks.
+OpenAPI and SDK exports enforce selected/authenticated tenant context alongside existing publication checks.
 
 ### Review an API migration
 
-Filter API changes by potential breaking changes, review items or additions. Mark individual items reviewed as you work; marks stay on the page and reset when changing contracts or comparing again. **Download review report** saves a Markdown checklist with contract labels, comparison time, all changes in the bounded result, warnings, and your review marks. The active display filter does not remove changes from the report. Checked items record manual review only, not compatibility or passing tests.
+Filter API changes by potential breaking changes, review items or additions. Mark individual items reviewed as you work; marks stay on the page and reset when changing contracts or comparing again. **Download review report** saves a Markdown checklist with contract labels, comparison time, all changes in the result, warnings, and your review marks. The active display filter does not remove changes from the report. Checked items record manual review only, not compatibility or passing tests.
 
 
-Choose **Exported OpenAPI JSON file** under **Baseline source** to compare an export you retained with a currently published target. Select an OpenAPI 3.0 or 3.1 JSON file of at most 1 MiB, then choose the target and compare. The file stays in browser memory; Portal does not upload or save it. Clear the baseline to discard it; changing context or leaving the page also discards it. YAML is unsupported, structural size/depth are bounded, and external references are never fetched. Results and review reports identify the local file and warn that Portal has not verified its publication or authenticity. Portal does not maintain a historical contract archive.
+Choose **Exported OpenAPI JSON file** under **Baseline source** to compare an export you retained with a currently published target. Select an OpenAPI 3.0 or 3.1 JSON file of at most 1 MiB, then choose the target and compare. The file stays in browser memory; Portal does not upload or save it. Clear the baseline to discard it; changing context or leaving the page also discards it. YAML is unsupported, size and depth are limited, and external references are never fetched. Results and review reports identify the local file and warn that Portal has not verified its publication or authenticity. Portal does not maintain a historical contract archive.
 
 ## MCP Hub
 
@@ -50,7 +50,7 @@ snapshot and does not verify live tool access. When the Portal cannot reach the 
 request, it answers `502` (or `504` when the gateway does not answer in time) with a message to ask the API provider
 whether the gateway is running; the gateway's address stays in the Portal log.
 
-Plain object schemas provide typed argument fields. Include optional fields explicitly; nested objects and arrays use JSON inputs. Advanced schemas fall back to the full JSON editor. Basic required/type/enum/range/length checks help catch mistakes; the gateway validates the complete schema. Arguments are limited to 32 KiB in the explorer, with bounded local validation. A catalog entry without a schema asks you to refresh its live contract.
+Plain object schemas provide typed argument fields. Include optional fields explicitly; nested objects and arrays use JSON inputs. Advanced schemas fall back to the full JSON editor. Basic required/type/enum/range/length checks help catch mistakes; the gateway validates the complete schema. Arguments are limited to 32 KiB in the explorer, with basic local validation. A catalog entry without a schema asks you to refresh its live contract.
 
 **Call tool** sends one explicit invocation. The client mirrors protocol and supported argument-routing metadata. It never automatically retries: a lost response may mean work completed without a confirmed result. Text and structured results render separately from the raw protocol response. Tool errors are labeled. A pending human approval displays **Awaiting approval**, its safe approval
 reference and explicit non-execution guidance; HTTP 200 alone never means the tool completed.
@@ -62,7 +62,7 @@ is ambiguous or its URL is unavailable, Portal shows **Public endpoint unavailab
 copyable examples. A successful backend proxy test does not establish a public client endpoint.
 cURL arguments are shell-quoted, including apostrophes and newlines in tool arguments.
 
-**Saved invocations** stores parameterized argument structure per server/tool in the personal workspace from migration 117. Environment values and secret credentials are not persisted. Templates share the 50-request limit with REST collections. Loading rechecks the App/credential reference, refreshes available tools and fills the editor without invoking. Review a changed tool schema before calling again. Changing context discards pending UI results; this is not a server-side cancellation guarantee.
+**Saved invocations** stores parameterized argument structure per server/tool in the personal workspace. Environment values and secret credentials are not persisted. Templates share the 50-request limit with REST collections. Loading rechecks the App/credential reference, refreshes available tools and fills the editor without invoking. Review a changed tool schema before calling again. Changing context discards pending UI results; this is not a server-side cancellation guarantee.
 
 Operators can follow [Manage a consumer Portal](/publish/managed-portals) for branding, catalog
 selection, domains, access requests, verification, and retirement.

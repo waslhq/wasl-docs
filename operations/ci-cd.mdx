@@ -4,7 +4,7 @@ description: "Repeatable fixture validation, authenticated replay, deployment ga
 icon: "gears"
 ---
 
-A release pipeline needs two kinds of evidence: repeatable design-time tests and requests against
+A release pipeline needs two kinds of checks: repeatable design-time tests and requests against
 the deployed runtime. Promote the same reviewed bundle revision between fleets while each fleet
 supplies its own targets, credentials, and plugin configuration.
 
@@ -84,10 +84,10 @@ targets, as in Studio.
 
 ## Release gates
 
-| Gate | Required evidence |
+| Gate | What to check |
 | --- | --- |
 | Contract | Valid fixtures and assertions for status, stable body fields, and important headers. |
-| Behavior | Happy path, invalid input, denied credential, backend rejection, and bounded timeout. |
+| Behavior | Happy path, invalid input, denied credential, backend rejection, and timeout. |
 | Revision | Exact reviewed revision number; no changes after the successful review/test cycle. |
 | Dependencies | Target bindings, secret refs, plugin versions, and supported backend profile. |
 | Placement | Preflight for the destination fleet and healthy intended runtime members. |
@@ -134,7 +134,7 @@ test "$TASK_DENIED" = '401'
 ```
 
 Adjust assertions to your API's actual contract and authentication policy. Verify serving revision,
-correlation evidence, and downstream effects as well as status. For Worker, wait for terminal job
+correlation ID, and downstream effects as well as status. For Worker, wait for terminal job
 success; `202` alone is insufficient. For event consumers, verify delivery/acknowledgement. For AI
 and MCP, verify the selected surface and grants. Repeat after promotion and rollback.
 
@@ -142,5 +142,5 @@ and MCP, verify the selected surface and grants. Repeat after promotion and roll
 
 Stop promotion when any gate fails. Roll back placement to the known-good revision, then rerun
 fresh ingress checks. Bundle rollback does not reverse database migrations or downstream writes;
-use [upgrade procedures](/operations/deployment-upgrades) for those boundaries.
-Revoke disposable credentials, remove only test data, and retain restricted diagnostic evidence.
+use [upgrade procedures](/operations/deployment-upgrades) for those.
+Revoke disposable credentials, remove only test data, and keep diagnostic records restricted.

@@ -1,6 +1,6 @@
 ---
 title: "Flow JavaScript binding reference"
-description: "Method signatures, options, return shapes, errors, and execution boundaries."
+description: "Method signatures, options, return shapes, errors, and execution limits."
 icon: "terminal"
 ---
 
@@ -82,7 +82,7 @@ response.json({upstreamStatus: result.status, result: result.body});
 ```
 
 A raw HTTP call can return a non-2xx response without throwing. Check status or use
-`expectSuccess`; transport/timeout failures throw. A timeout does not prove the upstream never
+`expectSuccess`; transport/timeout failures throw. After a timeout, the upstream may still have
 performed the write. Apply a business idempotency key before retrying mutations.
 
 ## Adapter calls
@@ -153,7 +153,7 @@ backend error text out of public response bodies.
 | `flow.utils.merge(...objects)` | Recursive merged objects; arrays concatenate. |
 | `flow.utils.safeGet(value, path, fallback)` | Nested value or fallback for null/missing values; preserves zero and false. |
 
-The `data`, `decimal`, `date`, `csv`, `xml`, and `encoding` namespaces have additional bounded
+The `data`, `decimal`, `date`, `csv`, `xml`, and `encoding` namespaces have additional
 conversion methods. Their signatures, examples, limits, and diagnostics are listed in
 [integration utilities](/build/integration-utilities). Use decimal helpers for financial values.
 
@@ -167,7 +167,7 @@ conversion methods. Their signatures, examples, limits, and diagnostics are list
 
 Block circuit state is local to the process. Use fleet/runtime governance for distributed limits.
 `blocks.auth` does not verify JWT signatures or OAuth tokens. Attach a registered
-[authentication policy](/security/identity-providers) at the API boundary for those checks.
+[authentication policy](/security/identity-providers) to the API for those checks.
 Retries are within one execution; Worker retries are separate attempts. Bound their combined
 backend-call budget and retry only idempotent work.
 
@@ -184,7 +184,7 @@ or entitlement state with caller input. `console.log`, `console.info`, `console.
 `sourceRef`, `attempt`, `maxAttempts`, `scheduledAt`, `createdAt`, `startedAt`, `capability`, `bundle`, `flow`, and `payload`.
 `revision` is present when the job pins a target revision.
 
-- `job.isCancelRequested()` checks cooperative cancellation; check between bounded units of work.
+- `job.isCancelRequested()` checks cooperative cancellation; check between small units of work.
 - `job.retryable(reason)` throws a retryable failure.
 - `job.terminal(reason)` throws a terminal failure that goes to the DLQ without the remaining retry budget.
 
@@ -201,7 +201,7 @@ Canvas-generated source also uses `flow.step(id, kind, fn, rejectionCode?)`,
 `flow.parallel(id, branchesJson, snapshotJson, concurrency)`, `flow.inspectInput(id, value)`, `flow.inspectContext(id, value)`,
 `flow.rejectResult(id, code, status)`, `flow.rejectCollection(id, exceeded, actualItems, maxItems)`,
 `flow.validate(id, schemaJson, code, status, valueJson)`, and `flow.delay(ms)`.
-These carry step diagnostics and bounded execution metadata. Configure them through
+These record step diagnostics and execution metadata (size-limited). Configure them through
 [Flow Canvas](/build/flow-canvas) and retain the generated signatures and limits when editing source;
 they are not unrestricted thread or background-task APIs.
 
@@ -210,9 +210,9 @@ they are not unrestricted thread or background-task APIs.
 | `step` | Stable ID (1–64 characters, starting with a letter), kind up to 32 characters, callback; returns its result and records step outcome. |
 | `iteration` | Index 0–99 and nesting up to four levels; returns callback result with iteration metadata. |
 | `resilientStep` | `maxAttempts` 1–5, `backoffMs` 0–1000, optional `backoff: "exponential"` and `circuitBreaker` (`failureThreshold` 1–20, `openMs` 1000–300000); generated recovery options select the recovery callback. Preserve generated classification and outcome handling. |
-| `parallel` | JSON branch descriptors with unique `id` and generated `source`, JSON input snapshot, 2–8 branches, concurrency 1–4. Returns JSON text keyed by branch ID. Isolated branches use a bounded execution scope; this is not shared-state concurrency. |
-| `inspectInput` | Returns the input value while recording bounded inspection evidence. |
-| `inspectContext` | Records bounded context inspection evidence. |
+| `parallel` | JSON branch descriptors with unique `id` and generated `source`, JSON input snapshot, 2–8 branches, concurrency 1–4. Returns JSON text keyed by branch ID. Each branch runs in its own scope and cannot share state with the others. |
+| `inspectInput` | Returns the input value and records it for inspection (size-limited). |
+| `inspectContext` | Records the context for inspection (size-limited). |
 | `rejectResult` | Rejection code and 4xx status; sets the rejection response. |
 | `rejectCollection` | Collection-limit diagnostic with `maxItems` 1–10,000; validate collections before iteration. |
 | `validate` | JSON Schema text, business code, 4xx status and JSON value text. Returns `true`, or rejects with the code, status and payload-free issues (path and keyword). |

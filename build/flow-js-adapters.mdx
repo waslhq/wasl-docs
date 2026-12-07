@@ -67,8 +67,7 @@ should not be assumed to exist on every adapter result.
 
 Adapter collections can be guest array proxies. `Array.from(rows)` gives a native JavaScript array
 when you want `.map`, `.filter`, or `.reduce`. Nested document values can still need explicit
-conversion. JSON record bodies should be serialized/deserialized deliberately at the connector
-boundary.
+conversion. JSON record bodies should be serialized/deserialized deliberately when calling the connector.
 
 ## Prepare the bundle
 
@@ -80,7 +79,7 @@ boundary.
 4. Test the script with representative input, then test the API's policy chain separately.
 5. Preflight, deploy, publish access to your test App, and call the real routed gateway URL.
 
-A test fixture or simulated adapter can verify logic but does not prove driver loading, backend
+A test fixture or simulated adapter can verify logic but does not test driver loading, backend
 permissions, TLS, or deployed runtime placement.
 
 If a deployed trace has only API request/response events, confirm execution mode, linked Flow,
@@ -201,12 +200,12 @@ write timeout can mean the operation succeeded before the caller stopped waiting
 `blocks.retry` stops on typed unknown HTTP writes and explicit terminal/control signals; it does
 not supply a general retry classifier for third-party adapter operations. Explicit terminal adapter failures stop inline and Worker retries across all adapter families.
 Do not wrap writes, Kafka publishes, increments, or synchronous consume in an unconditional retry.
-Choose recovery at the operation boundary and use a bounded execution budget. Worker job retry is
+Choose recovery for each operation and cap the total time and attempts. Worker job retry is
 another layer: multiplying caller, Flow, adapter, and Worker retries can repeat side effects.
 
 ## Verification checklist
 
-| Test | Evidence |
+| Test | What it shows |
 |---|---|
 | Correct input and backend available | Expected response and actual backend state/record. |
 | Missing row or cache entry | Explicit normal empty/not-found outcome. |
@@ -226,10 +225,10 @@ have different privacy requirements.
 Read the [Flow JS binding guide](/build/flow-js), configure [policy definitions](/policies/configuration),
 and complete [fleet readiness](/operations/fleets) before promotion.
 
-The shared declarative REST/GraphQL/SOAP interpreter supplies bounded read transport retries and
+The shared declarative REST/GraphQL/SOAP interpreter retries failed reads a limited number of times and
 uses the private Flow allowance. Permanent declarative/protocol errors stop Blocks and automatic
-Worker retries; writes with lost responses raise typed uncertainty. This bounded classification does
-not change arbitrary third-party adapter semantics. Inspect GraphQL partial errors and SOAP Fault
+Worker retries; a write whose response was lost raises a typed "outcome unknown" error. This applies to
+declarative connectors only, not to third-party adapters. Inspect GraphQL partial errors and SOAP Fault
 attributes even at HTTP 200. See [protocol outcomes and SOAP template](/plugins/adapters#declarative-connectors).
 
 Automatic adapter circuit breakers isolate failures by host tenant, fleet, bundle, plugin and binding alias within a process. Identical plugin/alias names in another tenant do not share breaker state. Breaker state remains process-local. Binding metrics are also isolated by host tenant, fleet, bundle, adapter identity and alias. Their process-local store retains at most 10,000 scopes, evicting the least recently accessed scope; evicted counters restart from zero. Use these counters for diagnosis, not durable accounting.

@@ -1,13 +1,12 @@
 ---
 title: "Redis from Flow JS"
-description: "Configure a bounded Redis connection, store and read JSON, delete demonstration keys, increment counters, and handle cache failures."
+description: "Configure a Redis connection, store and read JSON, delete demonstration keys, increment counters, and handle cache failures."
 icon: "memory"
 ---
 
 <Note>
-Connection examples use the unified configuration candidate. Create their logical Secrets in the
-executing fleet and allow the exact connector/connection consumer before testing. Retired inline
-credentials and raw bindable scalars need migration. See [Configuration and its cutover limits](/security/secrets).
+Connection examples read credentials from Secrets. Create the Secrets in the executing fleet and
+grant them to the connector and connection before testing. See [Secrets](/security/secrets).
 </Note>
 
 Use `wasl-redis` for `get`, `set`, `delete`, `incr`, and `publish` operations. This guide stores
@@ -187,7 +186,7 @@ response.json({count: result.attributes.value});
 ```
 
 `by` defaults to 1. The existing value must be an integer. `incr` does not apply `defaultTtlSeconds`
-or create an expiry. Keep counters bounded operationally and remove the demonstration counter
+or create an expiry. Keep counters within an expected range and remove the demonstration counter
 when finished. This recipe is an application counter, rather than a distributed gateway rate-limit
 policy.
 
@@ -255,8 +254,8 @@ JDBC, and review [fleet management](/operations/fleets) before reusing this revi
 ## Rotation and outage checks
 
 Both `tls:true` and `rediss://` require a certificate matching the Redis hostname and a trusted
-issuing CA in the executing JVM. The qualified profile uses the default user's password;
-named ACL users, Cluster and Sentinel need separate evidence.
+issuing CA in the executing JVM. The tested setup uses the default user's password;
+named ACL users, Cluster and Sentinel are untested.
 
 Follow [the shared rotation procedure](/plugins/adapters#tls-and-credential-rotation). After secret
 refresh, validate a real call on the executing runtime/fleet and reject the retired credential on

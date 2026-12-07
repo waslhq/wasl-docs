@@ -4,7 +4,7 @@ description: "Status-first triage across gateways and the control plane"
 icon: "wrench"
 ---
 
-Start with the status code or runtime signal, then inspect the narrowest boundary that could have
+Start with the status code or runtime signal, then inspect the smallest part of the path that could have
 caused it. Keep the tenant, fleet, revision, App, and correlation ID together while investigating.
 
 | Symptom | First check | Follow-up |
@@ -24,12 +24,12 @@ caused it. Keep the tenant, fleet, revision, App, and correlation ID together wh
 | Worker retries/DLQ | Listener owner, job state, retry policy, payload contract | [Event-to-Worker tutorial](/tutorials/event-worker) |
 | Runtime not ready | `/health/ready`, DB/secret gates, Redis cluster posture | [Fleets and health](/operations/fleets) |
 
-## Preserve enough evidence
+## Keep enough detail
 
 Record the UTC time, tenant/fleet, runtime, deployed revision, App ID, correlation/job ID, and sanitized
 error body. For an AI request, also record the public model alias and whether it streamed. Avoid
 copying tokens or payloads into tickets. A missing trace can mean an early rejection, disabled tracing,
-or expired retention; use runtime logs and the returned reason as additional evidence.
+or expired retention; use runtime logs and the returned reason as well.
 
 A `207` Event response requires checking each outcome: Kafka can have accepted the record while
 Worker enqueue failed. MCP/A2A clients must inspect JSON-RPC error bodies as well as HTTP status.
@@ -42,7 +42,7 @@ A successful Worker submission means a job was accepted, not that it completed.
 2. Capture a fresh correlation ID and inspect the trace without copying payloads into a ticket.
 3. Compare the deployed revision, tenant/fleet, Product/Plan snapshot, and credential state.
 4. Check logs, egress decision, target/provider/broker health, and deployed revision and runtime status.
-5. Change one boundary at a time, repeat the disposable request, and record the result.
+5. Change one thing at a time, repeat the disposable request, and record the result.
 
 ## Local hostnames do not resolve
 

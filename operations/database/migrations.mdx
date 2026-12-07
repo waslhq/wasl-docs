@@ -276,7 +276,7 @@ and developer accounts. Existing developer accounts, sessions, Apps and credenti
 The downgrade fragment removes the migration marker and pending sign-in state. Links and accounts
 are retained, but an older Portal has no organization sign-in, and accounts created through it have
 no usable password, so those developers cannot sign in until the newer Portal is restored. See
-[Developer Portal](/publish/portal#sign-in-with-your-organization-optional-bounded-preview).
+[Developer Portal](/publish/portal#sign-in-with-your-organization-optional-preview).
 
 ## Studio release approval (139)
 
@@ -343,6 +343,15 @@ changes nothing else. Receipts are kept for 24 hours and removed as new ones are
 Without the table, the Management API still serves every request; only requests that carry
 `Idempotency-Key` answer `503` with `IDEMPOTENCY_UNAVAILABLE`. The down script drops the table;
 downgrade Studio first.
+
+## Fleet outbound host lists (164)
+
+Apply `164_fleet_egress_allowlist.sql` before upgrading Studio, API Gateways and Workers, then run `VERIFY_SCHEMA.sql`.
+Fresh consolidated installations include it. It lets the configuration store hold a new component kind,
+`egress-policy`: a fleet's [outbound host list](/security/egress#fleet-outbound-host-allowlist), versioned and delivered to runtimes like
+target servers. No existing data changes. Without it, Studio answers `503` when an administrator saves a fleet's
+outbound hosts, and calls keep the process egress settings. The down script deletes every saved outbound host
+list and removes the kind.
 
 ## Flow run counts (163)
 
@@ -419,6 +428,25 @@ polling triggers, are unaffected, and Studio answers `503` when it lists webhook
 both tables. Delete the provider subscriptions first (undeploy the triggers and let a Worker remove them), or they
 keep sending to a URL that no longer answers.
 
+## Flow run log (157)
+
+Apply `157_flow_runs.sql` before upgrading Studio, API Gateways and Workers, then run `VERIFY_SCHEMA.sql`. Fresh
+consolidated installations include it. It adds one table, `flow_runs`: one row for each recorded run of a deployed Flow
+(failed and rejected runs by default), with its status, duration, trigger, Worker job, run key, step events and, as the
+Flow asks, masked step inputs and outputs. Studio prunes it by `WASL_FLOW_RUN_RETENTION_DAYS` and
+`WASL_FLOW_RUN_MAX_PER_FLOW`. Without the table, runtimes log once and keep serving without recording runs, and Studio
+answers `503` on the run log. The down script drops the table and every recorded run.
+
+## Connector connected accounts (156)
+
+Apply `156_connector_oauth_grants.sql` before upgrading Studio and runtimes that serve connectors with
+[connected accounts](/plugins/oauth-rest-template), then run `VERIFY_SCHEMA.sql`. Fresh consolidated installations
+include it. It adds two tables: `connector_oauth_grants`, one connected account per tenant, fleet, connector and
+connection (tokens encrypted with the platform secret key), and `connector_oauth_pending`, sign-ins in progress. Both
+are deleted with their tenant. Without them, Studio answers `503` on connected-account routes and calls through such a
+connection fail as not connected; other connectors are unaffected. The down script drops both tables, so every account
+must be connected again.
+
 ## Remaining Plan allowance (155)
 
 Apply `155_consumer_admission_allowance.sql`, then run `VERIFY_SCHEMA.sql`. Fresh consolidated installations include
@@ -474,6 +502,15 @@ refused (`429`) after 1,000 requests in an hour. The migration makes the Plan th
 their own, and existing keys holding the old 1,000 are cleared (a deliberately chosen 1,000 cannot be told apart). Other
 values are kept and shown on the App page in Studio. Serving gateways apply the change within seconds; no restart is
 needed. The down script restores the old default for new keys only.
+
+## Runtime enrollment keys (150)
+
+Apply `150_runtime_enrollment_keys.sql` before using enrollment keys, then run `VERIFY_SCHEMA.sql`. Fresh consolidated
+installations include it. It adds the `runtime_enrollment_keys` table (each key's secret stored as a hash only), records
+on each runtime the key it enrolled with, and adds the `retired` runtime status for key-enrolled runtimes that stopped
+sending heartbeats. Without it, Studio answers `503` on enrollment-key operations; one-time enrollment tokens keep
+working. The down script drops the table and the column and marks retired runtimes revoked; runtimes already enrolled keep
+their credentials.
 
 ## Bundle deployment change triggers (149)
 

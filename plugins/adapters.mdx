@@ -5,7 +5,7 @@ icon: "database"
 ---
 
 The first-party catalog has different maturity levels. **Production** rows meet the repository's
-documented production bar; **beta** rows have real drivers but missing evidence in one or more areas;
+documented production bar; **beta** rows have real drivers but have not yet been tested as fully in one or more areas;
 **preview** behavior may change. Trust tier and maturity are separate.
 
 ## Production support profiles
@@ -14,14 +14,13 @@ The Production configurations for version 0.1.0 are **PostgreSQL 17.10** (JDBC),
 **Kafka 3.9.2 with a single broker**, and **Redis 7.4.11 standalone**. Other backend variants
 are outside this supported scope. Eight other installable connectors remain Beta; the signed SOAP envelope template is Preview.
 
-The separately qualified JDBC 0.1.2-rc.2 candidate adds bounded PostgreSQL transactions and
-application-owned inbox/outbox in Preview; see [the candidate contract](/plugins/jdbc/transactions#bounded-transactions-and-inboxoutbox-candidate-preview).
+The JDBC plugin's 0.1.2-rc.2 release candidate adds PostgreSQL transactions and
+application-owned inbox/outbox in Preview; see [JDBC transactions](/plugins/jdbc/transactions#transactions-and-inboxoutbox-preview).
 It does not change the signed 0.1.0 Production archive.
 
-Host and source-candidate dependency updates do not replace installed signed connector bytes.
-The Redis source candidate now uses Jackson 2.18.11; the Kafka candidate and current host use
-LZ4 1.11.4. These builds require their own signed release qualification before replacing the
-immutable Marketplace 0.1.0 archives. Inspect and scan the exact archive you intend to deploy.
+Upgrading Wasl does not change an installed signed connector. The next Redis build uses Jackson
+2.18.11, and the next Kafka build and the current host use LZ4 1.11.4; those builds will replace the
+Marketplace 0.1.0 archives only when they are released and signed. Inspect and scan the exact archive you intend to deploy.
 
 Import the [verified publisher certificate](/plugins/managed-signing) before installing with
 signature enforcement enabled. Installation does not configure fleet credentials or establish
@@ -31,7 +30,7 @@ runtime connectivity.
 
 | Connector | Catalog ID | Maturity | Primary use | Start here |
 | --- | --- | --- | --- | --- |
-| JDBC | `wasl-jdbc` | Production | SQL queries/updates and bounded pools | [SQL connection, read, and update recipes](/plugins/jdbc) |
+| JDBC | `wasl-jdbc` | Production | SQL queries/updates and size-limited pools | [SQL connection, read, and update recipes](/plugins/jdbc) |
 | Kafka | `wasl-kafka` | Production | Produce/consume and Worker listeners | [Flow producer and consumer recipes](/plugins/kafka) |
 | Redis | `wasl-redis` | Production | Key/value and cache-adjacent operations | [Cache and key/value recipes](/plugins/redis) |
 | pgvector | `wasl-pgvector` | Beta | Vector retrieval for RAG | Pair with [AI policies](/policies/ai) and retention review |
@@ -41,7 +40,7 @@ runtime connectivity.
 | Object storage/S3 | `wasl-object-storage` | Beta | Object read/write | Use secret refs and bucket allowlists |
 | AWS SQS/SNS | `wasl-aws-messaging` | Beta | AWS messaging | Test against approved AWS/local emulation |
 | MQTT | `wasl-mqtt` | Beta | IoT/edge messaging | Review TLS, client identity, and reconnect behavior |
-| SOAP envelope template | `wasl-soap-template` | Preview | Bounded SOAP 1.1/1.2 echo envelopes; no WSDL importer or WS-Security | [SOAP Preview installation](/plugins/marketplace#soap-preview-template) |
+| SOAP envelope template | `wasl-soap-template` | Preview | SOAP 1.1/1.2 echo envelopes; no WSDL importer or WS-Security | [SOAP Preview installation](/plugins/marketplace#soap-preview-template) |
 | Declarative connector | `wasl-httpbin-declarative` example | Beta | REST/GraphQL/SOAP through `connector.yaml` | Validate schema, auth, and egress before install |
 
 <Note>
@@ -55,7 +54,7 @@ runtime connectivity.
   <a href="/images/studio/plugins-installed.jpg" aria-label="Open screenshot at full size: Installed plugin rows with versions, scope, Configure and overflow actions">
     <img src="/images/studio/plugins-installed.jpg" alt="Installed plugin rows with versions, scope, Configure and overflow actions" width="1280" height="720" />
   </a>
-  <figcaption>Installed inventory from the October 26, 2026 local UI candidate. Configure opens fleet connections; the row menu contains Uninstall. This demo includes a JDBC release candidate. Installation does not prove runtime connectivity; consult the qualified versions below.</figcaption>
+  <figcaption>Installed inventory from a local Studio, October 26, 2026. Configure opens fleet connections; the row menu contains Uninstall. This demo includes a JDBC release candidate. Installing a plugin does not test runtime connectivity; see the supported versions below.</figcaption>
 </figure>
 
 1. Install the plugin at global or tenant scope.
@@ -70,11 +69,11 @@ runtime connectivity.
 
 Use an installed alias plus an explicit named connection. The [Flow JS adapter guide](/build/flow-js-adapters) explains all helpers and result shapes. JDBC query helpers return rows; updates return `{updated, success}`. General `invoke` returns an envelope: Kafka publish acknowledgements and Redis values are in `attributes`. These contracts are different; do not read every result as `result.body`.
 
-The same revision can use `ordersDb`, `ordersProducer`, or `ordersCache` with different backend credentials in each fleet. Configure and verify every profile before promotion. A Studio connection check and a successful deployed operation are separate evidence.
+The same revision can use `ordersDb`, `ordersProducer`, or `ordersCache` with different backend credentials in each fleet. Configure and verify every profile before promotion. A Studio connection check does not replace testing a deployed operation.
 
 ## TLS and credential rotation
 
-The local qualified profiles use PostgreSQL `sslmode=verify-full`, Redis TLS with hostname
+The tested configurations use PostgreSQL `sslmode=verify-full`, Redis TLS with hostname
 verification, and Kafka SASL/PLAIN over TLS with endpoint verification. Provision the issuing CA
 privately to each executing process. Wrong passwords, missing passwords, unrelated CAs and
 certificate hostname mismatches must fail on fresh connections. Keep JDBC driver read/connect
@@ -93,20 +92,20 @@ of an already authenticated backend session or cancellation of a running operati
 
 Verify a real permitted operation on every affected runtime/fleet before retiring the old
 credential. Check that the old credential fails on a new connection. A successful Studio health
-check does not prove that a deployed runtime or an existing listener refreshed its configuration.
+check does not show that a deployed runtime or an existing listener refreshed its configuration.
 CA file/trust-store rotation needs the appropriate client/process reload and separate verification.
 
-The five-minute local TLS/authentication/rotation/outage profiles passed for unchanged signed 0.1.0
-plugins and current connector code. JDBC 0.1.2-rc.1 transactions/inbox/outbox over TLS passed as an
-unsigned Preview candidate. These checks do not establish external vault HA/TTL, Redis named ACL
-users/Cluster/Sentinel, alternative Kafka SASL mechanisms/mTLS or multi-broker failover. A timeout or interrupted write can have taken effect: bound retries and use
-operation-specific deduplication rather than treating cancellation as rollback.
+Wasl tested TLS, authentication, credential rotation and outages for the signed 0.1.0 plugins
+and the JDBC transaction release candidate. External vault HA and TTLs, Redis named ACL users,
+Cluster and Sentinel, other Kafka SASL mechanisms, Kafka mTLS and multi-broker failover are untested.
+A timeout or interrupted write may still have taken effect: limit retries and deduplicate per
+operation instead of assuming a cancelled call rolled back.
 
 ## Declarative connectors
 
 `connector.yaml` describes REST, GraphQL, or SOAP operations without Java. Each connector is an
 installable manifest plus YAML package, interpreted by the shared engine. Fleet configuration,
-authentication, egress, bounded response bodies, connection capacity and circuit controls apply.
+authentication, egress, response-size limits, connection capacity and circuit controls apply.
 Provider business schema validation needs an explicit Flow contract/policy; generated OpenAPI
 schemas do not automatically validate requests or responses.
 
@@ -148,17 +147,17 @@ the previous request. Page/offset mode needs an empty terminal page within the b
 OAuth client-credentials tokens are tied to the resolved endpoint/client/secret/scope and cleared
 on reinitialization/close. Verify the current logical binding generation and each consuming process after rotation.
 Inline endpoints use process trust; fleet target-server connections use their configured TLS/trust.
-The live client applies the ordinary egress guard and response bounds. Local TLS qualification
-covers all three protocols, wrong CA/hostname/credentials, token refresh, partial pagination and
-lost write replies; production provider compatibility remains operation-specific.
+The live client applies the usual egress guard and response-size limits. Wasl tested all three
+protocols for wrong CA, hostname and credentials, token refresh, partial pagination and lost write
+replies; test each provider operation you rely on.
 
 Connector YAML trigger metadata remains unsupported. Opt-in [signed Worker webhooks](/api-reference/worker/jobs#signed-webhook-intake-preview)
-use deployed Flow YAML and the existing Worker admission surface.
+use deployed Flow YAML and the Worker's job intake.
 
 ## Safety checklist
 
-- Confirm driver/client maturity and real-backend evidence.
-- Keep connection pools bounded and timeouts explicit.
+- Check the plugin's maturity and test it against your real backend.
+- Keep connection pools limited and timeouts explicit.
 - Use TLS and secret refs; never paste credentials into Flow source.
 - Define idempotency/retry semantics before enabling Worker listeners.
 - Verify tenant isolation and fleet-specific config.

@@ -107,10 +107,10 @@ test('bounded Kafka consume decodes each record body and accepts empty polls', (
     assert.equal(options.operation, 'consume'); assert.equal(options.maxMessages, 5);
     return {payload: [record], attributes: {count: 1}};
   }};
-  const result = run('plugins/kafka', 'Perform a bounded consume', {adapters});
+  const result = run('plugins/kafka', 'Poll messages from a Flow', {adapters});
   assert.deepEqual(result.body.records[0].event, {orderId: 101});
   assert.equal(result.body.count, 1);
-  assert.deepEqual(run('plugins/kafka', 'Perform a bounded consume', {adapters: {
+  assert.deepEqual(run('plugins/kafka', 'Poll messages from a Flow', {adapters: {
     invoke() {return {payload: [], attributes: {count: 0}};}}}).body, {count: 0, records: []});
 });
 

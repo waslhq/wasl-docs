@@ -23,36 +23,36 @@ Invalid JSON or a non-object payload prevents submission. If fleet discovery
 fails, use **Reload Worker fleets**; your edited payload remains available.
 A status lookup failure keeps the latest known job. **Refresh** checks that job
 again without submitting another. Changing the payload or fleet marks the result
-as evidence of the earlier request. Changing tenant, bundle, Flow, or revision
-shows only evidence retained for the selected scope. Returning to the same retained session restores
+as belonging to the earlier request. Changing tenant, bundle, Flow, or revision
+shows only results kept for the new selection. Returning to the same retained session restores
 the payload and last job, refreshes its status, and resumes polling if needed without resubmitting it.
 **Use example** deliberately replaces the current payload with the chosen
 contract example. Job polling stops when the panel closes or the job reaches a
 terminal state; the durable job continues independently.
 
 If submission reports **Job admission not confirmed**, inspect the Worker job inventory before
-submitting again: the request may have arrived. The panel preserves any prior job as earlier
-evidence. It blocks another submission while its tracked job is active. A failed lookup is not
+submitting again: the request may have arrived. The panel keeps any earlier job for reference.
+It blocks another submission while its tracked job is active. A failed lookup is not
 a confirmed failed execution.
 
 For a dead-letter job, use **Review recovery in Worker**. Correct the input or fleet dependency
 identified by the error and trace before replay. Replay creates a new job with the original
 payload and target and repeats the whole Flow; completed side effects are not rolled back.
-Unknown upstream outcomes require the recorded reconciliation workflow. Follow the replacement
+If a call's outcome is unknown, check the upstream system and record what you found before replay. Follow the replacement
 job to its final status and result. **Open trace** retains the job, Flow, saved revision and fleet;
 **Open Worker job** returns to that job for inspection and recovery.
 
 This Studio action requires a developer or administrator role. Viewers can inspect
-permitted evidence, but **Submit job** is disabled with role guidance. **Operator test** uses the saved
+results they are allowed to see, but **Submit job** is disabled with role guidance. **Operator test** uses the saved
 revision. To verify published consumer access in the same panel, choose **Deployed request · App API key**.
-Use an existing scoped key, select the deployed fleet and submit a synthetic payload. The request uses
-public admission and public status lookup, with no operator fallback. See [Worker test modes and trusted
+Use an existing scoped key, select the deployed fleet and submit a synthetic payload. The request goes through
+the public Worker endpoint and its key checks, and its status is read the same way, as a consumer would. See [Worker test modes and trusted
 endpoint configuration](/gateways/worker/studio#test-from-studio).
 
-**Request options** in deployed mode expose idempotency and bounded retry settings. **Expected result**
+**Request options** in deployed mode expose idempotency and retry settings. **Expected result**
 checks the chosen terminal state and optional exact JSON result. The key is never saved in the retained
-session; reopening requires entering it again for public polling. Treat **HTTP 202** as admission, then
-verify the terminal outcome. If admission is uncertain, inspect inventory before using **I checked
+session; reopening requires entering it again for public polling. **HTTP 202** means the job was accepted;
+check its final outcome. If you do not know whether a job was accepted, inspect inventory before using **I checked
 admission; allow a new request**. That acknowledgement does not itself submit work.
 
 ## Test a Canvas Flow
@@ -61,10 +61,10 @@ A Canvas Flow's **Studio test** (**Test ▾** beside **Save flow**) uses the sam
 JavaScript Flow, opened as a drawer:
 requests, saved requests, Expect checks, Mock calls, the response with **Logs and calls** under it, and Trace. A direct run
 makes real connector calls in the selected fleet. In **Logs and calls**, inspect a step or iteration's
-bounded, redacted captures; choosing a step selects it on the canvas. See
+size-limited, redacted captures; choosing a step selects it on the canvas. See
 [Canvas testing](/build/flow-canvas/release#test-inspect-and-release). Save module edits before running
 and save the requests you need to retain. Field-mapping preview is local expression verification;
-it does not invoke the backend or establish that deployed API policies accepted a request.
+it does not call the backend or run deployed API policies.
 
 To keep a test, save it as a [test case](/build/flow-canvas/release#test-cases) (**Test ▾ → Test cases**): an input,
 mocked HTTP, connector, AI or called-Flow steps, and the outcome, response and step results the run should have.
@@ -82,11 +82,11 @@ A connection or SQL change invalidates the displayed result. Verify deployed run
 
 AI consumer and MCP tool tests include **Response checks & reusable case**. Use synthetic data and
 export one request/argument case with expected HTTP status and JSON Pointer checks. The case omits
-credentials, deployment placement, responses and readiness proof. Load it, review the current scope,
+credentials, deployment placement and responses. Load it, review the current scope,
 then supply a fresh one-time credential. No automatic dispatch occurs on import. AI checks inspect
-the bounded JSON runtime result; MCP checks inspect the JSON-RPC envelope. Pending approval is not
-tool completion. Streaming remains separate and does not update readiness proof.
+the JSON result (size-limited); MCP checks inspect the JSON-RPC envelope. Pending approval is not
+tool completion. Streaming responses are not checked.
 
 MCP cases bind arguments to the actual MCP endpoint and an operation `name` (the tool). A case for
-one tool is rejected by a different tool editor. MCP JSON checks fail closed for invalid/oversized
-JSON or integer values outside JavaScript’s safe range; use backend evidence for those values.
+one tool is rejected by a different tool editor. MCP JSON checks fail for invalid or oversized
+JSON and for integers outside JavaScript’s safe range; check those values in the backend instead.

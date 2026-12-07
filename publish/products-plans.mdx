@@ -42,7 +42,7 @@ checks. Editing the Product still stores the authored value and preserves existi
 | Product | Published collection of routes, APIs, events, or MCP entries | A catalog item to subscribe to |
 | Plan | Versioned selectors, limits, and approval rules | The exact capabilities and caps granted |
 | Plan snapshot | Plan limits and selectors captured on subscription | Stable entitlement input for the subscription; a later plan edit does not silently rewrite it |
-| App | Tenant-scoped consumer identity | Credential owner and usage boundary |
+| App | Tenant-scoped consumer identity | Owns credentials; usage is counted per App |
 | Subscription | App-to-Product/Plan link and approval state | Access status (`pending`, `active`, `rejected`, or `revoked` for flows that support reauthorization) |
 | Credential | Key, OAuth client, or certificate binding | Secret used at runtime; shown/issued under lifecycle rules |
 
@@ -59,7 +59,7 @@ Review the resulting access status before testing. Selection alone creates no su
   <a href="/images/studio/product-create.jpg" aria-label="Open screenshot at full size: Create Product identity form with fleet, access, status and subscription approval settings">
     <img src="/images/studio/product-create.jpg" alt="Create Product identity form with fleet, access, status and subscription approval settings" width="1432" height="776" />
   </a>
-  <figcaption>Define product identity and access first. Subscription approval is an admission decision for the App; it does not approve each individual API call. Select the image to view it at full size.</figcaption>
+  <figcaption>Define product identity and access first. Subscription approval decides whether the App gets access; it does not approve each individual API call. Select the image to view it at full size.</figcaption>
 </figure>
 
 1. Open **Distribution → Products** and choose **Create Product**. Select REST, AI Gateway, Event Gateway,
@@ -87,7 +87,7 @@ Review the resulting access status before testing. Selection alone creates no su
    under **Distribution → Portals → Shared portal product requests** by an administrator in the same tenant.
 6. Issue the credential mode that the target policy accepts (`x-api-key` for the normal API-key
    path, or an OAuth client when the policy is configured for it).
-7. Verify with the surface's tenant/fleet hostname and inspect audit/usage evidence.
+7. Verify with the surface's tenant/fleet hostname and inspect audit and usage records.
 
 The Product fleet selector offers matching runtime fleets from the active tenant and shared
 platform fleets. Because the Product stores a fleet slug, a tenant-owned fleet takes precedence over
@@ -133,7 +133,7 @@ For compromised credentials, revoke first and investigate with the correlation/a
 | Model/tool not visible | Plan selector filters catalog | Compare route/server catalog with Plan snapshot. |
 | Credential issuance unavailable | Approval rule or App status | Resolve operator approval and App lifecycle before retrying. |
 | Old limits still apply | Consumer remains on prior snapshot | Publish/re-approve a new snapshot intentionally. |
-| Revoked credential still works | Request reached another tenant/fleet or cache delay | Check host, runtime state, and revocation evidence; do not assume cache semantics. |
+| Revoked credential still works | Request reached another tenant/fleet or cache delay | Check the host, runtime state, and the revocation in the audit log; do not assume how caches behave. |
 
 ## Next steps
 
@@ -146,4 +146,4 @@ for consumer-facing onboarding.
 administrator’s changes to selected Products or deny Product authoring. This covers metadata,
 resource publications, the Default Plan and Portal exposure. Product creation requires tenant-role
 access; selecting a Product does not grant a developer Product administration. Reads and App
-subscriptions/credentials retain their separate role boundaries. Apply migration 134 before use.
+subscriptions/credentials still follow the developer's role.

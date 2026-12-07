@@ -10,20 +10,20 @@ icon: "rocket"
 JavaScript Flow. The panel has the same Body, Headers, Query, Path, Expect and Mock calls tabs, saved requests,
 fleet choice, and the same result view: the response with **Logs and calls** under it, and Trace. See
 [Test and debug](/build/testing-debugging). A direct run uses the selected fleet's configuration
-for real connector and HTTP calls, but it runs in Studio. It does not prove a deployed gateway
-policy path. Use disposable data and connections.
+for real connector and HTTP calls, but it runs in Studio, so gateway policies do not run.
+Test a deployed request to check them. Use disposable data and connections.
 
 **Logs and calls**, under the response, lists the recorded Canvas steps above the Flow's logs and outbound calls. Choose a step
 or loop iteration to review its prepared input and output. Choosing a step also selects it on the
 canvas and opens its Properties. After a run, the canvas marks executed, failed and skipped steps
 and selects the step that failed. Each step card shows how long the step took; inside a loop, the last
 occurrence. A selected step's Properties start with that step in the run: passed, failed or skipped, its
-time, why it failed and its captured input and output. These bounded, redacted captures belong to the run. Ordinary
+time, why it failed and its captured input and output. These captures are size-limited and redacted, and belong to the run. Ordinary
 runtime tracing does not persist an unrestricted per-task payload history.
 
 To correct a failed step, change its configuration in Properties and **Save flow**, then select
 **Run** again. The request stays in the Test drawer. Editing the plan clears the step marks from the
-previous run, and the next run supplies fresh evidence. For repeated steps, use **Execution
+previous run, and the next run marks them again. For repeated steps, use **Execution
 occurrence** in **Logs and calls** to compare each iteration's captured values. Choosing another
 occurrence inspects the recording and does not rerun the connector.
 
@@ -32,7 +32,7 @@ selected fleet's configuration) and **Worker fleet**, the Worker job tester a Wo
 uses. For a Worker job, save or discard authoring edits, select an online Worker fleet with the required
 dependencies, then choose **Submit job** in **Operator test · saved revision** mode. When the job
 finishes, Studio draws its recorded run on the canvas; step inputs and outputs are
-there only when the run kept them (failed runs by default, every run with Run log **All**). This pins the saved revision and does not prove deployment. **Deployed request · App API key** instead uses the fleet's public Worker endpoint and current bundle deployment with an existing scoped App key. Follow its status,
+there only when the run kept them (failed runs by default, every run with Run log **All**). This runs the saved revision; it does not test a deployment. **Deployed request · App API key** instead uses the fleet's public Worker endpoint and current bundle deployment with an existing scoped App key. Follow its status,
 **Open trace**, and **Review recovery in Worker**. See [Worker testing and recovery](/build/testing-debugging/flows#test-a-worker-flow).
 
 ### Test cases
@@ -58,7 +58,7 @@ every step that writes to another system.
 Cases belong to the Flow, not a revision, so they follow it to new revisions; a Flow keeps up to 50. Editing and
 running cases needs permission to edit the bundle (Viewers see them). Studio removes credential headers and query
 values from a stored case and masks credential-looking fields in its input and mocked results. Test cases are Studio
-data: they do not travel with a bundle export or deployment. They require migration 161.
+data: they do not travel with a bundle export or deployment.
 
 Studio runs and checks cases on the server, so the panel and CI give the same verdict. To run them in a pipeline, see
 [Run a Canvas Flow's stored test cases](/operations/ci-cd#run-a-canvas-flows-stored-test-cases).
@@ -95,18 +95,18 @@ step instead.
 After a partial failure, select an earlier recorded successful step to inspect its captured
 values. A missing capture is not an empty result. **Trace** shows the recorded events for the run,
 and **Open full trace** opens the trace viewer. It shows the launch Flow, revision and fleet as
-navigation context, separately from recorded execution evidence. **Return to workspace** continues the request in the bundle. Correct the cause and run fresh
-evidence; completed external writes still require a reconciliation decision before replay.
+navigation context, separately from what the run recorded. **Return to workspace** continues the request in the bundle. Correct the cause and run
+again; if the failed run already wrote to an external system, check that system before you replay it.
 
 For a recorded Canvas event, **Open Canvas step** verifies the saved plan against the recorded
 source and opens it read only. **Return to execution trace** keeps the owning bundle return link.
 The plan comparison does not verify module resources, target bindings or contracts. Policy events
 have separate recorded-source verification in Event Details; a Canvas plan match does not verify
-its policies. See [policy execution evidence](/operations/traces#inspect-policy-execution).
+its policies. See [policy execution in traces](/operations/traces#inspect-policy-execution).
 
 Configured Check and connector-result rejections are presented as **Request rejected by configured
 check**. Confirm the HTTP status and body match your intended business contract. Technical failures
-remain failures, and all execution evidence remains available. Native Canvas checks return `code`
+remain failures, and the run's trace and captures stay available. Native Canvas checks return `code`
 and `stepId`; a hand-written JS error body must adopt those fields if callers require matching envelopes.
 
 The save status distinguishes unsaved edits, a tab-local recovery copy, a save in progress,
@@ -138,7 +138,7 @@ can exhaust the budget even when each task is valid separately.
 For a Worker bundle, deploy the plan, then create a disabled [Worker schedule](/operations/worker-schedules)
 targeting this Flow with the synthetic payload. Leave **Target Revision** blank to resolve the deployed
 revision, deploy the schedule to the same fleet, and choose **Run now** once. Inspect the job under
-**Management → Worker operations → Jobs** and require `SUCCEEDED`, the expected result, and the admitted revision.
+**Management → Worker operations → Jobs** and require `SUCCEEDED`, the expected result, and the revision you deployed.
 Keep the test schedule disabled and account for jobs before undeploying the bundle.
 
 For an API bundle, attach the Flow to an API and test through the API Gateway with the intended credential and fleet.
@@ -184,7 +184,7 @@ which recorded runs keep the run input and output and each recorded step's input
 
 Kept values are masked as traces are: an API or outbound call policy that masks telemetry hides them, and fields whose
 names suggest a credential (password, secret, token, authorization, cookie, API key, credential) always show as
-`[REDACTED]`. Captures are bounded (about 32 KB and 200 values per run; payloads over 16,384 characters are omitted),
+`[REDACTED]`. Captures are limited (about 32 KB and 200 values per run; payloads over 16,384 characters are omitted),
 and inside a loop only the first 100 iterations record their steps in full. Values are shown to developers and
 administrators; viewers see each run's status and steps without them. Kept data contains your business records, so
 choose **For every run** only when you need it.
@@ -224,8 +224,7 @@ Studio removes recorded runs older than 30 days and keeps at most the newest 10,
 administrator changes these with `WASL_FLOW_RUN_RETENTION_DAYS` and `WASL_FLOW_RUN_MAX_PER_FLOW` on Studio. A runtime set
 to `WASL_FLOW_RUN_LOG=off` records no runs but still counts them. Recording never delays a request: if a runtime cannot
 keep up (more than 5,000 runs waiting), it skips runs and logs how many. Run counts are kept as long as request
-analytics (`WASL_ANALYTICS_ROLLUP_RETENTION_DAYS`, 90 days by default). The run log needs database migration 157 and the
-run counts migration 163.
+analytics (`WASL_ANALYTICS_ROLLUP_RETENTION_DAYS`, 90 days by default).
 
 ## Publish a Flow as an MCP tool
 
@@ -262,7 +261,7 @@ A direct Canvas test does not update an active deployment. To verify a correctio
    For a loop, inspect the separate iteration events; ordinary deployed traces do not necessarily
    contain every value captured by the direct-test inspector.
 
-Worker **Replay** preserves the original job's payload and admitted revision. Redeployment does not
+Worker **Replay** preserves the original job's payload and revision. Redeployment does not
 make that replay use the corrected code. Submit a fresh job to verify a newly deployed revision;
 corrected input also needs a new submission. Keep the original failure for diagnosis.
 

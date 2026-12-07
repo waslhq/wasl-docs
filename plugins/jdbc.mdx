@@ -12,7 +12,7 @@ connection, `ordersDb`, whose endpoint and credentials are configured separately
 
 <CardGroup cols={2}>
   <Card title="JDBC transactions and outbox" icon="database" href="/plugins/jdbc/transactions">
-    Bounded transactions and inbox/outbox (candidate Preview).
+    Transactions and inbox/outbox (release candidate, Preview).
   </Card>
 </CardGroup>
 
@@ -20,7 +20,7 @@ connection, `ordersDb`, whose endpoint and credentials are configured separately
 
 You need an editable bundle revision, permission to configure the plugin, and a reachable test
 PostgreSQL database. Install the signed JDBC plugin using the [Marketplace guide](/plugins/marketplace).
-Check the [qualified backend configurations](/plugins/adapters#production-support-profiles) for
+Check the [supported backend configurations](/plugins/adapters#production-support-profiles) for
 production use. Examples below use a dedicated demonstration table; run its SQL in your test database.
 
 ## Test SQL while authoring Canvas
@@ -38,7 +38,7 @@ parameter values from Studio without saving or running the rest of the Flow. Upd
 data; no automatic rollback or retry is added. This is distinct from the administrator's connection
 health check. Results appear below the statement in a horizontally scrolling **Table** or **JSON**
 view. Open long or structured cells to inspect their values in a read-only popup. See [SQL quick tests](/build/flow-canvas/connectors#quickly-test-jdbc-sql) for sample, display and
-execution boundaries. Continue to verify the deployed Gateway or Worker separately.
+execution limits. Continue to verify the deployed Gateway or Worker separately.
 
 ## Configure the connection
 
@@ -60,7 +60,7 @@ and select its saved name without reading credentials. A healthy Studio test pro
 connectivity from Studio. Arrange the executing Gateway or Worker's supported refresh or graceful
 restart, then run a permitted query there and inspect the actual response or durable job result.
 Each process needs its own refresh; see [credential rotation](/plugins/adapters#tls-and-credential-rotation)
-for secret-provider caches, retired-credential rejection and pool boundaries.
+for secret-provider caches, retired-credential rejection and connection pools.
 If your Studio build labels this workspace **Integrations**, use its Installed Plugins page.
 Save this configuration, replacing the host, database, username, and secret reference:
 
@@ -99,7 +99,7 @@ establish that a deployed runtime has applied the generation or has network acce
 | `driverClass` | Driver implementation. PostgreSQL uses `org.postgresql.Driver`. |
 | `driverJars` | Optional list of accessible driver JAR paths when the driver is not supplied by the installed plugin/runtime. Verify availability on every executing node. |
 | `defaultSchema` | The current plugin does not apply this advertised field. Use schema-qualified SQL names; `transactionSchema` below selects only inbox/outbox tables. |
-| `connectTimeoutMs` | Bounds opening a connection; example: 5000 ms. It does not define a SQL statement execution timeout. The 0.1.2-rc.2 candidate applies it to the PostgreSQL login handshake as well. With the signed 0.1.0 release and the 0.1.2-rc.1 candidate on PostgreSQL, it does not bound a server that accepts the TCP connection but never answers the login handshake, so the Flow call can wait indefinitely. Add `loginTimeout` and `connectTimeout` (in seconds) to the PostgreSQL URL, for example `jdbc:postgresql://db:5432/orders?loginTimeout=5&connectTimeout=5`. |
+| `connectTimeoutMs` | Bounds opening a connection; example: 5000 ms. It does not define a SQL statement execution timeout. The 0.1.2-rc.2 release candidate applies it to the PostgreSQL login handshake as well. With the signed 0.1.0 release and the 0.1.2-rc.1 release candidate on PostgreSQL, it does not limit a server that accepts the TCP connection but never answers the login handshake, so the Flow call can wait indefinitely. Add `loginTimeout` and `connectTimeout` (in seconds) to the PostgreSQL URL, for example `jdbc:postgresql://db:5432/orders?loginTimeout=5&connectTimeout=5`. |
 | `poolEnabled` | Defaults to `true`; disabled opens a connection per call. |
 | `poolMinSize` / `poolMaxSize` | Defaults to 0 / 5; set a finite maximum for each named connection. |
 | `poolBorrowTimeoutMs` | Wait for an available pooled connection; defaults to the connection timeout. |
@@ -214,12 +214,12 @@ Create another Flow(JS) for `POST /adapter-demo/order-status`:
 ```
 
 `update` returns an object with `updated` and `success`; `updateCount` returns the affected-row
-count directly. A zero count is a normal outcome that your API must interpret. It does not prove a
-connection failure.
+count directly. A zero count is a normal outcome that your API must interpret. It does not mean the
+connection failed.
 
 Each helper invocation owns its database call. These helpers do not expose a multi-call transaction
-API. If several writes must succeed together, use a backend operation that provides the required
-transactional boundary. Do not assume two sequential `adapters.update` calls share a transaction.
+API. If several writes must succeed together, use a backend operation that runs them in one
+transaction. Do not assume two sequential `adapters.update` calls share a transaction.
 
 ## Test, deploy, and call
 
@@ -263,7 +263,7 @@ in [traces](/operations/traces); do not return a raw database exception to the c
 | No suitable driver | JDBC URL, driver class, packaged driver, and configured driver paths on the runtime. |
 | Authentication or secret failure | Runtime secret availability and database account permissions. |
 | Pool wait timeout | Concurrent calls, pool maximum, borrow timeout, and database connection limits across replicas. |
-| Flow call waits indefinitely while the database is unresponsive | Add `loginTimeout` and `connectTimeout` (seconds) to the PostgreSQL `jdbcUrl`; with the signed 0.1.0 release and the 0.1.2-rc.1 candidate, `connectTimeoutMs` alone does not bound the login handshake. The 0.1.2-rc.2 candidate bounds it with `connectTimeoutMs`. |
+| Flow call waits indefinitely while the database is unresponsive | Add `loginTimeout` and `connectTimeout` (seconds) to the PostgreSQL `jdbcUrl`; with the signed 0.1.0 release and the 0.1.2-rc.1 release candidate, `connectTimeoutMs` alone does not limit the login handshake. The 0.1.2-rc.2 release candidate limits it with `connectTimeoutMs`. |
 | Circuit open | Database health and recent query/update failures; allow recovery before repeating calls. |
 | A PostgreSQL error names the constraint but not the rejected values | Wasl runtimes leave PostgreSQL's detail lines (the rejected row, a failed batch's parameters) out of error messages, so those values do not reach Flow errors, traces or logs. Read them in the database's own server log. Adding `logServerErrorDetail=true` to the `jdbcUrl` brings them back for that connection only; do this only if the Flow's errors and logs may hold that data. |
 | Empty or unexpected rows | Selected database/schema, filter values, row changes from previous tests, and deployment revision. |

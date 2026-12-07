@@ -25,7 +25,7 @@ placement. These actions are distinct; a deploy rule does not grant rollback.
 2. Run preflight and resolve references/placement errors.
 3. Deploy the selected revision. A successful management response accepts intent; check runtime application separately.
 4. Invoke an authorized request through destination ingress, then check a fresh trace and analytics.
-5. Test the relevant missing/invalid credential boundary and one safe failure case.
+5. Test a request with a missing or invalid credential, and one safe failure case.
 
 There is no separate promotion endpoint: promotion is deployment of the same revision to the next fleet. Do not create a revision merely to change credentials.
 
@@ -38,21 +38,21 @@ Rollback selects the previous distinct revision from the same destination fleetâ
 From a current source checkout, normal `scripts/deployment.mjs plan/check/apply` promotes the same
 Sealed revision using the destination fleet's deploy permission and bindings. Recovery uses
 `rollback-plan`, `rollback-check`, then `rollback-apply`, with the explicit previous distinct revision.
-Rollback preflight checks rollback permission; source and from/to history conditions are sent to
-Studio admission. Check source/placement/history drift before submission. Plans cannot cross actions.
+Rollback preflight checks rollback permission; Studio rechecks the source and the from/to
+history before it accepts the rollback. Check source/placement/history drift before submission. Plans cannot cross actions.
 
 An already selected revision is observed without another submission; that does not identify who
 selected it. Unknown acknowledgements must be investigated before replanning. The client never
-retries deployment or rollback automatically, and accepted intent does not prove runtime application
-or reversal of external side effects. See [commands and recovery boundaries](/build/deployments/automation#promotion-and-reviewed-rollback-from-the-repository).
+retries deployment or rollback automatically, and an accepted request does not mean runtimes have applied it
+or that external side effects were reversed. See [commands and recovery](/build/deployments/automation#promotion-and-reviewed-rollback-from-the-repository).
 
 Use read-only `scripts/deployment.mjs status` after promotion or rollback with the explicit tenant,
 bundle, destination fleet and revision. Optionally bind the accepted authoritative intent using
 `--deployment-id`. Viewer access is sufficient. Exit 0 requires matching current intent/projection
 and Studio's Applied coverage; empty, stale, failed, partial or unverified activation is non-success.
-A same-revision replacement does not qualify the earlier ID. This is a snapshot, so retain the
+If the same revision was deployed again, the earlier deployment ID no longer matches. This is a snapshot, so retain the
 fresh authorized ingress request in verification. See [status commands and exits](/build/deployments/automation#observe-current-activation-from-the-repository).
 
 ## Cleanup and next steps
 
-Retain deployment evidence and the failed source for investigation. Undeploy only intentionally retired placement after checking consumers. Continue with [deployment lifecycle](/build/deployments) and [upgrade operations](/operations/deployment-upgrades).
+Keep the deployment history and the failed source for investigation. Undeploy only intentionally retired placement after checking consumers. Continue with [deployment lifecycle](/build/deployments) and [upgrade operations](/operations/deployment-upgrades).

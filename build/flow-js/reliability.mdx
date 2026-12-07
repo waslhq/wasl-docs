@@ -6,7 +6,7 @@ icon: "rotate"
 
 ## Retry and circuit breakers
 
-`blocks.retry({attempts, delayMs}, fn)` makes a bounded number of attempts for thrown failures.
+`blocks.retry({attempts, delayMs}, fn)` makes a fixed number of attempts for thrown failures.
 It immediately propagates typed unknown HTTP write outcomes, explicit terminal Worker signals,
 and execution interruption/cancellation. Permanent declarative REST/GraphQL/SOAP validation/configuration errors also stop retry. Other thrown failures retain the existing retry behavior;
 it does not supply a general business or connector-aware classifier. A returned HTTP `500` is not an exception until your
@@ -41,13 +41,13 @@ default 20 extra executions. Worker persists this allowance across additional wh
 a public job submission may lower it with `retryBudget.maxRetries` (0–20). Initial callbacks/job
 runs are free. Exhaustion stops before another automatic execution. Ordinary calls and guest loops
 are outside this count; external writes still need their own verified idempotency/reconciliation
-contract. See [shared retry admission](/reference/flow/blocks#shared-automatic-retry-allowance).
+contract. See [shared retry allowance](/reference/flow/blocks#shared-automatic-retry-allowance).
 
 ## Failure modes
 
 When an ordinary Flow test includes a bundle script location, its source shortcut opens
 that file and selects the reported line and column. Unavailable coordinates are omitted
-or bounded to the loaded file. Editor checks and runtime failures remain separate evidence;
+or limited to the loaded file. Editor checks and runtime failures are reported separately;
 correct and save the script before a fresh test. **Cmd/Ctrl+S** saves an edited script in
 the focused Flow pane when your role can edit the selected Draft. Viewers and Sealed
 revisions retain source inspection.
@@ -99,4 +99,4 @@ if (flow.ws.event === 'close') {
 `flow.ws.frameType` accepts `text` or `binary`; `flow.ws.close(code)` accepts 1000, 1001, 1008,
 1011 or application codes 3000–4999 and works without a response payload. Guest JS cannot access
 Java Session or trusted identity objects through this binding. See [API Gateway](/gateways/api)
-for authorization, limits and the current transport support boundary.
+for authorization, limits and supported transports.

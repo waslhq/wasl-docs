@@ -58,29 +58,28 @@ flowchart TB
 5. Check deployment history and fleet health.
 6. Read the policy/entitlement decision in the trace and audit log.
 
-## Security boundary
+## Quotas and model access
+
+Managed API quotas and plan rate limits are counted atomically across API Gateway replicas. The quota
+covers every accepted managed API request of the tenant and App, including on uncapped plans; new
+credentials and plan refreshes share that history, and accepted requests that later failed still
+count. Other gateways keep their own quotas; this is not per-plan billing.
+
+AI consumers normally send the original provider model ID in the OpenAI-compatible `model` field.
+Product publication and captured Plan `allowedModelIds` select permitted IDs. Existing aliases
+and old captured alias allowlists remain supported; old restricted terms do not automatically allow
+new native IDs. Native calls can fail over between connections serving the same model, while
+aliases retain configured compatibility routing. Unknown/non-entitled IDs share `404 model_not_found`.
+See [model access](/gateways/ai/models#choose-models-consumers-can-list-and-use).
+
+## Security
 
 <Warning>
-  Do not "fix" a `403` by making a Product public or using a default tenant. Keep tenant resolution
-  cryptographically/trusted-boundary based. Grant wildcard access only with an owner-reviewed reason.
+  Do not "fix" a `403` by making a Product public or using a default tenant. Resolve tenants only from
+  verified credentials or trusted infrastructure. Grant wildcard access only with an owner-reviewed reason.
 </Warning>
 
 ## Next steps
 
 Read [Products and Plans](/publish/products-plans), then the relevant [authentication policies](/policies/authentication)
 or [MCP served guide](/tutorials/mcp-served).
-
-Managed API quota and plan-rate admission are atomic across replicas after
-[migration 113](/operations/database/migrations#api-consumer-admission-upgrade),
-[migration 141](/operations/database/migrations#credential-admission-cost-141) and the API runtime upgrade.
-The quota is tenant/App-wide for managed API admissions, including uncapped plans; credentials and
-plan refreshes share retained history. Admitted failures still count. Other product gateways retain
-their own quota contracts; this is not per-plan billing.
-
-
-AI consumers normally send the original provider model ID in the OpenAI-compatible `model` field.
-Product publication and captured Plan `allowedModelIds` select permitted IDs. Existing aliases
-and old captured alias allowlists remain supported; old restricted terms do not implicitly admit
-new native IDs. Native calls can fail over between connections serving the same model, while
-aliases retain configured compatibility routing. Unknown/non-entitled IDs share `404 model_not_found`.
-See [model access](/gateways/ai/models#choose-models-consumers-can-list-and-use).

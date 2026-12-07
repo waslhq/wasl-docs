@@ -20,7 +20,7 @@ flowchart TB
   Use --> Upgrade[Upgrade / drain]
   Upgrade --> Load
   Load --> Remove[Remove from future revisions or uninstall]
-  Remove --> Archive[Audit and recovery evidence]
+  Remove --> Archive[Audit and recovery records]
 ```
 
 ## Manifest identity
@@ -41,31 +41,31 @@ implementation class or declarative kind, capabilities, configuration schema, an
 ```
 
 <Note>
-  This is an example range and implementation class; publish only values qualified for your plugin.
+  This is an example range and implementation class; publish only values you have tested for your plugin.
 </Note>
 
 ## Runtime lifecycle
 
 Studio installs into the shared store and accepts the artifact in its local registry after verification.
-Check runtime pickup separately; this does not prove every remote replica has applied the plugin.
+Check runtime pickup separately; remote replicas may not have loaded the plugin yet.
 With signed pull distribution, a runtime can discover verified expanded plugin bundles without a
 local archive. Every scan rechecks the nested publisher signature, content digests and compatibility.
 When a local archive exists, it remains authoritative; a valid extracted cache cannot hide a rejected
 archive. Verify an actual deployed connector call after pickup, including fleet configuration and
-publisher trust. See [pull-distribution boundaries](/operations/fleets/runtimes#verify-pull-distribution).
+publisher trust. See [verify pull distribution](/operations/fleets/runtimes#verify-pull-distribution).
 Configuration is then resolved per scope/fleet/environment. Connection test validates the configured
 backend. A deployed revision that references the configured alias is the point at which listener/Flow
 use becomes active; Studio does not expose a separate plugin enable/disable toggle.
 
 Java loaders keep private verified snapshots while retired calls/listeners drain, so lazy classes and
-resources remain available after installed files are replaced. Authors must keep calls bounded and
+resources remain available after installed files are replaced. Authors must give calls time limits and
 make `close()` idempotent. Stopping a listener releases its resources; restarting recreates it from the
 current installation. Local uninstall prevents new use in that installation unless a supported global fallback remains.
 For API Gateway/Worker pulled replicas, `.pull-owned/` receipts identify exact scoped installations
 managed by the agent. Verified upgrade uses the existing installation transaction, refreshes Flow and
 control-test registries, and drains only the replaced installation's call leases. Authoritative
 removal verifies owned digests, marks the receipt withdrawn, removes owned archives/expanded files,
-and refreshes registries. A restart cannot admit a withdrawn generation; unfinished removal retries.
+and refreshes registries. A restart cannot load a withdrawn generation; unfinished removal retries.
 A failed inventory database read rejects the whole snapshot. Omitted legacy inventory, malformed
 records and offline cached intent never authorize deletion. Download access is withdrawn separately;
 content-addressed ZIP blobs remain cached and cannot activate without fresh eligible signed intent.
@@ -74,31 +74,31 @@ The native poll interval is 60 seconds. Verify a real call on every Gateway repl
 Studio's Installed label is not remote activation proof. Existing source listeners require graceful
 stop/restart. Pre-existing local/shared installs and older additive pull caches without receipts are
 preserved; use an empty dedicated runtime store or an explicit drained reseed. Modified files,
-symlinks and invalid ownership evidence block destructive cleanup. Global fallback remains supported.
+symlinks and invalid ownership records block destructive cleanup. Global fallback remains supported.
 A graceful process shutdown retires adapter factories and their idle reapers.
 
 ## Trust, maturity, and compatibility
 
 - **Trust tier:** `core`, `verified`, `community`, or planned/catalog-only. It describes provenance
   and signing, not operational maturity.
-- **Maturity:** `production`, `beta`, `preview`, `roadmap`, or `unspecified`. It describes evidence
-  completeness, not who signed the artifact.
+- **Maturity:** `production`, `beta`, `preview`, `roadmap`, or `unspecified`. It describes how fully
+  the plugin has been tested, not who signed the artifact.
 - **Compatibility:** declared mismatches or malformed ranges block by default. An explicit
   `WASL_ADAPTER_COMPATIBILITY_REQUIRED=false` enables warning-only behavior; old manifests without
   constraints remain accepted by the compatibility gate.
 
 ## Failure recovery
 
-The installer verifies a bounded staged copy before replacing the previous installation. Caught
+The installer verifies a staged copy (size-limited) before replacing the previous installation. Caught
 replacement failures restore the previous files and registry. A hidden local `.lifecycle/` journal
-repairs interrupted swaps on the next scan/install. Successfully cleaned-up admission rejections
-preserve their specific validation error. The installer reports **Plugin recovery incomplete** only
+repairs interrupted swaps on the next scan/install. A rejected install that was cleaned up
+keeps its specific validation error. The installer reports **Plugin recovery incomplete** only
 when local cleanup or registry restoration fails; preserve that failed journal for operator repair. History and distribution mirrors remain best effort; this is not a power-loss or distributed
 transaction guarantee.
 Do not rescan or delete artifacts blindly. Record the plugin ID, version, scope, fleet, and runtime
 in the audit event.
 
-## Security boundary
+## Security
 
 Plugins run code in the runtime's process and can reach configured adapters/targets. Signature and
 trust controls reduce provenance risk; they do not sandbox a trusted plugin's business behavior.
