@@ -1,0 +1,90 @@
+---
+title: "List release approval requests"
+description: "GET /mgmt/v1/tenants/{tenant}/bundles/{bundle}/releaseApprovals"
+icon: "file-search"
+---
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/tenants/{tenant}/bundles/{bundle}/releaseApprovals
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="bundle" type="string" required>
+  Bundle name.
+</ParamField>
+
+## Query parameters
+
+<ParamField query="open" type="boolean">
+  Only pending or approved requests that have not expired. Default: `false`.
+</ParamField>
+
+## Response
+
+**200**: Requests for this bundle.
+
+<ResponseField name="approvals" type="array of ReleaseApproval" required />
+
+<ResponseField name="approvals[].approvalId" type="string (uuid)" required />
+
+<ResponseField name="approvals[].bundle" type="string" required />
+
+<ResponseField name="approvals[].fleet" type="string" required />
+
+<ResponseField name="approvals[].revision" type="integer" required />
+
+<ResponseField name="approvals[].action" type="string" required>
+  One of: `deploy`, `rollback`.
+</ResponseField>
+
+<ResponseField name="approvals[].sourceDigest" type="string" />
+
+<ResponseField name="approvals[].status" type="string" required>
+  One of: `pending`, `approved`, `rejected`, `withdrawn`, `consumed`, `expired`.
+</ResponseField>
+
+<ResponseField name="approvals[].note" type="string" />
+
+<ResponseField name="approvals[].requestedBy" type="string" />
+
+<ResponseField name="approvals[].requestedAt" type="string (date-time)" />
+
+<ResponseField name="approvals[].decidedBy" type="string" />
+
+<ResponseField name="approvals[].decidedAt" type="string (date-time)" />
+
+<ResponseField name="approvals[].decisionNote" type="string" />
+
+<ResponseField name="approvals[].expiresAt" type="string (date-time)" />
+
+<ResponseField name="approvals[].consumedAt" type="string (date-time)" />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Any role in the tenant. An automation principal sees only the bundles and fleets its rules name.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/bundles/orders-api/releaseApprovals" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

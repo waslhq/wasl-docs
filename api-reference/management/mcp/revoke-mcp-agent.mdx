@@ -1,0 +1,91 @@
+---
+title: "Revoke an MCP agent"
+description: "POST /mgmt/v1/tenants/{tenant}/mcpAgents/{agent}:revoke"
+icon: "shield"
+---
+
+In one step, freezes the agent and removes all its grants (for a Product App, its MCP
+subscriptions). Unfreezing later does not restore them.
+
+## HTTP request
+
+```http
+POST https://{studioHost}/mgmt/v1/tenants/{tenant}/mcpAgents/{agent}:revoke
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="agent" type="string" required>
+  MCP agent ID. For a Product App, its App ID.
+</ParamField>
+
+## Response
+
+**200**: The revoked agent.
+
+<ResponseField name="agentId" type="string" required />
+
+<ResponseField name="name" type="string" />
+
+<ResponseField name="description" type="string" />
+
+<ResponseField name="source" type="string">
+  `standalone` for a direct agent; otherwise a Product App.
+</ResponseField>
+
+<ResponseField name="frozen" type="boolean" />
+
+<ResponseField name="revoked" type="boolean" />
+
+<ResponseField name="grantCount" type="integer" />
+
+<ResponseField name="consumerReady" type="boolean">
+  Whether the agent can call tools now.
+</ResponseField>
+
+<ResponseField name="consumerReadinessReason" type="string" />
+
+<ResponseField name="grants" type="array of McpGrant" />
+
+<ResponseField name="grants[].server" type="string" required />
+
+<ResponseField name="grants[].mode" type="string" required>
+  One of: `ALLOWLIST`, `DENYLIST`.
+</ResponseField>
+
+<ResponseField name="grants[].allowed" type="array of string">
+  Tool names; `*` allows every tool.
+</ResponseField>
+
+<ResponseField name="grants[].denied" type="array of string" />
+
+<ResponseField name="grants[].approvalRequired" type="array of string" />
+
+<ResponseField name="subscriptions" type="array of map" />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role, as in Studio. An automation principal needs an `mcp` rule.
+
+## Example
+
+```bash
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/mcpAgents/triage-bot:revoke" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

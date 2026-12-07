@@ -1,0 +1,149 @@
+---
+title: "Create an AI route"
+description: "POST /mgmt/v1/tenants/{tenant}/aiRoutes"
+icon: "square-pen"
+---
+
+Creates the route as source revision 1. Nothing is served until a revision is deployed to an
+AI Gateway fleet. Needs write permission and an AI release rule that allows editing.
+
+## HTTP request
+
+```http
+POST https://{studioHost}/mgmt/v1/tenants/{tenant}/aiRoutes
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+## Headers
+
+<ParamField header="Idempotency-Key" type="string (uuid)">
+  A UUID. Retrying with the same key and body returns the original outcome for 24 hours.
+</ParamField>
+
+## Request body
+
+A JSON object.
+
+<ParamField body="id" type="string" />
+
+<ParamField body="name" type="string" />
+
+<ParamField body="routeType" type="string" />
+
+<ParamField body="providers" type="array of map" />
+
+<ParamField body="defaultProvider" type="string" />
+
+<ParamField body="fallbackProviders" type="array of string" />
+
+<ParamField body="plugins" type="array of AiRoutePlugin" />
+
+<ParamField body="plugins[].id" type="string" required>
+  `auth`, `guardrail`, `limits`, `retry`, `circuit-breaker`, `quota`, `cost`, `pii`, `rag`,
+`semantic-cache`, `prompt-management` or `llm-load-balancing`.
+</ParamField>
+
+<ParamField body="plugins[].name" type="string">
+  Display name; Studio fills it in.
+</ParamField>
+
+<ParamField body="plugins[].enabled" type="boolean">
+  Default: `true`.
+</ParamField>
+
+<ParamField body="pluginConfigs" type="map">
+  Settings per plugin ID, for example `{"auth": {"mode": "app"}}`.
+</ParamField>
+
+## Response
+
+**201**: The created route. Its `ETag` is the source revision.
+
+| Header | Meaning |
+| --- | --- |
+| `ETag` | The route's source revision. Send it in `If-Match` to replace the route. |
+| `Location` | URL of the created or affected resource. |
+
+<ResponseField name="id" type="string" required />
+
+<ResponseField name="name" type="string" />
+
+<ResponseField name="routeType" type="string">
+  For example chat or embeddings.
+</ResponseField>
+
+<ResponseField name="version" type="integer" required>
+  The latest source revision.
+</ResponseField>
+
+<ResponseField name="providers" type="array of map" />
+
+<ResponseField name="defaultProvider" type="string" />
+
+<ResponseField name="fallbackProviders" type="array of string" />
+
+<ResponseField name="plugins" type="array of AiRoutePlugin" />
+
+<ResponseField name="plugins[].id" type="string" required>
+  `auth`, `guardrail`, `limits`, `retry`, `circuit-breaker`, `quota`, `cost`, `pii`, `rag`,
+`semantic-cache`, `prompt-management` or `llm-load-balancing`.
+</ResponseField>
+
+<ResponseField name="plugins[].name" type="string">
+  Display name; Studio fills it in.
+</ResponseField>
+
+<ResponseField name="plugins[].enabled" type="boolean">
+  Default: `true`.
+</ResponseField>
+
+<ResponseField name="pluginConfigs" type="map">
+  Settings per plugin ID.
+</ResponseField>
+
+<ResponseField name="deployments" type="array of AiRouteDeployment" />
+
+<ResponseField name="deployments[].fleet" type="string" required />
+
+<ResponseField name="deployments[].revision" type="integer" />
+
+<ResponseField name="deployments[].deployedAt" type="string (date-time)" />
+
+<ResponseField name="deployments[].deployedBy" type="string" />
+
+<ResponseField name="deployments[].promotedFrom" type="string" />
+
+<ResponseField name="deployments[].rolledBackFrom" type="integer" />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role and AI route release access, as in Studio. An automation principal needs `ai-route` rules for the route and action.
+
+## Example
+
+```bash
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/aiRoutes" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"<id>","name":"<name>"}'
+```

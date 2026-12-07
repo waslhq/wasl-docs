@@ -1,0 +1,104 @@
+---
+title: "List MCP agents"
+description: "GET /mgmt/v1/tenants/{tenant}/mcpAgents"
+icon: "rotate-ccw"
+---
+
+Direct agent identities and Product Apps that call MCP servers, with whether each is ready to
+call tools.
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/tenants/{tenant}/mcpAgents
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+## Query parameters
+
+<ParamField query="pageSize" type="integer">
+  Default: `50`. Minimum 1, maximum 200.
+</ParamField>
+
+<ParamField query="pageToken" type="string">
+  The `nextPageToken` from the previous page.
+</ParamField>
+
+## Response
+
+**200**: A page of agents.
+
+<ResponseField name="mcpAgents" type="array of McpAgent" required />
+
+<ResponseField name="mcpAgents[].agentId" type="string" required />
+
+<ResponseField name="mcpAgents[].name" type="string" />
+
+<ResponseField name="mcpAgents[].description" type="string" />
+
+<ResponseField name="mcpAgents[].source" type="string">
+  `standalone` for a direct agent; otherwise a Product App.
+</ResponseField>
+
+<ResponseField name="mcpAgents[].frozen" type="boolean" />
+
+<ResponseField name="mcpAgents[].revoked" type="boolean" />
+
+<ResponseField name="mcpAgents[].grantCount" type="integer" />
+
+<ResponseField name="mcpAgents[].consumerReady" type="boolean">
+  Whether the agent can call tools now.
+</ResponseField>
+
+<ResponseField name="mcpAgents[].consumerReadinessReason" type="string" />
+
+<ResponseField name="mcpAgents[].grants" type="array of McpGrant" />
+
+<ResponseField name="mcpAgents[].grants[].server" type="string" required />
+
+<ResponseField name="mcpAgents[].grants[].mode" type="string" required>
+  One of: `ALLOWLIST`, `DENYLIST`.
+</ResponseField>
+
+<ResponseField name="mcpAgents[].grants[].allowed" type="array of string">
+  Tool names; `*` allows every tool.
+</ResponseField>
+
+<ResponseField name="mcpAgents[].grants[].denied" type="array of string" />
+
+<ResponseField name="mcpAgents[].grants[].approvalRequired" type="array of string" />
+
+<ResponseField name="mcpAgents[].subscriptions" type="array of map" />
+
+<ResponseField name="nextPageToken" type="string">
+  Present when more results exist.
+</ResponseField>
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role, as in Studio. An automation principal needs an `mcp` rule.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/mcpAgents" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

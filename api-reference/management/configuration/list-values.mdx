@@ -1,0 +1,94 @@
+---
+title: "List values"
+description: "GET /mgmt/v1/tenants/{tenant}/fleets/{fleet}/values"
+icon: "file-search"
+---
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/tenants/{tenant}/fleets/{fleet}/values
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="fleet" type="string" required>
+  Fleet slug, for example `prod-eu`.
+</ParamField>
+
+## Query parameters
+
+<ParamField query="pageSize" type="integer">
+  Default: `50`. Minimum 1, maximum 200.
+</ParamField>
+
+<ParamField query="pageToken" type="string">
+  The `nextPageToken` from the previous page.
+</ParamField>
+
+## Response
+
+**200**: OK
+
+<ResponseField name="items" type="array of ConfigurationBinding" required />
+
+<ResponseField name="items[].name" type="string" required />
+
+<ResponseField name="items[].kind" type="string" required>
+  One of: `config`, `secret`.
+</ResponseField>
+
+<ResponseField name="items[].description" type="string" />
+
+<ResponseField name="items[].schema" type="map" />
+
+<ResponseField name="items[].status" type="string" />
+
+<ResponseField name="items[].generation" type="integer" required />
+
+<ResponseField name="items[].source" type="string">
+  managed, deployment or external.
+</ResponseField>
+
+<ResponseField name="items[].sourceRef" type="string" />
+
+<ResponseField name="items[].providerId" type="string" />
+
+<ResponseField name="items[].hasValue" type="boolean" />
+
+<ResponseField name="items[].value" type="any">
+  Values only. Secret material is never returned.
+</ResponseField>
+
+<ResponseField name="items[].updatedAt" type="string (date-time)" />
+
+<ResponseField name="nextPageToken" type="string">
+  Present when more results exist.
+</ResponseField>
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Your role, as in **Operate → Configuration**. An automation principal needs a `configuration` rule for the fleet.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/fleets/prod/values" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

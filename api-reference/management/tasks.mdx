@@ -1,0 +1,226 @@
+---
+title: "Common tasks"
+description: "Upload, release, publish, configure and run gateways with the Management API: worked examples."
+icon: "list-checks"
+---
+
+Worked examples for the most common jobs. Each call is described in full in its reference page.
+The examples use `$WASL` for your Studio origin and a token in `$WASL_STUDIO_TOKEN` or `$WASL_TOKEN`
+(see [authentication](/api-reference/management/overview#authenticate)).
+
+## Upload a revision from source control
+
+Keep a bundle's source in git as the tree **Download bundle** produces (`bundle.yaml` at the root),
+zip it in CI and upload it as the next revision of the existing bundle:
+
+```bash
+(cd orders-api && zip -qr ../orders-api.zip .)
+curl -si -X POST "$WASL/mgmt/v1/tenants/acme/bundles/orders-api/revisions:import?description=$(git rev-parse --short HEAD)" \
+  -H "Authorization: Bearer ${WASL_STUDIO_TOKEN}" -H 'Content-Type: application/zip' \
+  -H "Idempotency-Key: $(uuidgen)" --data-binary @orders-api.zip
+```
+
+The answer is `201` with the new Draft revision, its `ETag` and a `Location`. Nothing is deployed:
+preflight and deploy that revision as below, so release access and release approval still decide.
+The archive's `bundle.yaml` must name this bundle (or no bundle) and keep its bundle type
+(`BUNDLE_ARCHIVE_MISMATCH`, `409`); an unreadable or invalid archive answers `INVALID_BUNDLE_ARCHIVE`
+(`400`). Retry with the same `Idempotency-Key` to get the same revision. A person needs authoring
+access to the bundle; an automation principal needs a **Bundle source** rule naming it. In the Java
+SDK use `WaslManagement.importRevision`, which sends the archive bytes.
+
+## Release a revision
+
+<Steps>
+  <Step title="Preflight">
+    ```bash
+    curl -si -X POST "$WASL/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/revisions/3/deployment:preflight" \
+      -H "Authorization: Bearer ${WASL_STUDIO_TOKEN}" -H 'Content-Type: application/json' -d '{}'
+    ```
+    Check that `ready` is `true`. Keep the `ETag` response header and `currentRevision` (0 when
+    nothing is deployed). `approvalRequired` says whether the fleet needs a second person's approval.
+  </Step>
+  <Step title="Deploy">
+    ```bash
+    curl -s -X POST "$WASL/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/revisions/3/deployment" \
+      -H "Authorization: Bearer ${WASL_STUDIO_TOKEN}" -H 'Content-Type: application/json' \
+      -H "If-Match: ${ETAG}" -H "Idempotency-Key: $(uuidgen)" \
+      -d '{"expectedCurrentRevision": 2}'
+    ```
+    The answer is `202 Accepted` with the deployment and `rollout.state: accepted`. Promotion is the
+    same call against the next fleet.
+  </Step>
+  <Step title="Watch the rollout">
+    ```bash
+    curl -s "$WASL/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/deployment" \
+      -H "Authorization: Bearer ${WASL_STUDIO_TOKEN}"
+    ```
+    Poll until `rollout.state` is `applied`, and check each entry in `runtimes`. Then verify a real
+    request through the gateway.
+  </Step>
+</Steps>
+
+To roll back, send the revisions you expect:
+
+```bash
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/deployment:rollback" \
+  -H "Authorization: Bearer ${WASL_STUDIO_TOKEN}" -H 'Content-Type: application/json' \
+  -d '{"expectedFromRevision": 3, "expectedToRevision": 2}'
+```
+
+To undeploy, send `DELETE` to `…/revisions/{revision}/deployment`, optionally with `?reason=`.
+
+## Publish to consumers
+
+Products, plans, developers, Apps and credentials need a personal access token, or an automation
+token whose principal has a `publishing` rule. Your role decides what you can change, as in Studio's
+**Distribution** screens:
+creating and changing products, plans and Apps needs a tenant administrator.
+
+```bash
+# Create a product and a plan
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/products" -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"name":"Orders","slug":"orders","productType":"rest"}'
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/products/orders/plans" -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H 'Content-Type: application/json' -d '{"quota":{"requestLimit":1000,"requestEvery":1,"period":"minute"}}'
+
+# Give a developer's App an API key for that product and plan
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/apps/${APP_ID}/credentials" -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"api_key","products":[{"productId":"'"$PRODUCT_ID"'","planId":"'"$PLAN_ID"'"}]}'
+```
+
+A product has one plan, named `Default`. Creating a plan sets it; when it already exists, the call
+updates it. Its quota is `requestLimit` requests every `requestEvery` `period` (`second`, `minute`,
+`hour`, `day` or `month`), and Studio derives the plan's rate limit from it.
+
+A product can be addressed by its ID or its slug. Responses that carry a secret (a new credential,
+an App created with a credential, or a new developer's temporary password) are shown once and sent
+with `Cache-Control: no-store`; these calls don't take `Idempotency-Key`, so Wasl never stores the
+secret. Studio generates each developer's temporary password; a password in the request is refused.
+
+## Configure fleets
+
+Target servers, Values and Secrets belong to a fleet and need a personal access token, or an
+automation token whose principal has a `configuration` rule for that fleet. The same rules as
+**Operate → Configuration** apply: Values need write permission; Secrets, their grants, deleting a
+target server and changing a target that uses a secret need an administrator.
+
+```bash
+# Create a Value (no If-Match: create only), then replace it at its current generation
+curl -si -X PUT "$WASL/mgmt/v1/tenants/acme/fleets/prod/values/orders.region" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" -H 'Content-Type: application/json' \
+  -d '{"schema":{"type":"string"},"source":"managed","value":"eu-west-1"}'
+curl -s -X PUT "$WASL/mgmt/v1/tenants/acme/fleets/prod/values/orders.region" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" -H 'Content-Type: application/json' -H "If-Match: ${ETAG}" \
+  -d '{"schema":{"type":"string"},"source":"managed","value":"eu-west-2"}'
+```
+
+Each Value, Secret and target server has a generation, returned as its `ETag`. Send it in `If-Match`
+to replace the item. A Value or Secret `PUT` without `If-Match` only creates, and answers `409` if the
+name exists; replacing a target server without it answers `428`. Secret material is accepted when you
+write it and is never returned. A target server's alias must already exist in the tenant's target
+catalog; Studio adds the name when you create a target server in **Management → Fleets & runtimes →
+[fleet] → Target Servers**. Its definition takes the base URL as
+`"endpoint": {"value": "https://…"}` (or `{"config": "<Value name>"}`), plus optional `timeoutMs`,
+`tls`, `pool`, `headers` and `authentication`, whose credentials must be `{"secret": "<name>"}`.
+
+## Reports and the audit log
+
+Reports read the same per-minute request summaries as Studio **Analytics**, and any role can run them.
+The audit log needs a tenant administrator and always covers only your organization. Both need a
+personal access token.
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/reports/trafficSummary?period=7d&fleet=prod" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+curl -s "$WASL/mgmt/v1/tenants/acme/auditLogs?category=deployment&startTime=2026-11-01T00:00:00Z" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```
+
+Reports: `trafficSummary`, `topApis`, `errorBreakdown`, `latencyPercentiles`, `cacheEfficiency` and
+`developerUsage`, each with `period` (`1h`, `6h`, `24h`, `7d` or `30d`), and optionally `fleet`,
+`bundle` and `limit`. Counts are exact; percentiles are estimated from a fixed latency histogram.
+Audit entries come newest first, with RFC 3339 timestamps; filter by `category`, `eventType`,
+`actor`, `startTime` and `endTime`. Secret values never appear in audit entries.
+
+## AI routes
+
+AI Gateway routes and their releases use the same review-then-release pattern as bundles, with a
+personal access token. Your role and AI route release access decide what you can do, exactly as in
+Studio. An automation token needs `ai-route` rules for the route and action.
+
+A route's `ETag` is its source revision. Send it in `If-Match` to change the route; fields you send
+replace the stored ones and fields you leave out are kept. Each change creates a new revision, and
+fleets keep serving the revision they were given until you release another.
+
+```bash
+# Review revision 3 for the prod fleet, then release exactly what was reviewed.
+ROUTES="$WASL/mgmt/v1/tenants/acme/fleets/prod/aiRoutes/support-chat"
+curl -s -D review.headers -X POST "$ROUTES/revisions/3/deployment:preflight" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+REVIEW=$(grep -i '^etag:' review.headers | cut -d' ' -f2 | tr -d '\r')
+curl -s -X POST "$ROUTES/revisions/3/deployment" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" -H "If-Match: $REVIEW"
+```
+
+Preflight returns Studio's release review: `ready`, any `blockers` (provider approval, evaluations,
+pricing for dollar-capped Plans), authentication `warnings` and the fields that changed. Its `ETag`
+covers everything reviewed; if any of it changes before you release, the release answers `412` and
+you review again. A blocked review answers `422` (`RELEASE_BLOCKED`). To roll back, review the older
+revision with `{"action":"rollback"}` and send its `ETag` with
+`POST …/aiRoutes/{route}/deployment:rollback` and `{"revision": n}`. Promotion is a deploy of the same
+revision to the next fleet. Delete a route only after undeploying it from every fleet.
+
+## MCP servers and agents
+
+MCP servers have no release step: saving a server serves it at `POST /mcp/{slug}` on its MCP fleet.
+Its tools are the APIs you select (`apis`), as deployed to its API Gateway fleet (`apiFleet`); to
+change a tool, deploy a new bundle revision. Use a personal access token; your role decides what you
+can change, exactly as in Studio. An automation token needs an `mcp` rule.
+
+```bash
+M="$WASL/mgmt/v1/tenants/acme"
+# Serve two deployed APIs as tools, then let one agent call them except refunds.
+curl -s -X POST "$M/mcpServers" -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -d '{"slug":"support-tools","apiFleet":"prod","mcpFleet":"mcp-prod",
+       "apis":[{"bundle":"support","ref":"GET /tickets"},{"bundle":"support","ref":"POST /refunds"}]}'
+curl -s -X PUT "$M/mcpAgents/triage-bot/grants/support-tools" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" -H 'Content-Type: application/json' \
+  -d '{"allowed":["*"],"denied":["refunds"]}'
+```
+
+A server's `ETag` is its configuration revision: send it in `If-Match` to change the server, and
+fields you leave out are kept. `GET /mcpServers/{server}/connection` gives clients the endpoint,
+protocol version and credential schemes, and says whether the MCP fleet has a runtime online.
+
+Create direct agents with `POST /mcpAgents`; they can call no tools until you grant them a server.
+Deny wins over allow. `:freeze` stops an agent within seconds and keeps its grants; `:revoke` also
+removes them. Product Apps are listed as agents too, but their tool access comes from their Plan.
+
+## Event endpoints
+
+An Event endpoint has an editable draft and published revisions that never change. Fleets serve a
+revision, not the draft. Changes need an administrator's personal access token, or an automation
+token with `event-endpoint` rules for the endpoint and action.
+
+```bash
+E="$WASL/mgmt/v1/tenants/acme"
+# Publish exactly the draft you read, then move prod from revision 3 to the new revision.
+curl -s -D draft.headers "$E/eventEndpoints/orders" -H "Authorization: Bearer ${WASL_TOKEN}" >/dev/null
+DRAFT=$(grep -i '^etag:' draft.headers | cut -d' ' -f2 | tr -d '\r')
+curl -s -X POST "$E/eventEndpoints/orders:publish" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" -H "If-Match: $DRAFT"        # → {"revision": 4}
+curl -s -X POST "$E/fleets/prod/eventEndpoints/orders/revisions/4/deployment" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" -H 'Content-Type: application/json' \
+  -d '{"expectedCurrentRevision":3}'
+```
+
+The draft's `ETag` changes on every save. Changing or publishing the draft needs it in `If-Match`, so
+a revision is always the draft you last read; out of date answers `412`. Deploy names the revision
+the fleet serves now in `expectedCurrentRevision` (`0` when nothing is deployed), and undeploy
+(`DELETE` on the same path) names it in the path; if the fleet changed meanwhile, the call answers
+`409` (`DEPLOYMENT_CHANGED`). Promote by deploying the same revision to the next fleet, and roll back
+by deploying an earlier one. Every active runtime in the fleet must support Event releases
+(`FLEET_NOT_READY` otherwise). Undeploy an endpoint from every fleet before deleting it.

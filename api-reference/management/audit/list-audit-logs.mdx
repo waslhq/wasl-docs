@@ -1,0 +1,110 @@
+---
+title: "Read the audit log"
+description: "GET /mgmt/v1/tenants/{tenant}/auditLogs"
+icon: "file-search"
+---
+
+Newest first. Needs a tenant administrator and always covers only the token's tenant. Secret
+values never appear in audit entries.
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/tenants/{tenant}/auditLogs
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+## Query parameters
+
+<ParamField query="category" type="string">
+  For example deployment, rbac, secret.
+</ParamField>
+
+<ParamField query="eventType" type="string">
+   
+</ParamField>
+
+<ParamField query="actor" type="string">
+  The acting user or principal ID.
+</ParamField>
+
+<ParamField query="startTime" type="string (date-time)">
+   
+</ParamField>
+
+<ParamField query="endTime" type="string (date-time)">
+   
+</ParamField>
+
+<ParamField query="pageSize" type="integer">
+  Default: `100`. Minimum 1, maximum 500.
+</ParamField>
+
+<ParamField query="pageToken" type="string">
+  The `nextPageToken` from the previous page.
+</ParamField>
+
+## Response
+
+**200**: A page of audit entries.
+
+<ResponseField name="entries" type="array of AuditEntry" required />
+
+<ResponseField name="entries[].auditId" type="integer" />
+
+<ResponseField name="entries[].timestamp" type="string (date-time)" />
+
+<ResponseField name="entries[].eventCategory" type="string" />
+
+<ResponseField name="entries[].eventType" type="string" />
+
+<ResponseField name="entries[].action" type="string" />
+
+<ResponseField name="entries[].actorUserId" type="string" />
+
+<ResponseField name="entries[].actorUsername" type="string" />
+
+<ResponseField name="entries[].targetUserId" type="string" />
+
+<ResponseField name="entries[].targetUsername" type="string" />
+
+<ResponseField name="entries[].details" type="any">
+  The recorded details object.
+</ResponseField>
+
+<ResponseField name="entries[].ipAddress" type="string" />
+
+<ResponseField name="entries[].userAgent" type="string" />
+
+<ResponseField name="nextPageToken" type="string">
+  Present when more results exist.
+</ResponseField>
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+A personal access token. Automation principals are refused. The audit log needs a tenant administrator.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/auditLogs" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```

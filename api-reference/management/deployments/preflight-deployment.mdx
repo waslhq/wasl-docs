@@ -1,0 +1,106 @@
+---
+title: "Check a release before running it"
+description: "POST /mgmt/v1/tenants/{tenant}/fleets/{fleet}/bundles/{bundle}/revisions/{revision}/deployment:preflight"
+icon: "file-search"
+---
+
+Runs the release checks for this revision in this fleet without changing anything. Returns
+`ready`, each check, the fleet's current revision and an `ETag` to send in `If-Match` when you
+deploy. Preflight for `rollback` needs the caller's rollback rule.
+
+## HTTP request
+
+```http
+POST https://{studioHost}/mgmt/v1/tenants/{tenant}/fleets/{fleet}/bundles/{bundle}/revisions/{revision}/deployment:preflight
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="fleet" type="string" required>
+  Fleet slug, for example `prod-eu`.
+</ParamField>
+
+<ParamField path="bundle" type="string" required>
+  Bundle name.
+</ParamField>
+
+<ParamField path="revision" type="integer" required>
+  Minimum 1.
+</ParamField>
+
+## Request body
+
+A JSON object (optional).
+
+<ParamField body="action" type="string">
+  One of: `deploy`, `rollback`. Default: `"deploy"`.
+</ParamField>
+
+## Response
+
+**200**: The preflight result. `ready` is false when any check fails.
+
+| Header | Meaning |
+| --- | --- |
+| `ETag` | Reviewed-source token for the revision. Send it in `If-Match` on dependent writes. |
+
+<ResponseField name="bundle" type="string" required />
+
+<ResponseField name="fleet" type="string" required />
+
+<ResponseField name="revision" type="integer" required />
+
+<ResponseField name="action" type="string" required>
+  One of: `deploy`, `rollback`.
+</ResponseField>
+
+<ResponseField name="ready" type="boolean" required />
+
+<ResponseField name="currentRevision" type="integer">
+  The fleet's current revision, 0 when none. Send it as `expectedCurrentRevision`.
+</ResponseField>
+
+<ResponseField name="approvalRequired" type="boolean" />
+
+<ResponseField name="checks" type="array of PreflightCheck" required />
+
+<ResponseField name="checks[].id" type="string" required />
+
+<ResponseField name="checks[].label" type="string" required />
+
+<ResponseField name="checks[].status" type="string" required>
+  One of: `ok`, `fail`.
+</ResponseField>
+
+<ResponseField name="checks[].hint" type="string" />
+
+<ResponseField name="checks[].fixable" type="boolean" />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Release access for the bundle and fleet. An automation principal needs a release rule for this action.
+
+## Example
+
+```bash
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/revisions/3/deployment:preflight" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"deploy"}'
+```

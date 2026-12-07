@@ -1,0 +1,110 @@
+---
+title: "Request release approval"
+description: "POST /mgmt/v1/tenants/{tenant}/bundles/{bundle}/releaseApprovals"
+icon: "square-pen"
+---
+
+Asks a second person to approve one deploy or rollback of an exact revision in a fleet. The
+request is bound to the server-computed source digest. Callers can never decide their own
+requests, and automation principals can never decide any.
+
+## HTTP request
+
+```http
+POST https://{studioHost}/mgmt/v1/tenants/{tenant}/bundles/{bundle}/releaseApprovals
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="bundle" type="string" required>
+  Bundle name.
+</ParamField>
+
+## Request body
+
+A JSON object.
+
+<ParamField body="fleet" type="string" required>
+  Fleet slug.
+</ParamField>
+
+<ParamField body="revision" type="integer" required>
+  Minimum 1.
+</ParamField>
+
+<ParamField body="action" type="string" required>
+  One of: `deploy`, `rollback`.
+</ParamField>
+
+<ParamField body="note" type="string">
+  At most 1000 characters.
+</ParamField>
+
+## Response
+
+**201**: The pending request.
+
+<ResponseField name="approvalId" type="string (uuid)" required />
+
+<ResponseField name="bundle" type="string" required />
+
+<ResponseField name="fleet" type="string" required />
+
+<ResponseField name="revision" type="integer" required />
+
+<ResponseField name="action" type="string" required>
+  One of: `deploy`, `rollback`.
+</ResponseField>
+
+<ResponseField name="sourceDigest" type="string" />
+
+<ResponseField name="status" type="string" required>
+  One of: `pending`, `approved`, `rejected`, `withdrawn`, `consumed`, `expired`.
+</ResponseField>
+
+<ResponseField name="note" type="string" />
+
+<ResponseField name="requestedBy" type="string" />
+
+<ResponseField name="requestedAt" type="string (date-time)" />
+
+<ResponseField name="decidedBy" type="string" />
+
+<ResponseField name="decidedAt" type="string (date-time)" />
+
+<ResponseField name="decisionNote" type="string" />
+
+<ResponseField name="expiresAt" type="string (date-time)" />
+
+<ResponseField name="consumedAt" type="string (date-time)" />
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Release access for the bundle. Automation principals can request approvals but never decide them.
+
+## Example
+
+```bash
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/bundles/orders-api/releaseApprovals" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -d '{"fleet":"<fleet>","revision":1,"action":"deploy"}'
+```

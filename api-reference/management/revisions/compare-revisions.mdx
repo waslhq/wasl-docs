@@ -1,0 +1,73 @@
+---
+title: "Compare two revisions"
+description: "GET /mgmt/v1/tenants/{tenant}/bundles/{bundle}/revisions/{revision}/diff"
+icon: "list"
+---
+
+## HTTP request
+
+```http
+GET https://{studioHost}/mgmt/v1/tenants/{tenant}/bundles/{bundle}/revisions/{revision}/diff
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="bundle" type="string" required>
+  Bundle name.
+</ParamField>
+
+<ParamField path="revision" type="integer" required>
+  Minimum 1.
+</ParamField>
+
+## Query parameters
+
+<ParamField query="base" type="integer" required>
+  The revision to compare against. Minimum 1.
+</ParamField>
+
+## Response
+
+**200**: File-level differences from `base` to this revision.
+
+<ResponseField name="bundle" type="string" required />
+
+<ResponseField name="base" type="integer" required />
+
+<ResponseField name="revision" type="integer" required />
+
+<ResponseField name="files" type="array of object" required />
+
+<ResponseField name="files[].path" type="string" required />
+
+<ResponseField name="files[].change" type="string" required>
+  One of: `added`, `removed`, `modified`.
+</ResponseField>
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Any role in the tenant. An automation principal sees only the bundles and fleets its rules name.
+
+## Example
+
+```bash
+curl -s "$WASL/mgmt/v1/tenants/acme/bundles/orders-api/revisions/3/diff" \
+  -H "Authorization: Bearer ${WASL_TOKEN}"
+```
