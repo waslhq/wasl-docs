@@ -33,7 +33,7 @@ Deploy**. Administrators own this action because it can change multiple APIs. It
 separate from Bundle release scopes; a Bundle-only deployment grant does not grant shared deployment.
 
 The review checks active Bundle placements and hooks before writing. The review token binds the
-candidate version, active placement inventory and current fleet configuration. Changes invalidate
+selected version, active placement inventory and current fleet configuration. Changes invalidate
 review. A fleet row lock serializes placement with supported Bundle deployment, membership and hook
 writes. Source preflight happens before the database lock. Deployment head, immutable history and
 required reader capability commit together. An inactive placement retains its generation/history.
@@ -45,7 +45,7 @@ unsupported binaries block activation. A missing dependency rejects Bundle deplo
 
 **Deployments** shows intended versions and reader observation. **Consumers** lists latest authoring
 revisions, active Bundle revisions, pinned imports and fleet hooks, with links to their workspace.
-An authoring reference is not evidence that a request executed it. Inactive historical sealed
+An authoring reference does not mean a request executed it. Inactive historical sealed
 revisions are not reported as live consumers; their source remains intact.
 
 ## Call a shared set from a Bundle flow
@@ -62,7 +62,7 @@ normal conditional-flow selection, occurrence ordering and caller fault ownershi
 
 References require native API endpoints, database-backed supported readers and buffered targets.
 No runtime catalog fallback or best-effort omission is allowed: an unavailable, undeployed or
-incompatible dependency fails closed with 503. A DB-less Gateway cannot silently execute a call
+incompatible dependency fails the request with 503. A DB-less Gateway cannot silently execute a call
 without its shared policies.
 
 ### Existing pinned imports
@@ -98,12 +98,12 @@ Choose an earlier hook configuration, review and apply to restore it as a new ge
 **deployed-set** binding still follows that set's current fleet deployment; to restore its old behavior,
 roll back the Policy Set deployment too. Pinned hook configurations retain their original snapshots.
 
-## Runtime consistency and operational boundaries
+## Runtime consistency and operations
 
 The Gateway captures a fleet's deployed sets and hooks as one consistent version and uses that
 immutable plan for the whole request. A deployment during an upstream call affects later requests, not
 the response half of the in-flight request. Each API Gateway keeps hooks and deployed sets in memory and
-learns of a hook change or deployment from the configuration change log (migration 146), usually well
+learns of a hook change or deployment from the configuration change log, usually well
 within a second (`WASL_CONFIGURATION_FEED_POLL_MS`, default 250 ms). While PostgreSQL is unreachable it
 keeps applying the last version it loaded, so a hook is never dropped; a change made during the outage
 applies once the database is reachable again. Configuration that fails validation rejects that fleet's
@@ -114,9 +114,9 @@ expanded policy steps. Registry reloads and changed hook/catalog generations pro
 Only configuration is cached: policy conditions and authentication still execute for each request.
 
 Authenticated heartbeats report hook generation/digest and the deployed-set catalog digest after
-request capture, with an observation timestamp. An idle reader can await observation. This is
-configuration adoption evidence, not proof that every policy executed. Use actual requests and
-Observability traces for execution evidence. Multi-replica convergence is eventual, not instantaneous.
+request capture, with an observation timestamp. An idle reader can await observation. This shows
+that a runtime picked up the configuration, not that every policy executed. Use actual requests and
+traces to see what ran. Multi-replica convergence is eventual, not instantaneous.
 
 The current independent-deployment and hook profile is **DB-backed API Gateway + buffered native
 endpoints + tenant-owned fleets**. Hooks and dynamic calls are not claimed for DB-less pull readers,
@@ -138,23 +138,23 @@ This profile does not add arbitrary JavaScript/service callouts, call parameters
 set calls. A sequence has at most 256 leaves and 256 KiB canonical source. Each fleet supports up to
 32 independently deployed sets and 1 MiB combined deployed source. A decorated endpoint chain has
 at most 768 expanded steps, including hooks. Reviews inspect at most 200 active Bundle placements;
-consumer discovery bounds its authoring scan to 500 Bundles / 5,000 set files. Exceeded budgets fail
+consumer discovery limits its authoring scan to 500 Bundles / 5,000 set files. Exceeded budgets fail
 explicitly rather than presenting a partial impact review.
 
 ## Upgrade, recovery and audit
 
-Apply migrations **129–131 explicitly** before upgrading Studio/Gateway. Fresh consolidated bootstrap
-and `VERIFY_SCHEMA.sql` include them. Do not reset migration history/checksums or blindly apply older
-unrecorded migrations. Upgrade/drain all eligible shared-filesystem readers; private/unmanaged
-readers remain an operator responsibility under the existing rollout fence.
+Before upgrading Studio and API Gateways, apply the
+[Shared Policy Sets database migrations](/operations/database/migrations#shared-policy-sets-129131). Upgrade or drain
+every API Gateway that reads the shared filesystem; private or unmanaged API Gateways remain the operator's
+responsibility under the API behavior rollout flag.
 
 - Pinned imports require `api.shared-policies.v1`.
 - Fleet hooks require `api.fleet-hooks.db.v1`.
 - Independently deployed calls and deployed-set hooks additionally require
   `api.policy-set-deployments.db.v1`; only readers with the installed DB profile advertise it.
 - Fleet retirement removes active heads but retains deployment/hook history. Tenant deletion follows
-  existing ownership cascades. Missing-fleet requests fail closed during route withdrawal.
-- Migration rollback refuses source/history loss. Preserve source and recovery evidence before a
+  existing ownership cascades. Requests for a missing fleet are refused while routes are withdrawn.
+- Migration rollback refuses source/history loss. Preserve source and recovery records before a
   reviewed downgrade; migrations do not silently delete populated Policy Set data.
 - Control-plane audit records draft saves, publication, deployment, imports and hook changes with
   actor/resource metadata. Policy traces retain virtual version/digest source references.
@@ -169,4 +169,4 @@ Administrators can restrict independent draft saves and version publication thro
 [Users → Authoring access](/security/tenant-rbac/authoring-access#resource-authoring-access). Local Policy Sets and
 pinned imports inherit their Bundle’s authoring restriction. Reading publications, fleet deployment
 and global hook administration keep their separate controls; publishing a version does not grant
-fleet deployment access. Apply migration 134 before using these restrictions.
+fleet deployment access.

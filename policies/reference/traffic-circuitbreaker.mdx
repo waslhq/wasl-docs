@@ -10,10 +10,10 @@ Use this page to configure and verify `traffic.circuitbreaker`. Start with [poli
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
 - **Purpose:** Fail fast after consecutive target failures and probe recovery after a cool-down.
-- **Phase/surface:** `target.request` around matching backend calls. The legacy `target.response` attachment is accepted for compatibility but does not govern admission; use `target.request` in new configurations.
+- **Phase/surface:** `target.request` around matching backend calls. The legacy `target.response` attachment is accepted for compatibility but does not decide whether calls are allowed; use `target.request` in new configurations.
 - **Essential fields:** `failureThreshold` (`5`), `timeoutMs` (`10000`), `recoveryTimeMs` (`30000`), and optional `fallbackResponse.statusCode` (`503`) / `fallbackResponse.body` (`{"error":"Service temporarily unavailable"}`; a JSON object, sent as JSON, or text sent as written).
 - **Minimal example:** `{"type":"traffic.circuitbreaker","failureThreshold":3,"timeoutMs":5000,"recoveryTimeMs":60000,"fallbackResponse":{"statusCode":503,"body":{"error":"temporarily unavailable"}}}`
 - **Common errors:** an open circuit returns `CIRCUIT_BREAKER_OPEN` with the configured fallback status; non-positive timing/threshold values fail setup. Redis state is shared when available; a memory fallback is per JVM.
@@ -61,7 +61,7 @@ Prevent cascading failures — fails fast when backend failure rate exceeds thre
 
 Use the canonical type shown on this page.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
@@ -69,7 +69,7 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 |---|---|
 | Normal | A healthy target call. |
 | Negative or degraded | Trigger controlled target failures to the threshold, then restore the target after cool-down. |
-| Evidence | Inspect CIRCUIT_BREAKER_OPEN and recovery with the target.request attachment. |
+| What to check | Inspect CIRCUIT_BREAKER_OPEN and recovery with the target.request attachment. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

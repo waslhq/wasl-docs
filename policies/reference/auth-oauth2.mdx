@@ -10,7 +10,7 @@ Use this page to configure and verify `auth.oauth2`. Start with [policy attachme
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
 - **Purpose:** Validate bearer tokens with a tenant-scoped provider in `internal`, `jwks`, `introspection`, or `hybrid` mode. Endpoints and provider credentials are not placed in the policy document.
 - **Phase/surface:** `proxy.request`; API, AI, MCP, or Event where OAuth is configured.
@@ -22,7 +22,7 @@ Use a Draft bundle revision, an API operation that invokes its Flow, and authori
   ```
 
 - **Common errors:** missing/malformed/expired or inactive tokens are `401`; insufficient scope or a denied audience is `403`; provider validation/configuration failures are surfaced as an auth failure (often `503` when the provider is unavailable). `allowAnonymous:true` is an intentional pass-through, not authentication.
-- **External introspection:** `active` must be a JSON boolean. Returned integer `exp` must still be valid; `nbf` uses provider clock skew, and returned `iss` must match a configured issuer. Contradictory validity is `401`; malformed provider evidence maps to `503` on API Gateway. These claims are optional: an absent claim retains the trusted endpoint's active decision, with configured audience/scope checks still required. Successful external JWT/introspection caches are bounded by the earlier of configured TTL (including the operator TTL cap) and returned/verified expiry; no expiry retains TTL. Set `cacheTokens: false` for a fresh external revocation decision per admission. Internal ledger mode stays uncached. Managed App/subscription/publication/fleet and captured plan gates still run after cached identity. API Gateway always uses the route owner tenant for those checks and attribution; a conflicting authenticated tenant is `403`, including when `enforceProductPlan: false`. Configured provider claim names select top-level introspection fields, with no default fallback for custom names. Identity fields must be strings; scope supports a space-delimited string or individual-string array; audience is one literal string or a string array. The active mapping requires a boolean. Custom JWT audience mapping is checked after signature/issuer/validity verification, using any-match expected audiences. Basic/POST require active unexpired referenced credentials and send them only through their selected channel; `none` sends no credential. Unsupported introspection auth methods fail closed as configuration errors and are unavailable for new provider authoring. This does not provision external Apps or qualify an enterprise IdP; see the identity provider guide for the complete boundary.
+- **External introspection:** `active` must be a JSON boolean. Returned integer `exp` must still be valid; `nbf` uses provider clock skew, and returned `iss` must match a configured issuer. Contradictory validity is `401`; a malformed provider answer maps to `503` on API Gateway. These claims are optional: an absent claim retains the trusted endpoint's active decision, with configured audience/scope checks still required. Successful external JWT/introspection results are cached until the earlier of configured TTL (including the operator TTL cap) and returned/verified expiry; no expiry retains TTL. Set `cacheTokens: false` to check external revocation on every request. Internal ledger mode stays uncached. Managed App/subscription/publication/fleet and captured plan gates still run after cached identity. API Gateway always uses the route owner tenant for those checks and attribution; a conflicting authenticated tenant is `403`, including when `enforceProductPlan: false`. Configured provider claim names select top-level introspection fields, with no default fallback for custom names. Identity fields must be strings; scope supports a space-delimited string or individual-string array; audience is one literal string or a string array. The active mapping requires a boolean. Custom JWT audience mapping is checked after signature/issuer/validity verification, using any-match expected audiences. Basic/POST require active unexpired referenced credentials and send them only through their selected channel; `none` sends no credential. Unsupported introspection auth methods are rejected as configuration errors and cannot be chosen for new providers. This does not create external Apps or test an enterprise IdP; see the identity provider guide for details.
 - **Related guide:** [Authentication policies](/policies/authentication#jwt-and-oauth2) and [identity providers](/security/identity-providers).
 
 ## Configuration
@@ -71,7 +71,7 @@ Provider-ref based OAuth2/OIDC token validation
 
 Use the canonical type shown on this page.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
@@ -79,7 +79,7 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 |---|---|
 | Normal | A valid provider token with the configured scopes/audience. |
 | Negative or degraded | Remove a required scope; use an expired/inactive token; isolate provider unavailability. |
-| Evidence | Distinguish 401 identity failures, 403 scope/audience failures, and provider failures. |
+| What to check | Distinguish 401 identity failures, 403 scope/audience failures, and provider failures. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

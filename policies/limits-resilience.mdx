@@ -29,7 +29,7 @@ different controls and should not be substituted for one another.
 3. Add quota and cost caps at the Product/Plan or AI route where usage is accounted.
 4. Add circuit/retry around a target, not around the entire request indiscriminately.
 5. Enable Redis and `GATEWAY_CLUSTER_MODE=true` before scaling stateful runtimes.
-6. Test under a bounded load and inspect `429`/`503` traces.
+6. Test under a controlled load and inspect `429`/`503` traces.
 
 ## Which requests share a counter
 
@@ -52,7 +52,7 @@ Only a throttled `429` carries its headers: `X-Spike-Arrest-Rate`, `Retry-After`
 `X-Spike-Arrest-Retry-After-Ms`. An allowed response carries none, and the counter backend (memory or
 Redis) and the internal key are never returned to callers; traces show them. A throttled token bucket's `Retry-After` points at the next token, not a
 full refill. An exhausted quota's `429` carries `Retry-After` and `X-RateLimit-*` headers that point
-at the next UTC period boundary.
+at the start of the next UTC period.
 
 Upgrading to this release starts rate-limit and quota counters fresh once, because their stored key
 format changed.
@@ -63,7 +63,7 @@ Redis-backed policies share state across gateway nodes. In-memory fallback is ap
 single node. With cluster mode enabled, a node that cannot reach Redis must refuse to start rather
 than silently enforce node-local limits. Without cluster mode, a runtime still uses a Redis it can
 reach at the configured or default local address; set `GATEWAY_CLUSTER_MODE=false` to keep counters
-local. Daily, weekly and monthly quotas reset at UTC boundaries on every host.
+local. Daily, weekly and monthly quotas reset at UTC period starts on every host.
 
 ## Ordering guidance
 
@@ -91,7 +91,7 @@ local. Daily, weekly and monthly quotas reset at UTC boundaries on every host.
 `fallbackResponse.body` is a JSON object (or array), sent as JSON, or text sent exactly as written.
 
 <Warning>
-  Retry only idempotent or explicitly deduplicated operations. Keep attempts and backoff bounded; a
+  Retry only idempotent or explicitly deduplicated operations. Keep attempts and backoff limited; a
   retry policy does not make a non-idempotent write safe.
 </Warning>
 
@@ -114,15 +114,15 @@ omits cached bodies and representation headers before final authorization; permi
 capture uses its existing tracing and privacy controls.
 
 Request Cache-Control no-cache/no-store bypasses lookup and storage. Only complete status 200
-responses within the body limit are admitted. Set-Cookie, private/no-store/no-cache Cache-Control,
+responses within the body limit are stored. Set-Cookie, private/no-store/no-cache Cache-Control,
 and any nonempty Vary prevent storage, even with configured `varyBy`. This is an application TTL
 cache; origin freshness negotiation, revalidation, range assembly and cached HEAD metadata are
-outside its support boundary. Empty and binary HITs retain their bytes.
+not supported. Empty and binary HITs retain their bytes.
 
 Version-2 keys never read older entries; those expire naturally without a destructive flush.
-Changing revision gives a separate partition; rollback may reuse its own still-valid entry. Local
-two-JVM qualification covers Redis sharing/expiry, Portal-key isolation, limits on HITs and
-revision/rollback identity. Redis outage consistency and production capacity remain separate.
+Changing revision gives a separate partition; rollback may reuse its own still-valid entry. Tests
+with two JVMs cover Redis sharing/expiry, Portal-key isolation, limits on HITs and
+revision/rollback identity. Consistency during a Redis outage and production capacity are untested.
 
 ## Failure modes
 
@@ -137,5 +137,5 @@ revision/rollback identity. Redis outage consistency and production capacity rem
 ## Next steps
 
 Pair these controls with [authentication](/policies/authentication) and [validation/threat protection](/policies/validation-threat),
-then verify behavior through [analytics](/operations/analytics). For admission limits, use the
+then verify behavior through [analytics](/operations/analytics). For concurrency limits, use the
 [concurrency guide](/policies/concurrency-limit); Redis-backed rate limits do not make that per-process counter distributed.

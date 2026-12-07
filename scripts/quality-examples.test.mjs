@@ -64,7 +64,7 @@ test('dedicated policy pages retain every field, example, and reviewed behavior 
   assert.equal(generated.has('policies/reference/config-kvm'),false);
   for(const [route,content] of generated) {
     assert.equal(await readFile(new URL(`${route}.mdx`,root),'utf8'),content);
-    assert.ok(content.includes('## Behavior and failure boundaries'));
+    assert.ok(content.includes('## Behavior and failures'));
     assert.ok(content.includes('## Test the attached policy'));
     assert.ok(content.includes('## Troubleshoot'));
     const type=Object.keys(catalog.policyTypes).find(type=>route.endsWith(type.replaceAll('.','-')));

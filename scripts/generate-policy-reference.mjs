@@ -14,13 +14,13 @@ export function generatePolicyReference(catalog) {
     'icon: "book-open"', '---', '',
     'Use this reference while creating a policy definition. Start with the [configuration walkthrough](/policies/configuration) for a complete protected API, and the [catalog](/policies/catalog) for failure codes and operational guidance.', '',
     'Fields belong at the root of the definition beside `type`. Shared metadata fields are `name`, `description`, `version`, and `enabled`. The field tables show the installed catalog\'s **Studio/template defaults**; runtime validation and dependency readiness still apply. A form-required field can have a default, and conditional requirements may depend on another field. Replace template placeholders with tenant-owned references before deployment.', '',
-    'Each example is a starting configuration, not proof of connectivity or a complete authorization setup. Test accepted and rejected requests through the deployed runtime. Direct Flow tests do not execute the API policy chain.', '',
+    'Each example is a starting configuration; it does not test connectivity and is not a complete authorization setup. Test accepted and rejected requests through the deployed runtime. Direct Flow tests do not execute the API policy chain.', '',
     '## Choose a policy', '', '| Type | Purpose |', '|---|---|',
     ...Object.entries(catalog.policyTypes).map(([type, policy]) => `| [${code(type)}](#${type.replaceAll('.', '')}) | ${escape(policy.description)} |`), '',
     '## Compatibility aliases', '', '| Older type key | Canonical type key |', '|---|---|',
     ...Object.entries(catalog.aliases).map(([alias, canonical]) => `| ${code(alias)} | ${code(canonical)} |`), '',
     'Use canonical keys for new definitions. Compatibility wrappers and stages are documented per type below; they do not create additional execution hooks.', '',
-    '## Important configuration boundaries', '',
+    '## Configuration notes', '',
     '- IP filtering/reputation, IP rate/quota keys and telemetry use the runtime-verified client address. `GATEWAY_TRUSTED_PROXY_CIDRS` is empty by default; raw forwarding headers cannot establish identity. The IP policy `trustProxyHeaders` flag selects verified client versus socket peer and never expands proxy trust. Read [API Gateway](/gateways/api/proxy#client-address-trust).',
     '- `auth.apikey` uses Portal App keys. Its legacy `enforceProductPlan` value is accepted in existing documents but does not control authorization; App subscription checks belong to the gateway.',
     '- `security.jsonschema` supports a structural subset: types, required properties, enum, item schemas/counts, string lengths, and numeric bounds. Do not assume `additionalProperties`, formats, or every JSON Schema keyword is enforced.',
@@ -62,7 +62,7 @@ export function generatePolicyReference(catalog) {
 export const policyRoute = type => `policies/reference/${type.replaceAll('.', '-')}`;
 
 const verificationCases = {
-  "message.extract": ["Extract a literal body key or query value.", "Exercise missing/null, duplicates and malformed input.", "Confirm bounded variables and no target call after failure."],
+  "message.extract": ["Extract a literal body key or query value.", "Exercise missing/null, duplicates and malformed input.", "Confirm variable sizes stay within limits and no target call happens after a failure."],
   "message.assign": ["Replace/merge/set/remove buffered JSON.", "Try missing variables, invalid indexes and error-status remapping.", "Verify atomic mutation and HEAD/204/304 transport behavior."],
   "message.check": ["Supply variables that satisfy the configured checks.", "Fail a check and inspect the BUSINESS_ code and configured status.", "Verify the API Errors envelope and no security-success conversion."],
   "message.transform": ["Apply a named mapping or XML element-tree codec.", "Try missing assets, malformed JSON/XML and a DTD.", "Compare output with the same Flow/Canvas utility and its bounds."],
@@ -129,7 +129,7 @@ const verificationCases = {
   "ip.filter": [
     "A request from an allowed test source address.",
     "Use a denied test source address.",
-    "Check the trusted proxy/source-IP boundary before interpreting the denial."
+    "Check which proxies are trusted to report the client address before interpreting the denial."
   ],
   "security.request-validation": [
     "Use declared request path/verb/body and response status/header/body schemas.",
@@ -142,14 +142,14 @@ const verificationCases = {
     "Separate policy rejection from the runtime/edge maximum body-size gate."
   ],
   "security.threat-protection": [
-    "A bounded normal JSON/XML payload.",
+    "A normal-sized JSON/XML payload.",
     "Use controlled synthetic depth/size or signature violations.",
-    "Verify configured inspection boundaries; do not run unbounded payload generation against shared services."
+    "Verify the configured inspection limits; do not generate unlimited payloads against shared services."
   ],
   "security.data-masking": [
     "A synthetic sensitive field matching the selected path/pattern.",
     "Change the selector/path and inspect both matching and nonmatching fields.",
-    "Verify the specific hook and later trace/log evidence; earlier exported events are not retracted."
+    "Verify the specific hook and later trace and log records; earlier exported events are not retracted."
   ],
   "security.waf": [
     "A normal request that does not match the configured rules.",
@@ -158,7 +158,7 @@ const verificationCases = {
   ],
   "security.bot-detection": [
     "A normal client pattern under the configured score.",
-    "Exercise a bounded suspicious pattern and compare log versus block mode.",
+    "Send a small suspicious pattern and compare log versus block mode.",
     "Only block mode denies; behavior counters can be node-local."
   ],
   "security.ip-reputation": [
@@ -183,7 +183,7 @@ const verificationCases = {
   ],
   "traffic.spike-arrest": [
     "Requests spaced below the configured rate.",
-    "Send a bounded burst exceeding the configured buffer.",
+    "Send a short burst exceeding the configured buffer.",
     "Inspect 429 and Retry-After without treating the policy as a fixed-window quota."
   ],
   "traffic.response-cache": [
@@ -199,26 +199,26 @@ const verificationCases = {
 };
 
 
-verificationCases["security.jwt-generate"] = ["Issue a token from bounded claims using an explicitly granted key.", "Try overriding issuer/expiry, then revoke the exact policy consumer.", "Verify pinned issuer/audience/expiry; caller override is 400 and missing/denied key is 503."];
+verificationCases["security.jwt-generate"] = ["Issue a token from a small set of claims using an explicitly granted key.", "Try overriding issuer/expiry, then revoke the exact policy consumer.", "Verify pinned issuer/audience/expiry; caller override is 400 and missing/denied key is 503."];
 verificationCases["security.jwt-decode"] = ["Decode a compact signed JWT into unverified authored variables.", "Supply malformed, oversized or unsigned alg-none tokens.", "Inspect unverified claims only; decode never authenticates and invalid input is 400."];
-verificationCases["security.jws-generate"] = ["Sign a bounded UTF-8 string with a granted HS256 or RS256 key.", "Revoke the grant or omit the exact revision-local policy consumer.", "Verify using the explicit corresponding key; denied material is 503."];
+verificationCases["security.jws-generate"] = ["Sign a short UTF-8 string with a granted HS256 or RS256 key.", "Revoke the grant or omit the exact revision-local policy consumer.", "Verify using the explicit corresponding key; denied material is 503."];
 verificationCases["security.jws-decode"] = ["Decode a compact JWS into unverified header and base64 payload.", "Use malformed base64url, remote-key headers or alg-none.", "Confirm unverified output and 400 rejection without changing trusted identity."];
 verificationCases["security.jws-verify"] = ["Verify a signed JWS using an explicitly granted key and pinned algorithm.", "Change payload/signature, use a wrong key or substitute the algorithm.", "Inspect verified output only after success; invalid signature is 401, denied key is 503."];
-verificationCases["security.hmac"] = ["Generate or verify HS256 over a bounded authored string.", "Use a different expected signature, weak key, or revoked grant.", "Verify constant-time comparison and 401 mismatch versus 503 denied material."];
+verificationCases["security.hmac"] = ["Generate or verify HS256 over a short authored string.", "Use a different expected signature, weak key, or revoked grant.", "Verify constant-time comparison and 401 mismatch versus 503 denied material."];
 verificationCases["security.saml-generate"] = ["Generate a signed bearer Assertion for the current authenticated principal.", "Omit authentication, change required issuer/audience/recipient or revoke the key grant.", "Verify root signature, short validity and pinned recipient; no browser SSO or Portal token is issued."];
 verificationCases["security.saml-verify"] = ["Verify one signed root Assertion using the explicit RSA public key.", "Tamper, wrap the assertion, change audience/recipient, expire it or reference an external URI.", "Assert 401 for invalid assertions; verified authored claims do not establish an authenticated principal."];
-verificationCases["security.regex-protection"] = ["Send a bounded body/header/query value without any prohibited RE2 pattern.", "Match a prohibited pattern, exceed input size, or author unsupported backreferences/look-around.", "Inspect 400 matches, 413 oversize and authoring rejection for unsupported regex syntax."];
+verificationCases["security.regex-protection"] = ["Send a body/header/query value without any prohibited RE2 pattern.", "Match a prohibited pattern, exceed input size, or author unsupported backreferences/look-around.", "Inspect 400 matches, 413 oversize and authoring rejection for unsupported regex syntax."];
 verificationCases["security.soap-validation"] = ["Validate a SOAP 1.1/1.2 envelope with one payload and optional standalone XSD.", "Send duplicate Body/payload, invalid XSD data, external entities or excessive XML depth.", "Inspect SOAP_VALIDATION_FAILED 400 and no external schema/entity retrieval."];
 verificationCases["security.graphql"] = ["Validate one JSON query with correct variables against local SDL.", "Use cycles, excessive aliases/depth/fields, invalid variables, subscription or disabled introspection.", "Inspect GRAPHQL_VALIDATION_FAILED 400; no resolver or schema network call is executed."];
 verificationCases["message.xslt"] = ["Transform XML with a standalone XSLT 1.0 root template.", "Try recursion, nested loops, document/import/include/extensions or excessive output.", "Inspect authoring rejection or XSLT_TRANSFORM_FAILED 400; external resources stay forbidden."];
 verificationCases["integration.call"] = ["Call a same-revision Flow at proxy.request and read a field of the result variable in a later step.", "Make the Flow fail or return an oversized result and match the INTEGRATION_CALL_* code in a Proxy fault rule.", "The request message is unchanged; a Flow failure keeps the Flow's error status (a 422 rejection stays 422) with its code or INTEGRATION_CALL_FAILED; INTEGRATION_CALL_RESULT_TOO_LARGE and INTEGRATION_CALL_UNAVAILABLE return 500."];
 verificationCases["message.log"] = ["Attach a static event at post.client and complete a real HTTP response.", "Exercise a backend rejection and isolated runtime sink failure.", "Inspect correlation/status/stage only; no payload capture, response mutation or transactional audit guarantee."];
-verificationCases["traffic.cache-lookup"] = ["Read a populated bounded JSON value using the authenticated principal scope.", "Change principal/tenant/fleet/bundle or look up a missing key.", "A miss clears stale output and sets hit false; Redis outage is 503 with no local fallback."];
-verificationCases["traffic.cache-populate"] = ["Populate a bounded JSON value with a 1–86400 second TTL and explicit backend.", "Exceed value/key bounds or try memory mode in a clustered runtime.", "Verify exact scope isolation, 400 invalid values and no cross-cache invalidation collision."];
-verificationCases["traffic.cache-invalidate"] = ["Invalidate one named response cache or explicit cacheKind value namespace.", "Race a previously admitted fill against invalidation or isolate Redis failure.", "Stale fills cannot restore invalidated generations; unavailable invalidation is 503."];
-verificationCases["quota.reset"] = ["Refund bounded units of the current authenticated user quota after a 2xx response.", "Use a global quota, forged identity, failed response or another principal.", "Counters floor at zero within current user-period identity; no cross-principal or financial refund."];
+verificationCases["traffic.cache-lookup"] = ["Read a populated JSON value using the authenticated principal scope.", "Change principal/tenant/fleet/bundle or look up a missing key.", "A miss clears stale output and sets hit false; Redis outage is 503 with no local fallback."];
+verificationCases["traffic.cache-populate"] = ["Populate a JSON value with a 1–86400 second TTL and explicit backend.", "Exceed value/key bounds or try memory mode in a clustered runtime.", "Verify exact scope isolation, 400 invalid values and no cross-cache invalidation collision."];
+verificationCases["traffic.cache-invalidate"] = ["Invalidate one named response cache or explicit cacheKind value namespace.", "Race an earlier cache fill against invalidation or isolate Redis failure.", "Stale fills cannot restore invalidated generations; unavailable invalidation is 503."];
+verificationCases["quota.reset"] = ["Refund a few units of the current authenticated user quota after a 2xx response.", "Use a global quota, forged identity, failed response or another principal.", "Counters floor at zero within current user-period identity; no cross-principal or financial refund."];
 
-verificationCases["auth.basic-encode"] = ["Attach to a native Target request with granted Value/Secret bindings.", "Skip/detach the policy or revoke its exact consumer grant.", "Confirm backend Authorization only when executed; denied material fails closed and never appears in trace or source."];
+verificationCases["auth.basic-encode"] = ["Attach to a native Target request with granted Value/Secret bindings.", "Skip/detach the policy or revoke its exact consumer grant.", "Confirm backend Authorization only when executed; denied material fails the request and never appears in trace or source."];
 
 export function generatePolicyPages(catalog, catalogSource) {
   const reference = generatePolicyReference(catalog);
@@ -288,16 +288,16 @@ export function generatePolicyPages(catalog, catalogSource) {
       `Use this page to configure and verify \`${type}\`. Start with [policy attachment and ordering](/policies/model) when choosing scope.`, '',
       '## Before you begin', '',
       'Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.', '',
-      '## Behavior and failure boundaries', '', behavior, '',
+      '## Behavior and failures', '', behavior, '',
       '## Configuration', '', configuration, '',
       '## Compatibility and limits', '',
       aliases.length ? `Older type aliases: ${aliases.join(', ')}. Use the canonical type for new definitions.` : 'Use the canonical type shown on this page.', '',
-      'Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.', '',
+      'Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.', '',
       '## Test the attached policy', '',
       '| Scenario | Exercise |', '|---|---|',
       `| Normal | ${verificationCases[type][0]} |`,
       `| Negative or degraded | ${verificationCases[type][1]} |`,
-      `| Evidence | ${verificationCases[type][2]} |`, '',
+      `| What to check | ${verificationCases[type][2]} |`, '',
       '1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.',
       '2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.',
       '3. Change only the input or credential relevant to this rule to exercise the documented rejection or transformation. For a limit, exceed its configured threshold; for a response transform, inspect the returned headers/body; for a cache, compare repeated eligible requests.',

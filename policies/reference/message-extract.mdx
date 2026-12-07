@@ -10,13 +10,13 @@ Use this page to configure and verify `message.extract`. Start with [policy atta
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
 Read JSON literal key/index paths, a header, path capture or query parameter into a simple named
 variable. In Studio, use the guided extraction rows. Query extraction requires an explicit duplicate
 mode (`error`, `first`, `last`, `array`). Missing defaults do not replace JSON null. JSON preserves
 false/zero/null; string accepts non-null scalars, integer requires an exact signed 64-bit value,
-decimal is bounded, and boolean accepts only true/false. Invalid input returns
+decimal has a size limit, and boolean accepts only true/false. Invalid input returns
 `MESSAGE_EXTRACT_FAILED` (400); no source value is copied into the error.
 
 ```json
@@ -66,7 +66,7 @@ Read literal JSON keys/indexes, headers, path or query parameters into authored 
 
 Use the canonical type shown on this page.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
@@ -74,7 +74,7 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 |---|---|
 | Normal | Extract a literal body key or query value. |
 | Negative or degraded | Exercise missing/null, duplicates and malformed input. |
-| Evidence | Confirm bounded variables and no target call after failure. |
+| What to check | Confirm variable sizes stay within limits and no target call happens after a failure. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

@@ -1,6 +1,6 @@
 ---
 title: "message.check policy"
-description: "Require bounded business conditions; failure enters the API Errors rules."
+description: "Require business conditions (up to 32); failure enters the API Errors rules."
 icon: "check"
 ---
 
@@ -10,9 +10,9 @@ Use this page to configure and verify `message.check`. Start with [policy attach
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
-Check authored variables with `exists`, `notEmpty`, typed JSON `eq`/`neq`, or bounded decimal
+Check authored variables with `exists`, `notEmpty`, typed JSON `eq`/`neq`, or decimal
 `gt`/`gte`/`lt`/`lte`. Choose all/any over at most 32 conditions. False raises a configured literal
 public message, `BUSINESS_` code and 400/404/409/422 status. API Errors can format that failure;
 they cannot turn it into success. Invalid comparisons return `MESSAGE_CHECK_FAILED` (400).
@@ -23,7 +23,7 @@ they cannot turn it into success. Invalid comparisons return `MESSAGE_CHECK_FAIL
 
 ## Configuration
 
-Require bounded business conditions; failure enters the API Errors rules.
+Require business conditions (up to 32); failure enters the API Errors rules.
 
 **Category:** Message. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
 
@@ -63,7 +63,7 @@ Require bounded business conditions; failure enters the API Errors rules.
 
 Use the canonical type shown on this page.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
@@ -71,7 +71,7 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 |---|---|
 | Normal | Supply variables that satisfy the configured checks. |
 | Negative or degraded | Fail a check and inspect the BUSINESS_ code and configured status. |
-| Evidence | Verify the API Errors envelope and no security-success conversion. |
+| What to check | Verify the API Errors envelope and no security-success conversion. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

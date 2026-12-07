@@ -10,13 +10,13 @@ Use this page to configure and verify `ai.guardrail`. Start with [policy attachm
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
 - **Purpose:** Run prompt-injection, secret-detection, JSON-output, and optional enterprise-category stages through the AI guardrail pipeline.
 - **Phase/surface:** AI Gateway route pre-request by default; set `ai.guardrail.stage=post` for response checks. An explicit `stages` list replaces legacy toggle-driven checks.
 - **Essential fields:** `mode` (`report` or `enforce`, default `report`), `blockPromptInjection` (`true`), `blockSecrets` (`true`), `redact` (`true`), `requireJsonOutput` (`false`), `blockedPatterns`, `requiredTopLevelFields`, and optional ordered `stages`/`categories` entries with stage-specific `mode`, `failOpen`, and `timeoutMs`. `blockPii` is intentionally ignored; use the separate PII sanitization plugin.
 - **Minimal example:** `{"type":"ai.guardrail","mode":"report","blockPromptInjection":true,"blockSecrets":true,"redact":true,"requireJsonOutput":false,"blockedPatterns":["<operator-approved-pattern>"],"requiredTopLevelFields":["result"]}`
-- **Common errors:** an invalid explicit pipeline fails setup; an enforced finding returns `AI_GUARDRAIL_BLOCKED` (`400`); report mode returns structured findings and allows the request. Findings are evidence from configured checks, not a guarantee of complete safety detection.
+- **Common errors:** an invalid explicit pipeline fails setup; an enforced finding returns `AI_GUARDRAIL_BLOCKED` (`400`); report mode returns structured findings and allows the request. Findings come from the configured checks; they are not a guarantee of complete safety detection.
 - **Related guide:** [AI policies](/policies/ai) and [AI governance](/governance/ai-governance).
 
 ## Configuration
@@ -63,7 +63,7 @@ Request-side AI safety checks for prompt injection, secrets, PII, and policy-def
 
 Use the canonical type shown on this page.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
@@ -71,7 +71,7 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 |---|---|
 | Normal | An ordinary synthetic prompt within configured checks. |
 | Negative or degraded | Send a controlled configured match in report and enforce modes. |
-| Evidence | Compare findings with AI_GUARDRAIL_BLOCKED; use the actual AI post pipeline for response inspection. |
+| What to check | Compare findings with AI_GUARDRAIL_BLOCKED; use the actual AI post pipeline for response inspection. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

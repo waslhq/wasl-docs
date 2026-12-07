@@ -218,7 +218,7 @@ Save as `policies/order-rate.yaml`:
 }
 ```
 
-This is a token bucket: up to 60 tokens with continuous refill over 60 seconds. It permits a bounded
+This is a token bucket: up to 60 tokens with continuous refill over 60 seconds. It permits a limited
 burst; it is not a strict evenly spaced one-request-per-second schedule. Use spike arrest when
 spacing is the goal. `user` uses trusted principal identity, so authenticate before this attachment.
 Header/query key strategies use request values and must not be mistaken for verified identity.
@@ -327,14 +327,14 @@ before claiming a control applies.
 
 ## Prove behavior before release
 
-| Test | Expected evidence |
+| Test | What you should see |
 |---|---|
 | Valid entitled App key and valid body | Flow runs; database change or intended response exists. |
 | Missing/invalid key | `401` before the business operation. |
 | Valid key without access | Entitlement rejection, typically `403`, with no business side effect. |
 | Oversized request | Size rejection, normally `413`, before backend work. |
 | Missing field/wrong type/unsupported status | Schema rejection at its configured status. |
-| Isolated bounded limit test | `429` after the configured capacity is consumed. |
+| Isolated limit test | `429` after the configured capacity is consumed. |
 | Target alias does not match | Target policy absent from that call's trace. |
 | Dependency unavailable | Documented fail-closed/fallback behavior; never a fabricated business success. |
 | Early policy rejection | Confirm the response and privacy behavior without assuming response policies ran. |
@@ -371,12 +371,12 @@ follow [policy lifecycle](/policies/lifecycle) and [fleet management](/operation
 
 API endpoints and direct-proxy target endpoints now offer PreFlow, shared conditional flows and PostFlow. Use **Add policy step** and a **New policy · *category*** type at a selected step; configuration stays inside the attachment dialog and creation saves the definition while the endpoint attachment remains a draft until flows are saved. Conditions select the first matching flow after PreFlow independently in each direction. Existing baseline attachments keep their order. PostClientFlow permits only `message.log`.
 
-The catalog includes sixteen specialist types for compact JWT/JWS, HMAC, SAML assertions, value caches, static logging, RE2 protection, SOAP/XSLT, GraphQL and bounded quota refund. Read their [profile boundaries](/policies/catalog#specialist-profile-boundaries) and [field reference](/policies/configuration-reference). Signing keys are typed Secrets with exact declared consumer grants. Those grants bind the policy purpose, including issuer, audience, recipient, expiry, variables and generation/verification mode; changing that purpose or copying the revision requires a fresh reviewed grant. No Apigee XML import, process credential fallback or automatic identity assignment is added.
+The catalog includes sixteen specialist types for compact JWT/JWS, HMAC, SAML assertions, value caches, static logging, RE2 protection, SOAP/XSLT, GraphQL and quota refund. Read their [limits](/policies/catalog#specialist-policy-limits) and [field reference](/policies/configuration-reference). Signing keys are typed Secrets with exact declared consumer grants. Those grants bind the policy purpose, including issuer, audience, recipient, expiry, variables and generation/verification mode; changing that purpose or copying the revision requires a fresh reviewed grant. No Apigee XML import, process credential fallback or automatic identity assignment is added.
 
 ## Assign Message: payload, headers and target URL
 
 `message.assign` has one guided form for payload, headers, target URL and response status. Payload
-operations can replace JSON, merge/edit JSON fields, or replace bounded `application/xml`, `text/xml`
+operations can replace JSON, merge/edit JSON fields, or replace size-limited `application/xml`, `text/xml`
 and `text/plain` text. XML replacement does not parse or resolve external XML resources. Values are
 literals or whole authored variables; no credential or process fallback is introduced. Headers offer
 set/remove rows and reject reserved transport/framing names.

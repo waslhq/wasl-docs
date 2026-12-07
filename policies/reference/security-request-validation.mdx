@@ -10,13 +10,13 @@ Use this page to configure and verify `security.request-validation`. Start with 
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
 - **Purpose:** Validate a request or buffered response against the supported OpenAPI schema profile.
 - **Phase:** Request mode uses `proxy.request`/`target.request`; response mode uses `proxy.response`/`target.response`.
 - **Fields:** `specRef` or `inlineSpec`, `messageSource` (`request` default), `unmatchedOperation` (`allow` if omitted; new Studio forms explicitly use `reject`), `pathMode` (`request` or native `proxy-suffix`), `validateHeaders`, `validateBody`, `validateQueryParams` and `onValidationFailure`. Request rejection uses `failureStatus` (400–499, default 422); response rejection is sanitized 502.
 - **Example:** `{"type":"security.request-validation","specRef":"resources/openapi.yaml","messageSource":"response","unmatchedOperation":"reject","pathMode":"proxy-suffix"}`
-- **Profile:** Response status exact/class/default, declared media type, required/typed headers, and type/enum/nullable/required/properties/items/length/count/numeric bounds with basic uuid/email formats. HEAD/204/304 skip body checks. Bodies are bounded to 1 MiB and schema depth to 64. Local references only; no full OpenAPI 3.1, composition, external reference or XML schema conformance claim.
+- **Profile:** Response status exact/class/default, declared media type, required/typed headers, and type/enum/nullable/required/properties/items/length/count/numeric bounds with basic uuid/email formats. HEAD/204/304 skip body checks. Bodies are limited to 1 MiB and schema depth to 64. Local references only; no full OpenAPI 3.1, composition, external reference or XML schema conformance claim.
 - **Compatibility:** Omitted new fields preserve request/full-path/unmatched-allow behavior. Explicit source/matching fields derive `api.openapi-validation.v2`; current eligible readers must advertise it. Suffix mode requires native host context and uses the original inbound path/method after backend URL modification.
 - **Related guide:** [OpenAPI import](/build/openapi-import).
 
@@ -81,7 +81,7 @@ Additional stage restrictions:
 
 Older type aliases: `security.openapi-validation`. Use the canonical type for new definitions.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
@@ -89,7 +89,7 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 |---|---|
 | Normal | Use declared request path/verb/body and response status/header/body schemas. |
 | Negative or degraded | Reject an unknown operation explicitly; return an invalid buffered response. |
-| Evidence | Inspect request 422 or sanitized response 502; omitted new options retain legacy request behavior. |
+| What to check | Inspect request 422 or sanitized response 502; omitted new options retain legacy request behavior. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
