@@ -22,32 +22,33 @@ Plans are not a convenience alias: the subscription's plan snapshot freezes the 
 subscription time. New plan edits affect new subscriptions; existing snapshots remain stable until
 the operator changes the subscription.
 
-## Scoped bundle release admission
+## Who can release a bundle
 
-The bounded [release access stage](/security/tenant-rbac/release-access#bundle-release-access-bounded-preview)
-lets tenant administrators restrict ordinary users by release action, bundle and fleet. Existing
-role grants remain the default; optional rules cannot elevate them. Admission rereads current
-permissions before preflight/deploy/rollback/undeploy and still requires existing policy baselines.
-Independent author/reviewer approval, other resource actions and machine principals remain later
-stages. Permission changes do not automatically remove already running traffic.
+By default, a user's tenant role decides whether they can deploy, roll back or undeploy a bundle.
+Tenant administrators can narrow that with [release access](/security/tenant-rbac/release-access#bundle-release-access-bounded-preview)
+(Preview): rules that limit a user to chosen bundles, fleets and actions. Rules can only narrow a
+role, never widen it, and Wasl checks the current rules at every release. A fleet can also
+[require a second person to approve](/security/tenant-rbac/release-access#release-approval-bounded-preview) each deploy or rollback,
+and pipelines release as [automation principals](/security/tenant-rbac/release-access#automation-access-bounded-preview) with their own
+rules. Changing someone's access does not stop traffic that is already being served.
 
 ## Policy categories
 
 The unified policy engine groups built-in policies across authentication, rate limiting, security and
 validation, traffic management, and AI governance. Attach only the controls the surface needs, then
-validate their order and fail-closed behavior before production.
+test their order and what happens when a dependency is unavailable before production.
 
 ## Studio authoring and release checks
 
 **Bundles → Develop** is the bundle and revision authoring workspace for definitions, policy sets
 and outbound Flow attachments. API stage attachments remain on the API. **Bundle actions (⋮) → Bundle governance**
-contains release profiles, evaluation evidence and waivers, keeping release review separate from
-routine attachment editing. These labels do not change permissions, approval requirements or
-runtime enforcement. Saved policy references are configuration evidence, not recorded execution.
+holds release profiles, evaluation results and waivers, so release review stays separate from
+everyday policy editing. A policy attached in a revision shows how the API is configured; traces and
+logs show what actually ran.
 
-## Evidence and audit
+## Audit
 
-Privileged Studio actions write immutable audit rows. AI routes can require evaluation evidence before
+Privileged Studio actions write immutable audit rows. AI routes can require passing evaluations before
 deployment or promotion. MCP discovery and calls are filtered by grant and recorded whether allowed
 or denied. Correlation IDs connect gateway, worker, policy, and adapter events; payloads in trace
 timelines are truncated.

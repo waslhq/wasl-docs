@@ -20,13 +20,13 @@ wizard or a progress checklist to each workspace.
 | --- | --- |
 | Dependencies | Targets, Plugins and fleet configuration hold endpoints, connections and secrets. A saved alias is not a connectivity check. |
 | Authoring | Create or open the intended API/Flow in the bundle explorer. Use the Flow's linked API action when one is required. Save the selected Draft; use **Actions → Save as new revision** for a Sealed source. |
-| Testing | Open the resource's Test controls, choose the fleet and run deliberately. Worker saved-revision jobs and direct Studio Canvas runs have different execution boundaries. |
+| Testing | Open the resource's Test controls, choose the fleet and run deliberately. A Worker test job runs a saved revision; a Studio Canvas run uses the open draft. |
 | Deployment | Use **Deploy** in the bundle header, review preflight and release permissions, then verify placement and runtime state. |
-| Runtime proof | [Call the deployed API](/build/testing-debugging#call-the-deployed-api) with an App credential, or inspect a deployed-path Worker job. Confirm the serving revision, terminal result and trace evidence. |
+| Runtime proof | [Call the deployed API](/build/testing-debugging#call-the-deployed-api) with an App credential, or inspect a deployed-path Worker job. Confirm the serving revision, the final result and the trace. |
 
-Save or discard source, validation and sample edits before execution. A successful Studio run,
-deployment assignment and consumer subscription remain separate results. Historical request proof
-does not establish current health. Viewers can inspect permitted resources; creation, execution
+Save or discard source, validation and sample edits before you run. A successful Studio run, a
+deployment and a consumer subscription are separate steps; each needs its own check. An old successful
+request doesn't show that the service is healthy now. Viewers can inspect permitted resources; creation, execution
 and deployment retain their role and release-scope checks.
 
 ## 1. Prepare your workspace
@@ -84,8 +84,8 @@ For a JavaScript integration, choose the dependency guide you need:
 - [Adapter catalog](/plugins/adapters) and [Marketplace](/plugins/marketplace) for other connectors and support limits.
 
 **Check:** you have chosen a tutorial, runtime, request contract, expected response/business result,
-and the required target/provider/broker/database. Do not treat a Beta connector as production-qualified
-for every backend variant.
+and the required target/provider/broker/database. A Beta connector may not work with every variant of
+its backend; test it against yours.
 
 ## 3. Develop an editable revision
 
@@ -97,8 +97,8 @@ For an HTTP integration:
 3. Configure named target or adapter connections for your development fleet. Test connectivity.
 4. Add authentication, request validation, and appropriate limits using the
    [policy model](/policies/model) and [catalog](/policies/catalog).
-5. Implement the business logic with [Flow bindings](/build/flow-js). Validate input, bound remote
-   work, and write an explicit response.
+5. Implement the business logic with [Flow bindings](/build/flow-js). Validate input, set timeouts on
+   remote calls, and write an explicit response.
 6. Save the editable revision. Put credentials in protected connection/secret settings, outside scripts.
 
 For AI, Event, or MCP, use the corresponding tutorial's artifact and governance workflow instead
@@ -115,7 +115,7 @@ Follow [test and debug](/build/testing-debugging). Begin with isolated transform
 to deploy. Use synthetic inputs and a test App credential.
 
 Flow execution and Worker test submission require Developer or Admin access. A Viewer can
-inspect permitted evidence but cannot generate a fresh test. Follow source and trace shortcuts
+see existing results but cannot run a new test. Follow source and trace shortcuts
 from a failed test; retain the local draft before reloading after a concurrent save conflict.
 
 At minimum, save these cases where they apply:
@@ -127,7 +127,7 @@ At minimum, save these cases where they apply:
 | Missing or invalid credential | Rejection before protected work |
 | Valid identity without entitlement | Access denial |
 | Empty array, zero, false, null | Deliberate handling |
-| Target/provider/broker unavailable | Bounded failure and useful diagnostic |
+| Target/provider/broker unavailable | A prompt failure with a useful error |
 | Retried event or job | No duplicate business effect where idempotency is required |
 
 Save assertions, export sanitized test cases, and use the
@@ -135,7 +135,8 @@ Save assertions, export sanitized test cases, and use the
 Restore or remove disposable test data after side-effect tests.
 
 **Check:** assertions pass, failures are explained, and you can find the relevant trace or log.
-A Flow-only test does not prove API policies. Neither Studio test mode proves public ingress.
+A Flow-only test skips API policies, and neither Studio test mode goes through the public gateway
+address.
 
 ## 5. Deploy to the development fleet
 
@@ -148,8 +149,8 @@ For Worker listeners, deploy the revision to the Worker fleet before expecting i
 For AI, complete the route's release/governance checks in its tutorial. For served MCP, expose the
 backing deployed capability using the MCP workflow; there is no separate served-tool deployment.
 
-**Check:** deployment history and runtime status agree on the fleet and revision. Readiness alone
-does not prove an API is deployed. If old behavior remains, check the hostname and selected fleet
+**Check:** deployment history and runtime status agree on the fleet and revision. A ready runtime
+isn't necessarily serving your API. If old behavior remains, check the hostname and selected fleet
 before repeating deployment or changing code.
 
 ## 6. Publish and call as a consumer
@@ -173,8 +174,8 @@ Capture a correlation/job ID and inspect [traces](/operations/traces) and usage.
 ## 7. Promote and prepare for production
 
 Promote the same reviewed revision to the next fleet. Check destination connections and secrets,
-preflight again, and repeat deployed consumer tests; development success does not prove production
-backend access.
+preflight again, and repeat deployed consumer tests: production may reach different backends than
+development.
 
 Before opening traffic, follow [production safety](/operations/production),
 [security baseline](/operations/security), and [clustering](/operations/clustering) if adding replicas.
@@ -200,7 +201,7 @@ diagnosis and rollback with a synthetic response before you need it during an in
 
 Retire a service by reviewing consumers, stopping schedules/listeners where applicable, removing
 publication/access, undeploying the relevant fleets, and verifying that fresh requests no longer
-reach it. Preserve the revision, history, and required incident evidence.
+reach it. Keep the revision, its history and any incident records you need.
 
 **Check:** your team can diagnose a fresh failure, restore service, rotate a credential, and recover
 state without relying on unpublished instructions.

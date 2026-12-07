@@ -28,8 +28,8 @@ broker connection; the App API key below authenticates the HTTP caller.
 <Warning>
 Event contracts use Draft 7 by default; declare `$schema` to select 2020-12. `const`,
 `additionalProperties`, local references and composition are enforced. External references are
-rejected. Compatibility settings remain metadata, not a gate against incompatible changes. The [support boundary](/gateways/event/limits#contract-and-governance-limits)
-lists the implemented checks and other limits.
+rejected. Compatibility settings are labels only; they don't block incompatible changes. [Event limits](/gateways/event/limits#contract-and-governance-limits)
+lists the checks Wasl makes and other limits.
 </Warning>
 
 ## 1. Register and test the cluster
@@ -126,22 +126,22 @@ a partial batch before a quota rejection; SSE reports exhaustion and closes. See
 
 Saving later policy/configuration edits changes only the draft. Publish a revision, then explicitly
 deploy it to apply the change. To roll back, select the earlier revision in the same form. Other fleets
-keep their pins; existing Worker jobs keep their admitted target/recovery state. Product/App approvals,
+keep their pins; existing Worker jobs keep the target and recovery settings they were created with. Product/App approvals,
 Plan allowances and counters do not reset. A stale save or deployment review returns 409: reopen the
 latest configuration and review again. A published endpoint without placement returns 404; no-key
 requests to a deployed managed endpoint return 401.
 
-Migration **135** and all-reader Studio/Event Gateway/Portal upgrade are required before this workflow.
-Stop Event traffic and keep a recovery backup during the upgrade. Existing placements become revision 1.
+If you are upgrading an existing installation, follow the [Event endpoint release upgrade](/operations/database/migrations#event-endpoint-releases-135)
+first; existing placements become revision 1.
 
 After completing the Product/App authorization in step 5, open **Test & evidence**, select the approved test subscription and supply its App key and the same contract-valid JSON. Tenant admins can instead select **Create test access**, which issues a 60-minute key for the tenant's **Studio test access** App through the same Product and selects its subscription; see [repeatable checks](/gateways/event/clients#repeatable-checks-in-studio). Studio preserves its fields and
 matches the broker acknowledgement's topic, partition and offset to the consumed record. Confirm
-**Round-trip test passed** and **Record match: Matched**, then reopen the endpoint’s **App access** tab to inspect its
-dated passing evidence and its trace link. Add positive and expected-rejection snapshots under **Reusable test cases**; see [repeatable checks](/gateways/event/clients#repeatable-checks-in-studio). If Studio reports an unknown delivery outcome, reconcile the application
-`eventId` before retrying; a failed acknowledgement is not proof that Kafka rejected the write.
+**Round-trip test passed** and **Record match: Matched**, then reopen the endpoint’s **App access** tab to see the
+dated passing result and its trace link. Add positive and expected-rejection snapshots under **Reusable test cases**; see [repeatable checks](/gateways/event/clients#repeatable-checks-in-studio). If Studio reports an unknown delivery outcome, reconcile the application
+`eventId` before retrying; a failed acknowledgement doesn't mean Kafka rejected the write.
 On hosts where `*.localhost` does not resolve in Java, the supported exact
 `localhost` allowance described in the [Event guide](/gateways/event/clients#studio-round-trip-setup) can be
-used for an isolated local runtime; browser DNS behavior alone does not prove Studio can connect.
+used for an isolated local runtime; a name that resolves in your browser may still not resolve for Studio.
 
 ## 5. Publish a Product and approve the App
 
@@ -211,8 +211,8 @@ send a new event. Do not assume historical replay from the beginning.
 Studio **Use endpoint** and Portal **Connect to this endpoint** now select deployed fleets and include
 `X-Tenant-ID` and `X-Fleet` in each example. Portal can fill your owned approved Event subscription
 ID. In Studio **App access**, select the intended **App to check**, then choose **Use endpoint**
-after its access is ready; the client examples carry that App's approved subscription. Missing App
-or credential evidence is unknown, not ready: use **Retry App access** or review the App.
+after its access is ready; the client examples carry that App's approved subscription. If Studio can't
+read the App or its credential, access shows as unknown, not ready: use **Retry App access** or review the App.
 For generated Produce examples, save the contract-valid JSON below as `payload.json`. Select an
 operation separately before copying. See [routing](/concepts/fleets-tenancy) if local hostnames fail.
 
@@ -270,9 +270,9 @@ for timeouts, terminal quota events and explicit reconnect behavior.
 
 On the same runtime node, a new SSE request replaces the old reader before seeking to your
 checkpoint; the old stream may emit `:replaced` and close. Overlapping long-polls return
-`409 consumer_reader_conflict`. Close the prior connection, monitor delivery and use bounded
-reconnect/backoff with retained partition checkpoints. Cross-replica Kafka rebalancing remains
-separate; do not assume seamless failover or exactly-once processing. Consumers must handle duplicates.
+`409 consumer_reader_conflict`. Close the prior connection, monitor delivery and reconnect with a capped
+backoff with retained partition checkpoints. Kafka rebalancing across replicas is not
+coordinated by Wasl; do not assume seamless failover or exactly-once processing. Consumers must handle duplicates.
 
 Before sharing the endpoint, run these checks with fresh events:
 
@@ -305,16 +305,16 @@ is not proof that every runtime has immediately refreshed it. Recheck effective 
 
 For a timed-out produce, retain `eventId` and any available response/correlation data, reconcile
 with the broker or consumer, and apply application deduplication before retrying. A failed HTTP
-response does not prove Kafka rejected the write. Avoid restarting a shared broker to test this.
+response doesn't mean Kafka rejected the write. Avoid restarting a shared broker to test this.
 
 The workbench's **Test & evidence** also depends on the registered runtime URL passing Studio's
 trust checks. If blocked, record that setup failure and validate with the intended public client
 path; do not describe the Studio round-trip as passed. New governed runtime Event audit rows include
 the resolved endpoint tenant and appear in **Security → Audit log → Event Gateway** for that tenant's
 admins. The API returns UTC timestamps; Studio shows local time with a timezone label. Older rows
-missing tenant attribution are not backfilled. Audit writes remain best-effort, and governance `off`
-bypasses these events. Use correlation evidence/runtime logs too; an empty audit view is not proof
-that no operation happened.
+missing tenant attribution are not backfilled. Audit writes are best-effort, and governance `off`
+skips these events. Check correlation IDs and runtime logs too; an empty audit view doesn't mean
+nothing happened.
 
 ## Change and retire safely
 
@@ -328,7 +328,7 @@ next authorization check. An Event subscription's revoke action is terminal in t
 do not plan recovery around a nonexistent reapprove button.
 
 Archive or undeploy only the owned endpoint. Archiving removes placement; republishing does not
-restore it, so a later reuse needs explicit deployment. Retain required evidence, remove only
+restore it, so a later reuse needs explicit deployment. Keep the records you need, remove only
 unshared exercise resources through the operator's retention process, and unset `EVENT_KEY`.
 
 Continue with [Event wire reference](/api-reference/event/produce) or
@@ -341,5 +341,5 @@ Endpoint limits apply to record delivery in Enforce mode; captured App Plan limi
 return fewer records than requested, followed by `429 consume_quota_exceeded`. SSE emits the named
 `consume_quota_exceeded` event and closes. Commit only processed records, retain partition
 checkpoints and honor `retryAfterSeconds` before reconnecting. A `consume_quota_unavailable`
-response/event requires bounded backoff and an operator database check. See
+response or event means: back off with a capped delay and ask an operator to check the database. See
 [consume quotas](/api-reference/event/consume#consume-quotas); repeated reconnects do not reset quota.

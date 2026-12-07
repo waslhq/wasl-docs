@@ -14,7 +14,7 @@ an existing hosted installation.
 Follow [prerequisites](/getting-started/prerequisites) and [installation](/getting-started/install),
 or obtain the Studio and public gateway HTTPS URLs from your operator. Verify your tenant role
 and the fleet's API Gateway membership. Use [health checks](/getting-started/verify) from the
-appropriate network boundary. Studio readiness does not prove the consumer gateway path.
+network your consumers use. A healthy Studio doesn't mean consumers can reach the gateway.
 
 **Pass:** Studio tenant selection works and the intended API Gateway is healthy and registered.
 If you cannot create an integration, resolve your role using [RBAC](/security/tenant-rbac).
@@ -118,8 +118,8 @@ Each fleet needs the actual backend URL, permissions, and [secret source](/secur
 For external tokens, register [an identity provider](/security/identity-providers).
 For async work, follow [Worker](/gateways/worker) and [scheduling/recovery](/operations/worker-schedules).
 
-**Pass:** connection tests and deployed requests produce the intended backend effect with bounded
-failure behavior. Repeat cleanup and idempotency checks using synthetic data.
+**Pass:** connection tests and deployed requests produce the intended backend effect, and failures
+return promptly with a clear error. Repeat cleanup and idempotency checks using synthetic data.
 
 ## 6. Promote and exercise rollback
 
@@ -128,18 +128,18 @@ it to the non-production fleet, then restore the prior revision using
 [deployment rollback](/build/deployments). Repeat the authenticated request after each change.
 Only promote the exact passing revision to another fleet after its preflight and binding checks.
 
-**Pass:** fresh requests show the expected new and restored behavior. Saving or accepting a
-deployment operation is not sufficient evidence of serving revision.
+**Pass:** fresh requests show the expected new and restored behavior. A saved or accepted
+deployment doesn't show which revision is serving; a fresh request does.
 
 ## 7. Operate and recover
 
-Enable [structured log export](/operations/log-export), verify safe request evidence in
-[traces](/operations/traces), and follow [the operations runbook](/operations/runbook).
+Enable [structured log export](/operations/log-export), check that request details in
+[traces](/operations/traces) leave out sensitive data, and follow [the operations runbook](/operations/runbook).
 For production installation, apply [production readiness](/operations/production) and the
 [Kubernetes deployment guide](/operations/kubernetes) when using the chart. Rehearse
 [database backup/restore](/operations/database) in a disposable recovery environment.
 
-**Pass:** an operator can locate a failed request, identify its boundary, restore service, verify
+**Pass:** an operator can locate a failed request, find where it failed, restore service, verify
 recovery, and account for downstream effects. Choose the relevant gateway-specific recovery steps.
 
 ## 8. Retire the exercise
@@ -147,7 +147,7 @@ recovery, and account for downstream effects. Choose the relevant gateway-specif
 Revoke the test key, remove disposable App access, disable test schedules/listeners, account for
 active jobs, and undeploy the demo revision. Delete only resources created for this exercise.
 Check that the former consumer route no longer returns a successful business response.
-Retain redacted test and release evidence under your team's retention policy.
+Keep redacted test and release records under your team's retention policy.
 
 ## Keep a verification record
 
