@@ -78,6 +78,32 @@ process starts; restart it after a change. A2A keeps its own `A2A_*` approval se
   development profile.
 </Warning>
 
+## Fleet outbound host allowlist
+
+The settings above apply to a whole process. To narrow one fleet further, a tenant administrator lists the hosts that
+fleet may call: open **Configuration**, select the fleet and choose the **Outbound hosts** tab. Enter one host per
+line; `*.example.com` allows `example.com` and every name under it. Entries are host names or IP addresses, never URLs,
+ports or paths, and a fleet holds at most 200. Save replaces the whole list; an empty list removes the fleet
+restriction.
+
+| What it covers | What it does not cover |
+| --- | --- |
+| Flow `http` calls (JavaScript and Canvas), direct-proxy APIs and declarative connector calls on API Gateways and Workers in that fleet, and Studio test runs for that fleet | AI Gateway providers, MCP upstreams, OAuth/JWKS calls, secret providers and coded plugins that open their own connections |
+
+- **It only narrows.** A host on the list must also pass the process settings: the `WASL_GATEWAY_*` or base
+  `WASL_EGRESS_*` allowlist, HTTPS and private-address rules, and the metadata-address denial. The fleet list applies
+  even when an operator has turned the gateway guard off.
+- **No restart.** Runtimes receive the list through the configuration view, so a change applies within seconds,
+  database-free runtimes included.
+- **Fails closed.** When a runtime cannot read the list, outbound calls in that fleet are refused rather than sent.
+- **Audited.** Every save records `FLEET_EGRESS_ALLOWLIST_SAVE` with the fleet and the hosts in the audit log.
+- Anyone in the tenant can read the list; only tenant administrators can change it.
+
+A refused call is never sent. Its target event and the run log's **Calls** carry `FLEET_EGRESS_REJECTED`, and Studio's
+step failure says to add the host to the fleet's list. The check compares host names. With the
+gateway guard on, redirects are not followed, so a listed host cannot redirect a call elsewhere; with the guard off,
+redirects are followed and are not checked against the list.
+
 ## Runtime behavior
 
 The runtime validates the resolved destination after policy and entitlement checks and before
