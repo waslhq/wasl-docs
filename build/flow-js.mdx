@@ -193,7 +193,13 @@ endpoint** starts on **Target Server** and can create the Target Server in a fle
 A request whose `Content-Type` is `application/json` (or another `+json` type) and whose body does not parse as
 JSON returns **400** with `code: INVALID_JSON` before any Flow step runs, for JavaScript and Canvas Flows alike; the
 run log records it as rejected. A body that parses but has the wrong fields reaches the Flow: declare a contract or
-validate it, as above, to answer `400` or `422`.
+validate it, as above, to answer `400` or `422`. If the Flow does not check a value and a
+[`flow.utils`](/build/integration-utilities) function refuses it (a date that does not parse, malformed CSV), the
+uncaught error returns **422** with `detailsCode: INPUT_INVALID` (or `INPUT_LIMIT_EXCEEDED` when the value passes a
+utility limit) and a message naming the function, such as
+`A value in the request could not be processed by flow.utils.date.parse. Check the request data.` The value itself is
+not echoed. The run log records the run as rejected, and a Worker job does not retry it. The same applies when the
+refused value came from a backend rather than the request; catch the error to answer differently.
 
 An uncaught outbound HTTP send failure at the API Gateway returns **502**; an upstream request or
 buffered-body timeout returns **504**. An upstream error status that `http.getJson`, `http.postJson` or
