@@ -10,10 +10,10 @@ Use this page to configure and verify `security.data-masking`. Start with [polic
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
 - **Purpose:** Mask configured patterns in request/response bodies and mark log/trace data for suppression.
-- **Phase/surface:** request/response body hooks and observability; API, Event, and AI evidence where attached.
+- **Phase/surface:** request/response body hooks and observability; API, Event, and AI records where attached.
 - **Essential fields:** `rules` (each requires `pattern`; optional `name`, `replacement` default `[REDACTED]`), `applyTo` (defaults `request.body` and `response.body`), optional `jsonPaths`, `maskInLogs` (`true`), and `maskInTraces` (`true`). Built-in patterns include `builtin:creditCard`, `builtin:ssn`, `builtin:email`, `builtin:phone`, `builtin:ipv4`, `builtin:jwt`, and `builtin:bearerToken`; replacements support `{last4}`, `{first2}`, and `{length}`.
 - **Minimal example:** `{"type":"security.data-masking","rules":[{"name":"email","pattern":"builtin:email","replacement":"[EMAIL]"}],"applyTo":["request.body","response.body"],"jsonPaths":["$.customer.email"],"maskInLogs":true,"maskInTraces":true}`
 - **Common errors:** an invalid regex or missing pattern fails setup; a wrong `jsonPaths` selector can leave data unmasked. Masking is not retroactive for data already exported.
@@ -63,7 +63,7 @@ Redact sensitive data (credit cards, SSNs, emails) from bodies and traces
 
 Use the canonical type shown on this page.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
@@ -71,7 +71,7 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 |---|---|
 | Normal | A synthetic sensitive field matching the selected path/pattern. |
 | Negative or degraded | Change the selector/path and inspect both matching and nonmatching fields. |
-| Evidence | Verify the specific hook and later trace/log evidence; earlier exported events are not retracted. |
+| What to check | Verify the specific hook and later trace and log records; earlier exported events are not retracted. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

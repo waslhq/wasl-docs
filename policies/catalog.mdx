@@ -8,11 +8,10 @@ This catalog explains the purpose and failure behavior of the 48 built-in policy
 [field-by-field reference](/policies/configuration-reference) for configuration defaults and supported stages,
 and the [configuration walkthrough](/policies/configuration) for a complete API. A policy's
 context attributes can be consumed by a gateway or another policy; a field named
-`enforceProductPlan` therefore does not, by itself, prove that the policy performs entitlement
-resolution. Product and Plan checks are described in [publish and consume](/publish/products-plans).
+`enforceProductPlan` therefore does not, by itself, mean that the policy checks entitlements. Product and Plan checks are described in [publish and consume](/publish/products-plans).
 
 Each entry gives the usual execution phase, the surfaces where the policy is useful, a minimal
-placeholder-only example, and the failure boundary to investigate. Provider records, secrets, and
+placeholder-only example, and what to investigate when it fails. Provider records, secrets, and
 fleet bindings are deliberately referenced rather than embedded in policy files.
 
 ## Authentication
@@ -50,8 +49,8 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Purpose:** Generate outbound Basic authentication for a named native Target endpoint.
 - **Phase:** `target.request` only, in `apiModelVersion: 2` Bundles.
 - **Configuration:** `targetEndpoint`, `username: {config: backend.username}`, `password: {secret: backend.password}`. Configure fleet bindings and an exact revision/policy/Target Secret grant separately.
-- **Behavior:** The ordered policy occurrence creates a private transport Authorization overlay. Skipped/detached policies send no implicit target credential. Revoked or missing material fails closed; credentials are excluded from policy variables and trace/audit output.
-- **Boundary:** Inbound `auth.basic` still validates App credentials. Native Targets do not inherit legacy target-server authentication.
+- **Behavior:** The ordered policy occurrence creates a private transport Authorization overlay. Skipped/detached policies send no implicit target credential. Revoked or missing material fails the request; credentials are excluded from policy variables and trace/audit output.
+- **Scope:** Inbound `auth.basic` still validates App credentials. Native Targets do not inherit legacy target-server authentication.
 
 ### `auth.jwt`
 
@@ -64,7 +63,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
   {"type":"auth.jwt","providerRef":"<tenant-provider-key>","verifyExpiration":true,"appIdClaim":"app_id"}
   ```
 
-- **Common errors:** missing/wrong prefix or an invalid token is `401`; when product-plan binding is requested but no app identity can be resolved, the policy returns `403` (`jwt.app_binding_required`). Missing provider configuration fails closed during policy setup.
+- **Common errors:** missing/wrong prefix or an invalid token is `401`; when product-plan binding is requested but no app identity can be resolved, the policy returns `403` (`jwt.app_binding_required`). Missing provider configuration fails policy setup.
 - **Related guide:** [Identity providers](/security/identity-providers).
 
 ### `auth.oauth2`
@@ -79,7 +78,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
   ```
 
 - **Common errors:** missing/malformed/expired or inactive tokens are `401`; insufficient scope or a denied audience is `403`; provider validation/configuration failures are surfaced as an auth failure (often `503` when the provider is unavailable). `allowAnonymous:true` is an intentional pass-through, not authentication.
-- **External introspection:** `active` must be a JSON boolean. Returned integer `exp` must still be valid; `nbf` uses provider clock skew, and returned `iss` must match a configured issuer. Contradictory validity is `401`; malformed provider evidence maps to `503` on API Gateway. These claims are optional: an absent claim retains the trusted endpoint's active decision, with configured audience/scope checks still required. Successful external JWT/introspection caches are bounded by the earlier of configured TTL (including the operator TTL cap) and returned/verified expiry; no expiry retains TTL. Set `cacheTokens: false` for a fresh external revocation decision per admission. Internal ledger mode stays uncached. Managed App/subscription/publication/fleet and captured plan gates still run after cached identity. API Gateway always uses the route owner tenant for those checks and attribution; a conflicting authenticated tenant is `403`, including when `enforceProductPlan: false`. Configured provider claim names select top-level introspection fields, with no default fallback for custom names. Identity fields must be strings; scope supports a space-delimited string or individual-string array; audience is one literal string or a string array. The active mapping requires a boolean. Custom JWT audience mapping is checked after signature/issuer/validity verification, using any-match expected audiences. Basic/POST require active unexpired referenced credentials and send them only through their selected channel; `none` sends no credential. Unsupported introspection auth methods fail closed as configuration errors and are unavailable for new provider authoring. This does not provision external Apps or qualify an enterprise IdP; see the identity provider guide for the complete boundary.
+- **External introspection:** `active` must be a JSON boolean. Returned integer `exp` must still be valid; `nbf` uses provider clock skew, and returned `iss` must match a configured issuer. Contradictory validity is `401`; a malformed provider answer maps to `503` on API Gateway. These claims are optional: an absent claim retains the trusted endpoint's active decision, with configured audience/scope checks still required. Successful external JWT/introspection results are cached until the earlier of configured TTL (including the operator TTL cap) and returned/verified expiry; no expiry retains TTL. Set `cacheTokens: false` to check external revocation on every request. Internal ledger mode stays uncached. Managed App/subscription/publication/fleet and captured plan gates still run after cached identity. API Gateway always uses the route owner tenant for those checks and attribution; a conflicting authenticated tenant is `403`, including when `enforceProductPlan: false`. Configured provider claim names select top-level introspection fields, with no default fallback for custom names. Identity fields must be strings; scope supports a space-delimited string or individual-string array; audience is one literal string or a string array. The active mapping requires a boolean. Custom JWT audience mapping is checked after signature/issuer/validity verification, using any-match expected audiences. Basic/POST require active unexpired referenced credentials and send them only through their selected channel; `none` sends no credential. Unsupported introspection auth methods are rejected as configuration errors and cannot be chosen for new providers. This does not create external Apps or test an enterprise IdP; see the identity provider guide for details.
 - **Related guide:** [Authentication policies](/policies/authentication#jwt-and-oauth2) and [identity providers](/security/identity-providers).
 
 ### `auth.mtls`
@@ -93,7 +92,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
   {"type":"auth.mtls","requireClientCert":true,"validateExpiration":true,"trustedCertificateRefs":["<certificate-registry-ref>"],"appBindingMode":"subject_dn"}
   ```
 
-- **Common errors:** missing required certificate is `401`; an untrusted certificate, failed app binding, or a missing binding identity is `403`; certificate-registry/app-binding lookup failure is `503`. Malformed trusted certificate headers return `400`. `trustProxyHeader` also requires a socket peer in `GATEWAY_TRUSTED_CERT_PROXY_CIDRS`; the edge must verify client TLS and replace inbound headers. Source-IP proxy trust is separate, and mutable certificate attributes are not authentication evidence.
+- **Common errors:** missing required certificate is `401`; an untrusted certificate, failed app binding, or a missing binding identity is `403`; certificate-registry/app-binding lookup failure is `503`. Malformed trusted certificate headers return `400`. `trustProxyHeader` also requires a socket peer in `GATEWAY_TRUSTED_CERT_PROXY_CIDRS`; the edge must verify client TLS and replace inbound headers. Source-IP proxy trust is separate, and mutable certificate attributes never authenticate a caller.
 - **Consumer binding:** Immutable runtime tenant/fleet context selects an existing active `mtls_app_bindings` record using the actual tenant-qualified or platform-shared fleet ID. Tenant fleets take precedence over same-slug shared fleets; missing/revoked/null-status bindings and suspended selected fleets cannot fall back to another fleet. Missing runtime scope is a configuration error. Certificate inventory does not create a binding; the current workflow is operator-controlled database provisioning, with no Studio binding CRUD page. With `enforceProductPlan: true`, active owned App/subscription, publication operation/method/fleet and captured rate/quota gates remain required. Certificate consumers have no OAuth scope claim. Binding revocation blocks later admissions without cancelling in-flight work. See [consumer certificate access](/security/mtls-certificates#certificate-access-to-a-managed-api).
 - **Related guide:** [mTLS and certificates](/security/mtls-certificates).
 
@@ -114,7 +113,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Phase/surface:** `proxy.request`; API, AI, Event, or another request surface.
 - **Essential fields:** `maxRequests` (`100`), `timeWindowSeconds` (`60`), `keyStrategy` (`ip`), optional `keyName`, and `identifier` (`default`).
 - **Minimal example:** `{"type":"rate.limit.fixed","maxRequests":100,"timeWindowSeconds":60,"keyStrategy":"ip"}`
-- **Common errors:** `429` at the fixed-window boundary; an unknown key strategy, or a header/query strategy without `keyName`, is a policy configuration error. Redis failures may fall back to memory or return `503` when fail-closed is enabled.
+- **Common errors:** `429` once the fixed window's limit is reached; an unknown key strategy, or a header/query strategy without `keyName`, is a policy configuration error. Redis failures may fall back to memory or return `503` when `failClosed` is enabled.
 - **Related guide:** [Limits and resilience](/policies/limits-resilience#choose-the-control).
 
 ### `rate.limit.sliding`
@@ -145,7 +144,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Essential fields:** `allowedOrigins` (empty means no origin is allowed; `*` is supported), `allowedMethods` (defaults to `GET,POST,PUT,DELETE,HEAD,OPTIONS,PATCH`), `allowedHeaders` (defaults to `content-type,authorization,x-requested-with,accept,origin`), optional `exposedHeaders`, `allowCredentials` (`false`), and `maxAge` (`86400`). Credentials cannot be combined with wildcard origins.
 - **Minimal example:** `{"type":"cors","allowedOrigins":["https://app.example.invalid"],"allowedMethods":["GET","POST"],"allowCredentials":false}`
 - **Common errors:** preflight origin/header denial is `403` (`CORS_ORIGIN_NOT_ALLOWED`/`CORS_HEADERS_NOT_ALLOWED`); method denial is `405` (`CORS_METHOD_NOT_ALLOWED`). CORS is not authentication.
-- **Related guide:** [Validation and threat protection](/policies/validation-threat#cross-origin-and-network-boundaries).
+- **Related guide:** [Validation and threat protection](/policies/validation-threat#cross-origin-and-network-controls).
 
 ### `ip.filter`
 
@@ -154,7 +153,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Essential fields:** `filterType` (`whitelist` or `blacklist`), `allowedIps` for whitelist, `deniedIps` for blacklist, `defaultAction` (`deny`, parsed for compatibility), and `trustProxyHeaders` (`true`). The runtime decision is driven by `filterType` and its list; `defaultAction` does not override a populated list.
 - **Minimal example:** `{"type":"ip.filter","filterType":"whitelist","defaultAction":"deny","allowedIps":["203.0.113.0/24"],"trustProxyHeaders":true}`
 - **Common errors:** an empty list for the selected mode is a configuration error; denied addresses return `IP_ACCESS_DENIED` (`403`). IP selection uses the runtime-verified client or socket peer. Configure `GATEWAY_TRUSTED_PROXY_CIDRS` and safe edge XFF handling; `X-Real-IP` never establishes identity.
-- **Related guide:** [Validation and threat protection](/policies/validation-threat#cross-origin-and-network-boundaries).
+- **Related guide:** [Validation and threat protection](/policies/validation-threat#cross-origin-and-network-controls).
 
 ### `security.sizelimit`
 
@@ -185,7 +184,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Phase:** Request mode uses `proxy.request`/`target.request`; response mode uses `proxy.response`/`target.response`.
 - **Fields:** `specRef` or `inlineSpec`, `messageSource` (`request` default), `unmatchedOperation` (`allow` if omitted; new Studio forms explicitly use `reject`), `pathMode` (`request` or native `proxy-suffix`), `validateHeaders`, `validateBody`, `validateQueryParams` and `onValidationFailure`. Request rejection uses `failureStatus` (400–499, default 422); response rejection is sanitized 502.
 - **Example:** `{"type":"security.request-validation","specRef":"resources/openapi.yaml","messageSource":"response","unmatchedOperation":"reject","pathMode":"proxy-suffix"}`
-- **Profile:** Response status exact/class/default, declared media type, required/typed headers, and type/enum/nullable/required/properties/items/length/count/numeric bounds with basic uuid/email formats. HEAD/204/304 skip body checks. Bodies are bounded to 1 MiB and schema depth to 64. Local references only; no full OpenAPI 3.1, composition, external reference or XML schema conformance claim.
+- **Profile:** Response status exact/class/default, declared media type, required/typed headers, and type/enum/nullable/required/properties/items/length/count/numeric bounds with basic uuid/email formats. HEAD/204/304 skip body checks. Bodies are limited to 1 MiB and schema depth to 64. Local references only; no full OpenAPI 3.1, composition, external reference or XML schema conformance claim.
 - **Compatibility:** Omitted new fields preserve request/full-path/unmatched-allow behavior. Explicit source/matching fields derive `api.openapi-validation.v2`; current eligible readers must advertise it. Suffix mode requires native host context and uses the original inbound path/method after backend URL modification.
 - **Related guide:** [OpenAPI import](/build/openapi-import).
 
@@ -206,7 +205,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 ### `security.data-masking`
 
 - **Purpose:** Mask configured patterns in request/response bodies and mark log/trace data for suppression.
-- **Phase/surface:** request/response body hooks and observability; API, Event, and AI evidence where attached.
+- **Phase/surface:** request/response body hooks and observability; API, Event, and AI records where attached.
 - **Essential fields:** `rules` (each requires `pattern`; optional `name`, `replacement` default `[REDACTED]`), `applyTo` (defaults `request.body` and `response.body`), optional `jsonPaths`, `maskInLogs` (`true`), and `maskInTraces` (`true`). Built-in patterns include `builtin:creditCard`, `builtin:ssn`, `builtin:email`, `builtin:phone`, `builtin:ipv4`, `builtin:jwt`, and `builtin:bearerToken`; replacements support `{last4}`, `{first2}`, and `{length}`.
 - **Minimal example:** `{"type":"security.data-masking","rules":[{"name":"email","pattern":"builtin:email","replacement":"[EMAIL]"}],"applyTo":["request.body","response.body"],"jsonPaths":["$.customer.email"],"maskInLogs":true,"maskInTraces":true}`
 - **Common errors:** an invalid regex or missing pattern fails setup; a wrong `jsonPaths` selector can leave data unmasked. Masking is not retroactive for data already exported.
@@ -253,7 +252,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 ### `traffic.circuitbreaker`
 
 - **Purpose:** Fail fast after consecutive target failures and probe recovery after a cool-down.
-- **Phase/surface:** `target.request` around matching backend calls. The legacy `target.response` attachment is accepted for compatibility but does not govern admission; use `target.request` in new configurations.
+- **Phase/surface:** `target.request` around matching backend calls. The legacy `target.response` attachment is accepted for compatibility but does not decide whether calls are allowed; use `target.request` in new configurations.
 - **Essential fields:** `failureThreshold` (`5`), `timeoutMs` (`10000`), `recoveryTimeMs` (`30000`), and optional `fallbackResponse.statusCode` (`503`) / `fallbackResponse.body` (`{"error":"Service temporarily unavailable"}`; a JSON object, sent as JSON, or text sent as written).
 - **Minimal example:** `{"type":"traffic.circuitbreaker","failureThreshold":3,"timeoutMs":5000,"recoveryTimeMs":60000,"fallbackResponse":{"statusCode":503,"body":{"error":"temporarily unavailable"}}}`
 - **Common errors:** an open circuit returns `CIRCUIT_BREAKER_OPEN` with the configured fallback status; non-positive timing/threshold values fail setup. Redis state is shared when available; a memory fallback is per JVM.
@@ -267,7 +266,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Minimal example:** `{"type":"traffic.response-cache","ttlSeconds":60,"scope":"tenant","backend":"auto","cacheAuthenticated":false,"cacheMethods":["GET"],"varyBy":["header.accept-language"]}`
 - **Common errors:** invalid scope/backend or unsupported `varyBy` fails setup. All scopes now isolate trusted tenant, fleet, bundle and revision; `global` no longer shares across deployments. The key also includes complete wire query identity, cache configuration and explicit variation. Other methods require an explicitly safe endpoint and body variation.
 - **Cache safety:** default credentials/verified identities bypass caching, including Portal keys and client certificates. Authenticated opt-in isolates credential digests and verified principal fields. HEAD, Range and conditionals bypass. Request no-cache/no-store bypasses; Set-Cookie, private/no-store/no-cache and any Vary prevent storage. Only complete 200 responses within the size limit are stored. HIT representation headers wait for product/plan authorization; current request policy headers override stored ones. Policy-result metadata omits cached bodies and representation headers before final authorization; permitted response capture retains normal tracing/privacy controls.
-- **Upgrade and limits:** version-2 entries never read earlier keys; old entries expire without a destructive flush. Rollback can reuse its own unexpired revision entry. Redis sharing/TTL and governance on HITs have local two-JVM qualification. Origin freshness/revalidation, cached HEAD, targeted invalidation, Redis outage consistency and production capacity remain outside that qualification.
+- **Upgrade and limits:** version-2 entries never read earlier keys; old entries expire without a destructive flush. Rollback can reuse its own unexpired revision entry. Redis sharing, TTLs and governance on cache hits were tested with two JVMs. Origin freshness and revalidation, cached HEAD, targeted invalidation, consistency during a Redis outage and production capacity are untested.
 - **Related guide:** [Limits and resilience](/policies/limits-resilience#cache-safety).
 
 ## AI governance
@@ -278,7 +277,7 @@ fleet bindings are deliberately referenced rather than embedded in policy files.
 - **Phase/surface:** AI Gateway route pre-request by default; set `ai.guardrail.stage=post` for response checks. An explicit `stages` list replaces legacy toggle-driven checks.
 - **Essential fields:** `mode` (`report` or `enforce`, default `report`), `blockPromptInjection` (`true`), `blockSecrets` (`true`), `redact` (`true`), `requireJsonOutput` (`false`), `blockedPatterns`, `requiredTopLevelFields`, and optional ordered `stages`/`categories` entries with stage-specific `mode`, `failOpen`, and `timeoutMs`. `blockPii` is intentionally ignored; use the separate PII sanitization plugin.
 - **Minimal example:** `{"type":"ai.guardrail","mode":"report","blockPromptInjection":true,"blockSecrets":true,"redact":true,"requireJsonOutput":false,"blockedPatterns":["<operator-approved-pattern>"],"requiredTopLevelFields":["result"]}`
-- **Common errors:** an invalid explicit pipeline fails setup; an enforced finding returns `AI_GUARDRAIL_BLOCKED` (`400`); report mode returns structured findings and allows the request. Findings are evidence from configured checks, not a guarantee of complete safety detection.
+- **Common errors:** an invalid explicit pipeline fails setup; an enforced finding returns `AI_GUARDRAIL_BLOCKED` (`400`); report mode returns structured findings and allows the request. Findings come from the configured checks; they are not a guarantee of complete safety detection.
 - **Related guide:** [AI policies](/policies/ai) and [AI governance](/governance/ai-governance).
 
 ## Additional traffic policies
@@ -307,8 +306,8 @@ These two policies require a build containing the current development policy upd
 ## How to verify a catalog entry
 
 1. Confirm the type key in [the policy model](/policies/model) and attach a minimum configuration to a non-production revision.
-2. Test success, missing configuration, malformed input, and dependency outage for the entry's documented boundary.
-3. Inspect status, context/audit evidence, and trace stage in Studio; do not paste secret values into a policy file.
+2. Test success, missing configuration, malformed input, and dependency outage as the entry documents them.
+3. Inspect status, context and audit records, and trace stage in Studio; do not paste secret values into a policy file.
 4. Re-run Redis-backed entries with `GATEWAY_CLUSTER_MODE=true` and an intentionally unavailable Redis dependency to observe the documented degradation path.
 
 ## Next steps
@@ -329,7 +328,7 @@ Read JSON literal key/index paths, a header, path capture or query parameter int
 variable. In Studio, use the guided extraction rows. Query extraction requires an explicit duplicate
 mode (`error`, `first`, `last`, `array`). Missing defaults do not replace JSON null. JSON preserves
 false/zero/null; string accepts non-null scalars, integer requires an exact signed 64-bit value,
-decimal is bounded, and boolean accepts only true/false. Invalid input returns
+decimal has a size limit, and boolean accepts only true/false. Invalid input returns
 `MESSAGE_EXTRACT_FAILED` (400); no source value is copied into the error.
 
 ```json
@@ -363,7 +362,7 @@ success before authentication or Product/Plan checks is added.
 
 ### `message.check`
 
-Check authored variables with `exists`, `notEmpty`, typed JSON `eq`/`neq`, or bounded decimal
+Check authored variables with `exists`, `notEmpty`, typed JSON `eq`/`neq`, or decimal
 `gt`/`gte`/`lt`/`lte`. Choose all/any over at most 32 conditions. False raises a configured literal
 public message, `BUSINESS_` code and 400/404/409/422 status. API Errors can format that failure;
 they cannot turn it into success. Invalid comparisons return `MESSAGE_CHECK_FAILED` (400).
@@ -375,8 +374,8 @@ they cannot turn it into success. Invalid comparisons return `MESSAGE_CHECK_FAIL
 ### `message.transform`
 
 Choose a contained existing `resources/mappings/name.mapping.json` with `operation: mapping`, or
-choose `xml-to-json`/`json-to-xml` without a mapping reference. The host uses the same bounded mapping
-engine and XML element-tree codec as Flow/Canvas. Mapping definitions retain existing sandbox,
+choose `xml-to-json`/`json-to-xml` without a mapping reference. The host uses the same mapping
+engine (with the same limits) and XML element-tree codec as Flow/Canvas. Mapping definitions retain existing sandbox,
 schema, deadline and asset limits. XML JSON uses `name`, `attributes` and `children`; arbitrary
 business JSON is not an XML tree. DTDs/entities/external resolution, XPath, XSLT, canonicalization
 and a lossless round trip are unsupported.
@@ -385,7 +384,7 @@ and a lossless round trip are unsupported.
 {"type":"message.transform","operation":"xml-to-json"}
 ```
 
-Failure returns `MESSAGE_TRANSFORM_FAILED` (400); a host without transform support fails closed
+Failure returns `MESSAGE_TRANSFORM_FAILED` (400); a host without transform support refuses the request
 with `MESSAGE_TRANSFORM_UNAVAILABLE` (500). Message payloads/configuration are capped at 1 MiB UTF-8,
 JSON depth at 64 and paths at 32 segments; existing smaller runtime limits still apply.
 For HTTP enrichment, use Canvas REST API → Saved mapping → Response with governed targets. This
@@ -398,7 +397,7 @@ Log a static event with correlation and status through the configured runtime lo
 
 - **Normal:** Attach a static event at post.client and complete a real HTTP response.
 - **Negative:** Exercise a backend rejection and isolated runtime sink failure.
-- **Evidence and limits:** Inspect correlation/status/stage only; no payload capture, response mutation or transactional audit guarantee.
+- **What to check:** Inspect correlation/status/stage only; no payload capture, response mutation or transactional audit guarantee.
 - **Minimal example:** `{"type":"message.log","event":"API_COMPLETED"}`
 
 ### `integration.call`
@@ -407,25 +406,25 @@ Run a Flow from the same revision during the proxy request and store its `status
 
 - **Normal:** Call a Flow that returns JSON and read a field of the result variable in a later step.
 - **Negative:** Make the Flow fail, or return a result too large to store, and match the fault code in a Proxy fault rule.
-- **Evidence and limits:** A Flow failure stops the chain with `INTEGRATION_CALL_FAILED` (or the Flow's own failure code) and keeps the Flow's error status, as a Flow target does: a rejection the Flow returns with 422 stays 422, and a failure without an error status returns 500. An oversized result fails with `INTEGRATION_CALL_RESULT_TOO_LARGE`, and a runtime that cannot run Flows with `INTEGRATION_CALL_UNAVAILABLE`; both return 500. Only `proxy.request` is supported, and the Flow reference must be `flows/<name>.yaml` in the same revision.
+- **What to check:** A Flow failure stops the chain with `INTEGRATION_CALL_FAILED` (or the Flow's own failure code) and keeps the Flow's error status, as a Flow target does: a rejection the Flow returns with 422 stays 422, and a failure without an error status returns 500. An oversized result fails with `INTEGRATION_CALL_RESULT_TOO_LARGE`, and a runtime that cannot run Flows with `INTEGRATION_CALL_UNAVAILABLE`; both return 500. Only `proxy.request` is supported, and the Flow reference must be `flows/<name>.yaml` in the same revision.
 - **Minimal example:** `{"type":"integration.call","flow":"flows/customer-lookup.yaml","variable":"customer"}`
 
 ### `message.xslt`
 
-Bounded standalone XSLT 1.0 mediation: one root template, no recursion, external resources, extension functions or nested loops.
+Standalone XSLT 1.0 mediation: one root template, no recursion, external resources, extension functions or nested loops.
 
 - **Normal:** Transform XML with a standalone XSLT 1.0 root template.
 - **Negative:** Try recursion, nested loops, document/import/include/extensions or excessive output.
-- **Evidence and limits:** Inspect authoring rejection or XSLT_TRANSFORM_FAILED 400; external resources stay forbidden.
+- **What to check:** Inspect authoring rejection or XSLT_TRANSFORM_FAILED 400; external resources stay forbidden.
 - **Minimal example:** `{"type":"message.xslt","stylesheetRef":"resources/stylesheets/response.xsl"}`
 
 ### `quota.reset`
 
 Refund 1–1000 units of the current authenticated principal’s referenced user quota after a successful response. Cannot reset global, header, query, IP or another principal’s quota.
 
-- **Normal:** Refund bounded units of the current authenticated user quota after a 2xx response.
+- **Normal:** Refund a few units of the current authenticated user quota after a 2xx response.
 - **Negative:** Use a global quota, forged identity, failed response or another principal.
-- **Evidence and limits:** Counters floor at zero within current user-period identity; no cross-principal or financial refund.
+- **What to check:** Counters floor at zero within current user-period identity; no cross-principal or financial refund.
 - **Minimal example:** `{"type":"quota.reset","quotaRef":"policies/user-quota.yaml","decrement":1}`
 
 ### `security.graphql`
@@ -434,17 +433,17 @@ Validate one JSON GraphQL request against revision SDL. Enforces parser, depth, 
 
 - **Normal:** Validate one JSON query with correct variables against local SDL.
 - **Negative:** Use cycles, excessive aliases/depth/fields, invalid variables, subscription or disabled introspection.
-- **Evidence and limits:** Inspect GRAPHQL_VALIDATION_FAILED 400; no resolver or schema network call is executed.
+- **What to check:** Inspect GRAPHQL_VALIDATION_FAILED 400; no resolver or schema network call is executed.
 - **Minimal example:** `{"type":"security.graphql","schemaRef":"resources/schemas/api.graphql","maxDepth":10,"maxFields":100,"allowedOperations":["query"],"allowIntrospection":false}`
 
 ### `security.hmac`
 
-Use a granted typed Secret for bounded HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity.
+Use a granted typed Secret for HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity.
 
-- **Normal:** Generate or verify HS256 over a bounded authored string.
+- **Normal:** Generate or verify HS256 over a short authored string.
 - **Webhook preset:** `preset` (`stripe`, `github`, `slack`, `shopify`) verifies the provider's signature header over the request body as received; the key Secret holds the provider's signing secret as text. Stripe and Slack deliveries older than `toleranceSeconds` (default 300) are rejected. Failures answer 401 `SIGNATURE_INVALID`. Example: `{"type":"security.hmac","preset":"stripe","key":{"secret":"stripe.webhook"}}`.
 - **Negative:** Use a different expected signature, weak key, or revoked grant.
-- **Evidence and limits:** Verify constant-time comparison and 401 mismatch versus 503 denied material.
+- **What to check:** Verify constant-time comparison and 401 mismatch versus 503 denied material.
 - **Minimal example:** `{"type":"security.hmac","inputVariable":"token","outputVariable":"cryptoResult","algorithm":"HS256","key":{"secret":"partner.signing"}}`
 
 ### `security.jws-decode`
@@ -453,25 +452,25 @@ Decode compact signed tokens into unverified authored variables; does not establ
 
 - **Normal:** Decode a compact JWS into unverified header and base64 payload.
 - **Negative:** Use malformed base64url, remote-key headers or alg-none.
-- **Evidence and limits:** Confirm unverified output and 400 rejection without changing trusted identity.
+- **What to check:** Confirm unverified output and 400 rejection without changing trusted identity.
 - **Minimal example:** `{"type":"security.jws-decode","inputVariable":"token","outputVariable":"cryptoResult"}`
 
 ### `security.jws-generate`
 
-Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+Use a granted typed Secret for HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
 
-- **Normal:** Sign a bounded UTF-8 string with a granted HS256 or RS256 key.
+- **Normal:** Sign a short UTF-8 string with a granted HS256 or RS256 key.
 - **Negative:** Revoke the grant or omit the exact revision-local policy consumer.
-- **Evidence and limits:** Verify using the explicit corresponding key; denied material is 503.
+- **What to check:** Verify using the explicit corresponding key; denied material is 503.
 - **Minimal example:** `{"type":"security.jws-generate","inputVariable":"token","outputVariable":"cryptoResult","algorithm":"HS256","key":{"secret":"partner.signing"}}`
 
 ### `security.jws-verify`
 
-Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+Use a granted typed Secret for HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
 
 - **Normal:** Verify a signed JWS using an explicitly granted key and pinned algorithm.
 - **Negative:** Change payload/signature, use a wrong key or substitute the algorithm.
-- **Evidence and limits:** Inspect verified output only after success; invalid signature is 401, denied key is 503.
+- **What to check:** Inspect verified output only after success; invalid signature is 401, denied key is 503.
 - **Minimal example:** `{"type":"security.jws-verify","inputVariable":"token","outputVariable":"cryptoResult","algorithm":"HS256","key":{"secret":"partner.signing"}}`
 
 ### `security.jwt-decode`
@@ -480,25 +479,25 @@ Decode compact signed tokens into unverified authored variables; does not establ
 
 - **Normal:** Decode a compact signed JWT into unverified authored variables.
 - **Negative:** Supply malformed, oversized or unsigned alg-none tokens.
-- **Evidence and limits:** Inspect unverified claims only; decode never authenticates and invalid input is 400.
+- **What to check:** Inspect unverified claims only; decode never authenticates and invalid input is 400.
 - **Minimal example:** `{"type":"security.jwt-decode","inputVariable":"token","outputVariable":"cryptoResult"}`
 
 ### `security.jwt-generate`
 
-Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
+Use a granted typed Secret for HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.
 
-- **Normal:** Issue a token from bounded claims using an explicitly granted key.
+- **Normal:** Issue a token from a small set of claims using an explicitly granted key.
 - **Negative:** Try overriding issuer/expiry, then revoke the exact policy consumer.
-- **Evidence and limits:** Verify pinned issuer/audience/expiry; caller override is 400 and missing/denied key is 503.
+- **What to check:** Verify pinned issuer/audience/expiry; caller override is 400 and missing/denied key is 503.
 - **Minimal example:** `{"type":"security.jwt-generate","inputVariable":"claims","outputVariable":"cryptoResult","algorithm":"HS256","key":{"secret":"partner.signing"},"issuer":"https://issuer.example","audience":"partner-api","expiresInSeconds":300}`
 
 ### `security.regex-protection`
 
-Reject prohibited patterns using linear-time RE2/J over a bounded message source. Backreferences and look-around are unsupported.
+Reject prohibited patterns using linear-time RE2/J over a size-limited message source. Backreferences and look-around are unsupported.
 
-- **Normal:** Send a bounded body/header/query value without any prohibited RE2 pattern.
+- **Normal:** Send a body/header/query value without any prohibited RE2 pattern.
 - **Negative:** Match a prohibited pattern, exceed input size, or author unsupported backreferences/look-around.
-- **Evidence and limits:** Inspect 400 matches, 413 oversize and authoring rejection for unsupported regex syntax.
+- **What to check:** Inspect 400 matches, 413 oversize and authoring rejection for unsupported regex syntax.
 - **Minimal example:** `{"type":"security.regex-protection","source":"body","patterns":["(?i)forbidden"]}`
 
 ### `security.saml-generate`
@@ -507,7 +506,7 @@ Signed SAML 2.0 bearer assertion mediation with a granted RS256 key, pinned issu
 
 - **Normal:** Generate a signed bearer Assertion for the current authenticated principal.
 - **Negative:** Omit authentication, change required issuer/audience/recipient or revoke the key grant.
-- **Evidence and limits:** Verify root signature, short validity and pinned recipient; no browser SSO or Portal token is issued.
+- **What to check:** Verify root signature, short validity and pinned recipient; no browser SSO or Portal token is issued.
 - **Minimal example:** `{"type":"security.saml-generate","algorithm":"RS256","key":{"secret":"partner.saml"},"issuer":"https://issuer.example","audience":"partner-api","recipient":"https://partner.example/assertion"}`
 
 ### `security.saml-verify`
@@ -516,47 +515,47 @@ Signed SAML 2.0 bearer assertion mediation with a granted RS256 key, pinned issu
 
 - **Normal:** Verify one signed root Assertion using the explicit RSA public key.
 - **Negative:** Tamper, wrap the assertion, change audience/recipient, expire it or reference an external URI.
-- **Evidence and limits:** Assert 401 for invalid assertions; verified authored claims do not establish an authenticated principal.
+- **What to check:** Assert 401 for invalid assertions; verified authored claims do not establish an authenticated principal.
 - **Minimal example:** `{"type":"security.saml-verify","algorithm":"RS256","key":{"secret":"partner.saml"},"issuer":"https://issuer.example","audience":"partner-api","recipient":"https://partner.example/assertion"}`
 
 ### `security.soap-validation`
 
-Validate a bounded SOAP 1.1/1.2 envelope with one body payload and optional standalone XSD. External DTDs, schema retrieval and WSDL resolution are forbidden.
+Validate a size-limited SOAP 1.1/1.2 envelope with one body payload and optional standalone XSD. External DTDs, schema retrieval and WSDL resolution are forbidden.
 
 - **Normal:** Validate a SOAP 1.1/1.2 envelope with one payload and optional standalone XSD.
 - **Negative:** Send duplicate Body/payload, invalid XSD data, external entities or excessive XML depth.
-- **Evidence and limits:** Inspect SOAP_VALIDATION_FAILED 400 and no external schema/entity retrieval.
+- **What to check:** Inspect SOAP_VALIDATION_FAILED 400 and no external schema/entity retrieval.
 - **Minimal example:** `{"type":"security.soap-validation"}`
 
 ### `traffic.cache-invalidate`
 
-Fence one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization.
+Invalidate one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization.
 
 - **Normal:** Invalidate one named response cache or explicit cacheKind value namespace.
-- **Negative:** Race a previously admitted fill against invalidation or isolate Redis failure.
-- **Evidence and limits:** Stale fills cannot restore invalidated generations; unavailable invalidation is 503.
+- **Negative:** Race an earlier cache fill against invalidation or isolate Redis failure.
+- **What to check:** Stale fills cannot restore invalidated generations; unavailable invalidation is 503.
 - **Minimal example:** `{"type":"traffic.cache-invalidate","cacheName":"orders","backend":"redis"}`
 
 ### `traffic.cache-lookup`
 
-Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate.
+Cache size-limited JSON values with explicit scope. If Redis is unavailable, requests fail; memory is single-process only. Value and HTTP-response caches are separate.
 
-- **Normal:** Read a populated bounded JSON value using the authenticated principal scope.
+- **Normal:** Read a populated JSON value using the authenticated principal scope.
 - **Negative:** Change principal/tenant/fleet/bundle or look up a missing key.
-- **Evidence and limits:** A miss clears stale output and sets hit false; Redis outage is 503 with no local fallback.
+- **What to check:** A miss clears stale output and sets hit false; Redis outage is 503 with no local fallback.
 - **Minimal example:** `{"type":"traffic.cache-lookup","cacheName":"lookups","backend":"redis","scope":"principal","keyVariable":"cacheKey"}`
 
 ### `traffic.cache-populate`
 
-Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate.
+Cache size-limited JSON values with explicit scope. If Redis is unavailable, requests fail; memory is single-process only. Value and HTTP-response caches are separate.
 
-- **Normal:** Populate a bounded JSON value with a 1–86400 second TTL and explicit backend.
+- **Normal:** Populate a JSON value with a 1–86400 second TTL and explicit backend.
 - **Negative:** Exceed value/key bounds or try memory mode in a clustered runtime.
-- **Evidence and limits:** Verify exact scope isolation, 400 invalid values and no cross-cache invalidation collision.
+- **What to check:** Verify exact scope isolation, 400 invalid values and no cross-cache invalidation collision.
 - **Minimal example:** `{"type":"traffic.cache-populate","cacheName":"lookups","backend":"redis","scope":"principal","keyVariable":"cacheKey"}`
 
-## Specialist profile boundaries
+## Specialist policy limits
 
-These eighteen specialist API Gateway types supplement the thirty core types. They implement bounded WASL profiles, not Apigee XML compatibility. Compact signatures support HS256/RS256; no JWE, ES or PSS profile. Decode never authenticates. SAML is bearer-Assertion mediation, not browser SSO or a replay store. GraphQL validates local SDL and one operation without resolvers. XSLT forbids recursion, external documents, variables/parameters and nested loops. Read the generated per-type fields and test both accepted and rejected traffic.
+These eighteen specialist API Gateway types supplement the thirty core types. They implement Wasl's own limited profiles and are not compatible with Apigee XML. Compact signatures support HS256/RS256; no JWE, ES or PSS profile. Decode never authenticates. SAML is bearer-Assertion mediation, not browser SSO or a replay store. GraphQL validates local SDL and one operation without resolvers. XSLT forbids recursion, external documents, variables/parameters and nested loops. Read the generated per-type fields and test both accepted and rejected traffic.
 
-Signing keys use exactly a typed Secret binding and an explicit consumer grant for the bundle/revision/policy file. Save the policy, find its declared `guard:` consumer in Configuration, and grant that consumer for the chosen fleet. Changing issuer, audience, recipient, expiry, variables or generation/verification mode changes the consumer purpose and requires a fresh grant. Copying a revision creates a distinct consumer; review and grant it separately. No inline keys or process fallback. JWT generation pins issuer/audience and expiry; it does not issue Portal access tokens. Specialist deployment derives `api.specialist-policies.v1` and requires the existing operator fence and fresh enrolled reader evidence. These v1 policies are API Gateway-only.
+Signing keys use exactly a typed Secret binding and an explicit consumer grant for the bundle/revision/policy file. Save the policy, find its declared `guard:` consumer in Configuration, and grant that consumer for the chosen fleet. Changing issuer, audience, recipient, expiry, variables or generation/verification mode changes the consumer purpose and requires a fresh grant. Copying a revision creates a distinct consumer; review and grant it separately. No inline keys or process fallback. JWT generation pins issuer/audience and expiry; it does not issue Portal access tokens. Deploying a specialist policy requires the `api.specialist-policies.v1` capability: the operator must have turned on the API behavior rollout and every enrolled API Gateway must report the capability. These v1 policies are API Gateway-only.

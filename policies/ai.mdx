@@ -1,6 +1,6 @@
 ---
 title: "AI policy controls"
-description: "Guardrail, PII, prompt, RAG, limits, cost, fallback, and evidence boundaries for AI routes"
+description: "Guardrail, PII, prompt, RAG, limits, cost, fallback, and records for AI routes"
 icon: "sparkle"
 ---
 
@@ -20,13 +20,13 @@ flowchart TB
   Provider --> PIIpost[PII post]
   PIIpost --> CacheStore[Semantic cache store]
   CacheStore --> LimitsPost[Limits post]
-  LimitsPost --> Cost[Quota and cost evidence]
+  LimitsPost --> Cost[Quota and cost records]
   Cost --> Response[OpenAI-shaped response]
 ```
 
-**Auth and plan** includes admission: the App's subscription and Plan, the provider kill switch and
+**Auth and plan** decides whether the request may proceed: the App's subscription and Plan, the provider kill switch and
 approval, allowed models, and the route's rate, quota and cost reservation. It runs before prompt
-management and RAG, so retrieval only runs for an admitted request. A request blocked by PII or the
+management and RAG, so retrieval only runs for an accepted request. A request blocked by PII or the
 guardrail releases its reservation. The semantic cache is looked up only after the guardrail and stores
 only output that passed the post-response checks, per tenant, route and caller.
 
@@ -41,7 +41,7 @@ only output that passed the post-response checks, per tenant, route and caller.
 | `guardrail` / `ai.guardrail` | Prompt injection, secrets, categories, output validity | Typed guardrail denial or provider guardrail failure |
 | `limits` | Request/token/resource caps | `429`/size denial |
 | `retry`, `circuit-breaker`, fallback | Provider resilience | Fallback exhausted/`503` |
-| `semantic-cache` | Safe cache lookup/store | Miss or cache disabled by privacy boundary |
+| `semantic-cache` | Safe cache lookup/store | Miss, or cache disabled by privacy settings |
 | `quota`, `cost` | Usage and budget accounting | `429` or cost-cap denial |
 
 ## Safe configuration order
@@ -53,22 +53,22 @@ only output that passed the post-response checks, per tenant, route and caller.
 5. Set token/rate/quota/cost caps on both route and consumer Plan where needed.
 6. Evaluate the exact route/model profile before deployment.
 
-## AI System and evidence boundary
+## AI Systems and records
 
-An AI policy protects a request; it does not replace the AI System registry. Evaluation evidence is
-qualified by route revision and model profile. Provenance should store dataset/artifact references and
-digests, not raw prompts/outputs by default. Retention settings govern how usage/traces/audit/evidence
-remain available.
+An AI policy protects a request; it does not replace the AI System registry. Evaluation results
+apply to one route revision and model profile. Provenance should store dataset/artifact references and
+digests, not raw prompts/outputs by default. Retention settings govern how long usage, traces, audit and
+evaluation records remain available.
 
 ## Provider egress and transparency
 
 AI provider calls pass the SSRF/egress guard. Keep model-provider and MCP egress allowlists separate.
 When `AI_TRANSPARENCY_HEADER=on`, responses include the configured AI generation/provider-model
-headers. These headers are evidence metadata, not a claim that a model is accurate or safe.
+headers. These headers are disclosure metadata, not a claim that a model is accurate or safe.
 
 ## Failure modes
 
-| Symptom | Boundary | Action |
+| Symptom | Where to look | Action |
 | --- | --- | --- |
 | Guardrail blocks valid fixture | Policy category/threshold | Inspect finding and tune with owner-approved tests. |
 | PII appears downstream | Wrong phase or masking mode | Verify pre/post PII stages and target logging. |
@@ -79,4 +79,4 @@ headers. These headers are evidence metadata, not a claim that a model is accura
 ## Next steps
 
 Complete the [AI application tutorial](/tutorials/ai-application), then review [analytics](/operations/analytics)
-for usage and evidence.
+for usage and records.

@@ -2192,7 +2192,7 @@
             },
             {
               "value": "block",
-              "label": "Block (fail closed — 503)"
+              "label": "Block (refuse with 503)"
             }
           ],
           "help": "What to do when all feeds have failed and no cached data is available.",
@@ -2661,7 +2661,7 @@
         "redis-optional"
       ],
       "counterScope": "Every scope includes trusted tenant, fleet, bundle, revision, method, path, complete wire query, cache configuration and configured varyBy; authenticated opt-in also includes credentials and verified principal identity",
-      "faultSemantics": "Lookup runs after other request policies; hits still require product/plan authorization. HEAD, conditional/range and protected requests bypass; only complete 200 responses without protected cache directives, Set-Cookie or Vary are admitted.",
+      "faultSemantics": "Lookup runs after other request policies; hits still require product/plan authorization. HEAD, conditional/range and protected requests bypass; only complete 200 responses without protected cache directives, Set-Cookie or Vary are stored.",
       "example": {
         "type": "traffic.response-cache",
         "ttlSeconds": 300,
@@ -2983,7 +2983,7 @@
     },
     "message.check": {
       "name": "Check and raise fault",
-      "description": "Require bounded business conditions; failure enters the API Errors rules.",
+      "description": "Require business conditions (up to 32); failure enters the API Errors rules.",
       "icon": "code",
       "category": "Message",
       "fields": [
@@ -3149,7 +3149,7 @@
     },
     "traffic.cache-invalidate": {
       "name": "Invalidate Named Cache",
-      "description": "Fence one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization.",
+      "description": "Invalidate one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization.",
       "icon": "database",
       "category": "Traffic Management",
       "fields": [
@@ -3204,7 +3204,7 @@
         "redis-optional"
       ],
       "counterScope": "Trusted tenant/fleet/bundle and exact cache name; no cross-tenant or global flush",
-      "faultSemantics": "Redis unavailable: 503; no local fallback. Earlier fills are fenced. Requires authorization like any mutating endpoint.",
+      "faultSemantics": "Redis unavailable: 503; no local fallback. Cache fills that started earlier cannot restore invalidated entries. Requires authorization like any mutating endpoint.",
       "example": {
         "type": "traffic.cache-invalidate",
         "cacheName": "orders",
@@ -3216,7 +3216,7 @@
     },
     "security.jwt-generate": {
       "name": "Generate JWT",
-      "description": "Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.",
+      "description": "Use a granted typed Secret for HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.",
       "icon": "shield",
       "category": "Security",
       "fields": [
@@ -3359,7 +3359,7 @@
     },
     "security.jws-generate": {
       "name": "Generate JWS",
-      "description": "Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.",
+      "description": "Use a granted typed Secret for HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.",
       "icon": "shield",
       "category": "Security",
       "fields": [
@@ -3474,7 +3474,7 @@
     },
     "security.jws-verify": {
       "name": "Verify JWS",
-      "description": "Use a granted typed Secret for bounded HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.",
+      "description": "Use a granted typed Secret for HS256/RS256 signatures. Does not issue Portal access tokens or change trusted identity.",
       "icon": "shield",
       "category": "Security",
       "fields": [
@@ -3544,7 +3544,7 @@
     },
     "security.hmac": {
       "name": "HMAC",
-      "description": "Use a granted typed Secret for bounded HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity.",
+      "description": "Use a granted typed Secret for HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity.",
       "icon": "shield",
       "category": "Security",
       "fields": [
@@ -3672,7 +3672,7 @@
     },
     "traffic.cache-lookup": {
       "name": "Lookup Cache",
-      "description": "Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate.",
+      "description": "Cache size-limited JSON values with explicit scope. If Redis is unavailable, requests fail; memory is single-process only. Value and HTTP-response caches are separate.",
       "icon": "shield",
       "category": "Traffic Management",
       "fields": [
@@ -3764,7 +3764,7 @@
     },
     "traffic.cache-populate": {
       "name": "Populate Cache",
-      "description": "Cache bounded JSON values with explicit scope. Redis fails closed; memory is single-process only. Value and HTTP-response caches are separate.",
+      "description": "Cache size-limited JSON values with explicit scope. If Redis is unavailable, requests fail; memory is single-process only. Value and HTTP-response caches are separate.",
       "icon": "shield",
       "category": "Traffic Management",
       "fields": [
@@ -3928,7 +3928,7 @@
     },
     "security.regex-protection": {
       "name": "Regular Expression Protection",
-      "description": "Reject prohibited patterns using linear-time RE2/J over a bounded message source. Backreferences and look-around are unsupported.",
+      "description": "Reject prohibited patterns using linear-time RE2/J over a size-limited message source. Backreferences and look-around are unsupported.",
       "icon": "shield",
       "category": "Security",
       "fields": [
@@ -3991,7 +3991,7 @@
     },
     "security.soap-validation": {
       "name": "SOAP Message Validation",
-      "description": "Validate a bounded SOAP 1.1/1.2 envelope with one body payload and optional standalone XSD. External DTDs, schema retrieval and WSDL resolution are forbidden.",
+      "description": "Validate a size-limited SOAP 1.1/1.2 envelope with one body payload and optional standalone XSD. External DTDs, schema retrieval and WSDL resolution are forbidden.",
       "icon": "shield",
       "category": "Security",
       "fields": [
@@ -4089,7 +4089,7 @@
     },
     "message.xslt": {
       "name": "XSL Transform",
-      "description": "Bounded standalone XSLT 1.0 mediation: one root template, no recursion, external resources, extension functions or nested loops.",
+      "description": "Standalone XSLT 1.0 mediation: one root template, no recursion, external resources, extension functions or nested loops.",
       "icon": "code",
       "category": "Message",
       "fields": [

@@ -10,11 +10,11 @@ Use this page to configure and verify `message.transform`. Start with [policy at
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
 Choose a contained existing `resources/mappings/name.mapping.json` with `operation: mapping`, or
-choose `xml-to-json`/`json-to-xml` without a mapping reference. The host uses the same bounded mapping
-engine and XML element-tree codec as Flow/Canvas. Mapping definitions retain existing sandbox,
+choose `xml-to-json`/`json-to-xml` without a mapping reference. The host uses the same mapping
+engine (with the same limits) and XML element-tree codec as Flow/Canvas. Mapping definitions retain existing sandbox,
 schema, deadline and asset limits. XML JSON uses `name`, `attributes` and `children`; arbitrary
 business JSON is not an XML tree. DTDs/entities/external resolution, XPath, XSLT, canonicalization
 and a lossless round trip are unsupported.
@@ -23,7 +23,7 @@ and a lossless round trip are unsupported.
 {"type":"message.transform","operation":"xml-to-json"}
 ```
 
-Failure returns `MESSAGE_TRANSFORM_FAILED` (400); a host without transform support fails closed
+Failure returns `MESSAGE_TRANSFORM_FAILED` (400); a host without transform support refuses the request
 with `MESSAGE_TRANSFORM_UNAVAILABLE` (500). Message payloads/configuration are capped at 1 MiB UTF-8,
 JSON depth at 64 and paths at 32 segments; existing smaller runtime limits still apply.
 For HTTP enrichment, use Canvas REST API → Saved mapping → Response with governed targets. This
@@ -60,7 +60,7 @@ Use an existing mapping asset or the existing XML element-tree codec.
 
 Use the canonical type shown on this page.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
@@ -68,7 +68,7 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 |---|---|
 | Normal | Apply a named mapping or XML element-tree codec. |
 | Negative or degraded | Try missing assets, malformed JSON/XML and a DTD. |
-| Evidence | Compare output with the same Flow/Canvas utility and its bounds. |
+| What to check | Compare output with the same Flow/Canvas utility and its bounds. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

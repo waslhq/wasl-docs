@@ -10,7 +10,7 @@ Use this page to configure and verify `security.jsonschema`. Start with [policy 
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
 - **Purpose:** Validate a request body against a JSON Schema. Every keyword of the declared dialect is enforced: Draft 7 by default, or 2020-12 when `$schema` names it. That includes `additionalProperties`, `pattern`, `format`, `oneOf`/`anyOf`/`allOf` and local `$ref` (starting with `#`). A remote `$ref`, another dialect or an invalid schema is refused when the policy is saved.
 - **Phase/surface:** `proxy.request`; JSON API/Event payloads.
@@ -66,7 +66,7 @@ Validate request payloads against a JSON schema
 
 Older type aliases: `security.json-schema`. Use the canonical type for new definitions.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
@@ -74,7 +74,7 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 |---|---|
 | Normal | A body that matches the schema. |
 | Negative or degraded | Send an undeclared property with additionalProperties false, remove a required field, and send a value that breaks a pattern or format. |
-| Evidence | Verify 400 JSON_SCHEMA_INVALID; the error names the JSON Pointer of each failing value (at most 10). |
+| What to check | Verify 400 JSON_SCHEMA_INVALID; the error names the JSON Pointer of each failing value (at most 10). |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

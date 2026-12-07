@@ -10,7 +10,7 @@ Use this page to configure and verify `auth.jwt`. Start with [policy attachment 
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
 - **Purpose:** Validate a JWT with a tenant-scoped Identity Provider. Static `secretKey` and `secretRef` fields are rejected.
 - **Phase/surface:** `proxy.request`; API, AI, MCP, or another runtime that resolves the same tenant provider.
@@ -21,7 +21,7 @@ Use a Draft bundle revision, an API operation that invokes its Flow, and authori
   {"type":"auth.jwt","providerRef":"<tenant-provider-key>","verifyExpiration":true,"appIdClaim":"app_id"}
   ```
 
-- **Common errors:** missing/wrong prefix or an invalid token is `401`; when product-plan binding is requested but no app identity can be resolved, the policy returns `403` (`jwt.app_binding_required`). Missing provider configuration fails closed during policy setup.
+- **Common errors:** missing/wrong prefix or an invalid token is `401`; when product-plan binding is requested but no app identity can be resolved, the policy returns `403` (`jwt.app_binding_required`). Missing provider configuration fails policy setup.
 - **Related guide:** [Identity providers](/security/identity-providers).
 
 ## Configuration
@@ -63,7 +63,7 @@ Provider-based JWT validation
 
 Use the canonical type shown on this page.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
@@ -71,7 +71,7 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 |---|---|
 | Normal | A current signed token from the referenced provider. |
 | Negative or degraded | Use expired tokens and a token missing required App binding. |
-| Evidence | Inspect token rejection versus jwt.app_binding_required; never alter signature verification to make the sample pass. |
+| What to check | Inspect token rejection versus jwt.app_binding_required; never alter signature verification to make the sample pass. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

@@ -10,13 +10,13 @@ Use this page to configure and verify `auth.basic-encode`. Start with [policy at
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
 - **Purpose:** Generate outbound Basic authentication for a named native Target endpoint.
 - **Phase:** `target.request` only, in `apiModelVersion: 2` Bundles.
 - **Configuration:** `targetEndpoint`, `username: {config: backend.username}`, `password: {secret: backend.password}`. Configure fleet bindings and an exact revision/policy/Target Secret grant separately.
-- **Behavior:** The ordered policy occurrence creates a private transport Authorization overlay. Skipped/detached policies send no implicit target credential. Revoked or missing material fails closed; credentials are excluded from policy variables and trace/audit output.
-- **Boundary:** Inbound `auth.basic` still validates App credentials. Native Targets do not inherit legacy target-server authentication.
+- **Behavior:** The ordered policy occurrence creates a private transport Authorization overlay. Skipped/detached policies send no implicit target credential. Revoked or missing material fails the request; credentials are excluded from policy variables and trace/audit output.
+- **Scope:** Inbound `auth.basic` still validates App credentials. Native Targets do not inherit legacy target-server authentication.
 
 ## Configuration
 
@@ -55,7 +55,7 @@ Send backend Basic credentials at this native Target Request step. The password 
 
 Use the canonical type shown on this page.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
@@ -63,7 +63,7 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 |---|---|
 | Normal | Attach to a native Target request with granted Value/Secret bindings. |
 | Negative or degraded | Skip/detach the policy or revoke its exact consumer grant. |
-| Evidence | Confirm backend Authorization only when executed; denied material fails closed and never appears in trace or source. |
+| What to check | Confirm backend Authorization only when executed; denied material fails the request and never appears in trace or source. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

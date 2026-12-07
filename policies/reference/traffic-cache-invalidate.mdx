@@ -1,6 +1,6 @@
 ---
 title: "traffic.cache-invalidate policy"
-description: "Fence one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization."
+description: "Invalidate one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization."
 icon: "eraser"
 ---
 
@@ -10,24 +10,24 @@ Use this page to configure and verify `traffic.cache-invalidate`. Start with [po
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
-Fence one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization.
+Invalidate one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization.
 
 - **Normal:** Invalidate one named response cache or explicit cacheKind value namespace.
-- **Negative:** Race a previously admitted fill against invalidation or isolate Redis failure.
-- **Evidence and limits:** Stale fills cannot restore invalidated generations; unavailable invalidation is 503.
+- **Negative:** Race an earlier cache fill against invalidation or isolate Redis failure.
+- **What to check:** Stale fills cannot restore invalidated generations; unavailable invalidation is 503.
 - **Minimal example:** `{"type":"traffic.cache-invalidate","cacheName":"orders","backend":"redis"}`
 
 ## Configuration
 
-Fence one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization.
+Invalidate one named response cache in the current trusted tenant, fleet and bundle. Protect this operation with caller authorization.
 
 **Category:** Traffic Management. **Stages:** `proxy.request`, `proxy.response`.
 
 **Dependencies:** `redis-optional`. **Counter/state scope:** Trusted tenant/fleet/bundle and exact cache name; no cross-tenant or global flush.
 
-**Failure/lifecycle behavior:** Redis unavailable: 503; no local fallback. Earlier fills are fenced. Requires authorization like any mutating endpoint.
+**Failure/lifecycle behavior:** Redis unavailable: 503; no local fallback. Cache fills that started earlier cannot restore invalidated entries. Requires authorization like any mutating endpoint.
 
 **Template inputs to supply:** `cacheName`.
 
@@ -51,15 +51,15 @@ Fence one named response cache in the current trusted tenant, fleet and bundle. 
 
 Use the canonical type shown on this page.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
 | Scenario | Exercise |
 |---|---|
 | Normal | Invalidate one named response cache or explicit cacheKind value namespace. |
-| Negative or degraded | Race a previously admitted fill against invalidation or isolate Redis failure. |
-| Evidence | Stale fills cannot restore invalidated generations; unavailable invalidation is 503. |
+| Negative or degraded | Race an earlier cache fill against invalidation or isolate Redis failure. |
+| What to check | Stale fills cannot restore invalidated generations; unavailable invalidation is 503. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

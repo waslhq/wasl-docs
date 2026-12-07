@@ -10,14 +10,14 @@ Use this page to configure and verify `ip.filter`. Start with [policy attachment
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
 - **Purpose:** Whitelist or blacklist client IPs and CIDRs, optionally using trusted forwarding headers.
 - **Phase/surface:** `proxy.request`; API/Event ingress or another HTTP surface.
 - **Essential fields:** `filterType` (`whitelist` or `blacklist`), `allowedIps` for whitelist, `deniedIps` for blacklist, `defaultAction` (`deny`, parsed for compatibility), and `trustProxyHeaders` (`true`). The runtime decision is driven by `filterType` and its list; `defaultAction` does not override a populated list.
 - **Minimal example:** `{"type":"ip.filter","filterType":"whitelist","defaultAction":"deny","allowedIps":["203.0.113.0/24"],"trustProxyHeaders":true}`
 - **Common errors:** an empty list for the selected mode is a configuration error; denied addresses return `IP_ACCESS_DENIED` (`403`). IP selection uses the runtime-verified client or socket peer. Configure `GATEWAY_TRUSTED_PROXY_CIDRS` and safe edge XFF handling; `X-Real-IP` never establishes identity.
-- **Related guide:** [Validation and threat protection](/policies/validation-threat#cross-origin-and-network-boundaries).
+- **Related guide:** [Validation and threat protection](/policies/validation-threat#cross-origin-and-network-controls).
 
 ## Configuration
 
@@ -57,7 +57,7 @@ Whitelist or blacklist access based on client IP addresses
 
 Older type aliases: `security.ip-filter`. Use the canonical type for new definitions.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
@@ -65,7 +65,7 @@ Read the [configuration boundaries](/policies/configuration-reference#important-
 |---|---|
 | Normal | A request from an allowed test source address. |
 | Negative or degraded | Use a denied test source address. |
-| Evidence | Check the trusted proxy/source-IP boundary before interpreting the denial. |
+| What to check | Check which proxies are trusted to report the client address before interpreting the denial. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

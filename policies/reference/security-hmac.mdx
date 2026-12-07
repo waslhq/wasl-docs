@@ -1,6 +1,6 @@
 ---
 title: "security.hmac policy"
-description: "Use a granted typed Secret for bounded HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity."
+description: "Use a granted typed Secret for HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity."
 icon: "hashtag"
 ---
 
@@ -10,19 +10,19 @@ Use this page to configure and verify `security.hmac`. Start with [policy attach
 
 Use a Draft bundle revision, an API operation that invokes its Flow, and authoring/deployment permissions for the selected tenant and fleet. Configure referenced providers, secrets, schemas, or backend services first. A direct Flow test bypasses inbound API policies.
 
-## Behavior and failure boundaries
+## Behavior and failures
 
-Use a granted typed Secret for bounded HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity.
+Use a granted typed Secret for HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity.
 
-- **Normal:** Generate or verify HS256 over a bounded authored string.
+- **Normal:** Generate or verify HS256 over a short authored string.
 - **Webhook preset:** `preset` (`stripe`, `github`, `slack`, `shopify`) verifies the provider's signature header over the request body as received; the key Secret holds the provider's signing secret as text. Stripe and Slack deliveries older than `toleranceSeconds` (default 300) are rejected. Failures answer 401 `SIGNATURE_INVALID`. Example: `{"type":"security.hmac","preset":"stripe","key":{"secret":"stripe.webhook"}}`.
 - **Negative:** Use a different expected signature, weak key, or revoked grant.
-- **Evidence and limits:** Verify constant-time comparison and 401 mismatch versus 503 denied material.
+- **What to check:** Verify constant-time comparison and 401 mismatch versus 503 denied material.
 - **Minimal example:** `{"type":"security.hmac","inputVariable":"token","outputVariable":"cryptoResult","algorithm":"HS256","key":{"secret":"partner.signing"}}`
 
 ## Configuration
 
-Use a granted typed Secret for bounded HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity.
+Use a granted typed Secret for HS256/RS256 signatures, or verify a Stripe, GitHub, Slack or Shopify webhook signature with a preset. Does not issue Portal access tokens or change trusted identity.
 
 **Category:** Security. **Stages:** `proxy.request`, `target.request`, `target.response`, `proxy.response`.
 
@@ -61,15 +61,15 @@ Use a granted typed Secret for bounded HS256/RS256 signatures, or verify a Strip
 
 Use the canonical type shown on this page.
 
-Read the [configuration boundaries](/policies/configuration-reference#important-configuration-boundaries) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
+Read the [configuration notes](/policies/configuration-reference#configuration-notes) before interpreting an editor default as enforced runtime behavior. Supported stages above do not imply every gateway exposes every hook.
 
 ## Test the attached policy
 
 | Scenario | Exercise |
 |---|---|
-| Normal | Generate or verify HS256 over a bounded authored string. |
+| Normal | Generate or verify HS256 over a short authored string. |
 | Negative or degraded | Use a different expected signature, weak key, or revoked grant. |
-| Evidence | Verify constant-time comparison and 401 mismatch versus 503 denied material. |
+| What to check | Verify constant-time comparison and 401 mismatch versus 503 denied material. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.
