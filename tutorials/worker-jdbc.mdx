@@ -6,7 +6,7 @@ icon: "database"
 
 This tutorial runs a read-only JDBC operation as a durable Worker job. You will author a Flow,
 verify a normal result, exercise one retry and one terminal failure, deploy a sealed revision,
-and inspect job and trace evidence. No business tables or Kafka broker are required.
+and inspect the job and its trace. No business tables or Kafka broker are required.
 
 ## Before you begin
 
@@ -88,7 +88,7 @@ Normal result:
 
 <Note>
 The scripted Worker Test pins the selected **saved revision** and can test an undeployed Draft.
-It verifies execution on the Worker, but does not prove an active fleet deployment. Worker Flows,
+It shows the Flow runs on the Worker, but not that the revision is deployed to the fleet. Worker Flows,
 JavaScript or Canvas, are tested from the same **Test** tab, which submits a durable Worker job;
 Studio has no direct run for Worker Flows.
 See [Flow Canvas](/build/flow-canvas).
@@ -101,16 +101,16 @@ See [Flow Canvas](/build/flow-canvas).
    These checks do not replace the live JDBC test.
 3. Deploy the selected revision. Deployment seals the Draft; future edits require **Save as new
    revision**, including after undeploy.
-4. Follow rollout/runtime health in **Management → Deployments**. An accepted request alone does not
-   prove every runtime has applied it.
-5. Verify unpinned admission through a [Worker schedule](/operations/worker-schedules): create a
+4. Follow rollout/runtime health in **Management → Deployments**. An accepted deployment may not yet
+   be applied on every runtime.
+5. Check that a job without a pinned revision runs the deployed one, using a [Worker schedule](/operations/worker-schedules): create a
    disabled schedule for this bundle/Flow with the normal payload, leave **Target Revision** blank,
    deploy the schedule to the same Worker fleet, and choose its **Run now** action once.
 6. Inspect the resulting job. Confirm target revision, fleet, `SUCCEEDED`, and the expected customer.
    Leave the schedule disabled after the test. Manual Run now is deliberate work even while paused.
 
-The blank revision resolves the fleet's deployed bundle revision when the job is admitted; retries
-keep that admitted revision. A schedule's placement and the bundle's deployment are separate.
+With **Target Revision** blank, the job runs the revision deployed to the fleet when the job is
+created, and its retries keep that revision. A schedule's placement and the bundle's deployment are separate.
 
 ## Inspect attempts and trace
 
@@ -164,7 +164,7 @@ exposing a consumer path; possession of a valid key alone is not a least-privile
 ## Clean up and continue
 
 Disable any test schedule, account for queued/running jobs, and undeploy the tutorial bundle from
-the test fleet. Keep job evidence according to your retention policy. Remove failure injection in
+the test fleet. Keep job records according to your retention policy. Remove failure injection in
 a new editable revision before adapting the Flow for production. Retire only credentials and
 connections created specifically for the tutorial; preserve shared fleet configuration.
 

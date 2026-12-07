@@ -10,19 +10,19 @@ Wasl selects an approved connection serving that model and applies the configure
 ```mermaid
 flowchart TB
   Provider[Approved provider profile] --> Route[AI route and policies]
-  System[AI System and required evidence] --> Route
+  System[AI System and its evaluations] --> Route
   Route --> Release[Review and deploy to AI fleet]
   Release --> Product[Product publishes provider model ID]
   Product --> App[App subscribes to Plan]
   App --> Call[Authenticated consumer request]
-  Call --> Evidence[Investigate usage and provider attempts]
+  Call --> Investigate[Investigate usage and provider attempts]
 ```
 
 ## Before you begin
 
 Have a tenant, a healthy **AI Gateway** fleet, Studio, and the Portal backend used for App credentials.
 Your account needs permission for the resources you create; an administrator may need to approve
-provider access or publish Products. Use synthetic prompts and a bounded output length.
+provider access or publish Products. Use synthetic prompts and a small maximum output length.
 
 The fleet's public URL must be the URL consumers actually reach. A provider credential belongs in
 an approved secret/environment reference available to the executing process, not in route JSON or
@@ -36,7 +36,7 @@ that exact hostname instead. This setting is separate from provider egress and t
 allowlist. A missing allowance returns `412` before a request reaches the AI runtime.
 
 This guide uses chat completions. Check [AI compatibility](/gateways/ai) before choosing an endpoint
-or model. Provider discovery is not evidence that every model supports every request shape.
+or model. A model appearing in provider discovery doesn't mean it supports every kind of request.
 
 ## Keep the identifiers and credentials separate
 
@@ -62,9 +62,9 @@ approval, and confirm the profile is active.
 Run **Test connection** with the stored reference. Leave the one-time credential override off unless
 you deliberately need it. Inspect model discovery and its timestamp.
 
-**Check:** the intended profile is approved and discovery succeeds. This proves the profile check
-from Studio, not runtime egress, route placement, or consumer access.
-[Provider profiles](/governance/ai-providers) explains those boundaries.
+**Check:** the intended profile is approved and discovery succeeds. This shows Studio can reach
+the provider; it doesn't test the AI Gateway's own outbound access, route placement or consumer
+access. [Provider profiles](/governance/ai-providers) explains the difference.
 
 ## 2. Create the route and its protections
 
@@ -84,7 +84,7 @@ targets; choose **+** to add one, configure it in the drawer and **Save**:
   and shared budgets under **Management → AI pricing & budgets**.
 - **Content protection, PII protection and Message limits:** the controls needed for this
   application's data and output. A new Content protection policy starts in **Enforce** mode.
-- **Retry/fallback:** only the provider behavior you intend to allow; keep attempts bounded.
+- **Retry/fallback:** only the provider behavior you intend to allow; set a small number of attempts.
   On **Providers**, open **Model routing → Edit routing** and enable **Use a routing policy** to
   configure its strategy and **Failed-attempt allowance**. The allowance counts failed retry attempts. Two failed primary
   attempts exhaust an allowance of two before fallback; use an allowance of at least three when
@@ -103,13 +103,13 @@ Run **Test → Test provider** with a small maximum output, such as 64 tokens:
 > Summarize this synthetic ticket in one sentence: A sample parcel arrived one day late and the customer requests a tracking update.
 
 **Check:** the result belongs to the final route revision and provider configuration. Editing the
-route/profile can make earlier test evidence stale. Retest after the final edit.
+route or profile makes earlier test results out of date. Retest after the final edit.
 
 ## 3. Review and deploy
 
 Obtain the matching [AI release permission](/security/tenant-rbac/release-access#ai-route-release-access-bounded-preview).
 Open **Deploy** (or **Manage deployment** for a deployed route), select the exact revision and AI fleet, then **Review release**. Review placement,
-authentication, pricing, evaluation evidence, changes, and App/Plan impact. Resolve blockers using
+authentication, pricing, evaluations, changes, and App/Plan impact. Resolve blockers using
 the linked actions, then apply the reviewed revision.
 
 If relevant state changes, review again. Deployment records intent; step 5 verifies a consumer
@@ -124,7 +124,7 @@ In **Distribution → Products**, create an **AI Gateway Product** for the same 
 1. Add the deployed `support-summary` route.
 2. Select the exact deployed model under **Provider model IDs**.
 3. In the Plan, grant that model ID under **Consumer model access**.
-4. Set bounded token/cost terms appropriate for your test and activate the Product when ready.
+4. Set token and cost limits appropriate for your test and activate the Product when ready.
 
 **Backing provider models (advanced)** separately restricts physical provider models. It does not
 set the provider model ID. A provider change may violate this restriction even when the provider model ID
@@ -153,11 +153,11 @@ Follow [consumer onboarding](/publish/consumer-onboarding) for account and appro
 ## 5. Prove the consumer path
 
 Return to the route and select the intended fleet. Open **Run consumer test**, supply the temporary
-App key, choose `<published-provider-model-id>`, and use the same bounded synthetic prompt. Run the test.
+App key, choose `<published-provider-model-id>`, and use the same short synthetic prompt. Run the test.
 
 **Check:** success, fleet, serving revision, runtime, token usage, and configured cost. Open
 **Investigate request** for attempts, policy decisions, accounting, and trace/provenance links.
-Provider-only evidence cannot satisfy this check. Each **Investigate request** navigation replaces
+A test that only calls the provider directly doesn't count for this check. Each **Investigate request** navigation replaces
 the previous request filters and results, even when the investigation workspace is already open.
 
 Use the connection examples on the route's **Overview** for the server-generated connection details.
@@ -186,13 +186,13 @@ generated authentication example if it specifies a different mode. Never use a S
 cookie as the model-call credential.
 
 **Expected:** an OpenAI-shaped chat-completion response. Wording varies by provider. Check a usable
-`choices` response and the request evidence rather than comparing generated text byte for byte.
+`choices` response and the request record rather than comparing generated text byte for byte.
 
 ## 6. Check failure and recovery
 
-Run these cases on the same serving revision, with small prompts and output bounds:
+Run these cases on the same serving revision, with small prompts and output limits:
 
-| Case | Expected result and evidence |
+| Case | Expected result |
 |---|---|
 | Approved App, `<published-provider-model-id>`, buffered request | `200`, usable `choices`, usage when supplied by the provider, and an investigation record |
 | Same request without App credentials | Authentication rejection, normally `401`, before a provider call |
@@ -202,13 +202,13 @@ Run these cases on the same serving revision, with small prompts and output boun
 
 After a negative model-ID test, restore `<published-provider-model-id>` and confirm success. If you add fallback,
 exercise an approved isolated failure and inspect the provider-attempt timeline; a successful
-response alone does not prove which provider served it. Do not intentionally exhaust a shared
+response alone doesn't tell you which provider served it. Do not intentionally exhaust a shared
 billing cap to test denial.
 
 | Symptom | Next check |
 |---|---|
 | Discovery fails | Stored reference, approval, base URL, egress, and unintended credential override. |
-| Provider evidence is stale | Retest the final revision/profile. |
+| Provider test result is out of date | Retest the final revision/profile. |
 | Release blocked | Exact fleet, evaluation, authentication, or pricing remediation. |
 | `401` | Active App key value, expiry, and authentication mode. |
 | `404 model_not_found` | Published model ID, Product publication, Plan model entitlement, and fleet. |
@@ -224,7 +224,8 @@ For a release regression, review a rollback and repeat consumer validation after
 
 Studio's stream result labels the preflight placement as **Selected runtime**. Request accounting
 can supply the observed revision, provider model, provenance ID, and priced cost after the stream
-ends. Unavailable evidence stays unavailable; a stream result alone does not complete readiness.
+ends. Details the gateway couldn't record show as unavailable; a successful stream alone doesn't complete
+the readiness checks.
 
 Use the variables from step 5 for a streaming call:
 
@@ -249,19 +250,19 @@ to silently test another runtime.
 ## Clean up and extend
 
 Revoke temporary keys and verify a fresh call is denied. Remove disposable App access and undeploy
-only the tutorial route from the intended fleet if it is no longer needed. Keep required release,
-evaluation and request evidence. Do not disable a provider profile used by another route. Unset
+only the tutorial route from the intended fleet if it is no longer needed. Keep the release,
+evaluation and request records you need. Do not disable a provider profile used by another route. Unset
 `WASL_APP_API_KEY` from each test shell and remove it from any temporary client environment.
 
 For embeddings, create an embeddings-compatible route/model and publish its exact provider ID, then follow
 [the embeddings reference](/api-reference/ai/embeddings). A chat model is not automatically an
 embedding model. Use [models](/api-reference/ai/models) to inspect the App-visible catalog.
 [Responses](/api-reference/ai/responses), [async jobs](/api-reference/ai/jobs) and
-[feedback](/api-reference/ai/feedback) have separate Preview boundaries; do not assume the entire
+[feedback](/api-reference/ai/feedback) are each in Preview with their own limits; not all of the
 OpenAI API is implemented. Continue with [AI Systems](/governance/ai-systems) or
 [MCP tools](/tutorials/mcp-served) when those capabilities fit your application.
 
 Existing alias examples remain compatible. For a new integration use the original model ID in
 `model`, preserving case. Native requests fail over only between connections serving that same
-model. [Model access](/gateways/ai/models#choose-models-consumers-can-list-and-use) explains captured
-legacy Plan terms and the explicit migration 123 upgrade.
+model. [Model access](/gateways/ai/models#choose-models-consumers-can-list-and-use) explains how
+Plans created before native model IDs keep working.

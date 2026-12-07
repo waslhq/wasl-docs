@@ -21,7 +21,7 @@ flowchart TB
   Decision -->|deny| Blocked
   Decision -->|allow| Egress[DNS/private-network egress guard]
   Egress -->|approved destination| Upstream[External MCP server]
-  Upstream --> Evidence[Drift, trace, audit]
+  Upstream --> Evidence[Catalog changes, trace, audit]
   Evidence --> Drift{Catalog changed?}
   Drift -->|yes| Quarantine
   Drift -->|no| Request
@@ -106,7 +106,7 @@ SSRF checks must not be treated as governed.
        every subscribed App.
 
     Product/Plan publication controls consumer access; it does not replace the upstream catalog approval.
-    Read [entitlement resolution](/publish/entitlements) for the App/subscription boundary.
+    Read [entitlement resolution](/publish/entitlements) for how App subscriptions decide access.
   </Step>
 
   <Step title="Call through the authorized decision path">
@@ -203,7 +203,7 @@ SSRF checks must not be treated as governed.
       the intended agent scope.
 
     Capture correlation IDs and audit rows for the review, status transition, and call. The upstream
-    response is evidence about that call, not a Wasl availability guarantee.
+    response describes that one call; it doesn't tell you whether the upstream is generally available.
   </Step>
 </Steps>
 
@@ -216,9 +216,9 @@ SSRF checks must not be treated as governed.
 | Private/loopback destination rejected | Egress guard working | Use an approved public/edge destination or an explicitly reviewed private exception. |
 | Tool disappeared after refresh | Upstream drift or revoked snapshot | Compare catalog snapshots and re-approve the changed tool. |
 | `401` | Expired/frozen/revoked identity | Issue a new approved credential; do not bypass bearer enforcement. |
-| Upstream protocol error | Egress compatibility mismatch | Check the dual-era egress compatibility boundary and upstream logs. |
+| Upstream protocol error | Egress compatibility mismatch | Check which MCP protocol revisions the upstream supports, and its logs. |
 
-## Security boundary
+## Security
 
 Never treat an upstream URL, catalog description, or tool schema as trusted authorization input.
 SSRF controls reduce network reachability risk but do not review side effects. Least-privilege tool

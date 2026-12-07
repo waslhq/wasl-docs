@@ -76,15 +76,17 @@ A public API is an explicit policy decision. By default, every request needs an 
 <Note>
 - **Bearer lifecycle.** Portal bearers carry the subscription scopes captured when they were
   issued. A live Plan edit does not change them; an explicit Studio term refresh changes later
-  tokens and can make older bearers fail. Malformed captured scope data fails closed with
-  `503 temporarily_unavailable`. Freezing or deleting an App invalidates its bearers; thawing
+  tokens and can make older bearers fail. If the stored scopes can't be read, the request is
+  refused with `503 temporarily_unavailable`. Freezing or deleting an App invalidates its bearers; thawing
   restores still-valid ones. Portal and the gateway accept only the exact issued bearer for an
   active, unexpired client with current tenant, owner and App bindings. Token responses are not
   cacheable and omit internal failure details. See [bearer lifecycle](/security/credentials#portal-oauth-bearer-lifecycle).
-- **Qualification.** The built-in client-credentials and App-owner authorization-code profiles are
-  locally qualified. External IdPs and production deployment are qualified separately.
-- **Portal sign-in.** Portal human federation is a separate, unimplemented stage. Studio has an
-  [organization sign-in Preview](/security/studio-sso).
+- **Tested setups.** The built-in client-credentials and App-owner authorization-code flows are tested
+  with Wasl's own authorization server. Test an external identity provider in your own environment
+  before production.
+- **Organization sign-in.** Developers can [sign in to the Portal](/publish/portal#sign-in-with-your-organization-optional-bounded-preview)
+  with your organization's identity provider, and Studio users can use
+  [Studio organization sign-in](/security/studio-sso). Both are in Preview.
 - **MCP development fallback.** `X-Agent-Id` identifies the agent only when authentication is not active,
   for development.
 - **AI Preview resources.** [AI job/result reads](/api-reference/ai/jobs) and
