@@ -239,13 +239,17 @@ For runtimes whose chart supports multiple replicas, provision Redis and set
 `cluster.clusterMode:true` and `cluster.redisHost`; do not only raise replica counts. MCP also retains
 its one-replica/no-HPA chart limit. See [clustering](/operations/clustering).
 
-During a rolling update each data-plane Pod keeps serving for `preStopSleepSeconds` (default 5) after Kubernetes
-starts terminating it, so the Service stops sending it new connections before `SIGTERM` starts the drain. Keep
-`terminationGracePeriodSeconds` above that delay plus the 30-second drain. A new API Gateway Pod reports ready only
-after it has applied its fleet's deployments from Studio (or its cached copy), so it is not sent traffic before its
-APIs are loaded; a fleet with nothing deployed is ready at once. An MCP Gateway Pod likewise waits for the API bundles
-its servers list tools from, and a Worker leases no job until its bundles are in place. If no deployment state can be
-applied within 60 seconds of start, the Pod goes ahead with what it has and logs a warning.
+During a rolling update each Pod (Studio, the Portal and every data plane) keeps serving for `preStopSleepSeconds`
+(default 5) after Kubernetes starts terminating it, so the Service stops sending it new connections before `SIGTERM`
+starts the drain, in which requests already in progress finish for up to 30 seconds. Keep
+`terminationGracePeriodSeconds` above that delay plus the drain (default 45). Releases before this one stopped Studio
+and the Portal at once, so while you upgrade from one of them, requests that reach the old Studio Pod as it stops
+fail; in a test at 10 requests per second, 5 to 7 did. A new API, AI or Event Gateway Pod reports ready only
+after it has applied its fleets and their deployments from Studio (or its cached copy), so it is not sent traffic before
+its APIs, AI routes or Event endpoints are loaded; a fleet with nothing deployed is ready at once. An MCP Gateway Pod
+likewise waits for the API bundles its servers list tools from, and a Worker leases no job until its bundles are in
+place. A new Pod with no cached copy stays not ready while Studio is unreachable, so a rollout that runs while Studio
+restarts waits for Studio instead of sending traffic to a Pod that would answer `404`; running Pods keep serving.
 
 ## Diagnose and upgrade
 

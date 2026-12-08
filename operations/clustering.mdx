@@ -74,8 +74,14 @@ Nginx uses passive failure detection. A restarted JVM can be ready before ingres
 cooldown expires. Remove a replica from ingress before terminating it for a rollout;
 accepted work can drain. In a lab test, two API Gateway replicas on separate hosts behind an L4
 load balancer lost no request during rolling restarts at 50 requests/s, using the Helm chart's
-`preStopSleepSeconds` delay and readiness that waits for applied bundles. Higher load, real ingress
-controllers and the other gateways' rolling restarts remain unqualified.
+`preStopSleepSeconds` delay and readiness that waits for applied bundles. In a single-node Kubernetes (kind) test
+with the Helm chart, a rolling update of Studio, two API Gateway, two AI Gateway and two Worker replicas and one MCP
+Gateway, at 10 requests per second to each, failed no request, and every accepted Worker job ran, including while
+Studio was down during the rollout. Upgrading to this
+release from the previous one did the same, except for a few Studio requests while the previous Studio stopped (see
+[Kubernetes](/operations/kubernetes)). The Event Gateway runs one replica that is replaced, not rolled: it refused
+requests for about 35 seconds.
+Higher load, real ingress controllers and several nodes remain unqualified.
 Reload/reconcile Nginx when Docker replica addresses change. The Compose ingress healthcheck fails
 when no gateway is reachable; check each gateway's readiness and dependencies separately.
 
