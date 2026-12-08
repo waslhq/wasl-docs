@@ -336,6 +336,16 @@ Without the table, the Management API still serves every request; only requests 
 `Idempotency-Key` answer `503` with `IDEMPOTENCY_UNAVAILABLE`. The down script drops the table;
 downgrade Studio first.
 
+## Credentials moved between tenants (165)
+
+Apply `165_credential_tenant_moves.sql` before upgrading Studio, Portal and the runtimes, then run
+`VERIFY_SCHEMA.sql`. Fresh consolidated installations include it. No data changes: it replaces the update triggers
+migration 147 put on the API key, App, subscription, product, publication, Plan, OAuth client, signing key, access
+token and Event subscription tables. Before it, a change that moved one of those rows to another tenant was announced
+only to the new tenant, and runtimes serving the old tenant kept admitting the moved credential until their next full
+reload (up to 5 minutes). Now both tenants are announced, so both reload within about a second. The down script
+restores the earlier triggers.
+
 ## Fleet outbound host lists (164)
 
 Apply `164_fleet_egress_allowlist.sql` before upgrading Studio, API Gateways and Workers, then run `VERIFY_SCHEMA.sql`.
