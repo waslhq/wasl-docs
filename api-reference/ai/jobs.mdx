@@ -55,14 +55,15 @@ same durable state into Responses vocabulary.
 
 ## Recovery and dispatch
 
-The default async dispatcher executes in the AI Gateway process. `WASL_AI_ASYNC_DISPATCH=worker`
-hands background execution to Worker; configure and operate that runtime before selecting the mode.
-For this Preview, set `WORKER_FLEET_ID` to the job's original **AI Gateway fleet ID**, advertise
+Background jobs always run on a Worker: the AI Gateway stores the job and leaves it queued for a
+Worker, so run one before you enable jobs. Without a database the AI Gateway refuses background
+requests (`503`). For this Preview, set `WORKER_FLEET_ID` to the job's original **AI Gateway fleet ID**, advertise
 `WORKER_CAPABILITIES=ai-background`, and point `WORKER_AI_CONTROL_URL` to that Gateway's private
 control endpoint. Use the matching control authentication token where required. Worker validates
 the AI fleet and tenant before dispatch; ordinary Flow jobs still require a Worker fleet.
 
-Queued requests that never started can be recovered from their stored request. A job interrupted
+A queued job that never started survives an AI Gateway restart; the Worker runs it from its stored
+request. If the request named a callback URL, the Worker's run sends the callback when the job ends. A job interrupted
 while running is failed conservatively rather than blindly repeating a potentially billable call.
 Database durability does not imply exactly-once provider execution or automatic retries of every
 interrupted request.

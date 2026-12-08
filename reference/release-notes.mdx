@@ -4,6 +4,32 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Fewer runtime settings, part two — December 8, 2026
+
+More settings that overlapped another setting are gone:
+
+- **The production profile is the one production signal.** `GATEWAY_REQUIRE_DB`, `AI_GATEWAY_REQUIRE_DB`,
+  `EVENT_GATEWAY_REQUIRE_DB` and `MCP_GATEWAY_REQUIRE_DB` are removed: with `WASL_PROFILE=production` a gateway
+  refuses to start without its database, except a database-free gateway (`WASL_DATA_PLANE_DATABASE=none`). The
+  `*_REQUIRE_DB` settings no longer refuse `WASL_DEV_INSECURE`, require an external secret key or forbid the
+  Studio and Portal sign-in loopback fixtures; the production profile does all of these.
+- **Rate limits and quotas follow the deployment.** `WASL_RATELIMIT_FAIL_CLOSED` is removed: in production or a
+  declared cluster (`GATEWAY_CLUSTER_MODE=true`) a rate limit or quota answers `503` when Redis fails; a single
+  development node counts locally.
+- **A2A outbound calls use the shared egress settings.** `A2A_EGRESS_ALLOWLIST` and `A2A_ALLOW_*_EGRESS` are
+  replaced by `WASL_A2A_EGRESS_ALLOWLIST` and `WASL_A2A_ALLOW_*_EGRESS`, and the base `WASL_EGRESS_*` settings now
+  apply to A2A too.
+- **One plugin compatibility setting.** `WASL_ADAPTER_COMPATIBILITY_REQUIRED` and `_DISABLED` are replaced by
+  `WASL_ADAPTER_COMPATIBILITY`: `enforce` (default), `warn` or `off`.
+- **AI background jobs always run on a Worker.** `WASL_AI_ASYNC_DISPATCH`, `WASL_AI_ASYNC_QUEUE_CAPACITY` and
+  `WASL_AI_ASYNC_START_DELAY_MS` are removed. Run a Worker with the `ai-background` capability before you enable
+  jobs; without a database the AI Gateway refuses background requests. The Worker's run sends the job's callback.
+
+Updated: [Environment variables](/reference/environment), [Egress and SSRF controls](/security/egress),
+[AI background jobs](/api-reference/ai/jobs), [Rate limit](/policies/reference/rate-limit),
+[Policy catalog](/policies/catalog), [Studio sign-in](/security/studio-sso), the plugin pages,
+[Runtime registration](/operations/runtime-registration) and [Kubernetes](/operations/kubernetes).
+
 ## Fewer runtime settings — December 8, 2026
 
 Wasl removed settings that chose between two ways of doing the same thing, so each concern has one
