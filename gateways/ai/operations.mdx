@@ -58,11 +58,11 @@ These limits don't change what is in Preview, and they don't tell you your produ
 
 ## Replicas and recovery
 
-Use shared PostgreSQL and Redis with `GATEWAY_CLUSTER_MODE=true` on every replica. With
-`AI_GATEWAY_FALLBACK_MODE=FAIL_CLOSED`, unavailable Redis circuit reads or weighted routing counters
-reject provider calls with `503 shared_state_unavailable`. After a failed Redis call, requests are
-decided at once for two seconds without contacting Redis (refused, or served from node-local state
-under `DEGRADED_LOCAL`); then one request tries Redis again. A recovered backend is used again as soon
+Use shared PostgreSQL and Redis with `GATEWAY_CLUSTER_MODE=true` on every replica. In production
+(`WASL_PROFILE=production`) or a declared cluster, unavailable Redis circuit reads or weighted routing
+counters reject provider calls with `503 shared_state_unavailable`; a single node without either uses
+node-local state. After a failed Redis call, requests are decided at once for two seconds without
+contacting Redis; then one request tries Redis again. A recovered backend is used again as soon
 as that request succeeds; restarting every replica is unnecessary. Optional cache misses and the
 node-local concurrency ceilings remain separate.
 
