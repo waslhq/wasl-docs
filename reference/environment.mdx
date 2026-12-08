@@ -11,7 +11,7 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 
 | Variable | Purpose |
 | --- | --- |
-| `WASL_PROFILE` | Selects the production contract or another explicitly supported profile. |
+| `WASL_PROFILE` | Selects the production contract or another explicitly supported profile. `production` also makes a gateway refuse to start without its database (unless `WASL_DATA_PLANE_DATABASE=none`) and makes rate limits and quotas refuse requests when Redis fails. |
 | `WASL_DEV_INSECURE` | Development-only umbrella; refused when a runtime requires the database. Keep unset in production. |
 | `WASL_SECRET_ENCRYPTION_KEY` | External 64-hex secret-at-rest key required by production gates. |
 | `CONTROL_BIND_ADDRESS` | Bind address for a runtime control API; keep loopback/private. |
@@ -28,7 +28,6 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 
 | Variable | Purpose |
 | --- | --- |
-| `<RUNTIME>_REQUIRE_DB` | Refuse to serve without PostgreSQL; recommended for production. |
 | `GATEWAY_CLUSTER_MODE` | Declare shared Redis state for multi-replica data-plane operation. |
 | `GATEWAY_NODE_HEADER` | `true` adds `x-served-by: <node id>` to every API Gateway response, for telling replicas apart while testing. Default off: the node id names the host. Traces and logs record the node either way. |
 | `WASL_CP_DB_POOL_SIZE` | Studio control-plane connection pool size; tune with PostgreSQL/PgBouncer capacity. |
@@ -165,14 +164,14 @@ MCP Gateway also has these settings for its database use while serving tool call
 | `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_TENANT` | Authorized route executions per tenant on this node, across credentials/routes/fleets; default `32`. |
 | `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_PROVIDER` | Active primary chat/embedding calls and streams per vendor type across tenants on this node; default `64`. |
 | `WASL_AI_STREAM_IDLE_TIMEOUT_MS` | Upstream streaming read-idle timeout; default `60000`. Does not renew the shared request deadline. |
-| `WASL_EGRESS_ALLOW_INSECURE` / `WASL_EGRESS_ALLOW_LOOPBACK` / `WASL_EGRESS_ALLOW_PRIVATE` / `WASL_EGRESS_ALLOWLIST` | Base outbound policy for every path: targets, AI providers, MCP upstreams and OAuth. Default: HTTPS to public addresses only, any host. See [Egress and SSRF controls](/security/egress). |
+| `WASL_EGRESS_ALLOW_INSECURE` / `WASL_EGRESS_ALLOW_LOOPBACK` / `WASL_EGRESS_ALLOW_PRIVATE` / `WASL_EGRESS_ALLOWLIST` | Base outbound policy for every path: targets, AI providers, MCP upstreams, A2A remote agents and OAuth. Default: HTTPS to public addresses only, any host. See [Egress and SSRF controls](/security/egress). |
 | `WASL_GATEWAY_ALLOW_*_EGRESS` / `WASL_GATEWAY_EGRESS_ALLOWLIST` | Replace the base for API Gateway and Worker targets and Studio target probes, when set. |
 | `WASL_AI_ALLOW_*_EGRESS` / `WASL_AI_EGRESS_ALLOWLIST` | Replace the base for AI providers and Studio provider tests, when set. |
 | `WASL_MCP_ALLOW_*_EGRESS` / `WASL_MCP_EGRESS_ALLOWLIST` | Replace the base for external MCP upstreams, when set. |
+| `WASL_A2A_ALLOW_*_EGRESS` / `WASL_A2A_EGRESS_ALLOWLIST` | Replace the base for remote agents the A2A Gateway calls, when set. The allowlist is the approved remote-agent hosts. |
 | `AI_GATEWAY_REQUIRE_ROUTE_AUTH` | Routes must verify callers unless they set `allowAnonymous: true`. Default `true`; required in production. Outside production, `WASL_DEV_INSECURE=true` relaxes the default and an explicit value wins. |
 | `WASL_AI_METRICS_FLUSH_MS` | How often the AI Gateway writes accumulated route and provider counters for dashboards and provider ranking; default `1000`, maximum `60000`, `0` writes on every request. Dashboards lag by up to this interval and a killed process loses at most that much of these counters. Quota and budget decisions stay on the request; usage, ledger and audit records follow [AI Gateway request records](#ai-gateway-request-records). |
-| `WASL_AI_ASYNC_JOBS_ENABLED` | Enable database-backed background AI Preview; defaults to `false`. Protect result lookup as documented in the job API. |
-| `WASL_AI_ASYNC_DISPATCH` | Background dispatcher: in-process by default, or `worker` when that runtime is configured. |
+| `WASL_AI_ASYNC_JOBS_ENABLED` | Enable database-backed background AI Preview; defaults to `false`. Jobs run on a Worker with the `ai-background` capability. Protect result lookup as documented in the job API. |
 | `WASL_AI_RESPONSES_MCP_ENABLED` | Opt into buffered Responses MCP tools, with separate approved egress and identity requirements. |
 | `WASL_AI_CANARY_MODEL` / `WASL_AI_CANARY_SAMPLE_RATE` | Canary model and fraction for buffered, tool-free canary traffic; disabled by default. |
 | `WASL_AI_AUTO_PROMOTE_ENABLED` / `WASL_AI_AUTO_PROMOTE_TENANT` | Opt into feedback-driven canary promotion for one tenant; protect feedback and coordinate replicas. |
