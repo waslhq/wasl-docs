@@ -5,8 +5,14 @@ icon: "database"
 ---
 
 PostgreSQL holds tenants, deployment intent, credentials, durable jobs, and audit and analytics records.
-Schema migration is an explicit operator action; application startup does not silently upgrade it.
-Run the following commands from the WASL application repository for the version being deployed.
+Schema migration is an explicit step; application startup never changes the schema. Instead, Studio, the
+Portal and every runtime that uses PostgreSQL check the database when they start and **refuse to start**
+if a migration their release needs is missing, naming the missing migration numbers. Migrate first, then
+start the new release.
+
+The Helm chart runs the migrations for you before every install and upgrade (see
+[Kubernetes](#kubernetes)). Otherwise run the commands below from the WASL application repository for
+the version being deployed, or run the same tool from any WASL image of that version.
 
 ## In this section
 
@@ -18,17 +24,28 @@ Run the following commands from the WASL application repository for the version 
 
 ## Fresh installation
 
-Provision the database and role. Configure `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE` for
-PostgreSQL client commands, with credentials supplied through your approved mechanism:
+Provision an empty database and role, then run the migration tool. On an empty database it installs the
+whole schema in one transaction and opens the [configuration cutover](/security/secrets#upgrade-existing-configuration), so gateways can serve
+without a separate initialization step:
+
+```bash
+export POSTGRES_URL=jdbc:postgresql://db.example.com:5432/wasl POSTGRES_USER=wasl POSTGRES_PASSWORD=...
+./scripts/migrate.sh apply
+```
+
+Application connection configuration uses the same `POSTGRES_URL`, `POSTGRES_USER`, and
+`POSTGRES_PASSWORD`; `POSTGRES_URL` is a JDBC URL, not a `psql` connection string.
+
+You can also install with psql (configure `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE`); the next
+`apply` records what it created. A psql install leaves the configuration cutover closed: open it with the
+[fresh-install `initialize` step](/security/secrets#upgrade-existing-configuration) before starting gateways.
 
 ```bash
 psql -X -v ON_ERROR_STOP=1 -f db/scripts/CONSOLIDATED_WASL_FULL_SCHEMA.sql
 psql -X -v ON_ERROR_STOP=1 -f db/scripts/VERIFY_SCHEMA.sql
 ```
 
-The consolidated script composes the platform schema. `VERIFY_SCHEMA.sql` is the schema-completeness
-check. Application connection configuration uses `POSTGRES_URL`, `POSTGRES_USER`, and
-`POSTGRES_PASSWORD`; `POSTGRES_URL` is a JDBC URL, not a `psql` connection string.
+`VERIFY_SCHEMA.sql` is the schema-completeness check.
 
 ## Upgrade an existing installation
 
@@ -43,14 +60,46 @@ check. Application connection configuration uses `POSTGRES_URL`, `POSTGRES_USER`
 ./scripts/migrate.sh apply
 ```
 
-5. Run `VERIFY_SCHEMA.sql`, check migration history, then roll out compatible runtimes and perform
-   a governed request against each affected surface.
+5. Run `VERIFY_SCHEMA.sql`, check migration history, then roll out the new release and perform
+   a governed request against each affected surface. A component started before the migrations refuses
+   to start and names what is missing.
 
-The runner applies pinned `NNN_*.sql` fragments in order and records filenames and checksums in
-`schema_migrations`. Never edit an already-applied fragment. **Baseline** records work as already
-applied; use it only after proving the database already contains those changes. It does not apply SQL.
-Rollback is available only for fragments with the corresponding reviewed `.down.sql`; restoring
-application binaries does not automatically undo schema or data changes.
+`apply` is safe to repeat, and runs started at the same time take turns:
+
+- Migrations the database already has (for example, a fragment you applied by hand with `psql`) are
+  recorded in the history without running again.
+- The remaining pinned `NNN_*.sql` fragments run in order, each in its own transaction, with their
+  filenames and checksums recorded in `schema_migrations`. A fragment that changed after it was applied
+  stops the run.
+- It ends by checking that the database has everything the release needs.
+
+A database first installed from an earlier release's consolidated schema has the tables of migrations 116 and 117
+without their records, so its first `apply` runs those two; they only add what is missing.
+
+Never edit an already-applied fragment. Rollback is available only for fragments with the corresponding
+reviewed `.down.sql`; restoring application binaries does not automatically undo schema or data changes.
+
+To migrate without a checkout, run the tool from any WASL image of the target version; each image carries
+its release's migrations:
+
+```bash
+docker run --rm -e POSTGRES_URL -e POSTGRES_USER -e POSTGRES_PASSWORD wasl/studio:<version> \
+  java -cp 'app.jar:lib/*' com.wasl.integration.core.db.MigrationCli apply
+```
+
+## Kubernetes
+
+The Helm chart runs `apply` in a Job (`<release>-wasl-migrate`) before every install and upgrade. Helm
+creates or updates WASL components only after the Job succeeds. The Job connects to
+`externalDatabase` directly, not through PgBouncer, and is kept after it succeeds so you can read its
+log:
+
+```bash
+kubectl logs job/<release>-wasl-migrate
+```
+
+Set `migrations.enabled: false` only if you run the migrations yourself before every upgrade.
+`migrations.image` selects a different WASL image for the Job (default: the Studio image).
 
 ## Make a backup
 
