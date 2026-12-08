@@ -4,6 +4,24 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Rolling updates no longer drop requests — December 8, 2026
+
+Studio, the Portal and the Worker's job API now let requests in progress finish (up to 30 seconds) when they stop,
+instead of closing them at once. The Helm chart gives Studio and the Portal the same 5-second `preStopSleepSeconds`
+as the gateways, and `terminationGracePeriodSeconds` 45, so a rolling update no longer sends them requests they drop.
+The upgrade that brings this change can still fail a few requests to the previous Studio as it stops.
+
+A new AI or Event Gateway Pod now reports ready only after it has learned its fleets and their deployments from Studio,
+as API and MCP Gateway Pods do. A new gateway Pod no longer reports ready after 60 seconds without that state: while
+Studio is unreachable it stays out of rotation and the running Pods keep serving. Before, a Pod started during a
+Studio restart could be sent traffic it answered with `404`.
+
+Flows start faster on a new API Gateway or Worker: every Flow now shares one JavaScript engine, prepared before the
+process serves, so a new replica's first requests no longer take up to a second and are no longer refused with
+`FLOW_CAPACITY_EXCEEDED` while it warms up. Startup takes about a second longer.
+
+Updated: [Kubernetes](/operations/kubernetes) and [Clustering](/operations/clustering).
+
 ## API Gateways serve only what Studio deploys to them — December 8, 2026
 
 An API Gateway now loads routes in one way only: its runtime agent receives the revisions deployed to its fleets

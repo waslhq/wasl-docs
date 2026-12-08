@@ -8,7 +8,9 @@ icon: "server"
 
 Use public `GET /__health/ready` for load-balancer readiness and keep control port `8192` private.
 The public and private readiness checks use the same PostgreSQL monitor: an unavailable database
-returns `503`, including DB-less development startup. Liveness is separate and doesn't mean the
+returns `503`, including DB-less development startup. A new replica also answers `503` until it has
+learned its fleets and their AI routes from Studio (or its cached copy), so a Pod started while Studio is unreachable
+stays out of rotation instead of answering `404`. Liveness is separate and doesn't mean the
 replica is ready. This check doesn't test provider health or every deployed route.
 
 AI outbound HTTP now uses direct connections and ignores ambient JVM proxies. Review direct
