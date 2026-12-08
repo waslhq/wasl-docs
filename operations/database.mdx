@@ -25,7 +25,8 @@ the version being deployed, or run the same tool from any WASL image of that ver
 ## Fresh installation
 
 Provision an empty database and role, then run the migration tool. On an empty database it installs the
-whole schema in one transaction:
+whole schema in one transaction and opens the [configuration cutover](/security/secrets#upgrade-existing-configuration), so gateways can serve
+without a separate initialization step:
 
 ```bash
 export POSTGRES_URL=jdbc:postgresql://db.example.com:5432/wasl POSTGRES_USER=wasl POSTGRES_PASSWORD=...
@@ -36,7 +37,8 @@ Application connection configuration uses the same `POSTGRES_URL`, `POSTGRES_USE
 `POSTGRES_PASSWORD`; `POSTGRES_URL` is a JDBC URL, not a `psql` connection string.
 
 You can also install with psql (configure `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE`); the next
-`apply` records what it created:
+`apply` records what it created. A psql install leaves the configuration cutover closed: open it with the
+[fresh-install `initialize` step](/security/secrets#upgrade-existing-configuration) before starting gateways.
 
 ```bash
 psql -X -v ON_ERROR_STOP=1 -f db/scripts/CONSOLIDATED_WASL_FULL_SCHEMA.sql
