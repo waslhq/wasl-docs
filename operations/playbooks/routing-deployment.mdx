@@ -17,14 +17,16 @@ Record the published hostname/path/method, tenant/fleet slugs, expected revision
 1. Compare the request host with the tenant/fleet placement. Bare localhost can resolve a default scope you did not intend.
 2. Compare method, path, and API base path with the operation in the selected revision.
 3. Inspect that fleet's active deployment and runtime heartbeat. Saving a Draft does not deploy it.
-4. Verify the fleet has an `api-gateway` runtime and inspect runtime application of the accepted deployment.
+4. Verify the fleet has an `api-gateway` runtime and inspect runtime application of the accepted deployment. A
+   gateway that is not enrolled in Studio serves no routes and says so in its log; enroll it as in
+   [runtime registration](/operations/runtime-registration).
 5. For local DNS issues use the [explicit hostname mapping](/operations/troubleshooting#local-hostnames-do-not-resolve); for remote ingress inspect DNS and Host forwarding.
 
 ## Fix and verify
 
 Correct the request or deploy the intended reviewed revision through Studio preflight/deployment. Re-run the request and compare a fresh trace and response to the expected source. Do not copy revision files into runtime directories to bypass deployment.
 
-For pulled runtimes, a successful authoritative desired-state removal withdraws that placement’s
+A successful authoritative desired-state removal withdraws that placement’s
 Gateway routes while retaining revision files. Failed reads retain cached state, so verify both
 replicas after undeployment. Revoking the runtime credential cuts its access to Studio; to stop traffic at once,
 remove ingress or stop the process. See [verify pull distribution](/operations/fleets/runtimes#verify-pull-distribution).
