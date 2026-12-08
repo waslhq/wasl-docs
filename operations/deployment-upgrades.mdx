@@ -34,6 +34,11 @@ A fleet name alone does not grant release permission.
 
 ## Runtime upgrades
 
+Run the release's [database migrations](/operations/database#upgrade-an-existing-installation) first
+(the Helm chart does this in a Job before every upgrade). Studio, Portal and every runtime that uses
+PostgreSQL refuse to start on an older schema and name the missing migrations, so the "apply migration N
+before upgrading" notes below are checked at startup.
+
 Coordinate database fragments, Studio, Portal, runtime images, adapter/plugin compatibility, and
 configuration changes. Apply [migration 111](/operations/database/migrations#studio-release-scope-upgrade) before the current Studio upgrade and coordinate replicas; older binaries do not enforce release scopes. Drain or pause Worker listeners before replacing the owner. For MCP, verify
 served protocol revision and external-egress compatibility before scaling replicas.
