@@ -23,7 +23,7 @@ Before installing, provision:
   compatibility. The example uses an externally managed endpoint and leaves chart PgBouncer disabled.
 - An ingress controller, DNS, and TLS certificates for gateway, Studio, and Portal hostnames.
 - A NetworkPolicy-capable cluster network; match ingress-controller namespace labels in chart values.
-- A ReadWriteMany storage class for the co-located `shared-fs` topology in this example.
+- A ReadWriteMany storage class for the shared volume in this co-located example.
 - The gateway, Studio, and Portal images for the same reviewed release.
 - External secret delivery and artifact signing/trust material where signature enforcement is enabled.
 
@@ -64,7 +64,6 @@ global:
   profile: production
 cluster:
   clusterMode: false
-  distributionMode: shared-fs
 artifactSigning:
   signatureRequired: true
   signingKeyId: release-key-1
@@ -144,13 +143,13 @@ A missed flush is not lost: the Portal's cache expires within 60 seconds.
 
 Image pulls from a private registry may require `global.imagePullSecrets`. For another topology,
 start from the matching overlay under `helm/wasl/examples` and review its values. Hybrid/data-plane-only
-installations use `cluster.distributionMode:pull`, a reachable control-plane URL, runtime enrollment,
-and trust configuration rather than the shared volume assumed here.
+installations use a reachable control-plane URL, runtime enrollment and trust configuration rather than the shared
+volume assumed here; every runtime pulls its bundles either way.
 
 ## Gateways without database access (Preview)
 
 `values-prod-data-plane-only.yaml` installs gateways that have no connection to the Wasl database
-(`dataPlane.database: none`; see
+(`dataPlane.topology: hybrid`; see
 [gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)).
 Gateways that should reach the database or a replica use `values-prod-data-plane-with-database.yaml`.
 
@@ -168,7 +167,7 @@ Gateways that should reach the database or a replica use `values-prod-data-plane
   With `dataPlane.enrollment.type: token` the Secret holds a one-time `WASL_RUNTIME_TOKEN` instead, and the gateway
   runs one replica.
 - Rendering fails, naming the missing setting, without `cluster.controlPlaneUrl`, `cluster.redisHost` (Redis with
-  `appendonly yes`), `cluster.distributionMode: pull` or an enrollment Secret for each gateway, when two gateways
+  `appendonly yes`) or an enrollment Secret for each gateway, when two gateways
   share one, and, in the production profile, without `artifactSigning.signatureRequired: true`.
 - `networkPolicy.egress.enabled` with `networkPolicy.egress.to` limits gateway pods to DNS, the release's own pods
   and the destinations you list (Studio, Redis, upstreams), so they have no network route to a database.

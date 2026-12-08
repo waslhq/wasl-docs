@@ -11,7 +11,7 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 
 | Variable | Purpose |
 | --- | --- |
-| `WASL_PROFILE` | Selects the production contract or another explicitly supported profile. `production` also makes a gateway refuse to start without its database (unless `WASL_DATA_PLANE_DATABASE=none`) and makes rate limits and quotas refuse requests when Redis fails. |
+| `WASL_PROFILE` | Selects the production contract or another explicitly supported profile. `production` also makes a gateway refuse to start without its database (unless `WASL_TOPOLOGY=hybrid`) and makes rate limits and quotas refuse requests when Redis fails. |
 | `WASL_DEV_INSECURE` | Development-only umbrella; refused when a runtime requires the database. Keep unset in production. |
 | `WASL_SECRET_ENCRYPTION_KEY` | External 64-hex secret-at-rest key required by production gates. |
 | `CONTROL_BIND_ADDRESS` | Bind address for a runtime control API; keep loopback/private. |
@@ -29,6 +29,7 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 | Variable | Purpose |
 | --- | --- |
 | `GATEWAY_CLUSTER_MODE` | Declare shared Redis state for multi-replica data-plane operation. |
+| `WASL_TOPOLOGY` | `connected` (default): the gateway reads and writes the Wasl database. `hybrid`: an API, AI, Event or MCP Gateway runs with no database connection, takes configuration from Studio, sends analytics and audit records to Studio and counts rates and quotas in Redis; see [gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview). The Worker refuses `hybrid`. |
 | `GATEWAY_NODE_HEADER` | `true` adds `x-served-by: <node id>` to every API Gateway response, for telling replicas apart while testing. Default off: the node id names the host. Traces and logs record the node either way. |
 | `WASL_CP_DB_POOL_SIZE` | Studio control-plane connection pool size; tune with PostgreSQL/PgBouncer capacity. |
 | `WASL_EVENT_DB_POOL_SIZE` | Event governance pool for independent audit transactions, consume quota reservations and Worker fan-out jobs; default `4`, range 1–256. Configured quotas refuse requests when reservations are unavailable; audit failures remain best-effort and increment the audit-drop counter. |
