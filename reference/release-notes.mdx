@@ -4,13 +4,38 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## One topology setting — December 8, 2026
+
+How a gateway connects to the control plane is now one setting, `WASL_TOPOLOGY`:
+
+- **`connected` (default)** keeps the gateway on the Wasl database, as before.
+- **`hybrid`** runs an API, AI, Event or MCP Gateway with no database connection. It replaces
+  `WASL_DATA_PLANE_DATABASE=none` together with `WASL_CONFIGURATION_FEED=control-plane`,
+  `WASL_TELEMETRY_DELIVERY=control-plane` and `WASL_ADMISSION_STORE=redis`, which are removed. Configuration from
+  Studio, analytics and audit records sent to Studio and Redis rate and quota counting now go together: a connected
+  gateway can no longer turn on one of them alone, and Studio no longer reads an admission setting. The Worker
+  always needs the database and refuses `hybrid`.
+- **Every runtime pulls its bundles.** `WASL_DEFAULT_DISTRIBUTION_MODE` and the chart value
+  `cluster.distributionMode` are removed, and so is the deploy check **Runtimes without database access**. A runtime
+  verifies and stages each deployed revision it does not already have; one that shares Studio's disk finds it there.
+  A deploy no longer reports a failed reload when Studio cannot reach a gateway: gateways pick the revision up from
+  Studio, and the rollout shows when they serve it.
+- **Helm:** `dataPlane.database: none` is now `dataPlane.topology: hybrid`.
+
+Updated: [Gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview),
+[Install on Kubernetes](/operations/kubernetes), [Clustering](/operations/clustering),
+[Environment variables](/reference/environment), [Analytics](/operations/analytics),
+[Runtimes](/operations/fleets/runtimes), [Reference architecture](/operations/reference-architecture),
+[Secrets](/security/secrets), [Audit and incidents](/security/audit-incident) and
+[Database migrations](/operations/database/migrations).
+
 ## Fewer runtime settings, part two — December 8, 2026
 
 More settings that overlapped another setting are gone:
 
 - **The production profile is the one production signal.** `GATEWAY_REQUIRE_DB`, `AI_GATEWAY_REQUIRE_DB`,
   `EVENT_GATEWAY_REQUIRE_DB` and `MCP_GATEWAY_REQUIRE_DB` are removed: with `WASL_PROFILE=production` a gateway
-  refuses to start without its database, except a database-free gateway (`WASL_DATA_PLANE_DATABASE=none`). The
+  refuses to start without its database, except a database-free gateway (`WASL_TOPOLOGY=hybrid`). The
   `*_REQUIRE_DB` settings no longer refuse `WASL_DEV_INSECURE`, require an external secret key or forbid the
   Studio and Portal sign-in loopback fixtures; the production profile does all of these.
 - **Rate limits and quotas follow the deployment.** `WASL_RATELIMIT_FAIL_CLOSED` is removed: in production or a

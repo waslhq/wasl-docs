@@ -102,18 +102,15 @@ healthy while an individual target, consumer entitlement, or route fails.
 
 ## Gateways without database access (Preview)
 
-An API, AI, Event or MCP Gateway can run with no connection to the Wasl database: set
-`WASL_DATA_PLANE_DATABASE=none`. It then takes its configuration, credentials and deployments from Studio, decides
-rate and quota limits in Redis, and sends analytics and audit records to Studio. It refuses to start, naming what is
-missing, unless all of these are set:
+An API, AI, Event or MCP Gateway can run with no connection to the Wasl database: set `WASL_TOPOLOGY=hybrid`
+(the default is `connected`). It then takes its configuration, credentials and deployments from Studio, decides rate
+and quota limits in Redis, and sends analytics and audit records to Studio. It refuses to start without
+`WASL_CONTROL_PLANE_URL` and, where it counts rates and quotas, a reachable Redis that persists its data (see
+[rate and quota counting on Redis](/operations/clustering#rate-and-quota-counting-on-redis)). Register it as described
+above. The Worker always needs the database and refuses to start with `hybrid`.
 
-- `WASL_CONFIGURATION_FEED=control-plane` and `WASL_TELEMETRY_DELIVERY=control-plane`;
-- `WASL_CONTROL_PLANE_URL`, with the runtime registered as described above;
-- `WASL_ADMISSION_STORE=redis` (API Gateways with Portal enforcement, AI, Event and MCP Gateways).
-
-Until the first configuration arrives from Studio (or from its disk cache), the gateway reports not ready. API
-bundles must use pull distribution (`WASL_DEFAULT_DISTRIBUTION_MODE=pull` on Studio); deploy preflight fails the
-**Runtimes without database access** check otherwise. Every MCP Gateway, with or without database access, receives the
+Until the first configuration arrives from Studio (or from its disk cache), the gateway reports not ready. Like every
+runtime, it pulls its API bundles from Studio. Every MCP Gateway, with or without database access, receives the
 deployed API bundles its servers list tools from the same way, so it does not need a filesystem shared with Studio, and the request ledger rows of AI and MCP calls are sent to Studio with their audit records. Some features keep their state in the database and are refused on such a gateway with
 `503` and code `requires_database`:
 

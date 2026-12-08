@@ -131,9 +131,9 @@ Details: [Run with a replicated PostgreSQL](/operations/database#run-with-a-repl
 
 Gateways take their deployments and configuration from Studio and keep a local copy:
 
-- With the default database feed, gateways read configuration from PostgreSQL, so Studio can be down without
+- Gateways connected to the database (the default) read configuration from PostgreSQL, so Studio can be down without
   affecting serving; deploys and configuration changes wait until it returns.
-- With the control-plane feed (`WASL_CONFIGURATION_FEED=control-plane`), a gateway serves its last configuration for
+- A gateway without database access (`WASL_TOPOLOGY=hybrid`) serves its last configuration for
   up to `WASL_CONTROL_PLANE_MAX_DISCONNECT` (default 24 hours) while Studio is unreachable, and restarts from its disk
   cache.
 
@@ -152,7 +152,7 @@ another's.
 ### Segmented data planes without database access (Preview)
 
 For a DMZ that must hold no database credentials, run the API, AI, Event or MCP Gateways with
-`WASL_DATA_PLANE_DATABASE=none` (see [Gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)).
+`WASL_TOPOLOGY=hybrid` (see [Gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)).
 They take configuration and bundles from Studio, count rates and quotas in Redis, and send analytics and audit records to Studio. The chart runs them as StatefulSets that enroll from one key and can limit their egress to Studio, Redis and
 your upstreams ([Install on Kubernetes](/operations/kubernetes#gateways-without-database-access-preview)).
 
@@ -192,7 +192,8 @@ meets them.
 - **Hub and sites** for regional or edge points of presence, one fleet per site, enrolled from per-site keys.
 - **Event Gateway on Kafka** for high-volume event flows. Plan its single-owner limit per fleet and put independent
   event domains in separate fleets.
-- **Redis counting** (`WASL_ADMISSION_STORE=redis`) for very high per-key request rates, with persistence on.
+- **Redis counting** for very high per-key request rates: gateways without database access (`WASL_TOPOLOGY=hybrid`)
+  count rates and quotas in Redis, with persistence on.
 - **Partner APIs** through the API Gateway with mTLS at the edge and Plans per partner App.
 - **Capacity:** size from your own load tests. Start from the chart's resource limits, measure at your target rate,
   and leave headroom for a zone failure.

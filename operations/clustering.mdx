@@ -29,16 +29,18 @@ When every live replica reports Redis, the check passes without a warning; with 
 
 ## Rate and quota counting on Redis
 
-By default every replica decides Portal key rate limits, plan rates and quotas, AI plan quotas, Event quotas, MCP
-per-server minute limits, AI tenant per-minute limits and AI tenant daily token and cost limits in PostgreSQL.
-Plan token and cost caps and AI budgets stay in PostgreSQL either way. To decide them in Redis instead, set `WASL_ADMISSION_STORE=redis` on every gateway replica and on Studio:
+Gateways connected to the database decide Portal key rate limits, plan rates and quotas, AI plan quotas, Event quotas,
+MCP per-server minute limits, AI tenant per-minute limits and AI tenant daily token and cost limits in PostgreSQL.
+[Gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)
+(`WASL_TOPOLOGY=hybrid`) decide them in Redis. Plan token and cost caps and AI budgets stay in PostgreSQL either way.
+To move existing gateways to Redis counting:
 
 1. Use a Redis that persists its data (`appendonly yes`, `appendfsync everysec`). A runtime refuses to start the Redis
    store otherwise; for a managed Redis that persists but hides `CONFIG`, set `WASL_ADMISSION_REDIS_PERSISTENCE=external`.
    Up to one second of admissions can be lost if Redis crashes.
 2. Stop traffic, then run `scripts/admission-migrate.sh copy --confirm-drained` and
    `scripts/admission-migrate.sh verify`, so open quota windows carry over.
-3. Start the replicas with the new setting and resume traffic.
+3. Start the replicas with `WASL_TOPOLOGY=hybrid` and resume traffic.
 
 Decisions are the same as in PostgreSQL and exact across replicas. While Redis is unreachable, requests that need a rate or quota check are refused with `503` and succeed again when it returns. After a failed Redis connection, each runtime
 stops contacting Redis for two seconds and answers at once (rate limits, quotas and similar policies fall back as
