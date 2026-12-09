@@ -21,6 +21,7 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 | `EVENT_GATEWAY_PORT` / `EVENT_GATEWAY_CONTROL_PORT` | Event Gateway public/control ports (`8091`/`8191`). |
 | `WORKER_PORT` / `WORKER_CONTROL_PORT` | Worker public/control ports (`8093`/`8193`). |
 | `MCP_GATEWAY_PORT` / `MCP_GATEWAY_CONTROL_PORT` | MCP public/control ports (`8094`/`8194`). |
+| `WASL_EVENT_GATEWAY_PUBLIC_URL`, `WASL_EVENT_GATEWAY_PUBLIC_CONSUME_URL` | Studio and Portal. Event Gateway addresses in AsyncAPI documents and connection snippets for fleets that do not set their own on **Overview**. The consume URL is for a produce pool apart from the consume owner; unset, consume uses the public URL. |
 | `STUDIO_PORTAL_URL` | Studio's address for the Developer Portal, an http(s) origin with no path (default `http://localhost:9091`). Set it when the Portal runs on another host or port. |
 | `WASL_INTERNAL_TOKEN` | Same value on Studio and the Portal; the Portal refuses Studio's cache-invalidation calls without it. |
 
@@ -36,7 +37,7 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 
 Cluster mode is an honesty switch: every replica must set it and reach Redis or startup fails.
 It does not remove the bundled Helm chart's one-replica/no-HPA limits for Event Gateway and MCP.
-Event upgrades use `Recreate` with downtime; see [Kubernetes placement limits](/operations/kubernetes#add-runtimes-and-replicas-deliberately).
+Event's consume owner upgrades with `Recreate` and a consume gap; a produce pool keeps produce serving. See [Kubernetes placement limits](/operations/kubernetes#add-runtimes-and-replicas-deliberately).
 
 ## Worker connector triggers
 
@@ -53,6 +54,7 @@ See [Declare a webhook trigger](/plugins/declarative#declare-a-webhook-trigger).
 
 | Variable | Purpose |
 | --- | --- |
+| `EVENT_GATEWAY_SERVE_CONSUME` | `true` (default) serves consume. `false` makes a produce-only replica: SSE, long-poll and commit answer `421 CONSUME_NOT_SERVED_HERE`. The Helm produce pool sets it. |
 | `EVENT_GATEWAY_MAX_CONSUMER_SESSIONS` | Per-process session cap, including construction; default 500, `0` disables the cap. Full capacity returns `503`. |
 | `WORKER_DLQ_RETENTION_DAYS` | Dead-letter retention age; default 30 days, `0` disables deletion. |
 | `WORKER_COMPLETED_RETENTION_DAYS` | Successful-job retention age; default 7 days, `0` disables deletion. |

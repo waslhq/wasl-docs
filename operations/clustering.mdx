@@ -79,8 +79,9 @@ with the Helm chart, a rolling update of Studio, two API Gateway, two AI Gateway
 Gateway, at 10 requests per second to each, failed no request, and every accepted Worker job ran, including while
 Studio was down during the rollout. Upgrading to this
 release from the previous one did the same, except for a few Studio requests while the previous Studio stopped (see
-[Kubernetes](/operations/kubernetes)). The Event Gateway runs one replica that is replaced, not rolled: it refused
-requests for about 35 seconds.
+[Kubernetes](/operations/kubernetes)). With its produce pool, the Event Gateway failed no produce request while
+every component rolled; its single consume owner is replaced, not rolled, so consume was unavailable for about a
+minute and clients reconnected.
 Higher load, real ingress controllers and several nodes remain unqualified.
 Reload/reconcile Nginx when Docker replica addresses change. The Compose ingress healthcheck fails
 when no gateway is reachable; check each gateway's readiness and dependencies separately.
@@ -93,8 +94,10 @@ availability, or HTTP/2, WebSocket and gRPC behavior through ingress. Test your 
 
 ## Event Gateway handoff
 
-The bundled Event Helm chart uses one replica and `Recreate` upgrades, with an availability gap.
-It rejects additional replicas and HPA even when Redis is configured. Recreate does not provide
+The bundled Event Helm chart uses one consume owner replica and `Recreate` upgrades, with a consume
+gap. It rejects additional owner replicas and HPA even when Redis is configured. Produce can run on
+its own rolling pool (`eventGateway.producePool`) so upgrades refuse no produce request; see
+[Kubernetes placement](/operations/kubernetes#add-runtimes-and-replicas-deliberately). Recreate does not provide
 distributed fencing or guarantee safe ownership during manual Pod replacement or network partitions.
 Retain checkpoints and verify consume/commit after an upgrade; see [Kubernetes placement](/operations/kubernetes#add-runtimes-and-replicas-deliberately).
 
