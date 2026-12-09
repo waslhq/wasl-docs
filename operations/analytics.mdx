@@ -105,7 +105,7 @@ They are not computed from stored copies of individual requests.
 | History | 90 days unless the operator changes `WASL_ANALYTICS_ROLLUP_RETENTION_DAYS`. |
 
 Each summary row also records the bundle revision that served the requests, so while a new revision rolls out its
-traffic and errors are counted apart from the old one's. This needs the [revision analytics database migration](/operations/database/migrations#bundle-revision-in-request-analytics-152); earlier rows have no revision.
+traffic and errors are counted apart from the old one's. This needs the [revision analytics database migration](/operations/database/migrations#migration-152); earlier rows have no revision.
 
 A failed request counts as a target error when one of its outbound calls answered 4xx or 5xx, or
 was sent and got no complete answer (connection refused or reset, timeout). A call the gateway
@@ -129,7 +129,7 @@ by this.
 By default each runtime writes its summaries, stored request records and App usage to the database itself. A gateway
 without database access (`WASL_TOPOLOGY=hybrid`; see
 [gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)) sends
-them to Studio instead, with `WASL_CONTROL_PLANE_URL` and a [registered runtime](/operations/runtime-registration). Apply the [telemetry receipts database migration](/operations/database/migrations#telemetry-batch-receipts-148) to Studio's database first.
+them to Studio instead, with `WASL_CONTROL_PLANE_URL` and a [registered runtime](/operations/runtime-registration). Apply the [telemetry receipts database migration](/operations/database/migrations#migration-148) to Studio's database first.
 
 The runtime keeps what it records in a local folder (`WASL_TELEMETRY_DIR`, default `data/telemetry/<runtime type>`) and
 sends it to Studio every second. Studio stores each delivery once, even when the runtime resends it after a lost
@@ -157,7 +157,7 @@ Search by bundle, Flow or fleet, and select a row to open that Flow's failed run
 ([below](#find-a-deployed-run)). The page reads per-minute run counts, not stored runs, so it
 covers every run whatever the Flow records, for as long as request analytics are kept (90 days by default). Durations
 are estimated from a latency histogram, as API metrics' are. Studio test runs and Flows called from another Flow are not
-counted. Every role can read it. It needs the [Flow run counts database migration](/operations/database/migrations#flow-run-counts-163).
+counted. Every role can read it. It needs the [Flow run counts database migration](/operations/database/migrations#migration-163).
 
 ### Find a deployed run
 
@@ -256,7 +256,7 @@ before adding an SLO or cost report.
 
 The authenticated tenant-scoped `/api/analytics/consumer` and `/api/analytics/consumer/export` endpoints accept App, Product, Plan and day-window filters. Product/Plan filtering and top lists use IDs recorded for that request, rather than the App's newest subscription. Plan changes, revocation and subscription removal preserve earlier grouping. Top lists contain at most ten entries; they are not a complete export of raw usage. Portal **Apps → Usage** shows up to 100 Product/Plan combinations for the owned App.
 
-Apply the [usage attribution database migration](/operations/database/migrations#consumer-usage-attribution-upgrade) before the new binaries. The columns are nullable; older traffic, older writers and requests without a matched selection remain unattributed. No backfill guesses historical entitlements. Labels come from the current tenant-owned catalog, with captured IDs as fallback.
+Apply the [usage attribution database migration](/operations/database/migrations#migration-115) before the new binaries. The columns are nullable; older traffic, older writers and requests without a matched selection remain unattributed. No backfill guesses historical entitlements. Labels come from the current tenant-owned catalog, with captured IDs as fallback.
 
 These are best-effort gateway outcome records. Errors and matched plan-rate/quota denials appear in request counts even when Flow does not run. Independent client retries are separate inbound requests; internal retries contribute one final record. Crashes or DB write failures can leave a gap. Do not equate counts with quota reservations, downstream completion, delivery acknowledgments, price snapshots or billable usage. AI/Event/MCP attribution and billing reconciliation are checked separately. If migration storage is unavailable, the new reporting request fails; it does not assign traffic using current subscriptions.
 

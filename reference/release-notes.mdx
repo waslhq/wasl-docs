@@ -4,6 +4,19 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## One upgrade table generated from the migrations — December 9, 2026
+
+[Database migrations](/operations/database/migrations) is now a table generated from each release's migration
+scripts: for each upgrade path, the migrations it applies, whether the schema can be rolled back with down scripts
+and to which migration, and, for each migration, what it does and what rolling it back loses. The page used to have
+one section per migration, mostly telling you to apply it before upgrading a component; Wasl now checks that at
+startup, so those sections are gone. Sections remain only for the migrations that need more than `apply`, such as
+stopping Event traffic for 135 or building 154's index concurrently on a large table. Links to a migration now
+point at its row.
+
+Updated: [Database migrations](/operations/database/migrations),
+[Runtime deployment and upgrades](/operations/deployment-upgrades).
+
 ## Gateways keep accepting connections on one-CPU Pods — December 9, 2026
 
 An API, AI, Event or MCP Gateway Pod limited to one CPU could stop accepting connections on its data port during a
@@ -160,7 +173,7 @@ required database migration by name instead of by number. Renamed sections:
 
 - [Rate and quota counting on Redis](/operations/clustering#rate-and-quota-counting-on-redis) (was "Rate and
   quota admission on Redis") and [Diagnose missing events](/operations/traces#diagnose-missing-events).
-- On the migrations page: [API consumer limits upgrade](/operations/database/migrations#api-consumer-limits-upgrade),
+- On the migrations page: [API consumer limits upgrade](/operations/database/migrations#api-plan-admission-113),
   [Credential check cost (141)](/operations/database/migrations#credential-check-cost-141) and
   [Unified configuration (124–128)](/operations/database/migrations#unified-configuration-124128).
 - Release access, automation access, release approval and Studio group mapping headings drop "bounded" from
@@ -410,7 +423,7 @@ credentials** (`forwardCredentials`). Other headers are forwarded as before. See
   [dead-letter queue](/gateways/worker/reliability); a Worker run's detail links to its job.
 - Failure alerts read the run counts, so they work whatever a Flow records.
 - Apply migration 163 before upgrading Studio, API Gateways and Workers. See
-  [Flow run counts (163)](/operations/database/migrations#flow-run-counts-163).
+  [Flow run counts (163)](/operations/database/migrations#migration-163).
 
 ## Failed-run recovery: replay, automatic Worker retry and step errors — December 5, 2026
 
@@ -464,7 +477,7 @@ credentials** (`forwardCredentials`). Other headers are forwarded as before. See
   fields, and each step's status and output. **Run** and **Run all** run cases as Studio tests and show which checks
   failed; a case's run is drawn on the canvas, with mocked steps marked **Mocked**. See
   [Test cases](/build/flow-canvas/release#test-cases).
-- Cases belong to the Flow and need [migration 161](/operations/database/migrations#flow-test-cases-161).
+- Cases belong to the Flow and need [migration 161](/operations/database/migrations#migration-161).
 - A run that selects its failed step no longer moves the Test drawer aside; only selecting a step yourself does.
 
 ## A Canvas Flow gets its own workspace — December 4, 2026
@@ -493,7 +506,7 @@ credentials** (`forwardCredentials`). Other headers are forwarded as before. See
 
 ## API responses show what the Plan has left — December 2, 2026
 
-After [migration 155](/operations/database/migrations#remaining-plan-allowance-155), a request admitted by its Plan
+After [migration 155](/operations/database/migrations#migration-155), a request admitted by its Plan
 answers with `X-RateLimit-Limit` and `X-RateLimit-Remaining` for the Plan's tighter dimension, so consumers can see the
 limit coming before a `429`. See [Plan admission](/publish/products-plans/access).
 
@@ -922,7 +935,7 @@ Event and MCP, or anyone can paste an App key. The fleet needs an **API Gateway 
 
 Request summaries and stored request records now name the bundle revision that served each request, so during a
 rollout the new revision's traffic and errors are counted apart from the old one's. Apply
-[migration 152](/operations/database/migrations#bundle-revision-in-request-analytics-152) before upgrading runtimes or
+[migration 152](/operations/database/migrations#migration-152) before upgrading runtimes or
 Studio; summaries written earlier have no revision.
 
 ## A stopped gateway in another fleet no longer blocks deploys — November 29, 2026
@@ -980,7 +993,7 @@ disconnect time (`WASL_CONTROL_PLANE_MAX_DISCONNECT`, default 24 hours) when it 
 calls are refused and AI requests are refused when `AI_GOVERNANCE_FAIL_CLOSED` is set, as during a database outage.
 Delegated (exchanged) Portal access tokens are now verified in memory like other Portal tokens. MCP Gateways keep
 deployed bundle revisions in memory once
-[migration 149](/operations/database/migrations#bundle-deployment-change-triggers-149) is applied.
+[migration 149](/operations/database/migrations#migration-149) is applied.
 
 ## Analytics and audit evidence can be sent through Studio — November 27, 2026
 
@@ -989,7 +1002,7 @@ usage and its audit evidence to Studio instead of writing them to the database (
 Records wait in a local folder while Studio is unreachable, and Studio stores each delivery exactly once. Audit evidence
 is never dropped: while its folder is full, AI, Event and MCP Gateways answer `503`; see
 [evidence sent through Studio](/security/audit-incident#evidence-sent-through-studio). The default is unchanged. Apply
-[migration 148](/operations/database/migrations#telemetry-batch-receipts-148) to Studio's database first; see
+[migration 148](/operations/database/migrations#migration-148) to Studio's database first; see
 [Sending analytics through Studio](/operations/analytics#sending-analytics-through-studio).
 
 ## Rate and quota admission on Redis — November 27, 2026
@@ -1009,7 +1022,7 @@ public signing keys, and a revoked token, client or App is refused within about 
 revocation and MCP Product subscriptions the same way, and Event Gateways apply a revoked Event subscription within
 about a second (it was cached for up to five seconds). AI Gateways resolve keys, tokens and AI route subscriptions
 the same way. Apply
-[migration 147](/operations/database/migrations#credential-change-triggers-147) before upgrading Studio, the
+[migration 147](/operations/database/migrations#migration-147) before upgrading Studio, the
 Developer Portal and the gateways; without it, gateways keep checking keys in PostgreSQL. Rate, quota and plan
 admission are still decided by PostgreSQL on every request.
 
@@ -1051,7 +1064,7 @@ Studio replica before adding the new rules.
 Automation principals can now hold an OAuth client secret, created under **Users → Automation
 access**. Tools exchange it at `/mgmt/oauth2/token` for an access token that lasts up to an hour and
 has the principal's release rules; revoking the secret ends its access tokens. Apply
-[migration 144](/operations/database/migrations#studio-automation-oauth-clients-144) before upgrading
+[migration 144](/operations/database/migrations#migration-144) before upgrading
 Studio. See [OAuth client credentials](/api-reference/management/overview#oauth-client-credentials).
 
 ## Event endpoints in the Management API — November 23, 2026
@@ -1103,7 +1116,7 @@ People can now issue their own tokens under **Profile settings → Access tokens
 [Management API](/api-reference/management/overview#authenticate) as themselves, with their current
 role in the organization. A token ends when the account is disabled, access is removed, the
 password is reset or the organization sign-in link is revoked. Apply
-[migration 143](/operations/database/migrations#studio-personal-access-tokens-143) before upgrading
+[migration 143](/operations/database/migrations#migration-143) before upgrading
 Studio.
 
 ## Management API for releases — November 23, 2026
@@ -1113,7 +1126,7 @@ for pipelines and scripts. Phase 1 covers bundle releases: list bundles, revisio
 preflight, deploy or promote, watch the rollout, roll back, undeploy, and request release
 approvals. It accepts automation-principal tokens only, refuses Studio session cookies, and answers
 errors as `application/problem+json`. Every existing release check still applies. Apply
-[migration 142](/operations/database/migrations#management-api-idempotency-receipts-142) to use
+[migration 142](/operations/database/migrations#migration-142) to use
 `Idempotency-Key`.
 
 ## AI daily caps hold for non-streaming requests; Portal fixes — November 22, 2026

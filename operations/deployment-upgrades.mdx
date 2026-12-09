@@ -36,17 +36,14 @@ A fleet name alone does not grant release permission.
 
 Run the release's [database migrations](/operations/database#upgrade-an-existing-installation) first
 (the Helm chart does this in a Job before every upgrade). Studio, Portal and every runtime that uses
-PostgreSQL refuse to start on an older schema and name the missing migrations, so the "apply migration N
-before upgrading" notes below are checked at startup.
+PostgreSQL refuse to start on an older schema and name the missing migrations, so a migration cannot be
+skipped or applied too late.
 
-Coordinate database fragments, Studio, Portal, runtime images, adapter/plugin compatibility, and
-configuration changes. Apply [migration 111](/operations/database/migrations#studio-release-scope-upgrade) before the current Studio upgrade and coordinate replicas; older binaries do not enforce release scopes. Drain or pause Worker listeners before replacing the owner. For MCP, verify
-served protocol revision and external-egress compatibility before scaling replicas.
-
-Apply [API admission migration 113](/operations/database/migrations#api-consumer-limits-upgrade) before
-upgrading API Gateway replicas. Drain old replicas and upgrade them together; mixed binaries do not
-share atomic quota accounting. Roll back binaries before removing the function, and retain its
-reservation history.
+[Database migrations](/operations/database/migrations) lists, for each upgrade path, the migrations it applies,
+whether the schema can be rolled back with down scripts, and the few migrations that need steps beyond `apply` (such
+as draining API Gateways for 113 or stopping Event traffic for 135). Upgrade every replica of a component together:
+an older replica ignores controls a newer migration adds. Drain or pause Worker listeners before replacing the
+owner. For MCP, verify the served protocol revision and external-egress compatibility before scaling replicas.
 
 ### Native target URL rollout
 
@@ -73,12 +70,3 @@ bindings from another fleet. Flow JS/Worker continue using their existing named-
 
 Read [bundles and APIs](/build/bundles-apis), [database operations](/operations/database), and the [rollback
 section in the HTTP tutorial](/tutorials/http-api).
-
-For the App-owner OAuth code profile, explicitly apply [migration 114](/operations/database/migrations#consumer-authorization-upgrade)
-before Portal/Studio upgrade and verify the unique receipt and approved binding columns. Replace
-clients with empty registrations after setting an App callback; App callback edits never rewrite existing
-client registrations. Legacy unbound codes are invalidated. Down/reapply preserves used codes and
-receipts. Upgrade the Portal/Studio binaries together; older authorize handlers retain the prior
-consent/redirect weaknesses. Production transport/capacity and external IdPs remain separate gates.
-
-For consumer Product/Plan reporting, apply [migration 115](/operations/database/migrations#consumer-usage-attribution-upgrade) before upgrading Studio, Portal and API Gateway. Verify attributed API-key/OAuth successes, errors and plan denials on each replica; change/revoke a disposable subscription and confirm historical counts do not move. Older replicas leave attribution empty, so upgrade all replicas before expecting full coverage. Downgrade retains captured history; no startup rewrite backfills old selections.
