@@ -6,9 +6,12 @@ icon: "server"
 
 ## Replicas, backpressure and rolling restarts
 
-The bundled Helm chart supports exactly one Event Gateway replica with autoscaling disabled in
-every profile. Redis does not remove this limit. Deployment upgrades use `Recreate`, so plan for
-an availability gap while the old process terminates and the replacement becomes ready. Retain
+The bundled Helm chart supports exactly one Event Gateway consume owner with autoscaling disabled
+in every profile. Redis does not remove this limit. Its upgrades use `Recreate`, so plan for a
+consume gap while the old process terminates and the replacement becomes ready. Produce can run on
+a separate pool that rolls one replica at a time and refuses consume with `421`
+(`eventGateway.producePool`; see [Kubernetes placement](/operations/kubernetes#add-runtimes-and-replicas-deliberately)),
+so upgrades refuse no produce request. Retain
 processed-record checkpoints and verify consume and explicit commit after reconnecting. The chart
 does not elect or fence subscription owners; manual Pod replacement and network partitions need
 separate operating controls. Do not add an external HPA or another Event process behind its Service.

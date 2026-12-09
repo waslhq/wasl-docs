@@ -4,6 +4,21 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Event produce keeps serving during upgrades — December 9, 2026
+
+The Event Gateway's single replica is replaced, not rolled, so every upgrade refused produce and consume requests
+while the new Pod started. The Helm chart can now run produce on its own replicas (`eventGateway.producePool`), rolled
+one at a time, so an upgrade refuses no produce request. Consume (SSE, long-poll and commit) keeps one owner per
+subscription and its short reconnect gap. Produce-only replicas answer consume with `421 CONSUME_NOT_SERVED_HERE`
+(`EVENT_GATEWAY_SERVE_CONSUME=false`), so consume needs its own address: `ingress.eventGateway.consumeHost`, and the
+fleet's new **Consume URL** on **Overview**, which AsyncAPI documents, connection snippets and **Test endpoint** use
+for consume. Without the pool, nothing changes.
+
+Updated: [Install on Kubernetes](/operations/kubernetes#add-runtimes-and-replicas-deliberately),
+[Fleet configuration](/operations/fleets/configuration#event-placement-and-gateway-url),
+[Event operations](/gateways/event/operations#replicas-backpressure-and-rolling-restarts),
+[Event clients](/gateways/event/clients), [Environment variables](/reference/environment).
+
 ## One upgrade table generated from the migrations — December 9, 2026
 
 [Database migrations](/operations/database/migrations) is now a table generated from each release's migration

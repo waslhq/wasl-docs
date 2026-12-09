@@ -226,9 +226,28 @@ and approved provider/target access.
 Set each enabled runtime's `envFromSecret` and tested image tag. The A2A Preview is outside this
 chart's listed components. Event Gateway is restricted to `eventGateway.replicaCount:1` and
 `eventGateway.autoscaling.enabled:false` in every profile. The chart rejects other counts and
-enabled HPA, including an HPA limited to one replica. Its `Recreate` Deployment strategy causes
-upgrade downtime while the old process exits and its replacement becomes ready. Plan a maintenance
-window, retain processed-record checkpoints, then verify consume and explicit commit after reconnect.
+enabled HPA, including an HPA limited to one replica. That replica is the consume owner: its
+`Recreate` Deployment strategy interrupts consume while the old process exits and its replacement
+becomes ready. Retain processed-record checkpoints, then verify consume and explicit commit after
+reconnect.
+
+To upgrade without refusing produce, run produce on its own replicas:
+
+```yaml
+eventGateway:
+  producePool: {enabled: true, replicaCount: 2}
+ingress:
+  eventGateway:
+    host: events.example.com                  # produce
+    consumeHost: consume.events.example.com   # SSE, long-poll and commit
+```
+
+The pool (`<release>-event-gateway-produce`) rolls one replica at a time behind a
+PodDisruptionBudget. Its replicas answer `421 CONSUME_NOT_SERVED_HERE` to SSE, long-poll and commit,
+so the owner remains the only consumer of each subscription. The chart requires at least two pool
+replicas and, when the Event ingress host is set, `consumeHost`. Give clients the consume address:
+set the fleet's **Consume URL** on [Overview](/operations/fleets/configuration#event-placement-and-gateway-url), or
+`WASL_EVENT_GATEWAY_PUBLIC_CONSUME_URL` on Studio and the Portal for fleets without their own.
 
 This is a chart placement limit, not distributed subscription ownership or automatic failover.
 `Recreate` governs Deployment upgrades; it does not establish fencing during manual Pod replacement
