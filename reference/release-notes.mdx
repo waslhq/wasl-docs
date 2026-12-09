@@ -4,6 +4,22 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Gateways keep accepting connections on one-CPU Pods — December 9, 2026
+
+An API, AI, Event or MCP Gateway Pod limited to one CPU could stop accepting connections on its data port during a
+rolling update, while its control port stayed healthy and the Pod stayed ready. Gateways now accept and read
+connections on platform threads and handle requests on virtual threads, so this no longer happens. The Helm chart's
+readiness probes for these gateways now also check the data port (`/__health/live`), so a Pod whose data port stops
+answering leaves the Service. Rolling back to an earlier release brings the old behaviour back with it.
+
+A new API Gateway or Worker now also prepares its first call to a target before it reports ready, so a Flow's first
+requests after a rollout are faster. While a new Pod is still compiling, it can be slow for a moment and refuse a few
+requests with `FLOW_CAPACITY_EXCEEDED` when one Flow fills its share of the tenant's slots: in a test at 10 requests
+per second, with every Pod limited to one CPU and the whole release rolling at once on one node, 1 of 4,800 was refused.
+Giving gateway Pods more CPU headroom (a higher CPU limit, or none) reduces this.
+
+Updated: [Kubernetes](/operations/kubernetes).
+
 ## Java 25 and JavaScript engine security updates — December 8, 2026
 
 Flows now run on GraalJS 25.0.5.1 (was 25.0.0), which carries the JavaScript engine's security and bug fixes released
