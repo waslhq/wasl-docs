@@ -250,6 +250,9 @@ its APIs, AI routes or Event endpoints are loaded; a fleet with nothing deployed
 likewise waits for the API bundles its servers list tools from, and a Worker leases no job until its bundles are in
 place. A new Pod with no cached copy stays not ready while Studio is unreachable, so a rollout that runs while Studio
 restarts waits for Studio instead of sending traffic to a Pod that would answer `404`; running Pods keep serving.
+The API, AI, Event and MCP Gateways' readiness probes also require the data port to answer `/__health/live`, so a Pod
+whose data port stops answering leaves the Service even while its control port is healthy. Earlier releases could
+stop accepting connections on that port on a Pod limited to one CPU; this release fixes it.
 
 ## Diagnose and upgrade
 
