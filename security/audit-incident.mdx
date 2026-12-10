@@ -145,9 +145,13 @@ created by the documented login and tenant-selection flow; a generic bearer/oper
 substitute. The control port should be reachable only from an operator network. Payloads are
 truncated in the trace contract; configure masking/redaction policies before exporting evidence.
 
-Event Gateway audit writes use independent connections from `WASL_EVENT_DB_POOL_SIZE`, shared
-with consume quota reservations. They remain synchronous and best-effort, without Studio's durable
-journal. Older Event binaries could leave an idle transaction holding an audit-chain lock during
+Event Gateway audit uses the same durable journal as the MCP Gateway: a request waits for its audit
+event to be saved in the gateway's local journal (the receipt), and a delivery thread writes the
+audit log entries a moment later, many per hash-chained transaction, on connections from
+`WASL_EVENT_DB_POOL_SIZE`. An event not yet written when the gateway stops or loses the database
+stays in the journal and is replayed. `EVENT_AUDIT_DELIVERY=inline` writes each entry before the
+request returns. If the journal is unavailable the entry is written directly; if that fails too, the
+request still proceeds and the event counts in the audit-drop counter. Older Event binaries could leave an idle transaction holding an audit-chain lock during
 SSE reconnect; see [diagnosis](/gateways/event/operations#request-timeout-after-reconnect). Upgrading releases
 that connection-sharing failure mode but does not repair historical missing or divergent evidence.
 

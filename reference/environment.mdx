@@ -33,7 +33,7 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 | `WASL_TOPOLOGY` | `connected` (default): the gateway reads and writes the Wasl database. `hybrid`: an API, AI, Event or MCP Gateway runs with no database connection, takes configuration from Studio, sends analytics and audit records to Studio and counts rates and quotas in Redis; see [gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview). The Worker refuses `hybrid`. |
 | `GATEWAY_NODE_HEADER` | `true` adds `x-served-by: <node id>` to every API Gateway response, for telling replicas apart while testing. Default off: the node id names the host. Traces and logs record the node either way. |
 | `WASL_CP_DB_POOL_SIZE` | Studio control-plane connection pool size; tune with PostgreSQL/PgBouncer capacity. |
-| `WASL_EVENT_DB_POOL_SIZE` | Event governance pool for independent audit transactions, consume quota reservations and Worker fan-out jobs; default `4`, range 1–256. Configured quotas refuse requests when reservations are unavailable; audit failures remain best-effort and increment the audit-drop counter. |
+| `WASL_EVENT_DB_POOL_SIZE` | Event governance pool for produce quota counters, audit delivery, consume quota reservations and Worker fan-out jobs; default `10`, range 1–256. Configured quotas refuse requests when reservations are unavailable; audit failures remain best-effort and increment the audit-drop counter. |
 
 Cluster mode is an honesty switch: every replica must set it and reach Redis or startup fails.
 It does not remove the bundled Helm chart's one-replica/no-HPA limits for Event Gateway and MCP.
@@ -148,6 +148,12 @@ MCP Gateway uses the same bounds under the `MCP_AUDIT_` prefix: `MCP_AUDIT_SPOOL
 `MCP_AUDIT_REPLAY_INTERVAL_SECONDS` and `MCP_AUDIT_REPLAY_BATCH_SIZE`. Its default directory is
 `$WASL_DATA_ROOT/mcp-audit-spool` (or `data/mcp-audit-spool`). Keep the directory private and unique
 to the process. `WASL_MCP_AUDIT_DB_POOL_SIZE` defaults to `2`. The [audit receipt database migration](/operations/database/migrations#migration-107) and chain-v1 are required for database replay; nothing new is needed.
+
+Event Gateway uses the same bounds under the `EVENT_AUDIT_` prefix (default directory
+`$WASL_DATA_ROOT/event-audit-spool`, private and unique to the process), on connections from
+`WASL_EVENT_DB_POOL_SIZE`. `EVENT_AUDIT_DELIVERY` works like `MCP_AUDIT_DELIVERY` below: `background`
+(default) makes a request wait only for its audit event to reach the local journal; `inline` writes
+the audit log entry before the request returns.
 
 MCP Gateway also has these settings for its database use while serving tool calls:
 

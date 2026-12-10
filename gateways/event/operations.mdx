@@ -82,10 +82,11 @@ an idle PostgreSQL transaction holding the tenant audit-chain lock; another repl
 while writing its audit row. The reproduced timeout affected batch produce after SSE had connected,
 not the Kafka reconnect seek.
 
-Current builds borrow a separate connection for each Event audit transaction. Audit, consume
-quota operations and Worker fan-out (the job each produced record enqueues on endpoints that fan out
-to the Worker) share the `WASL_EVENT_DB_POOL_SIZE` pool (default `4`, range 1–256), while each
-operation owns its connection until completion. Size the pool for the fan-out rate as well. Restart every Event replica to apply this change;
+Current builds borrow a separate connection for each Event audit transaction. Produce quota
+counters, consume quota operations, audit delivery and Worker fan-out (the job each produced record
+enqueues on endpoints that fan out to the Worker) share the `WASL_EVENT_DB_POOL_SIZE` pool (default
+`10`, range 1–256), while each operation owns its connection until completion. Every produce borrows
+a connection for each of its counter updates. Size the pool for the fan-out rate as well. Restart every Event replica to apply this change;
 there is no new database migration. Follow the [upgrade procedure](/operations/deployment-upgrades/event#event-audit-transaction-isolation).
 
 For a timeout, record the HTTP method/path and whether response headers arrived. A client socket
