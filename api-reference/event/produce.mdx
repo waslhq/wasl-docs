@@ -47,7 +47,9 @@ Malformed persisted schemas return `schema_compile_failed`; invalid event values
 `offset`. This proves broker acceptance, not completion of downstream business processing.
 
 When Worker fan-out is enabled, inspect `kafkaAccepted` and `fanout` as well. A queued job has
-`fanout.status: "queued"` and a job ID. If Kafka accepts the record but Worker enqueue fails,
+`fanout.status: "queued"` and a job ID. An Event Gateway without database access answers `fanout.status: "accepted"`:
+the job is stored on the gateway and Studio adds it to the Worker queue shortly after
+([Gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)). If Kafka accepts the record but Worker enqueue fails,
 the response is **`207 Multi-Status`**, `ok: false`, `kafkaAccepted: true`, and
 `fanout.status: "failed"`. Preserve the broker coordinates and investigate the enqueue failure;
 blindly retrying the produce request can duplicate the Kafka event.
