@@ -42,7 +42,17 @@ To move existing gateways to Redis counting:
    `scripts/admission-migrate.sh verify`, so open quota windows carry over.
 3. Start the replicas with `WASL_TOPOLOGY=hybrid` and resume traffic.
 
-Decisions are the same as in PostgreSQL and exact across replicas. While Redis is unreachable, requests that need a rate or quota check are refused with `503` and succeed again when it returns. After a failed Redis connection, each runtime
+Portal key rate limits and Plan rates and quotas are admitted from leases by default
+(`WASL_ADMISSION_MODE=leased`): each gateway takes a short lease of units from the Redis counters (one second by
+default, `WASL_ADMISSION_LEASE_MS`) and admits from memory, so most requests make no Redis call. While Redis answers,
+a limit is never exceeded; a request can be refused slightly early while another replica still holds unused units,
+which go back when its lease ends. A Plan whose quota sets `"admission": "exact"`, or every Plan with
+`WASL_ADMISSION_MODE=exact`, is checked in Redis on every request, with the same decisions as in PostgreSQL.
+
+While Redis is unreachable, a gateway admits leased limits up to its share of each limit (the limit divided by the live
+replicas) per window, paced by its last lease for `WASL_ADMISSION_FALLBACK_HOLD_MS` (60 seconds by default); what it
+admitted is added to the Redis counters when Redis returns. Exact Plans and the other counters on this page are refused
+with `503` and succeed again when it returns. After a failed Redis connection, each runtime
 stops contacting Redis for two seconds and answers at once (rate limits, quotas and similar policies fall back as
 configured; rate and quota checks answer `503`), then retries once, so an outage does not add Redis timeouts to every request. Redis Cluster is not supported for rate and quota counting; use a
 single Redis or a Sentinel-managed primary. For Sentinel, set `REDIS_SENTINELS` (`host:port,…`) and
