@@ -175,5 +175,6 @@ Shared policy state does not make Flow `blocks` resilience helpers or adapter co
 shared across processes. Test the particular policy/backend used by your deployment rather than
 assuming every in-memory component moved into Redis.
 
-The shipped MCP Helm configuration currently restricts MCP to one replica with HPA disabled. Its
-served protocol is stateless, but that does not remove the chart's single-replica limit. Keep that distinction when planning a fleet.
+The MCP Gateway's served protocol is stateless, so any request can land on any replica behind plain round-robin.
+The Helm chart runs several MCP replicas, or an HPA, with `cluster.clusterMode: true` and shared Redis, and then keeps
+governed-egress session mappings in Redis (`MCP_SESSION_STORE=redis`, unless `mcpGateway.env` names another store).
