@@ -23,7 +23,7 @@ them.
 | From | To | Migrations | Rollback with `.down.sql` | Rollback target | Steps beyond `apply` |
 |---|---|---|---|---|---|
 | empty database | next release | none: the consolidated schema, which records every migration | not applicable | not applicable | none |
-| v0.2.0 | next release | 112 (057–167) | no: 43 are forward-only, the newest 107; restore the pre-upgrade backup | — | [108](#studio-credential-generation-108), [113](#api-plan-admission-113), [114](#consumer-authorization-codes-114), [116](#portal-request-diagnostics-116), [119](#worker-source-admission-119), [123](#ai-native-model-publications-123), [124–128](#unified-configuration-124128), [135](#event-endpoint-releases-135), [140](#request-analytics-summaries-140), [141](#credential-check-cost-141), [151](#app-api-keys-without-a-hidden-rate-limit-151), [153](#limits-counted-where-they-are-configured-153), [154](#newest-first-index-on-request-events-154) |
+| v0.2.0 | next release | 113 (057–168) | no: 43 are forward-only, the newest 107; restore the pre-upgrade backup | — | [108](#studio-credential-generation-108), [113](#api-plan-admission-113), [114](#consumer-authorization-codes-114), [116](#portal-request-diagnostics-116), [119](#worker-source-admission-119), [123](#ai-native-model-publications-123), [124–128](#unified-configuration-124128), [135](#event-endpoint-releases-135), [140](#request-analytics-summaries-140), [141](#credential-check-cost-141), [151](#app-api-keys-without-a-hidden-rate-limit-151), [153](#limits-counted-where-they-are-configured-153), [154](#newest-first-index-on-request-events-154) |
 
 ### Migrations
 
@@ -141,6 +141,7 @@ them.
 | <span id="migration-165" />165 | next release | Credential changes reach the tenant a row left. Apply before upgrading Studio, Portal or any serving runtime; requires migration 147. | Restores migration 147's update triggers, which record only the rows' new tenant. |
 | <span id="migration-166" />166 | next release | Covering index for Portal plan and key admission. Apply before upgrading runtimes and Studio for the faster admission; without it admission is unchanged, only slower. | The slice index no longer carries admitted_count, so admission reads each slice row from the table again (slower; the rules are unchanged). |
 | <span id="migration-167" />167 | next release | Cheaper Portal plan and key admission bookkeeping. Apply before upgrading runtimes and Studio for the faster admission; the admission functions keep their signatures and answers, so runtimes need no change. | Every admission rewrites its scope row again and a plan admission runs the expiry cleanup twice (slower; the rules are unchanged). |
+| <span id="migration-168" />168 | next release | Identity providers, mTLS App bindings, API diagnostic captures and MCP rate cards in the configuration change log; the unused Event offset mirror is dropped. Apply before upgrading Studio and the gateways; requires migrations 147 and 165. | Writes to identity providers, mTLS App bindings, diagnostic captures and MCP rate cards no longer record changes, so gateways without a database see them only at the 5-minute full reload; the empty Event offset mirror table is recreated. |
 
 {/* END GENERATED */}
 

@@ -119,13 +119,17 @@ runtime, it pulls its API bundles from Studio. Every MCP Gateway, with or withou
 deployed API bundles its servers list tools from the same way, so it does not need a filesystem shared with Studio, and the request ledger rows of AI and MCP calls are sent to Studio with their audit records. Some features keep their state in the database and are refused on such a gateway with
 `503` and code `requires_database`:
 
-- AI plan token and cost caps, metered pricing, requests that an AI budget applies to, and async jobs (AI requests no
-  budget applies to are served);
-- MCP plans with request, token or cost caps, MCP tools that need approval, idempotency keys and
-  federated identity-provider tokens (MCP plans without caps are served);
-- Event Worker fan-out and API diagnostic captures.
+- AI plan token and cost caps, metered pricing, requests that an AI budget applies to, async jobs and response
+  feedback (`/v1/feedback`) (AI requests no budget applies to are served);
+- MCP plans with request, token or cost caps, MCP tools that need approval, and idempotency keys (MCP plans without
+  caps are served);
+- Event Worker fan-out.
 
-`/health/ready` on the control port lists them under `unavailableFeatures`. This is a Preview. On a multi-host lab with each gateway's database traffic
+`/health/ready` on the control port lists them under `unavailableFeatures`. Identity providers (OAuth2 and JWT
+`providerRef`, MCP federated tokens), mTLS App bindings, MCP rate cards and API diagnostic captures come from Studio
+with the rest of the configuration. A Portal access token the gateway cannot check from that configuration (an opaque
+token, or one signed with a key Studio has not sent) is refused with `401`, where a gateway with database access would
+look it up. This is a Preview. On a multi-host lab with each gateway's database traffic
 blocked, it has been checked for:
 
 - starting without the database;
