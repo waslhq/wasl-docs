@@ -116,11 +116,17 @@ above. The Worker always needs the database and refuses to start with `hybrid`.
 
 Until the first configuration arrives from Studio (or from its disk cache), the gateway reports not ready. Like every
 runtime, it pulls its API bundles from Studio. Every MCP Gateway, with or without database access, receives the
-deployed API bundles its servers list tools from the same way, so it does not need a filesystem shared with Studio, and the request ledger rows of AI and MCP calls are sent to Studio with their audit records. Some features keep their state in the database and are refused on such a gateway with
-`503` and code `requires_database`:
+deployed API bundles its servers list tools from the same way, so it does not need a filesystem shared with Studio, and the request ledger rows of AI and MCP calls are sent to Studio with their audit records.
 
-- AI async jobs and response feedback (`/v1/feedback`);
-- Event Worker fan-out.
+Work for the Worker is handed over through Studio: an Event endpoint's Worker fan-out job, and an AI async job, are
+written to the gateway's evidence journal (on disk, never dropped) and Studio adds them to the Worker queue. A
+fan-out therefore answers `fanout.status: "accepted"` ("on its way to the Worker") instead of `queued`; a job whose
+Flow has no active deployment in its fleet when Studio receives it appears in the Worker DLQ. AI async job state and
+results are kept in Redis, so any AI Gateway sharing that Redis can run a job the Worker hands it and answer
+`GET /v1/jobs/{jobId}`; a running job whose gateway stops is failed after twice `WASL_AI_REQUEST_TIMEOUT_MS` plus a
+minute, and jobs are kept `WASL_AI_ASYNC_JOB_RETENTION_HOURS` (default 168) after their last change. Response feedback
+(`/v1/feedback`) is checked against and stored with Studio's records: feedback on a response from the last few seconds
+can answer `404` until that response's audit record has reached Studio, and `503` while Studio is unreachable.
 
 Plan request, token and cost caps work on such a gateway: AI and MCP Gateways count them in Redis, one counter per App
 and Plan across both, with the same decisions as a gateway with database access. When a Plan's day or month began
@@ -144,7 +150,7 @@ gateway with database access: a repeated call replays the stored result, a call 
 and a stored result expires `MCP_IDEMPOTENCY_TTL_MS` after the call completed. Gateways with and without database
 access keep separate keys, so send one client's calls to one kind.
 
-`/health/ready` on the control port lists them under `unavailableFeatures`. Identity providers (OAuth2 and JWT
+`/health/ready` on the control port lists any feature such a gateway cannot serve under `unavailableFeatures`. Identity providers (OAuth2 and JWT
 `providerRef`, MCP federated tokens), mTLS App bindings, MCP rate cards and API diagnostic captures come from Studio
 with the rest of the configuration. A Portal access token the gateway cannot check from that configuration (an opaque
 token, or one signed with a key Studio has not sent) is refused with `401`, where a gateway with database access would

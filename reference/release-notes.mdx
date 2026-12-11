@@ -4,6 +4,20 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Worker fan-out, AI async jobs and feedback on gateways without database access — December 11, 2026
+
+Event and AI Gateways that run without database access (`WASL_TOPOLOGY=hybrid`) now serve Event Worker fan-out, AI
+async jobs and `/v1/feedback` instead of refusing them. Fan-out and async jobs are handed to the Worker through
+Studio: the gateway stores the job on disk and Studio adds it to the Worker queue, so such a fan-out answers
+`fanout.status: "accepted"`. AI async job state is kept in Redis (`WASL_AI_ASYNC_JOB_RETENTION_HOURS`, default 7 days).
+Feedback is checked against and stored with Studio's records. Two fixes apply to every AI Gateway: a job the Worker
+hands over twice now runs once, and polling a job on another replica than the one that ran it no longer keeps answering
+`QUEUED`. No migration is needed; upgrade Studio before the gateways.
+
+Updated: [Gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview),
+[Reference architecture](/operations/reference-architecture#segmented-data-planes-without-database-access-preview),
+[Produce](/api-reference/event/produce), [Async jobs](/api-reference/ai/jobs).
+
 ## MCP approvals and idempotency keys on gateways without database access — December 11, 2026
 
 MCP Gateways that run without database access (`WASL_TOPOLOGY=hybrid`) now serve tools that need approval and calls
