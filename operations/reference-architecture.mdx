@@ -84,7 +84,7 @@ replicas it can have and what keeps their decisions consistent.
 | AI Gateway | Several | Plan token and cost caps reserved in PostgreSQL under one lock per App and Plan; route limits in PostgreSQL or Redis |
 | Worker | Several | Jobs are leased from the job table by fleet and capability, so each job runs on one Worker; exactly one process owns the Kafka listeners |
 | Event Gateway | One per fleet in the shipped chart | Consume sessions need a single owner; the chart refuses more replicas and autoscaling (see [Event Gateway operations](/gateways/event/operations#replicas-backpressure-and-rolling-restarts)) |
-| MCP Gateway (Preview) | Several, any balancing method | The served protocol is stateless; `GATEWAY_CLUSTER_MODE=true` and Redis on every replica (per-server limits, governed-egress sessions); grants, Plan caps, approvals and idempotency receipts are shared through PostgreSQL, or refused without a database |
+| MCP Gateway (Preview) | Several, any balancing method | The served protocol is stateless; `GATEWAY_CLUSTER_MODE=true` and Redis on every replica (per-server limits, governed-egress sessions); grants are shared through PostgreSQL or Studio's configuration; Plan caps through PostgreSQL, or Redis without a database; approvals and idempotency receipts through PostgreSQL, or refused without a database |
 | Studio, Portal | Off the request path | Gateways keep serving while they are unavailable |
 
 Start one replica, verify readiness and shared decisions, then scale out, as described in
@@ -156,9 +156,9 @@ For a DMZ that must hold no database credentials, run the API, AI, Event or MCP 
 They take configuration and bundles from Studio, count rates and quotas in Redis, and send analytics and audit records to Studio. The chart runs them as StatefulSets that enroll from one key and can limit their egress to Studio, Redis and
 your upstreams ([Install on Kubernetes](/operations/kubernetes#gateways-without-database-access-preview)).
 
-Features that keep state in the database answer `503` with `requires_database` on such a gateway: AI Plan token and
-cost caps, AI budgets, async jobs and response feedback, capped MCP Plans, MCP approvals and idempotency keys, and
-Event Worker fan-out. They refuse opaque Portal access tokens.
+Features that keep state in the database answer `503` with `requires_database` on such a gateway: AI budgets, async
+jobs and response feedback, MCP approvals and idempotency keys, and Event Worker fan-out. AI and MCP Plan caps are
+counted in Redis there. They refuse opaque Portal access tokens.
 Serve those from database-connected gateways in an inner zone.
 
 ### Hub and sites
@@ -211,8 +211,8 @@ meets them.
   log; audit rows for Secrets never contain the value.
 - **Resilience:** synchronous PostgreSQL replication within the region and the active–passive pattern across regions,
   with scheduled recovery rehearsals.
-- **AI:** keep AI Gateways that enforce Plan cost caps and budgets database-connected; approve only the providers and
-  models your policy allows.
+- **AI:** keep AI Gateways that enforce budgets database-connected; approve only the providers and models your policy
+  allows.
 
 ### Government and public sector
 
