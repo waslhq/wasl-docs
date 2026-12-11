@@ -32,7 +32,9 @@ When every live replica reports Redis, the check passes without a warning; with 
 Gateways connected to the database decide Portal key rate limits, plan rates and quotas, AI plan quotas, Event quotas,
 MCP per-server minute limits, AI tenant per-minute limits and AI tenant daily token and cost limits in PostgreSQL.
 [Gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)
-(`WASL_TOPOLOGY=hybrid`) decide them in Redis. Plan token and cost caps and AI budgets stay in PostgreSQL either way.
+(`WASL_TOPOLOGY=hybrid`) decide them in Redis. Such gateways also decide AI and MCP Plan request, token and cost caps
+in Redis, checked on every request with the same decisions as in PostgreSQL; they need no copy, because a Redis that
+has not counted the current day or month gets each App's earlier usage from Studio. AI budgets stay in PostgreSQL.
 To move existing gateways to Redis counting:
 
 1. Use a Redis that persists its data (`appendonly yes`, `appendfsync everysec`). A runtime refuses to start the Redis

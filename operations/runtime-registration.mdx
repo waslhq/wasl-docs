@@ -119,11 +119,16 @@ runtime, it pulls its API bundles from Studio. Every MCP Gateway, with or withou
 deployed API bundles its servers list tools from the same way, so it does not need a filesystem shared with Studio, and the request ledger rows of AI and MCP calls are sent to Studio with their audit records. Some features keep their state in the database and are refused on such a gateway with
 `503` and code `requires_database`:
 
-- AI plan token and cost caps, metered pricing, requests that an AI budget applies to, async jobs and response
-  feedback (`/v1/feedback`) (AI requests no budget applies to are served);
-- MCP plans with request, token or cost caps, MCP tools that need approval, and idempotency keys (MCP plans without
-  caps are served);
+- AI metered pricing, requests that an AI budget applies to, async jobs and response feedback (`/v1/feedback`) (AI
+  requests no budget applies to are served);
+- MCP tools that need approval, and idempotency keys;
 - Event Worker fan-out.
+
+Plan request, token and cost caps work on such a gateway: AI and MCP Gateways count them in Redis, one counter per App
+and Plan across both, with the same decisions as a gateway with database access. When a Plan's day or month began
+before the gateways' Redis started counting (a new or replaced Redis), the gateway asks Studio once for that App's
+earlier usage in the period; if Studio cannot answer, such a request is refused with `503` until it can. Gateways with
+and without database access count a Plan separately, so serve one Plan from one kind.
 
 `/health/ready` on the control port lists them under `unavailableFeatures`. Identity providers (OAuth2 and JWT
 `providerRef`, MCP federated tokens), mTLS App bindings, MCP rate cards and API diagnostic captures come from Studio
