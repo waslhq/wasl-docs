@@ -163,6 +163,11 @@ evidence folder (`WASL_EVIDENCE_DIR`, default `data/evidence/<runtime type>`) be
 Studio, which adds them to the tenant's audit chain once each, even when a delivery is resent. Governed AI provenance
 and the request ledger are still written to the database directly.
 
+The folder is synced to disk every `WASL_EVIDENCE_SYNC_MS` (default 100 ms), not on every request. A gateway process
+that crashes or is stopped loses no evidence; a machine that loses power can lose at most that interval. Set it to `0`
+to make every request wait for its own disk sync; on ordinary disks that limits each gateway replica to a few hundred
+synced requests a second.
+
 | Situation | What happens |
 | --- | --- |
 | Studio unreachable | Evidence waits in the folder and is sent oldest first when Studio answers. Nothing is dropped. |
