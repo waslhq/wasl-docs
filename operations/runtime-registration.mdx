@@ -118,6 +118,15 @@ Until the first configuration arrives from Studio (or from its disk cache), the 
 runtime, it pulls its API bundles from Studio. Every MCP Gateway, with or without database access, receives the
 deployed API bundles its servers list tools from the same way, so it does not need a filesystem shared with Studio, and the request ledger rows of AI and MCP calls are sent to Studio with their audit records.
 
+Usage that can be billed is kept apart from analytics: Portal App usage, MCP per-tool usage and AI daily token and cost
+usage (the figures in Studio's AI usage reports) go to a metering journal on the gateway's disk (`WASL_METERING_DIR`,
+default `data/metering/<runtime type>`, up to `WASL_METERING_JOURNAL_MAX_BYTES`, default 1 GiB) that never drops a
+record, while analytics may drop its oldest records during a long Studio outage. Each usage record has its own ID, and
+Studio stores it once even if it arrives again within 35 days. While the metering journal is full, the gateway answers
+`503` with `Retry-After: 30` to requests that present an API key or access token, and to every AI, Event and MCP
+request, until Studio has stored older records. Readiness reports `meteringAccepting` and the waiting bytes under
+`journalBacklog`. Apply [migration 169](/operations/database/migrations#migration-169) and upgrade Studio before these gateways.
+
 Work for the Worker is handed over through Studio: an Event endpoint's Worker fan-out job, and an AI async job, are
 written to the gateway's evidence journal (on disk, never dropped) and Studio adds them to the Worker queue. A
 fan-out therefore answers `fanout.status: "accepted"` ("on its way to the Worker") instead of `queued`; a job whose

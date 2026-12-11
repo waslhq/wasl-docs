@@ -4,6 +4,22 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Billable usage never dropped on gateways without database access — December 11, 2026
+
+Gateways without database access (`WASL_TOPOLOGY=hybrid`) now keep Portal App usage, MCP per-tool usage and AI daily
+token and cost usage in a metering journal that never drops a record (`WASL_METERING_DIR`,
+`WASL_METERING_JOURNAL_MAX_BYTES`). AI usage reports now include these gateways' traffic; before, it was not sent to
+Studio. Each record has its own ID and Studio stores it once. While the journal is full, requests that present a
+credential and every AI, Event and MCP request are answered `503` instead of being served unmetered.
+
+On every gateway, an MCP tool call without a Plan cap now gets its own request ledger row even when callers reuse an
+`X-Correlation-ID`; before, two calls to the same tool with the same header kept one row. Apply migration 169 and upgrade
+Studio before the gateways.
+
+Updated: [Gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview),
+[Environment variables](/reference/environment), [Install on Kubernetes](/operations/kubernetes),
+[Reference architecture](/operations/reference-architecture).
+
 ## Worker fan-out, AI async jobs and feedback on gateways without database access — December 11, 2026
 
 Event and AI Gateways that run without database access (`WASL_TOPOLOGY=hybrid`) now serve Event Worker fan-out, AI
