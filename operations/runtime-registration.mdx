@@ -120,7 +120,6 @@ deployed API bundles its servers list tools from the same way, so it does not ne
 `503` and code `requires_database`:
 
 - AI async jobs and response feedback (`/v1/feedback`);
-- MCP tools that need approval, and idempotency keys;
 - Event Worker fan-out.
 
 Plan request, token and cost caps work on such a gateway: AI and MCP Gateways count them in Redis, one counter per App
@@ -136,6 +135,14 @@ show them. A new or replaced Redis gets unresolved attempts, and a budget's spen
 Studio the first time it needs them; if Studio cannot answer, such a request is refused with `503`. Rolling budget
 windows are counted per sixtieth of the window, so they can refuse slightly before the limit. As with Plans, serve one
 budget from one kind of gateway.
+
+MCP tools that need approval work there as well. Operators approve or reject in Studio as for any gateway; the gateway
+reads decisions from the configuration it takes from Studio, and asks Studio to create a request and to use an approval
+for its one call. While Studio cannot answer, or the gateway's configuration is too old, such a call answers that it is
+waiting for approval and runs nothing; retry it. MCP idempotency keys are kept in Redis with the same answers as on a
+gateway with database access: a repeated call replays the stored result, a call whose outcome is unknown stays unknown,
+and a stored result expires `MCP_IDEMPOTENCY_TTL_MS` after the call completed. Gateways with and without database
+access keep separate keys, so send one client's calls to one kind.
 
 `/health/ready` on the control port lists them under `unavailableFeatures`. Identity providers (OAuth2 and JWT
 `providerRef`, MCP federated tokens), mTLS App bindings, MCP rate cards and API diagnostic captures come from Studio
