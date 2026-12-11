@@ -119,8 +119,7 @@ runtime, it pulls its API bundles from Studio. Every MCP Gateway, with or withou
 deployed API bundles its servers list tools from the same way, so it does not need a filesystem shared with Studio, and the request ledger rows of AI and MCP calls are sent to Studio with their audit records. Some features keep their state in the database and are refused on such a gateway with
 `503` and code `requires_database`:
 
-- AI metered pricing, requests that an AI budget applies to, async jobs and response feedback (`/v1/feedback`) (AI
-  requests no budget applies to are served);
+- AI async jobs and response feedback (`/v1/feedback`);
 - MCP tools that need approval, and idempotency keys;
 - Event Worker fan-out.
 
@@ -129,6 +128,14 @@ and Plan across both, with the same decisions as a gateway with database access.
 before the gateways' Redis started counting (a new or replaced Redis), the gateway asks Studio once for that App's
 earlier usage in the period; if Studio cannot answer, such a request is refused with `503` until it can. Gateways with
 and without database access count a Plan separately, so serve one Plan from one kind.
+
+AI metered pricing and AI budgets work there too. The gateway takes price versions, budgets and attribution rules from
+Studio with the rest of the configuration, admits each provider attempt in Redis with the same decisions as a gateway
+with database access, and sends attempts, outcomes and threshold events to Studio, where cost reports and budget events
+show them. A new or replaced Redis gets unresolved attempts, and a budget's spend from before it started counting, from
+Studio the first time it needs them; if Studio cannot answer, such a request is refused with `503`. Rolling budget
+windows are counted per sixtieth of the window, so they can refuse slightly before the limit. As with Plans, serve one
+budget from one kind of gateway.
 
 `/health/ready` on the control port lists them under `unavailableFeatures`. Identity providers (OAuth2 and JWT
 `providerRef`, MCP federated tokens), mTLS App bindings, MCP rate cards and API diagnostic captures come from Studio
