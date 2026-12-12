@@ -23,6 +23,11 @@ Before installing, provision:
   compatibility. The example uses an externally managed endpoint and leaves chart PgBouncer disabled.
 - An ingress controller, DNS, and TLS certificates for gateway, Studio, and Portal hostnames.
 - A NetworkPolicy-capable cluster network; match ingress-controller namespace labels in chart values.
+- Redis for rate limits, quotas and Plan caps. The chart deploys one by default (`redis.enabled`): a single replica
+  with append-only persistence (synced every second) on an 8Gi volume (`redis.persistence.size`), `noeviction`, and a
+  password it generates into `<release>-wasl-redis` and keeps across upgrades (`redis.existingSecret` names your
+  own). For high availability, point `cluster.redisHost` at a managed or Sentinel-managed Redis with
+  `appendonly yes`; the chart's Redis is then not deployed.
 - A ReadWriteMany storage class for the shared volume in this co-located example.
 - The gateway, Studio, and Portal images for the same reviewed release.
 - External secret delivery and artifact signing/trust material where signature enforcement is enabled.
@@ -62,8 +67,6 @@ with your installation's values. The sample installs one API Gateway plus Studio
 ```yaml
 global:
   profile: production
-cluster:
-  clusterMode: false
 artifactSigning:
   signatureRequired: true
   signingKeyId: release-key-1
@@ -148,10 +151,12 @@ volume assumed here; every runtime pulls its bundles either way.
 
 ## Gateways without database access (Preview)
 
-`values-prod-data-plane-only.yaml` installs gateways that have no connection to the Wasl database
+By default the chart installs the API, AI, Event and MCP Gateways without a connection to the Wasl database
 (`dataPlane.topology: hybrid`; see
 [gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)).
-Gateways that should reach the database or a replica use `values-prod-data-plane-with-database.yaml`.
+`values-prod-data-plane-only.yaml` installs such gateways in a cluster without Studio. Gateways that should reach the
+database or a replica set `dataPlane.topology: connected` (`values-prod-data-plane-with-database.yaml`); that setting
+will be removed in a later release.
 
 - Each gateway runs as a StatefulSet with its own volume (`dataPlane.state.size`, default 2Gi) for its runtime
   credential, cached configuration, staged bundles and the analytics, usage and audit records not yet delivered to
@@ -161,15 +166,25 @@ Gateways that should reach the database or a replica use `values-prod-data-plane
   readiness (`/health/ready` on the control port) reports what is still waiting under `journalBacklog`. Records left
   on a volume are sent when that pod starts again.
 - Gateway pods receive no database address, user or password.
+- With Studio in the same release, the chart generates an enrollment key for each enabled gateway into
+  `<release>-wasl-<gateway>-enrollment` and mounts the same Secrets into Studio, which registers the keys for the tenant
+  `dataPlane.enrollment.bootstrap.tenant` (default `default`) and one fleet per gateway type
+  (`dataPlane.enrollment.bootstrap.fleets`: `default` for API Gateways, `ai`, `events` and `mcp`), creating a fleet
+  that does not exist yet. A key is kept across upgrades. To rotate one, delete its Secret and run `helm upgrade`:
+  within a few minutes, without a restart, Studio registers the new key and revokes the previous one; gateways it
+  already enrolled keep their credentials, and a new replica retries its enrollment until the new key is registered. A key
+  revoked in Studio stays revoked until its Secret holds a new one. `helm template` cannot look up existing Secrets and
+  renders new keys each time, so GitOps tools that apply rendered manifests should name their own Secrets as below.
 - `dataPlane.enrollment.existingSecret` names a Secret with `WASL_ENROLLMENT_KEY`, an
   [enrollment key](/operations/runtime-registration#enroll-many-replicas-with-an-enrollment-key) for the gateway's
-  fleet. Every replica, including autoscaled ones, enrolls from it with its own identity. A key belongs to one fleet
+  fleet; the chart then generates none. Every replica, including autoscaled ones, enrolls from it with its own identity. A key belongs to one fleet
   and runtime type, so a second gateway in the same release names its own Secret in `<gateway>.enrollmentSecret`.
   With `dataPlane.enrollment.type: token` the Secret holds a one-time `WASL_RUNTIME_TOKEN` instead, and the gateway
   runs one replica.
-- Rendering fails, naming the missing setting, without `cluster.controlPlaneUrl`, `cluster.redisHost` (Redis with
-  `appendonly yes`) or an enrollment Secret for each gateway, when two gateways
-  share one, and, in the production profile, without `artifactSigning.signatureRequired: true`.
+- Rendering fails, naming the missing setting, without a Studio address (`cluster.controlPlaneUrl` when Studio is not
+  in the release), Redis (`redis.enabled` or `cluster.redisHost` with `appendonly yes`) or an enrollment Secret for
+  each gateway, when two gateways share one, and, in the production profile, without
+  `artifactSigning.signatureRequired: true`.
 - `networkPolicy.egress.enabled` with `networkPolicy.egress.to` limits gateway pods to DNS, the release's own pods
   and the destinations you list (Studio, Redis, upstreams), so they have no network route to a database.
 
@@ -196,18 +211,19 @@ helm upgrade --install wasl ./helm/wasl \
   --namespace wasl --create-namespace \
   -f wasl-values.yaml --wait --timeout 10m
 
-kubectl -n wasl get pods,deployments,services,pvc,ingress
-kubectl -n wasl rollout status deployment/wasl-gateway --timeout=5m
-kubectl -n wasl logs deployment/wasl-gateway --tail=100
+kubectl -n wasl get pods,deployments,statefulsets,services,pvc,ingress
+kubectl -n wasl rollout status statefulset/wasl-redis --timeout=5m
+kubectl -n wasl rollout status statefulset/wasl-gateway --timeout=5m
+kubectl -n wasl logs pod/wasl-gateway-0 --tail=100
 ```
 
 Names above assume release name `wasl` without a name override. Inspect resource names when using
 another release name. Review logs privately; avoid exporting credentials or unredacted payloads.
 
-1. Confirm pods are ready and the shared PVC is bound.
+1. Confirm pods are ready and the shared, Redis and gateway volumes are bound.
 2. Confirm gateway readiness and that no required production input is missing at startup.
 3. Verify TLS and DNS from the intended client network. Control ports `8190`–`8194` remain private.
-4. Sign in to Studio, select the tenant, and check runtime/fleet registration.
+4. Sign in to Studio, select the tenant, and check that each gateway replica is listed under its fleet's runtimes.
 5. Complete the [quickstart](/quickstart), including Product, Plan, App, and consumer credential.
 6. Make a request through ingress and verify its response, serving revision, trace, and log delivery.
 
@@ -255,9 +271,10 @@ This is a chart placement limit, not distributed subscription ownership or autom
 or a network partition. Do not add an external HPA or another Event release/process serving the same
 subscriptions behind a shared load balancer. A separate explicit-owner topology needs its own [handoff testing](/gateways/event/operations#replicas-backpressure-and-rolling-restarts).
 
-For runtimes whose chart supports multiple replicas, provision Redis and set
-`cluster.clusterMode:true` and `cluster.redisHost`; do not only raise replica counts. The MCP Gateway then keeps
-governed-egress session mappings in Redis. See [clustering](/operations/clustering).
+Replicas of the API, AI and MCP Gateways share the chart's Redis, so their limits and quotas hold across replicas.
+With your own Redis (`cluster.redisHost`), also set `cluster.clusterMode: true` before raising replica counts; the
+chart refuses several replicas without shared Redis. The MCP Gateway keeps governed-egress session mappings in Redis.
+See [clustering](/operations/clustering).
 
 During a rolling update each Pod (Studio, the Portal and every data plane) keeps serving for `preStopSleepSeconds`
 (default 5) after Kubernetes starts terminating it, so the Service stops sending it new connections before `SIGTERM`

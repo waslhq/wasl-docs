@@ -4,6 +4,28 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Helm installs gateways without a database, with Redis — December 12, 2026
+
+The Helm chart now installs the API, AI, Event and MCP Gateways without a database connection by default
+(`dataPlane.topology: hybrid`) and deploys the Redis they decide rate limits, quotas and Plan caps in: one replica with
+append-only persistence, `noeviction` and a generated password kept across upgrades. Replicas share it, so the chart
+sets cluster mode and accepts several gateway replicas without more settings. When Studio is in the same release, the
+chart also generates an enrollment key for each gateway and Studio registers it at startup, creating the fleet it
+names when needed, so one `helm install` enrolls every gateway; Secrets you name still take precedence.
+
+Before upgrading an existing release, decide per setting:
+
+- To keep gateways that use the database, set `dataPlane.topology: connected` (removed in a later release).
+- To keep your own Redis, keep `cluster.redisHost`; the chart's Redis is then not deployed. Otherwise the gateways
+  switch to the chart's Redis and its counters start empty.
+- A release without Studio still needs an enrollment Secret per gateway.
+- The production profile with database-free gateways requires `artifactSigning.signatureRequired: true`.
+
+No migration.
+
+Updated: [Install on Kubernetes](/operations/kubernetes), [Clustering and Redis honesty](/operations/clustering),
+[Enroll and maintain fleet runtimes](/operations/runtime-registration).
+
 ## Studio tests external MCP connections itself — December 12, 2026
 
 **Test connection** for an external MCP connection now runs in Studio: Studio uses the connection's credential in its
