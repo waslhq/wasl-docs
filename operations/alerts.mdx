@@ -72,12 +72,21 @@ objectives for every service. Choose objectives from the consumer contract and o
 Minimum windows in this form are 60 seconds. Do not mix gateway processing latency with full
 client/network/backend latency or job queue-to-completion time.
 
+## How alerts are evaluated
+
+Studio checks every enabled rule and SLA target once a minute against the request counts that every gateway
+replica reports, so a rule sees all of your traffic no matter which replica served it. A rule uses your tenant's
+traffic over its window (at least 60 seconds). Rules on the four editor metrics above are evaluated; any other metric
+is not. An SLA availability target is breached below the target; latency (p95) and error-rate targets are breached
+above it. A firing alert resolves by itself once its condition no longer holds. After you acknowledge an alert, it
+isn't raised again for its window (at least 90 seconds), even if the condition still holds.
+
 ## Verify firing and recovery
 
 1. Record the baseline metric, scope, threshold, and window.
 2. Use synthetic traffic or a temporary low threshold in a disposable rule; avoid disrupting a
    production backend just to test an alert.
-3. Wait for the configured evaluation cycle, refresh **Active Alerts**, and inspect its metric,
+3. Wait at least a minute after the traffic, refresh **Active Alerts**, and inspect its metric,
    current value, threshold, severity, and timestamp.
 4. Check **Alert History** with severity filtering and optional deduplication. A deduplicated view
    can hide repeated firing; inspect the setting before counting incidents.
