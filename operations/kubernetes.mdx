@@ -28,7 +28,8 @@ Before installing, provision:
   password it generates into `<release>-wasl-redis` and keeps across upgrades (`redis.existingSecret` names your
   own). For high availability, point `cluster.redisHost` at a managed or Sentinel-managed Redis with
   `appendonly yes`; the chart's Redis is then not deployed.
-- A ReadWriteMany storage class for the shared volume in this co-located example.
+- A ReadWriteMany storage class only if you run the Worker with more than one replica (`persistence`). Studio and the
+  Portal keep what they share in PostgreSQL and need no shared volume.
 - The gateway, Studio, and Portal images for the same reviewed release.
 - External secret delivery and artifact signing/trust material where signature enforcement is enabled.
 
@@ -101,11 +102,6 @@ portal:
   envFromSecret: wasl-portal-secrets
   env:
     PORTAL_BASE_URL: https://developers.example.com
-persistence:
-  enabled: true
-  accessMode: ReadWriteMany
-  storageClass: '<rwx-storage-class>'
-  size: 20Gi
 networkPolicy:
   enabled: true
   ingressController:
@@ -230,6 +226,25 @@ The NetworkPolicy in this chart limits ingress; configure outbound restrictions 
 cluster security policy requires them. Ensure any restriction still permits DNS, database, broker,
 and approved provider/target access.
 
+## Studio replicas
+
+Studio runs three replicas by default (`studio.replicaCount`). Everything Studio shares is in PostgreSQL: bundles,
+plugins, certificates, sign-in sessions, alerts and Studio help conversations. Each replica has only its own scratch
+disk (`studio.dataVolume.sizeLimit`, default 2Gi), rebuilt from the database when its Pod starts, so replicas need no
+shared volume and no sticky sessions: any replica serves any request.
+
+- A PodDisruptionBudget (`studio.podDisruptionBudget`, `maxUnavailable: 1`) keeps two replicas serving through node
+  drains and cluster upgrades.
+- Replicas spread over nodes and zones where the cluster allows (`studio.topologySpread`; it never blocks scheduling).
+- Gateways send analytics, audit and usage records to Studio's ingest listener (`studio.ingest`, port 9092 on the Studio
+  Service), so a burst of them never queues behind Studio's UI and API requests.
+- When a replica is stopped normally (a rollout, a drain), its requests finish first and none fail. When a replica's
+  Pod is lost abruptly, requests it was serving fail and are retried by the browser or client; the Service stops sending
+  it requests within seconds. Alert evaluation moves to another replica within about 15 seconds.
+
+All replicas need the same `WASL_SECRET_ENCRYPTION_KEY` and artifact signing key, which the chart supplies to each
+from the same Secret. Set `studio.replicaCount: 1` for a small evaluation install.
+
 ## Add runtimes and replicas deliberately
 
 | Component values key | Use | Additional preparation |
@@ -299,7 +314,7 @@ stop accepting connections on that port on a Pod limited to one CPU; this releas
 | --- | --- |
 | Chart validation fails | Required component Secret name, allowlist, database host, and cluster settings |
 | ImagePullBackOff | Image repository/tag, registry access, image pull Secret |
-| PVC Pending | Storage class and ReadWriteMany support |
+| PVC Pending | Storage class and ReadWriteMany support (the Worker's volume) |
 | CrashLoopBackOff | Previous container logs, production inputs, database credentials/access |
 | Ingress `502`/`503` | Pod readiness, service ports, ingress-controller NetworkPolicy labels |
 | Gateway ready but API `404` | Tenant/fleet hostname, API path, and bundle revision deployment |
