@@ -4,8 +4,10 @@ description: "Cluster mode is an explicit claim: shared state or the node refuse
 icon: "diagram-project"
 ---
 
-Wasl can run one data-plane process without Redis. When multiple replicas share traffic, set
-`GATEWAY_CLUSTER_MODE=true` on every node and provide reachable Redis. Cluster mode is an explicit
+Every API, AI, Event and MCP Gateway connects to Redis and refuses to start without a reachable Redis that persists
+its data, even with `GATEWAY_CLUSTER_MODE=false`; its admission counters and policy limits are kept there. A Worker
+can run without Redis. When multiple replicas share traffic, set `GATEWAY_CLUSTER_MODE=true` on every node and provide
+reachable Redis. Cluster mode is an explicit
 claim that shared rate-limit, quota, circuit-breaker, and cache state is available; a node that
 cannot reach Redis refuses to start. This does not override component-specific placement limits:
 the bundled Event and MCP Helm deployments each require one replica with autoscaling disabled.
@@ -24,7 +26,7 @@ your own Redis (`cluster.redisHost`) set `cluster.clusterMode: true` yourself. S
 
 ## Limits on replicas without Redis
 
-Without Redis, each API Gateway replica counts `rate.limit`, `rate.limit.fixed`, `rate.limit.sliding`, `quota` and
+An API Gateway refuses to start without Redis. A replica that reports no Redis counts `rate.limit`, `rate.limit.fixed`, `rate.limit.sliding`, `quota` and
 `traffic.spike-arrest` on its own, so two replicas allow up to twice each limit. Each API Gateway reports to Studio
 whether it connected to Redis. When a fleet has two or more live API Gateway replicas (reported in the last 90 seconds)
 and at least one has no Redis, the **Policy dependencies** readiness check fails for a revision that uses those
@@ -33,28 +35,23 @@ When every live replica reports Redis, the check passes without a warning; with 
 
 ## Rate and quota counting on Redis
 
-Gateways connected to the database decide Portal key rate limits, plan rates and quotas, AI plan quotas, Event quotas,
-MCP per-server minute limits, AI tenant per-minute limits and AI tenant daily token and cost limits in PostgreSQL.
-[Gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)
-(`WASL_TOPOLOGY=hybrid`) decide them in Redis. Such gateways also decide AI and MCP Plan request, token and cost caps
-in Redis, checked on every request with the same decisions as in PostgreSQL; they need no copy, because a Redis that
-has not counted the current day or month gets each App's earlier usage from Studio. AI budgets and metered pricing are
-admitted in Redis there as well, one tenant at a time, from the same Redis.
-To move existing gateways to Redis counting:
+[Gateways](/operations/runtime-registration#gateways-without-database-access-preview) decide Portal key rate limits,
+plan rates and quotas, AI plan quotas, Event quotas, MCP per-server minute limits, MCP egress per-entry minute limits,
+AI tenant per-minute limits and AI tenant daily token and cost limits in Redis. They also decide AI and MCP Plan
+request, token and cost caps in Redis, checked on every request; a Redis that has not counted the current day or
+month gets each App's earlier usage from Studio. AI budgets and metered pricing are admitted in Redis as well, one
+tenant at a time, from the same Redis. Studio and the Worker decide their own admissions in PostgreSQL.
 
-1. Use a Redis that persists its data (`appendonly yes`, `appendfsync everysec`). A runtime refuses to start the Redis
-   store otherwise; for a managed Redis that persists but hides `CONFIG`, set `WASL_ADMISSION_REDIS_PERSISTENCE=external`.
-   Up to one second of admissions can be lost if Redis crashes.
-2. Stop traffic, then run `scripts/admission-migrate.sh copy --confirm-drained` and
-   `scripts/admission-migrate.sh verify`, so open quota windows carry over.
-3. Start the replicas with `WASL_TOPOLOGY=hybrid` and resume traffic.
+Use a Redis that persists its data (`appendonly yes`, `appendfsync everysec`). A gateway refuses to start otherwise;
+for a managed Redis that persists but hides `CONFIG`, set `WASL_ADMISSION_REDIS_PERSISTENCE=external`. Up to one
+second of admissions can be lost if Redis crashes.
 
 Portal key rate limits and Plan rates and quotas are admitted from leases by default
 (`WASL_ADMISSION_MODE=leased`): each gateway takes a short lease of units from the Redis counters (one second by
 default, `WASL_ADMISSION_LEASE_MS`) and admits from memory, so most requests make no Redis call. While Redis answers,
 a limit is never exceeded; a request can be refused slightly early while another replica still holds unused units,
 which go back when its lease ends. A Plan whose quota sets `"admission": "exact"`, or every Plan with
-`WASL_ADMISSION_MODE=exact`, is checked in Redis on every request, with the same decisions as in PostgreSQL.
+`WASL_ADMISSION_MODE=exact`, is checked in Redis on every request.
 
 While Redis is unreachable, a gateway admits leased limits up to its share of each limit (the limit divided by the live
 replicas) per window, paced by its last lease for `WASL_ADMISSION_FALLBACK_HOLD_MS` (60 seconds by default); what it
@@ -166,10 +163,9 @@ ownership still requires one process to own a trigger path.
 - Inconsistent rate limits: one node is not in cluster mode or uses a different Redis namespace.
 - Cache/circuit appears reset: inspect Redis persistence, key scope, and runtime version before
   replaying requests.
-- PostgreSQL unreachable: the API Gateway keeps serving requests that need no credential check from
-  the configuration it last loaded. Requests that need the database (API keys, subscriptions, AI
-  provider governance, quotas) are refused within a few seconds instead of waiting, and every
-  runtime reconnects within a few seconds of the database returning. Connection setup is time-limited (5 s connect, 10 s login) unless your JDBC URL sets `connectTimeout` or `loginTimeout`.
+- PostgreSQL unreachable: gateways have no database access and keep serving from the configuration Studio last sent;
+  deploys and configuration changes wait. Studio, the Portal and Workers refuse work that needs the database within a few seconds instead of waiting, and reconnect within a few
+  seconds of the database returning. Connection setup is time-limited (5 s connect, 10 s login) unless your JDBC URL sets `connectTimeout` or `loginTimeout`.
 
 ## Next steps
 

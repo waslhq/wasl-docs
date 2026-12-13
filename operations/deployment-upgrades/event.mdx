@@ -41,8 +41,12 @@ and cutover are still prerequisites. No additional schema migration is introduce
 
 ## Event audit transaction isolation
 
+This note applies to upgrades between releases in which the Event Gateway still wrote to the database. Current Event
+Gateways have no database access: audit goes to Studio as evidence and quota counters are in Redis, and
+`WASL_EVENT_DB_POOL_SIZE` and the `EVENT_AUDIT_*` settings are removed.
+
 Upgrade and restart every Event Gateway replica to isolate audit transactions from its shared
-catalog connection. `WASL_EVENT_DB_POOL_SIZE` now covers both audit writes and consume quota
+catalog connection. `WASL_EVENT_DB_POOL_SIZE` covered both audit writes and consume quota
 reservations (default `4`, range 1–256); no new migration is required. Mixed binaries retain the
 race on old replicas.
 
@@ -88,10 +92,9 @@ Existing per-App accepted counts remain applicable. The new endpoint aggregate b
 existing consume counter (normally absent on older builds); for a complete aggregate window, finish
 upgrading before the next applicable UTC bucket starts. Historical totals are not reconstructed.
 
-The Event process uses a separate PostgreSQL pool for atomic consume reservations:
-`WASL_EVENT_DB_POOL_SIZE=10` by default (1–256; 4 before produce quota counters moved onto it). Include these
-connections in database capacity planning.
-Configured quotas refuse requests when that pool or store is unavailable. Long-poll clients must handle
+Consume reservations are counted in the gateway's Redis (see
+[rate and quota counting on Redis](/operations/clustering#rate-and-quota-counting-on-redis)); the earlier
+`WASL_EVENT_DB_POOL_SIZE` pool is removed. Configured quotas refuse requests when that store is unavailable. Long-poll clients must handle
 `429`/`503`; SSE clients must handle terminal named quota events and back off. See
 [consume quotas](/api-reference/event/consume#consume-quotas) for reservation, replay and recovery limits.
 

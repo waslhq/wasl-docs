@@ -4,6 +4,55 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Gateways never use the database — December 13, 2026
+
+The API, AI, Event and MCP Gateways no longer connect to PostgreSQL, and no setting connects them: `WASL_TOPOLOGY` is
+removed from the runtimes and `dataPlane.topology` from the Helm chart. Every gateway takes its configuration and
+credentials from Studio (`WASL_CONTROL_PLANE_URL`), sends analytics, audit evidence and usage to Studio, and keeps
+admission, quotas, Plan caps, AI budgets, MCP idempotency keys and AI async job state in a persistent Redis. A gateway
+refuses to start without Studio's address or without a reachable Redis that persists its data. Studio, the Portal and
+the Worker still use PostgreSQL.
+
+Before upgrading:
+
+- Remove `WASL_TOPOLOGY` from every runtime and `dataPlane.topology` from your Helm values. The example
+  `values-prod-data-plane-with-database.yaml` is removed.
+- Remove these gateway settings, which nothing reads any more: `WASL_GATEWAY_DB_POOL_SIZE`, `WASL_AI_DB_POOL_SIZE`,
+  `WASL_EVENT_DB_POOL_SIZE`, `WASL_MCP_DB_POOL_SIZE`, `WASL_MCP_AUDIT_DB_POOL_SIZE`, `MCP_IDEMPOTENCY_MAX_ENTRIES`,
+  `EVENT_AUDIT_DELIVERY`, `EVENT_AUDIT_SPOOL_DIR`, `EVENT_AUDIT_SPOOL_MAX_BYTES`, `EVENT_AUDIT_REPLAY_INTERVAL_SECONDS`,
+  `WASL_AI_AUDIT_REPLAY_ENABLED` and `WASL_AI_AUDIT_REPLAY_INTERVAL_SECONDS`. Event Gateway audit always goes to Studio
+  as evidence.
+- Move `AI_GOVERNANCE_CLEANUP_ENABLED`, `AI_GOVERNANCE_CLEANUP_INTERVAL_MINUTES` (at least 5),
+  `AI_GOVERNANCE_KEEP_DAILY_DAYS`, `AI_GOVERNANCE_KEEP_MINUTE_BUCKETS` and `AI_GOVERNANCE_KEEP_ASYNC_JOB_DAYS` to Studio,
+  which now prunes AI daily usage, minute buckets and async jobs.
+- The AI Gateway no longer replays its audit fallback folder on a schedule; replay it with `scripts/ai-audit-replay.sh`
+  (`AiAuditReplayCli`).
+- `scripts/admission-migrate.sh` and `scripts/ai-gateway-separation-smoke.sh` are removed. Gateways no longer count
+  admissions in PostgreSQL, so there is nothing to copy to Redis.
+
+Fixed: the MCP egress proxy's per-minute limit for each external registry entry was never applied on gateways without
+database access, because its counter went to PostgreSQL. It is now counted in Redis and shared by every replica.
+
+Fixed: on gateways without database access, every AI route governed by an AI system answered `503` ("AI provenance could
+not be recorded"), because the provenance envelope required before the provider call went to PostgreSQL. It is now
+written to the evidence folder, synced to disk before the provider is called, and stored by Studio.
+
+Cost reconciliation (`scripts/ai-cost-reconciliation.sh`), given the gateways' Redis (`REDIS_URL`, or
+`REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD`) besides `POSTGRES_URL`/`POSTGRES_USER`/`POSTGRES_PASSWORD`, now compares
+each principal's Plan counter in Redis (tokens and consumer cost on Redis's current UTC day) with that day's allowed
+rows in the governed-request ledger, and counts reservations Redis still holds past their expiry. With the new
+`--end-of-run` option, used after traffic stops, every reservation still held counts as leaked. It still reports
+reservation rows written by Studio and Workers, and exits non-zero if either check fails.
+
+No migration.
+
+Updated: [Enroll and maintain fleet runtimes](/operations/runtime-registration),
+[Install on Kubernetes](/operations/kubernetes), [Clustering and Redis honesty](/operations/clustering),
+[Production reference architecture](/operations/reference-architecture),
+[Environment variables](/reference/environment), [Investigate an AI request](/operations/ai-investigation),
+[Audit logs and incident response](/security/audit-incident), [Run the AI Gateway](/gateways/ai/operations),
+[Run the Event Gateway](/gateways/event/operations), [Run the MCP Gateway](/gateways/mcp/operations).
+
 ## Helm installs gateways without a database, with Redis — December 12, 2026
 
 The Helm chart now installs the API, AI, Event and MCP Gateways without a database connection by default

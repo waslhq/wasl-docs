@@ -92,8 +92,7 @@ and backups; checksums detect corruption but are not signatures.
 
 MCP Gateway uses its own `MCP_AUDIT_SPOOL_DIR` (default `$WASL_DATA_ROOT/mcp-audit-spool` or
 `data/mcp-audit-spool`) and `MCP_AUDIT_SPOOL_*` / `MCP_AUDIT_REPLAY_*` settings with the same bounds.
-Its dedicated audit database pool uses `WASL_MCP_AUDIT_DB_POOL_SIZE` (default two). Give each process
-its own persistent journal directory. Tool, approval, delegation and external catalog/drift events
+Give each process its own persistent journal directory. Tool, approval, delegation and external catalog/drift events
 use this journal. MCP's internal `/control/metrics` exports the journal series; keep that port internal.
 
 On Studio `/metrics/audit`, monitor pending files, bytes, oldest age and quarantined files under
@@ -145,23 +144,19 @@ created by the documented login and tenant-selection flow; a generic bearer/oper
 substitute. The control port should be reachable only from an operator network. Payloads are
 truncated in the trace contract; configure masking/redaction policies before exporting evidence.
 
-Event Gateway audit uses the same durable journal as the MCP Gateway: a request waits for its audit
-event to be saved in the gateway's local journal (the receipt), and a delivery thread writes the
-audit log entries a moment later, many per hash-chained transaction, on connections from
-`WASL_EVENT_DB_POOL_SIZE`. An event not yet written when the gateway stops or loses the database
-stays in the journal and is replayed. `EVENT_AUDIT_DELIVERY=inline` writes each entry before the
-request returns. If the journal is unavailable the entry is written directly; if that fails too, the
-request still proceeds and the event counts in the audit-drop counter. Older Event binaries could leave an idle transaction holding an audit-chain lock during
+Event Gateway audit always goes to Studio as evidence: a request waits for its audit event to be saved in the
+gateway's local evidence folder, and Studio adds it to the tenant's audit chain (see
+[evidence sent through Studio](#evidence-sent-through-studio)). Older Event binaries could leave an idle transaction holding an audit-chain lock during
 SSE reconnect; see [diagnosis](/gateways/event/operations#request-timeout-after-reconnect). Upgrading releases
 that connection-sharing failure mode but does not repair historical missing or divergent evidence.
 
 ### Evidence sent through Studio
 
-A gateway without database access (`WASL_TOPOLOGY=hybrid`) does not write audit evidence to the database itself.
+Gateways have no database access, so they do not write audit evidence to the database themselves.
 MCP Gateway audit events, Event Gateway denial audit, AI request audit and AI provenance are written to a local
 evidence folder (`WASL_EVIDENCE_DIR`, default `data/evidence/<runtime type>`) before the request completes, and sent to
 Studio, which adds them to the tenant's audit chain once each, even when a delivery is resent. Governed AI provenance
-and the request ledger are still written to the database directly.
+and the request ledger travel the same way.
 
 The folder is synced to disk every `WASL_EVIDENCE_SYNC_MS` (default 100 ms), not on every request. A gateway process
 that crashes or is stopped loses no evidence; a machine that loses power can lose at most that interval. Set it to `0`
@@ -171,7 +166,7 @@ synced requests a second.
 | Situation | What happens |
 | --- | --- |
 | Studio unreachable | Evidence waits in the folder and is sent oldest first when Studio answers. Nothing is dropped. |
-| Folder full (`WASL_EVIDENCE_JOURNAL_MAX_BYTES`, default 1 GiB) | AI, Event and MCP Gateways answer `503` with `Retry-After: 30` until Studio has stored older evidence. AI requests that were already accepted write their audit row to the database instead. |
+| Folder full (`WASL_EVIDENCE_JOURNAL_MAX_BYTES`, default 1 GiB) | AI, Event and MCP Gateways answer `503` with `Retry-After: 30` until Studio has stored older evidence. AI requests that were already accepted write their audit row to the local AI audit fallback folder, which an operator replays with `scripts/ai-audit-replay.sh`. |
 | Evidence for a tenant the runtime does not serve | Studio refuses that delivery; it stays in the folder's `rejected/` directory for review. |
 
 ## Failure modes

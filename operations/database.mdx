@@ -184,13 +184,12 @@ replication details instead.
 | Checksum drift in migration history | Compare the fragment with the deployed release; stop before applying further changes. |
 | Restore checksum mismatch | Recover the matching verified pair; do not restore a corrupt archive. |
 | Restore target is nonempty | Choose a new disposable database and confirm the target name. |
-| Pool exhaustion | Inspect Studio and data-plane pools separately, including slow queries and connection limits. |
+| Pool exhaustion | Inspect the Studio, Portal and Worker pools separately, including slow queries and connection limits. |
 | Recovered rows but failed requests | Check encryption keys, artifact storage, deployment placement, and external dependencies. |
 
-Studio's hot paths and data-plane stores use separate pools. Event produce quota counters, consume
-quota reservations and audit delivery use `WASL_EVENT_DB_POOL_SIZE` (default 10, range 1–256) on
-independent connections, in addition to the Event catalog connection. Every produce borrows from it. Include that pool in connection capacity planning. Reservations lock
-endpoint/App minute/day counters in one transaction; configured quotas refuse the request when that transaction cannot be confirmed. No new migration is needed beyond the existing Event quota schema. See [consume rollout](/operations/deployment-upgrades/event#event-consume-quota-enforcement). Production PgBouncer configuration
+Studio's hot paths and the Worker's stores use separate pools. The API, AI, Event and MCP Gateways open no
+database connections, so leave them out of connection capacity planning; their quota counters are in Redis (see
+[clustering](/operations/clustering#rate-and-quota-counting-on-redis)). Production PgBouncer configuration
 must preserve tenant isolation and prepared-statement safeguards; use the deployment chart's
 settings rather than placing an arbitrary pooling proxy in front of the database.
 
