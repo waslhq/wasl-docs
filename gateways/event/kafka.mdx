@@ -85,7 +85,9 @@ are a separate concern and do not authenticate Kafka connections.
    From the private control network, send authenticated
    `POST /control/events/invalidate?refreshClients=true` to that node's control port (`8191` by
    default), using its `CONTROL_AUTH_TOKEN` bearer token. This retires all pooled Event producers
-   and closes all Event consumer sessions on that node. Fresh clients recheck logical bindings and permissions.
+   and closes all Event consumer sessions on that node. It also drops the node's cached Secret values, so
+   fresh clients recheck logical bindings and permissions and read each Secret reference again; a value
+   rotated in place at the same Vault path is used at once.
    A request without `refreshClients=true` only clears endpoint/authorization caches.
 3. In-flight producer borrowers may finish with their old client. Reconnect SSE/long-poll readers
    with a capped backoff and resume from committed checkpoints; expect possible duplicates.
