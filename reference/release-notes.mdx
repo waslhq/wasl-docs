@@ -4,6 +4,17 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Worker job tables on their own database — December 13, 2026
+
+- Studio and the Worker can keep the Worker's job tables (jobs, schedules, retries, listener and poll positions,
+  connector webhooks) in a PostgreSQL database of their own (`WASL_JOBS_DATABASE_URL`, Helm `jobsDatabase.host`), so job
+  traffic never competes with Studio, the Portal and configuration reads. See
+  [Worker job database](/operations/kubernetes#worker-job-database).
+- Deleting a fleet or tenant no longer deletes its connector webhook subscriptions at once: the Worker unsubscribes
+  each at the provider and removes it at its next pass.
+
+Apply migration **175** before upgrading Studio and Workers. Existing jobs are not moved for you.
+
 ## Worker autoscaling on queue depth — December 13, 2026
 
 - The Helm chart can scale Workers on their job queue with KEDA (`worker.autoscaling.metric: queue`): Workers are added

@@ -272,6 +272,29 @@ KEDA connects to PostgreSQL directly with the release's database user and passwo
 `require`); a database Service name without a domain is qualified with the release's namespace. Apply migration **174**,
 which adds the index this count uses. The chart refuses `metric: queue` without KEDA or without `queue.fleetId`.
 
+## Worker job database
+
+Set `jobsDatabase.host` to keep the Worker's job tables (jobs, retries, schedules, listener and poll positions,
+connector webhooks) in a PostgreSQL database of their own, so job traffic never competes with Studio, the Portal and
+configuration reads:
+
+```yaml
+jobsDatabase:
+  host: wasl-jobs-db
+  database: wasl_jobs
+  existingSecret: wasl-jobs-db      # key postgres-password; empty: the main database's password
+```
+
+Studio and the Worker connect to it directly, not through PgBouncer, and refuse to start when it is unreachable or
+behind the release's schema. The migrations Job migrates it before every install and upgrade, with the same schema as
+the main database; only the job tables are used. Queue autoscaling counts jobs there. Deployments, fleets and
+configuration stay in `externalDatabase`. Apply migration **175** first.
+
+Existing jobs are not moved for you. Scale the Workers to zero, copy the rows of the nine job tables (`worker_jobs`,
+`worker_job_receipts`, `worker_job_reconciliations`, `worker_schedules`, `worker_runtime_registry`,
+`worker_connector_polls`, `worker_listener_offsets`, `connector_webhook_subscriptions`, `connector_webhook_events`) into
+the migrated job database, for example with `pg_dump --data-only`, then upgrade with `jobsDatabase` set.
+
 ## Add runtimes and replicas deliberately
 
 | Component values key | Use | Additional preparation |
