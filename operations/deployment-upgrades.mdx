@@ -45,6 +45,21 @@ as draining API Gateways for 113 or stopping Event traffic for 135). Upgrade eve
 an older replica ignores controls a newer migration adds. Drain or pause Worker listeners before replacing the
 owner. For MCP, verify the served protocol revision and external-egress compatibility before scaling replicas.
 
+### Upgrade order and version skew
+
+Upgrade Studio first, then the data planes (API, AI, Event and MCP Gateways and the Worker), one minor release at a
+time. Studio accepts runtimes of its own minor release and of the one before it; patch releases never matter. Studio
+refuses a runtime outside that window with `409` on registration and on every runtime request:
+
+- a runtime **newer than Studio** (for example a 1.5 gateway with a 1.4 Studio): upgrade Studio first;
+- a runtime **two or more minor releases behind** (a 1.2 gateway with a 1.4 Studio): upgrade the runtime;
+- a runtime of another major release.
+
+Each runtime reports its build's version; there is no setting for it. A refused runtime keeps serving what it already
+has, for up to `WASL_CONTROL_PLANE_MAX_DISCONNECT`, and its log names the reason, for example
+`Version skew: the runtime is newer than Studio (runtime 1.5.0, Studio 1.4.2); upgrade Studio first`. Studio lists it
+with the version it reported. A release that needs the opposite order says so in its upgrade notes.
+
 ### Native target URL rollout
 
 Upgrade Studio and every API Gateway in the fleet before deploying a revision using `connection.url`.
@@ -63,6 +78,8 @@ bindings from another fleet. Flow JS/Worker continue using their existing named-
   deployment state through direct database edits.
 - Rollback changes no traffic: check that the selected revision is deployed to the requested fleet
   and that the runtime has refreshed its loaded revision.
+- A runtime stops receiving deployments after an upgrade and its log says `Version skew`: it is outside Studio's
+  window; see [Upgrade order and version skew](#upgrade-order-and-version-skew).
 - Upgrade starts with insecure mode: stop and restore the production profile; do not use the
   umbrella to bypass a migration or credential gate.
 
