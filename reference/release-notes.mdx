@@ -4,6 +4,18 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Bundle source is kept in PostgreSQL — December 13, 2026
+
+Studio now keeps bundle source (every revision's files) and packed artifacts in PostgreSQL instead of only on its own
+disk. Several Studio replicas can serve the same bundles: a bundle created or changed through one replica is seen
+through every other at once, revision numbers never repeat across replicas, and any replica serves an artifact a
+runtime downloads. Each Studio keeps a local copy that it rebuilds from the database when needed.
+
+Apply migration **171** before upgrading Studio. At its first start after the upgrade, Studio copies the bundles on its
+disk into the database; nothing needs converting by hand. Back up PostgreSQL to back up bundle source. Running Studio
+at several replicas without a shared volume also needs the plugin, certificate and alert changes that follow, and the
+chart still runs one Studio for now.
+
 ## Studio enforces the version-skew window — December 13, 2026
 
 Studio now accepts runtimes of its own minor release and of the one before it, and refuses any other with `409` on
