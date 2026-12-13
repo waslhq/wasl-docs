@@ -63,6 +63,25 @@ runtime starts again with its saved credential and the key still in its environm
 runtime. Runtimes enrolled with one-time tokens are never retired. Creating and revoking
 keys needs a tenant administrator, and every key action and claim is recorded in the audit log. Enrollment keys need the [enrollment keys database migration](/operations/database/migrations#migration-150).
 
+## Start new replicas while Studio is unreachable
+
+A gateway enrolled with an enrollment key (API, AI, Event or MCP Gateway) keeps a **last-good snapshot** in the Redis
+its fleet's replicas share: its configuration, the deployments it serves and their bundle artifacts. A new replica that
+holds the same key, but no saved credential and no cached copy of its own, starts from that snapshot when it cannot
+reach Studio, and serves within the same `WASL_CONTROL_PLANE_MAX_DISCONNECT` bound as a running replica. When Studio
+answers, it claims the key as usual and follows Studio from then on. Its log says
+`serving the last-good snapshot its replicas keep in Redis` while it does.
+
+- The snapshot is found only with the enrollment key and runtime type, and every value is encrypted with a key derived
+  from `WASL_SECRET_ENCRYPTION_KEY`, so all of the fleet's replicas need the same platform key (they already do to read
+  Secrets). Bundle artifacts are checked against Studio's signature as when they come from Studio.
+- It expires after `WASL_CONTROL_PLANE_MAX_DISCONNECT`, so it never lets a replica serve longer than a running one could.
+- Runtimes enrolled with a one-time token write none. A bundle artifact larger than
+  `WASL_RUNTIME_SNAPSHOT_MAX_ARTIFACT_BYTES` (default 64 MiB) is not kept, so a new replica cannot serve that bundle until
+  Studio returns. Set `WASL_RUNTIME_SNAPSHOTS=off` to keep no snapshot.
+- Nothing changes while Studio is unreachable: deploys and configuration changes still wait for it, and the new
+  replica's analytics, audit and usage records wait on its disk like any other replica's.
+
 ## Persist a distinct runtime identity
 
 The runtime uses `WASL_CONTROL_PLANE_URL`, `WASL_RUNTIME_TOKEN` (or `WASL_ENROLLMENT_KEY`) for initial enrollment, and
