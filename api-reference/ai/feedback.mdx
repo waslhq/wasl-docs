@@ -4,8 +4,7 @@ description: "POST /v1/feedback records a rating linked to an AI request correla
 icon: "thumbs-up"
 ---
 
-`POST /v1/feedback` is a database-backed **Preview** for recording online feedback (an AI Gateway without database
-access stores it through Studio). Send the
+`POST /v1/feedback` is a **Preview** for recording online feedback; the AI Gateway stores it through Studio. Send the
 correlation ID from the AI response's `X-Correlation-ID` header. A rating is recorded as feedback; it doesn't approve an evaluation. If an operator
 enables the [automatic canary promotion Preview](/governance/ai-governance#canary-and-automatic-promotion-preview),
 trusted variant-attributed feedback can change the live canary fraction. Public feedback cannot select that variant.
@@ -63,8 +62,8 @@ A successful write returns HTTP `201`:
 
 Missing/invalid/inactive credentials return `401`; lost current entitlement returns `403`.
 Unknown, unowned, denied, or ambiguously attributed correlation IDs return `404`.
-Invalid required fields or enumerations return `400`. Authorization database/schema failures return
-`503`; database write failures return `500`. Do not automatically retry an
+Invalid required fields or enumerations return `400`. Authorization outages, and an unreachable Studio,
+return `503`; a failed write returns `500`. Do not automatically retry an
 uncertain write expecting deduplication: this endpoint creates a new feedback ID per accepted call.
 
 See [AI investigation](/operations/ai-investigation) for request details and

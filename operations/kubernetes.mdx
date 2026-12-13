@@ -17,8 +17,8 @@ Before installing, provision:
 
 - A Kubernetes namespace and an account permitted to manage the release.
 - PostgreSQL with the [schema bootstrap or migrations](/operations/database) already applied. The chart does not
-  deploy PostgreSQL: rendering fails without `externalDatabase.host` when Studio, Portal, the Worker or a
-  database-backed gateway is enabled, and refuses `postgresql.enabled`.
+  deploy PostgreSQL: rendering fails without `externalDatabase.host` when Studio, Portal or the Worker is
+  enabled, and refuses `postgresql.enabled`. Gateways never use it.
 - A production PgBouncer endpoint configured to preserve tenant isolation and prepared-statement
   compatibility. The example uses an externally managed endpoint and leaves chart PgBouncer disabled.
 - An ingress controller, DNS, and TLS certificates for gateway, Studio, and Portal hostnames.
@@ -145,18 +145,17 @@ renders a new token each time, so GitOps tools that apply rendered manifests sho
 A missed flush is not lost: the Portal's cache expires within 60 seconds.
 
 Image pulls from a private registry may require `global.imagePullSecrets`. For another topology,
-start from the matching overlay under `helm/wasl/examples` and review its values. Hybrid/data-plane-only
+start from the matching overlay under `helm/wasl/examples` and review its values. Data-plane-only
 installations use a reachable control-plane URL, runtime enrollment and trust configuration rather than the shared
 volume assumed here; every runtime pulls its bundles either way.
 
 ## Gateways without database access (Preview)
 
-By default the chart installs the API, AI, Event and MCP Gateways without a connection to the Wasl database
-(`dataPlane.topology: hybrid`; see
+The chart installs the API, AI, Event and MCP Gateways without a connection to the Wasl database; there is no value
+to give them one (see
 [gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)).
-`values-prod-data-plane-only.yaml` installs such gateways in a cluster without Studio. Gateways that should reach the
-database or a replica set `dataPlane.topology: connected` (`values-prod-data-plane-with-database.yaml`); that setting
-will be removed in a later release.
+`values-prod-data-plane-only.yaml` installs gateways in a cluster without Studio. If your values file still sets
+`dataPlane.topology`, remove it: the chart no longer reads it.
 
 - Each gateway runs as a StatefulSet with its own volume (`dataPlane.state.size`, default 2Gi) for its runtime
   credential, cached configuration, staged bundles and the analytics, usage and audit records not yet delivered to

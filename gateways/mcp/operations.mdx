@@ -46,15 +46,16 @@ Tool calls configured for human approval use the [per-call approval workflow](/g
 Pending approval is not execution success. The shipped MCP Helm chart currently allows one
 replica and no HPA, despite the stateless served transport; see [clustering](/operations/clustering).
 
-MCP requests need PostgreSQL: tokens, grants, caps and audit are checked on every authenticated
-request. While the database is unreachable, a request whose Portal token cannot be checked is refused with `503`,
-JSON-RPC error `-32603` and `credential_status_unavailable`, with `Retry-After`; it is not a credential failure, so keep
-the token and retry. Requests that arrive in the first seconds of an outage, while cached authorization data is still
-current, are served but can wait up to about 5 seconds, and their per-server rate limit is not counted until the
-database returns. The public `GET /__health/ready` (for load-balancer readiness) and the private control
-health both report not ready until it returns, so a replica that cannot reach PostgreSQL leaves
-rotation. Size `WASL_MCP_DB_POOL_SIZE` so normal bursts do not wait 3 seconds
-for a connection.
+The MCP Gateway has no database access. Tokens, grants and approvals come from the configuration Studio sends, caps,
+per-server limits, per-entry egress limits and idempotency keys are counted in Redis, and audit and usage records are
+saved on the replica's disk and sent to Studio (see
+[gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)). A
+request whose Portal token the gateway cannot check is refused with `503`, JSON-RPC error `-32603` and
+`credential_status_unavailable`, with `Retry-After`; it is not a credential failure, so keep the token and retry. While
+Redis is unreachable, requests that need a limit or cap are refused with `503`; while the evidence or metering folder is
+full, calls are refused with `503` (`evidence_journal_full`, `metering_journal_full`) and `Retry-After: 30`. The public `GET /__health/ready` (for
+load-balancer readiness) and the private control health report not ready until the replica has its first configuration
+from Studio.
 
 ## Browser origins and service measurements
 

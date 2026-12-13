@@ -14,10 +14,10 @@ links to the pages that configure each part. Features marked Preview, and the li
 - **Separate management from traffic.** Studio and Portal are the control plane and sit in a management zone. The API,
   AI, Event, MCP Gateways and the Worker are the data plane and sit next to the traffic. Consumer requests never pass
   through Studio, and a Studio outage does not stop serving (see [Control-plane availability](#control-plane-availability)).
-- **Keep shared state outside the gateways.** Rate, quota and Plan counters, circuit state, jobs and deployments live in
-  PostgreSQL, Redis and Kafka, so any replica of a gateway that supports several can serve any request.
+- **Keep shared state outside the gateways.** Rate, quota and Plan counters and circuit state live in Redis; jobs,
+  deployments and configuration in PostgreSQL behind Studio and the Worker; events in Kafka, so any replica of a gateway that supports several can serve any request.
 - **Refuse when unsafe.** Run every data plane with `WASL_PROFILE=production` (see [Production safety](/operations/production)):
-  external encryption keys, control-plane authentication, required database, egress allowlists, and no
+  external encryption keys, control-plane authentication, required database (Studio, Portal and Worker), egress allowlists, and no
   `WASL_DEV_INSECURE`. A gateway that cannot check a credential or a limit answers `503`; it does not serve ungoverned.
 - **Terminate TLS at the edge.** Gateways serve HTTP behind your ingress, load balancer or mesh. Use native TLS or mTLS
   only for direct exposure or internal mutual authentication (see [Security baseline](/operations/security#transport-and-egress)).
@@ -55,7 +55,7 @@ flowchart TB
   end
   WAF --> API & AI & Event & MCP & Worker
   WAF -->|developer ingress| Portal
-  API & AI & Worker & Event & MCP --> PGB
+  Worker --> PGB
   API & AI & Event & MCP --> Redis
   Event & Worker --> Kafka
   Studio --> PGB
@@ -67,8 +67,8 @@ flowchart TB
 | Zone | Components | Network rules |
 | --- | --- | --- |
 | Edge | WAF, L7 load balancer, one listener (host name) per gateway type | Public or partner networks in; only gateway HTTP ports (`8090`–`8094`) out |
-| Data plane | Gateways and Workers, one namespace per fleet | Control ports `8190`–`8194` reachable only from Studio's network and your monitoring; egress only to the state zone, Studio and allowlisted upstreams |
-| State | PgBouncer, PostgreSQL, Redis, Kafka | Reachable only from the data plane and management zone |
+| Data plane | Gateways and Workers, one namespace per fleet | Control ports `8190`–`8194` reachable only from Studio's network and your monitoring; egress only to the state zone, Studio and allowlisted upstreams. Gateways need Redis and Kafka (Event) only; only Workers reach PgBouncer |
+| State | PgBouncer, PostgreSQL, Redis, Kafka | Reachable only from the data plane and management zone; PgBouncer only from Workers and the management zone |
 | Management | Studio, Portal backend, secret manager, SIEM | Studio reachable only by operators (VPN or authenticated operator ingress); Portal's developer site through its own HTTPS ingress |
 
 Check every port against the [ports reference](/reference/ports) before writing firewall rules.
@@ -80,11 +80,11 @@ replicas it can have and what keeps their decisions consistent.
 
 | Runtime | Replicas | What keeps replicas consistent |
 | --- | --- | --- |
-| API Gateway | Several, any balancing method | `GATEWAY_CLUSTER_MODE=true` and Redis on every replica (rate limits, quotas, circuit state); Portal key and Plan counters in PostgreSQL by default, or Redis (see [Clustering](/operations/clustering#rate-and-quota-counting-on-redis)) |
-| AI Gateway | Several | Plan token and cost caps reserved in PostgreSQL under one lock per App and Plan; route limits in PostgreSQL or Redis |
+| API Gateway | Several, any balancing method | `GATEWAY_CLUSTER_MODE=true` and Redis on every replica (rate limits, quotas, circuit state, Portal key and Plan counters; see [Clustering](/operations/clustering#rate-and-quota-counting-on-redis)) |
+| AI Gateway | Several | Plan token and cost caps, budgets, route limits and async job state in the shared Redis |
 | Worker | Several | Jobs are leased from the job table by fleet and capability, so each job runs on one Worker; exactly one process owns the Kafka listeners |
 | Event Gateway | One per fleet in the shipped chart | Consume sessions need a single owner; the chart refuses more replicas and autoscaling (see [Event Gateway operations](/gateways/event/operations#replicas-backpressure-and-rolling-restarts)) |
-| MCP Gateway (Preview) | Several, any balancing method | The served protocol is stateless; `GATEWAY_CLUSTER_MODE=true` and Redis on every replica (per-server limits, governed-egress sessions); grants are shared through PostgreSQL or Studio's configuration; Plan caps through PostgreSQL, or Redis without a database; approvals and idempotency receipts through PostgreSQL, or refused without a database |
+| MCP Gateway (Preview) | Several, any balancing method | The served protocol is stateless; `GATEWAY_CLUSTER_MODE=true` and Redis on every replica (per-server limits, governed-egress sessions); grants come from Studio's configuration; Plan caps and idempotency keys in Redis; approvals through Studio |
 | Studio, Portal | Off the request path | Gateways keep serving while they are unavailable |
 
 Start one replica, verify readiness and shared decisions, then scale out, as described in
@@ -98,10 +98,10 @@ gateway, plan maintenance windows: a pod disruption budget then blocks node drai
 
 - Use a managed service or your own failover tooling: Wasl does not promote a standby. Run a primary with two
   standbys in different zones.
-- List every node in `POSTGRES_URL` with `targetServerType=primary&hostRecheckSeconds=1`, so runtimes follow a
-  promotion without a restart.
+- List every node in `POSTGRES_URL` with `targetServerType=primary&hostRecheckSeconds=1`, so Studio, the Portal and
+  Workers follow a promotion without a restart.
 - Fence the old primary on failover, or use synchronous replication (`ANY 1 (...)`). If you can do neither, set
-  `POSTGRES_WRITE_FENCE_MIN_STANDBYS=1` on every runtime.
+  `POSTGRES_WRITE_FENCE_MIN_STANDBYS=1` on Studio, the Portal and every Worker.
 - Front it with PgBouncer in transaction mode with the chart's tenant-reset and prepared-statement safeguards.
 - Apply migrations explicitly before each upgrade.
 
@@ -111,8 +111,9 @@ Details: [Run with a replicated PostgreSQL](/operations/database#run-with-a-repl
 ### Redis
 
 - Use one Redis primary managed by Sentinel (`REDIS_SENTINELS`, `REDIS_MASTER_NAME`). Redis Cluster is not supported for rate and quota counting.
-- Turn persistence on (`appendonly yes`, `appendfsync everysec`) before you move rate and quota counting to Redis.
-- While Redis is unreachable, requests that need a rate or quota check answer `503`, and a clustered node refuses to start.
+- Turn persistence on (`appendonly yes`, `appendfsync everysec`); a gateway refuses to start without a Redis that persists.
+- While Redis is unreachable, requests that need a rate or quota check answer `503` (leased Portal key and Plan limits
+  admit up to each replica's share), and a gateway refuses to start.
 
 ### Kafka
 
@@ -129,13 +130,10 @@ Details: [Run with a replicated PostgreSQL](/operations/database#run-with-a-repl
 
 ## Control-plane availability
 
-Gateways take their deployments and configuration from Studio and keep a local copy:
-
-- Gateways connected to the database (the default) read configuration from PostgreSQL, so Studio can be down without
-  affecting serving; deploys and configuration changes wait until it returns.
-- A gateway without database access (`WASL_TOPOLOGY=hybrid`) serves its last configuration for
-  up to `WASL_CONTROL_PLANE_MAX_DISCONNECT` (default 24 hours) while Studio is unreachable, and restarts from its disk
-  cache.
+Gateways take their deployments and configuration from Studio and keep a local copy. While Studio is unreachable a
+gateway serves its last configuration for up to `WASL_CONTROL_PLANE_MAX_DISCONNECT` (default 24 hours) and restarts
+from its disk cache; deploys and configuration changes wait until Studio returns. Analytics, audit and usage records
+wait on the gateway's disk. The Worker reads its configuration from PostgreSQL.
 
 Run Studio and Portal with the same care as any management system: back them up, monitor them, and keep them off
 the public internet (Portal's developer site excepted). Studio keeps bundle source on its data volume, not only in
@@ -151,21 +149,20 @@ another's.
 
 ### Segmented data planes without database access (Preview)
 
-For a DMZ that must hold no database credentials, run the API, AI, Event or MCP Gateways with
-`WASL_TOPOLOGY=hybrid` (see [Gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)).
+The API, AI, Event and MCP Gateways hold no database credentials, so they can run in a DMZ (see
+[Gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)).
 They take configuration and bundles from Studio, count rates and quotas in Redis, and send analytics, usage and audit records to Studio. The chart runs them as StatefulSets that enroll from one key and can limit their egress to Studio, Redis and
 your upstreams ([Install on Kubernetes](/operations/kubernetes#gateways-without-database-access-preview)).
 
-AI and MCP Plan caps, AI metered pricing, AI budgets, AI async job state and MCP idempotency keys are kept in Redis on
-such a gateway; MCP approvals, AI response feedback and the Worker jobs of Event fan-out and AI async jobs go to
-Studio. They refuse opaque Portal access tokens.
-Serve those from database-connected gateways in an inner zone.
+AI and MCP Plan caps, AI metered pricing, AI budgets, AI async job state and MCP idempotency keys are kept in Redis;
+MCP approvals, AI response feedback and the Worker jobs of Event fan-out and AI async jobs go to Studio. Gateways
+refuse opaque Portal access tokens. Workers need the database, so run them in an inner zone.
 
 ### Hub and sites
 
 One control plane (Studio and Portal) serves many fleets in regional sites, branches or edge locations. Each site
 runs its own data planes and enrolls them with an [enrollment key](/operations/runtime-registration#enroll-many-replicas-with-an-enrollment-key).
-Sites either reach the central database or run without database access as above. Studio and the gateways must run the
+Site gateways need no database access; a site Worker needs to reach the central database. Studio and the gateways must run the
 same release, so upgrade sites in step with Studio.
 
 ### Disaster recovery (active–passive)
@@ -175,8 +172,9 @@ Wasl has one write primary, so run a second region as a warm standby rather than
 1. Replicate PostgreSQL to the standby region asynchronously and accept its recovery point.
 2. Replicate Studio's data volume (bundle source) and your secret manager to the standby region.
 3. Mirror the Kafka topics you need with your Kafka tooling.
-4. Keep rate and quota counting in PostgreSQL (the default) if counters must survive a region switch: Wasl does not
-   replicate Redis, and a fresh Redis starts its windows empty.
+4. Gateway rate, quota and Plan counters are in Redis, which Wasl does not replicate: a fresh Redis in the standby
+   region starts its rate and quota windows empty, and asks Studio once for each App's earlier Plan usage in the
+   current period. Replicate Redis with your own tooling if counters must survive a region switch.
 5. Keep the standby gateways stopped or out of the load balancer until you promote the standby database, then switch
    DNS or the global load balancer.
 6. Rehearse it: restore into a separate database with `scripts/dr-drill.sh`, which measures recovery time and checks
@@ -193,8 +191,8 @@ meets them.
 - **Hub and sites** for regional or edge points of presence, one fleet per site, enrolled from per-site keys.
 - **Event Gateway on Kafka** for high-volume event flows. Plan its single-owner limit per fleet and put independent
   event domains in separate fleets.
-- **Redis counting** for very high per-key request rates: gateways without database access (`WASL_TOPOLOGY=hybrid`)
-  count rates and quotas in Redis, with persistence on.
+- **Redis counting** for very high per-key request rates: gateways count rates and quotas in Redis, with persistence
+  on, admitting Portal key and Plan limits from short leases by default.
 - **Partner APIs** through the API Gateway with mTLS at the edge and Plans per partner App.
 - **Capacity:** size from your own load tests. Start from the chart's resource limits, measure at your target rate,
   and leave headroom for a zone failure.
@@ -211,15 +209,14 @@ meets them.
   log; audit rows for Secrets never contain the value.
 - **Resilience:** synchronous PostgreSQL replication within the region and the active–passive pattern across regions,
   with scheduled recovery rehearsals.
-- **AI:** approve only the providers and models your policy allows; AI Gateways with or without database access enforce
-  budgets, but serve each budget from one kind.
+- **AI:** approve only the providers and models your policy allows; AI Gateways enforce budgets in the shared Redis.
 
 ### Government and public sector
 
 - **On-premises or sovereign cloud:** OpenShift or Kubernetes with the chart, or RHEL VMs with systemd, with every
   dependency in-country.
-- **Segmented data planes without database access** in the DMZ, with the database, Studio and secret manager in an
-  inner zone.
+- **Segmented data planes** in the DMZ (gateways hold no database credentials), with the database, Workers, Studio and
+  secret manager in an inner zone.
 - **Signed artifacts only:** keep signature checks on and require signatures (`artifactSigning.signatureRequired: true`)
   with a pinned trust key; do not install unsigned plugins.
 - **Isolation:** one tenant per agency or department, and a separate installation where classification levels must

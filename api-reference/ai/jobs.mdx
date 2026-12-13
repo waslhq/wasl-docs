@@ -1,13 +1,13 @@
 ---
 title: "Get async job (Preview)"
-description: "GET /v1/jobs/{jobId} returns database-backed AI background job state."
+description: "GET /v1/jobs/{jobId} returns durable AI background job state."
 icon: "clock"
 ---
 
 `GET /v1/jobs/{jobId}` returns an AI Gateway background job's state and result. Async jobs are
 **Preview and disabled by default** through `WASL_AI_ASYNC_JOBS_ENABLED=false`. They are not a
-Batch API. The implementation persists job state and results in PostgreSQL (in Redis on an AI Gateway without
-database access); it is not an in-memory-only job service.
+Batch API. The implementation persists job state and results in the AI Gateways' shared, persistent Redis; it is not an
+in-memory-only job service.
 
 ## Application ownership and access
 
@@ -32,7 +32,7 @@ this retrieval contract; use a Portal App credential. This restriction also appl
 | `401` | Missing, invalid, expired, revoked, conflicting, or ambiguous credential; inactive App or OAuth client. |
 | `403` | Owning App has lost current route/fleet entitlement or required OAuth scope. |
 | `404` | Preview disabled, unknown job, other App's job, or job without provable App ownership. |
-| `503` | Authorization database or required authorization schema is unavailable. |
+| `503` | Authorization data is unavailable (for example, the gateway's configuration from Studio is too old). |
 
 The job ID and correlation ID are identifiers, not credentials. Async execution remains Preview
 and disabled by default; these access checks do not change its provider retry/recovery guarantees.
@@ -55,9 +55,8 @@ same durable state into Responses vocabulary.
 
 ## Recovery and dispatch
 
-Background jobs always run on a Worker: the AI Gateway stores the job and leaves it queued for a
-Worker, so run one before you enable jobs. Without a database the AI Gateway refuses background
-requests (`503`). For this Preview, set `WORKER_FLEET_ID` to the job's original **AI Gateway fleet ID**, advertise
+Background jobs always run on a Worker: the AI Gateway stores the job and Studio adds it to the Worker queue, so run
+a Worker before you enable jobs. For this Preview, set `WORKER_FLEET_ID` to the job's original **AI Gateway fleet ID**, advertise
 `WORKER_CAPABILITIES=ai-background`, and point `WORKER_AI_CONTROL_URL` to that Gateway's private
 control endpoint. Use the matching control authentication token where required. Worker validates
 the AI fleet and tenant before dispatch; ordinary Flow jobs still require a Worker fleet.
@@ -65,7 +64,7 @@ the AI fleet and tenant before dispatch; ordinary Flow jobs still require a Work
 A queued job that never started survives an AI Gateway restart; the Worker runs it from its stored
 request. If the request named a callback URL, the Worker's run sends the callback when the job ends. A job interrupted
 while running is failed conservatively rather than blindly repeating a potentially billable call.
-Database durability does not imply exactly-once provider execution or automatic retries of every
+Durable job state does not imply exactly-once provider execution or automatic retries of every
 interrupted request.
 
 For general asynchronous Flow work, schedules, retry policies, cancellation, and a dead-letter
@@ -80,7 +79,7 @@ automatic retry, or new durability guarantees.
 
 ## Pricing for queued jobs
 
-Metered Jobs need database job storage. Before each provider attempt,
+Before each provider attempt of a metered Job,
 the credential-free internal resume context records its reservation identity and pinned price
 version/checksum references. These references are not included in the public job snapshot. Queued
 work without a dispatch resolves prices when it first runs; already-dispatched work is not replayed

@@ -64,15 +64,16 @@ traffic in that disposable fixture uses PLAINTEXT on an isolated Docker network.
 multiple hosts or zones, sustained load, mixed-version upgrades, zero-error rollout or
 exactly-once delivery. Test those in your own deployment.
 
-## While PostgreSQL is unreachable
+## While Studio or Redis is unreachable
 
-Event requests need PostgreSQL: API keys, subscriptions and quotas are checked on every request, and
-policy denials are audited before the response. While the database is unreachable, requests are
-answered within a few seconds instead of waiting: credentialed produce and consume are refused with
-`503`, and a request denied by policy (for example a missing key) still gets its denial. Endpoint
-definitions and fleet placements already loaded keep serving, so the answer for a known endpoint
-does not change. Requests serve normally within about a second of the database returning. Size
-`WASL_EVENT_DB_POOL_SIZE` so normal bursts do not wait 3 seconds for a connection.
+The Event Gateway has no database access. API keys, subscriptions, endpoint definitions and fleet placements come from
+the configuration Studio sends; while Studio is unreachable the gateway keeps serving its last configuration for up to
+`WASL_CONTROL_PLANE_MAX_DISCONNECT` (see
+[gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)).
+Quotas are counted in Redis: while Redis is unreachable, requests that need a quota check are refused with `503` (see
+[rate and quota counting on Redis](/operations/clustering#rate-and-quota-counting-on-redis)). Policy denials and other
+audit events are saved in the gateway's evidence folder before the response and sent to Studio; while that folder is
+full, requests that would create evidence are answered `503`.
 
 ## Request timeout after reconnect
 
@@ -82,23 +83,17 @@ an idle PostgreSQL transaction holding the tenant audit-chain lock; another repl
 while writing its audit row. The reproduced timeout affected batch produce after SSE had connected,
 not the Kafka reconnect seek.
 
-Current builds borrow a separate connection for each Event audit transaction. Produce quota
-counters, consume quota operations, audit delivery and Worker fan-out (the job each produced record
-enqueues on endpoints that fan out to the Worker) share the `WASL_EVENT_DB_POOL_SIZE` pool (default
-`10`, range 1–256), while each operation owns its connection until completion. Every produce borrows
-a connection for each of its counter updates. Size the pool for the fan-out rate as well. Restart every Event replica to apply this change;
-there is no new database migration. Follow the [upgrade procedure](/operations/deployment-upgrades/event#event-audit-transaction-isolation).
+Current Event Gateways have no database access, so this failure cannot occur: audit events go to Studio as evidence,
+quota counters are in Redis, and Worker fan-out jobs are handed to Studio. For upgrades from the affected releases,
+follow the [upgrade procedure](/operations/deployment-upgrades/event#event-audit-transaction-isolation).
 
 For a timeout, record the HTTP method/path and whether response headers arrived. A client socket
-timeout is different from HTTP `503` with `reconnect_seek_timeout`. Operators can inspect PostgreSQL
+timeout is different from HTTP `503` with `reconnect_seek_timeout`. On an affected older build, operators can inspect PostgreSQL
 `pg_stat_activity` and `pg_blocking_pids(pid)` for an idle transaction blocking `audit_chain_heads`.
 Keep the request and audit records. A timed-out produce may have reached Kafka: reconcile
 application event IDs before retrying. Keep processed offsets unchanged for unobserved records.
 
-Event audit remains synchronous and best-effort; it does not use Studio's durable audit journal.
-A pool/write failure increments `event_gateway_audit_dropped_total{reason="write_failed"}` and does not
-turn audit persistence into a prerequisite for business success. The fix removes this connection
-sharing race; it does not establish a zero-error reconnect or latency guarantee.
+Removing this connection sharing does not establish a zero-error reconnect or latency guarantee.
 
 ## Request and stream metrics
 

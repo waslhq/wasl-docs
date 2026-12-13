@@ -112,16 +112,15 @@ healthy while an individual target, consumer entitlement, or route fails.
 
 ## Gateways without database access (Preview)
 
-An API, AI, Event or MCP Gateway can run with no connection to the Wasl database: set `WASL_TOPOLOGY=hybrid`
-(the runtime default is `connected`; the Helm chart installs gateways with `hybrid` by default). It then takes its configuration, credentials and deployments from Studio, decides rate
-and quota limits in Redis, and sends analytics and audit records to Studio. It refuses to start without
-`WASL_CONTROL_PLANE_URL` or without a reachable Redis that persists its data, even with Portal integration off or
-`GATEWAY_CLUSTER_MODE=false` (see
+The API, AI, Event and MCP Gateways never connect to the Wasl database; no setting connects them. Each
+gateway takes its configuration, credentials and deployments from Studio, decides rate and quota limits in Redis, and
+sends analytics and audit records to Studio. It refuses to start without `WASL_CONTROL_PLANE_URL` or without a
+reachable Redis that persists its data, even with Portal integration off or `GATEWAY_CLUSTER_MODE=false` (see
 [rate and quota counting on Redis](/operations/clustering#rate-and-quota-counting-on-redis)). Register it as described
-above. The Worker always needs the database and refuses to start with `hybrid`.
+above. Studio, the Portal and the Worker use the database.
 
 Until the first configuration arrives from Studio (or from its disk cache), the gateway reports not ready. Like every
-runtime, it pulls its API bundles from Studio. Every MCP Gateway, with or without database access, receives the
+runtime, it pulls its API bundles from Studio. Every MCP Gateway receives the
 deployed API bundles its servers list tools from the same way, so it does not need a filesystem shared with Studio, and the request ledger rows of AI and MCP calls are sent to Studio with their audit records.
 
 Usage that can be billed is kept apart from analytics: Portal App usage, MCP per-tool usage and AI daily token and cost
@@ -144,26 +143,21 @@ minute, and jobs are kept `WASL_AI_ASYNC_JOB_RETENTION_HOURS` (default 168) afte
 can answer `404` until that response's audit record has reached Studio, and `503` while Studio is unreachable.
 
 Plan request, token and cost caps work on such a gateway: AI and MCP Gateways count them in Redis, one counter per App
-and Plan across both, with the same decisions as a gateway with database access. When a Plan's day or month began
+and Plan across both. When a Plan's day or month began
 before the gateways' Redis started counting (a new or replaced Redis), the gateway asks Studio once for that App's
-earlier usage in the period; if Studio cannot answer, such a request is refused with `503` until it can. Gateways with
-and without database access count a Plan separately, so serve one Plan from one kind.
+earlier usage in the period; if Studio cannot answer, such a request is refused with `503` until it can.
 
 AI metered pricing and AI budgets work there too. The gateway takes price versions, budgets and attribution rules from
-Studio with the rest of the configuration, admits each provider attempt in Redis with the same decisions as a gateway
-with database access, and sends attempts, outcomes and threshold events to Studio, where cost reports and budget events
+Studio with the rest of the configuration, admits each provider attempt in Redis, and sends attempts, outcomes and threshold events to Studio, where cost reports and budget events
 show them. A new or replaced Redis gets unresolved attempts, and a budget's spend from before it started counting, from
 Studio the first time it needs them; if Studio cannot answer, such a request is refused with `503`. Rolling budget
-windows are counted per sixtieth of the window, so they can refuse slightly before the limit. As with Plans, serve one
-budget from one kind of gateway.
+windows are counted per sixtieth of the window, so they can refuse slightly before the limit.
 
 MCP tools that need approval work there as well. Operators approve or reject in Studio as for any gateway; the gateway
 reads decisions from the configuration it takes from Studio, and asks Studio to create a request and to use an approval
 for its one call. While Studio cannot answer, or the gateway's configuration is too old, such a call answers that it is
-waiting for approval and runs nothing; retry it. MCP idempotency keys are kept in Redis with the same answers as on a
-gateway with database access: a repeated call replays the stored result, a call whose outcome is unknown stays unknown,
-and a stored result expires `MCP_IDEMPOTENCY_TTL_MS` after the call completed. Gateways with and without database
-access keep separate keys, so send one client's calls to one kind.
+waiting for approval and runs nothing; retry it. MCP idempotency keys are kept in Redis: a repeated call replays the stored result, a call whose outcome is unknown stays unknown,
+and a stored result expires `MCP_IDEMPOTENCY_TTL_MS` after the call completed.
 
 `/health/ready` on the control port lists any feature such a gateway cannot serve under `unavailableFeatures`; with Redis
 and Studio reachable the list is empty on every gateway. Semantic tool search
@@ -171,8 +165,7 @@ and Studio reachable the list is empty on every gateway. Semantic tool search
 once after it starts. Identity providers (OAuth2 and JWT
 `providerRef`, MCP federated tokens), mTLS App bindings, MCP rate cards and API diagnostic captures come from Studio
 with the rest of the configuration. A Portal access token the gateway cannot check from that configuration (an opaque
-token, or one signed with a key Studio has not sent) is refused with `401`, where a gateway with database access would
-look it up. This is a Preview. On a multi-host lab with each gateway's database traffic
+token, or one signed with a key Studio has not sent) is refused with `401`. This is a Preview. On a multi-host lab with each gateway's database traffic
 blocked, it has been checked for:
 
 - starting without the database;
@@ -185,8 +178,8 @@ blocked, it has been checked for:
 - holding a plan rate limit exactly across two API Gateway replicas.
 
 Studio and its gateways must run the same release: a gateway older than Studio cannot read the configuration Studio
-sends. MCP tool calls that delegate to an API with an exchanged agent token have not been checked without database
-access.
+sends. MCP tool calls that delegate to an API with an exchanged agent token have not been checked on these
+gateways.
 
 ## Replace or maintain a replica
 

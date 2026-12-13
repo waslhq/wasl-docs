@@ -7,8 +7,7 @@ icon: "server"
 ## Readiness and outbound connectivity
 
 Use public `GET /__health/ready` for load-balancer readiness and keep control port `8192` private.
-The public and private readiness checks use the same PostgreSQL monitor: an unavailable database
-returns `503`, including DB-less development startup. A new replica also answers `503` until it has
+The AI Gateway has no database access. The public and private readiness checks answer `503` until a new replica has
 learned its fleets and their AI routes from Studio (or its cached copy), so a Pod started while Studio is unreachable
 stays out of rotation instead of answering `404`. Liveness is separate and doesn't mean the
 replica is ready. This check doesn't test provider health or every deployed route.
@@ -60,7 +59,7 @@ These limits don't change what is in Preview, and they don't tell you your produ
 
 ## Replicas and recovery
 
-Use shared PostgreSQL and Redis with `GATEWAY_CLUSTER_MODE=true` on every replica. In production
+Use one shared, persistent Redis with `GATEWAY_CLUSTER_MODE=true` on every replica. In production
 (`WASL_PROFILE=production`) or a declared cluster, unavailable Redis circuit reads or weighted routing
 counters reject provider calls with `503 shared_state_unavailable`; a single node without either uses
 node-local state. After a failed Redis call, requests are decided at once for two seconds without
@@ -70,18 +69,16 @@ node-local concurrency ceilings remain separate.
 
 Routes, provider profiles, approvals and emergency blocks are held in memory on each AI Gateway and
 updated within about a second of a change in Studio, so a revocation applies to the next request.
-Budgets, quota reservations and governed records still need PostgreSQL on every
-request. While the database is unreachable, new requests
-are refused with `503` within about 3 seconds instead of waiting, and serve again as soon as it
-returns. The body is the OpenAI error shape with `type` and `code` `service_unavailable` and the message "Service
-temporarily unavailable; retry later"; OpenAI clients retry it. A request that was already reading from the database
-when it became unreachable can still wait. Usage and ledger records of requests served before the outage wait in memory
-and are written when the database returns. Size `WASL_AI_DB_POOL_SIZE` so normal bursts do not wait 3 seconds for a connection.
+Budgets, quota reservations and Plan caps are decided in Redis on every request; audit, usage and ledger records are
+saved on the replica's disk and sent to Studio (see
+[gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)). While
+Redis is unreachable, or while the evidence or metering folder is full, new requests are refused with `503`. The body
+is the OpenAI error shape with `type` and `code` `service_unavailable`; OpenAI clients retry it.
 
 Drain a replica from ingress before stopping it, keep another ready replica serving, then restore
 traffic after the replacement is ready. Disable automatic replay of inference POSTs at ingress.
 A disconnected stream is incomplete, and a provider may still charge for it. Keep a persistent,
-private `WASL_DATA_ROOT` for each replica so database-outage accounting can survive its restart.
+private `WASL_DATA_ROOT` for each replica so undelivered records and the audit fallback folder survive its restart.
 See [accounting recovery](/operations/ai-investigation#recover-accounting-after-a-database-interruption).
 
 We test two replicas of one build with a simulated provider behind a simple HTTP ingress.
