@@ -4,6 +4,15 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Gateways recover at once after a Redis restart — December 13, 2026
+
+After Redis restarted, gateways answered `503` for a while: each connection opened before the restart failed once
+before it was replaced, which in the AI multi-replica test kept failing circuit-breaker reads, retries and streaming
+requests after Redis was back. A runtime now discards its idle Redis connections as soon as one is found broken. Cost
+reconciliation (`scripts/ai-cost-reconciliation.sh`) no longer reports drift for calls a gateway reserved in Redis: its
+PostgreSQL check counts only calls reserved in PostgreSQL, and Redis-reserved calls are checked against the Redis
+counters. No migration or setting changes.
+
 ## Gateways never use the database — December 13, 2026
 
 The API, AI, Event and MCP Gateways no longer connect to PostgreSQL, and no setting connects them: `WASL_TOPOLOGY` is
