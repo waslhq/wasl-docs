@@ -138,8 +138,9 @@ while Studio is unreachable, when its fleet's replicas are enrolled with an enro
 wait on the gateway's disk. The Worker reads its configuration from PostgreSQL.
 
 Run Studio and Portal with the same care as any management system: back them up, monitor them, and keep them off
-the public internet (Portal's developer site excepted). Studio keeps bundle source on its data volume, not only in
-PostgreSQL, so back up both together (see [Back up and rehearse recovery](/operations/runbook#back-up-and-rehearse-recovery)).
+the public internet (Portal's developer site excepted). Studio keeps bundle source and packed artifacts in PostgreSQL,
+so a database backup holds them (see [Back up and rehearse recovery](/operations/runbook#back-up-and-rehearse-recovery));
+each Studio's disk holds only a copy it rebuilds from the database.
 
 ## Deployment patterns
 
@@ -172,7 +173,7 @@ same release, so upgrade sites in step with Studio.
 Wasl has one write primary, so run a second region as a warm standby rather than active–active:
 
 1. Replicate PostgreSQL to the standby region asynchronously and accept its recovery point.
-2. Replicate Studio's data volume (bundle source) and your secret manager to the standby region.
+2. Replicate your secret manager to the standby region. Bundle source is in PostgreSQL, so it travels with step 1.
 3. Mirror the Kafka topics you need with your Kafka tooling.
 4. Gateway rate, quota and Plan counters are in Redis, which Wasl does not replicate: a fresh Redis in the standby
    region starts its rate and quota windows empty, and asks Studio once for each App's earlier Plan usage in the
@@ -234,7 +235,7 @@ meets them.
 5. Control ports private; Studio reachable only by operators.
 6. AI and MCP egress allowlists set separately; target certificates configured.
 7. Logs exported, alerts configured ([Alerts](/operations/alerts)), and audit reviewed.
-8. Backups of PostgreSQL, Studio's data volume and keys, with a measured recovery rehearsal.
+8. Backups of PostgreSQL (which holds bundle source and artifacts) and keys, with a measured recovery rehearsal.
 9. A consumer request verified through the production ingress for each gateway you run.
 
 ## What Wasl does not provide
