@@ -4,6 +4,26 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Plugins, certificates and alert channels shared across Studio replicas — December 13, 2026
+
+Studio now keeps installed plugins, certificates and alert notification channels in PostgreSQL, as it does bundle
+source:
+
+- A plugin installed, upgraded or uninstalled through one Studio replica is loaded or removed on every other replica
+  within a few seconds, and an archive uploaded through one replica can be installed through another. See
+  [Runtime lifecycle](/plugins/architecture#runtime-lifecycle).
+- Certificates are kept only in the database (Studio writes no certificate files), and API Gateways receive the
+  certificates they need for target TLS with their configuration. Before, an API Gateway without a database could
+  not use a certificate saved in Studio. See [mTLS and certificates](/security/mtls-certificates).
+- Alert notification channels are stored with their secrets encrypted and every replica sends through them. Saved
+  channels are now applied when Studio starts (before, only after the next save), and saving them no longer removes
+  the Slack and PagerDuty channels set by environment variable. See [Alerts](/operations/alerts).
+
+Apply migration **172** before upgrading Studio, API Gateways and Workers. Every Studio replica must use the same
+`WASL_SECRET_ENCRYPTION_KEY`. At its first start after the upgrade, Studio copies the certificates, plugins and alert
+channel settings on its disk into the database without replacing anything already there; then delete the certificate
+files from Studio's disk and its backups. The chart still runs one Studio for now.
+
 ## Bundle source is kept in PostgreSQL — December 13, 2026
 
 Studio now keeps bundle source (every revision's files) and packed artifacts in PostgreSQL instead of only on its own
