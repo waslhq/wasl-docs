@@ -39,6 +39,9 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 | `WASL_ADMISSION_FALLBACK_HOLD_MS` | While Redis is unreachable, how long a gateway paces admissions by its last lease before pacing by its own demand; default `60000`. Either way it admits at most the limit divided by the live gateways per window. |
 | `GATEWAY_NODE_HEADER` | `true` adds `x-served-by: <node id>` to every API Gateway response, for telling replicas apart while testing. Default off: the node id names the host. Traces and logs record the node either way. |
 | `WASL_CP_DB_POOL_SIZE` | Studio control-plane connection pool size; tune with PostgreSQL/PgBouncer capacity. |
+| `WASL_INGEST_DB_POOL_SIZE` | Studio. Connections for storing the analytics, audit and usage records gateways send (default `4`), kept apart from the control-plane pool so a burst of records never delays sign-ins or deployments. |
+| `STUDIO_INGEST_PORT` | Studio. When set, Studio also accepts gateways' analytics, audit and usage records on this port, which serves nothing else; the main port keeps accepting them. Point gateways at it with `WASL_TELEMETRY_URL`. |
+| `WASL_TELEMETRY_URL` | Gateways. Where to send analytics, audit and usage records, for example Studio's `STUDIO_INGEST_PORT` listener; unset, they go to `WASL_CONTROL_PLANE_URL`. |
 
 Cluster mode is an honesty switch: every replica must set it and reach Redis or startup fails.
 It does not remove the bundled Helm chart's one-replica/no-HPA limits for Event Gateway and MCP.
