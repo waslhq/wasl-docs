@@ -245,6 +245,33 @@ shared volume and no sticky sessions: any replica serves any request.
 All replicas need the same `WASL_SECRET_ENCRYPTION_KEY` and artifact signing key, which the chart supplies to each
 from the same Secret. Set `studio.replicaCount: 1` for a small evaluation install.
 
+## Worker autoscaling
+
+With `worker.autoscaling.enabled`, the Worker scales on CPU (`metric: cpu`, a HorizontalPodAutoscaler) or on its job
+queue (`metric: queue`). Queue scaling needs [KEDA](https://keda.sh) installed in the cluster and adds Workers as soon
+as jobs wait, before CPU rises:
+
+```yaml
+worker:
+  enabled: true
+  autoscaling:
+    enabled: true
+    metric: queue
+    minReplicas: 1          # at least 1: Workers also run schedules and listeners
+    maxReplicas: 10
+    queue:
+      fleetId: tenant_default::worker
+      jobsPerReplica: 16    # jobs one Worker takes at once (WORKER_MAX_CONCURRENT_JOBS)
+```
+
+KEDA counts the fleet's jobs that are ready to run plus those running, for the Workers' capabilities
+(`queue.capabilities`, by default the Worker's `WORKER_CAPABILITIES`) about every 15 seconds and scales to that count
+divided by `jobsPerReplica`. Jobs scheduled for later or waiting to retry do not add Workers. Workers are removed only
+after the queue has stayed smaller for `queue.scaleDownStabilizationSeconds` (300 seconds), and never below one.
+KEDA connects to PostgreSQL directly with the release's database user and password Secret (`queue.sslmode`, default
+`require`); a database Service name without a domain is qualified with the release's namespace. Apply migration **174**,
+which adds the index this count uses. The chart refuses `metric: queue` without KEDA or without `queue.fleetId`.
+
 ## Add runtimes and replicas deliberately
 
 | Component values key | Use | Additional preparation |
