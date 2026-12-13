@@ -58,7 +58,9 @@ replicas) per window, paced by its last lease for `WASL_ADMISSION_FALLBACK_HOLD_
 admitted is added to the Redis counters when Redis returns. Exact Plans and the other counters on this page are refused
 with `503` and succeed again when it returns. After a failed Redis connection, each runtime
 stops contacting Redis for two seconds and answers at once (rate limits, quotas and similar policies fall back as
-configured; rate and quota checks answer `503`), then retries once, so an outage does not add Redis timeouts to every request. Redis Cluster is not supported for rate and quota counting; use a
+configured; rate and quota checks answer `503`), then retries once, so an outage does not add Redis timeouts to every request. When Redis restarts, the first command
+that finds a connection broken makes the runtime discard its other idle connections, so requests succeed again as soon
+as Redis answers instead of failing once on each connection opened before the restart. Redis Cluster is not supported for rate and quota counting; use a
 single Redis or a Sentinel-managed primary. For Sentinel, set `REDIS_SENTINELS` (`host:port,…`) and
 `REDIS_MASTER_NAME` instead of `REDIS_URL`; connections follow a failover.
 
