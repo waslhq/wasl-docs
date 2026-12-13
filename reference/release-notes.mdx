@@ -4,6 +4,20 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Alerts and Studio help shared across Studio replicas — December 13, 2026
+
+- Alert rules, SLA targets and Flow failure alerts are checked by one Studio replica at a time; another takes over
+  within about 15 seconds when it stops. Firing and acknowledged alerts are kept in the database: every replica shows
+  the same active alerts, an acknowledgement holds on all of them, and each alert and resolution is notified once.
+  See [Alerts](/operations/alerts#how-alerts-are-evaluated).
+- Studio help conversations are kept in the database for 30 minutes after the last answer, so they continue on any
+  replica and survive a restart. See [Studio help](/getting-started/studio-tour/assistant).
+- Records gateways send to Studio are stored through their own database connections (`WASL_INGEST_DB_POOL_SIZE`), and
+  Studio can receive them on a port of their own (`STUDIO_INGEST_PORT`, with `WASL_TELEMETRY_URL` on gateways). See
+  [Environment variables](/reference/environment).
+
+Apply migration **173** before upgrading Studio. Alerts firing during the upgrade are raised and notified once more.
+
 ## Plugins, certificates and alert channels shared across Studio replicas — December 13, 2026
 
 Studio now keeps installed plugins, certificates and alert notification channels in PostgreSQL, as it does bundle
