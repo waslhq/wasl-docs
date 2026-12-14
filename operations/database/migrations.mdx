@@ -23,7 +23,7 @@ them.
 | From | To | Migrations | Rollback with `.down.sql` | Rollback target | Steps beyond `apply` |
 |---|---|---|---|---|---|
 | empty database | next release | none: the consolidated schema, which records every migration | not applicable | not applicable | none |
-| v0.2.0 | next release | 120 (057–175) | no: 43 are forward-only, the newest 107; restore the pre-upgrade backup | — | [108](#studio-credential-generation-108), [113](#api-plan-admission-113), [114](#consumer-authorization-codes-114), [116](#portal-request-diagnostics-116), [119](#worker-source-admission-119), [123](#ai-native-model-publications-123), [124–128](#unified-configuration-124128), [135](#event-endpoint-releases-135), [140](#request-analytics-summaries-140), [141](#credential-check-cost-141), [151](#app-api-keys-without-a-hidden-rate-limit-151), [153](#limits-counted-where-they-are-configured-153), [154](#newest-first-index-on-request-events-154) |
+| v0.2.0 | next release | 122 (057–177) | no: 43 are forward-only, the newest 107; restore the pre-upgrade backup | — | [108](#studio-credential-generation-108), [113](#api-plan-admission-113), [114](#consumer-authorization-codes-114), [116](#portal-request-diagnostics-116), [119](#worker-source-admission-119), [123](#ai-native-model-publications-123), [124–128](#unified-configuration-124128), [135](#event-endpoint-releases-135), [140](#request-analytics-summaries-140), [141](#credential-check-cost-141), [151](#app-api-keys-without-a-hidden-rate-limit-151), [153](#limits-counted-where-they-are-configured-153), [154](#newest-first-index-on-request-events-154), [176](#app-usage-partitioned-by-day-176) |
 
 ### Migrations
 
@@ -149,6 +149,8 @@ them.
 | <span id="migration-173" />173 | next release | Alerts and Studio help shared by every Studio replica. Apply before upgrading Studio. | Active alert state and Studio help conversations are dropped. Downgrade Studio first; an older Studio keeps them in memory, so firing alerts are raised and notified again once. |
 | <span id="migration-174" />174 | next release | Index for counting running Worker jobs per fleet. | Queue-depth autoscaling keeps working, reading more rows per count. |
 | <span id="migration-175" />175 | next release | Worker job tables can live in a database of their own. | On a database that holds the control plane's tables: subscriptions of tenants or fleets that no longer exist are deleted, then the foreign keys return. Do not run it on a jobs-only database. |
+| <span id="migration-176" />176 | next release | Consumer usage is bounded. Apply before upgrading Studio, the Portal and runtimes. [Steps](#app-usage-partitioned-by-day-176) | The daily-partitioned usage table and every row written since are dropped, and the previous table returns when it was kept (consumer_api_usage_pre176); otherwise an empty table of the previous shape is created. The v_consumer_key_summary view returns. |
+| <span id="migration-177" />177 | next release | Portal admission slices expire with their window. Apply before upgrading runtimes and Studio; the admission functions keep their signatures and answers. | New admission slices are kept 366 days again, as migration 167 wrote them. |
 
 {/* END GENERATED */}
 
@@ -244,3 +246,17 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS obs_events_time ON observability_events 
 ```
 
 If a concurrent build fails, it leaves an invalid index that `VERIFY_SCHEMA.sql` reports: drop it and build it again.
+
+## App usage partitioned by day (176)
+
+The migration renames the App usage table, creates the new one and copies the last 90 days of usage into it in one
+transaction, which blocks usage writes until it finishes; on a large table, apply it with traffic stopped. When the old
+table held rows it is kept as `consumer_api_usage_pre176`. Check the copied usage, then drop it:
+
+```sql
+DROP TABLE consumer_api_usage_pre176 CASCADE;
+```
+
+Copied records have no fleet and are all counted as admitted, because older records cannot tell a refused request
+from an upstream `429`. Upgrade Studio with the migration: Studio creates and drops the daily partitions (see
+[App usage retention](/reference/environment#portal-credential-checks-and-usage)).
