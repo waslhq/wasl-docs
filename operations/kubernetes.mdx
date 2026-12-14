@@ -358,6 +358,13 @@ The API, AI, Event and MCP Gateways' readiness probes also require the data port
 whose data port stops answering leaves the Service even while its control port is healthy. Earlier releases could
 stop accepting connections on that port on a Pod limited to one CPU; this release fixes it.
 
+Each gateway is a StatefulSet, which (unlike a Deployment) stops a Pod before it starts its successor and replaces one
+Pod at a time. While a gateway upgrades, its other replicas carry its whole load until the successor is ready, so size
+`replicaCount` to serve your traffic with one replica fewer; a single replica has a gap at every upgrade. Each gateway
+has a startup probe (`startupProbe`, the control port's `/health/live` every 2 seconds for up to 180 seconds), after
+which readiness runs every 5 seconds, so a successor joins as soon as it has loaded its deployments and liveness does not
+restart a Pod that a busy node starts slowly.
+
 ## Diagnose and upgrade
 
 | Signal | First check |
