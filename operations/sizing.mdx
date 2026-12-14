@@ -1,0 +1,90 @@
+---
+title: "Capacity and sizing"
+description: "Measured throughput per gateway replica at 1, 2, 4 and 8 replicas, what limits each runtime, and how to size a deployment"
+icon: "gauge"
+---
+
+This page gives Wasl's measured capacity: how many requests each runtime sustained per replica at a latency target,
+how that changed from 1 to 8 replicas, and what stopped it. Use it to choose a starting replica count and CPU per
+replica, then confirm with your own traffic: your Flows, backends, policies and payloads decide your numbers.
+
+## How these numbers were measured
+
+- **Hardware:** one host with an AMD Ryzen 9 9955HX (16 cores, 32 threads) and 91 GB of memory, running Kubernetes
+  (k3s) on three virtual machines: one for the runtimes under test, Studio and the Portal (16 vCPU); one for
+  PostgreSQL 17, Redis 7 (AOF on), Kafka and the test backend (8 vCPU); one for the load generator (6 vCPU). All three
+  share the host's cores and one disk.
+- **Install:** the Helm chart's production profile, gateways without a database (configuration from Studio, admission
+  in Redis), each gateway replica limited to **1 CPU and 1 GiB**.
+- **Traffic:** every request carries a Portal API key (or an agent token for MCP) and passes Plan admission, spread
+  over 20 Apps. Constant arrival rate (open loop), from inside the cluster, 30 seconds per step.
+- **Backend:** a test backend that answers in well under a millisecond (an OpenAI-compatible mock for AI), so the
+  numbers measure Wasl, not the backend.
+- **Pass rule:** p99 latency at most 100 ms, at most 0.1% unexpected answers, no request the generator could not send.
+  Worker jobs must also all succeed with submit-to-finish p99 within 5 s; Event records must all be delivered with
+  delivery lag p99 within 1 s.
+
+A rate in the table is the highest step that passed. The next step failed, so the ceiling lies between the two. The
+measurement was taken in December 2026 with Wasl's `main` build of that date.
+
+## Sustained rate per replica count
+
+| Runtime and workload | 1 replica | 2 replicas | 4 replicas | 8 replicas | What stopped it |
+|---|---:|---:|---:|---:|---|
+| API Gateway, direct proxy (no Flow) | 800/s | 2,400/s | 4,800/s | 8,000/s | Latency (no errors) |
+| API Gateway, JavaScript Flow with one outbound call | 400/s | 1,200/s | 1,600/s | 3,200/s | Flow capacity (`503 FLOW_CAPACITY_EXCEEDED`) |
+| API Gateway, Canvas Flow with one HTTP step | 400/s | 800/s | 1,600/s | 2,400/s | Flow capacity |
+| AI Gateway, chat completions (buffered or streamed) | 200/s | 400/s | 800/s | 1,600/s | Per-tenant concurrency (`429 tenant_concurrency_limit`) |
+| Worker, jobs submitted and completed | 480/s | 640/s | 480/s | 320/s | PostgreSQL commits |
+| Event Gateway, produce with SSE delivery | 800/s | 1,600/s | 3,200/s | 3,200/s | Shared limit past 4 produce replicas |
+| MCP Gateway (Preview), `tools/call` of an API tool | 800/s | 1,200/s | 1,600/s | not measured | MCP Gateway CPU |
+
+For the Event Gateway, the replica count is the [produce pool](/operations/kubernetes#add-runtimes-and-replicas-deliberately);
+one consume owner served every count. For MCP, each replica count also ran the same number of API Gateway replicas,
+because the tool is an API.
+
+## Rules of thumb
+
+- **Direct proxy:** about 1,000–1,200 requests a second per CPU. Eight replicas reached 8,000 a second; a little less
+  per replica than at 2 or 4, on a node that the eight replicas shared with Studio.
+- **Flows:** about 300–400 requests a second per 1-CPU replica, set by Flow capacity rather than CPU. Each process runs
+  at most `WASL_FLOW_MAX_ACTIVE_EXECUTIONS` Flows at once (32), each tenant `WASL_FLOW_MAX_ACTIVE_PER_TENANT` (8) and one
+  Flow a share of that (6), and `WASL_FLOW_MAX_RUNNING_SCRIPTS` scripts run JavaScript at the same moment (half the
+  CPUs, at least one). Add replicas or CPUs per replica; raise the budgets only when your Flows wait on slow backends
+  (see [Limits](/build/flow-canvas/limits)).
+- **AI Gateway:** a replica admits `WASL_AI_MAX_CONCURRENT_REQUESTS_PER_TENANT` (32) requests at once per tenant, which
+  stopped it at about 200 a second each while its CPU was 40% used. With a real model the response time, not Wasl,
+  decides how many requests 32 slots carry: at 2 seconds per completion, 32 slots carry 16 a second per replica. Size AI
+  replicas by your provider's latency, or raise the setting (see [AI Gateway operations](/gateways/ai/operations)).
+- **Worker:** throughput is set by PostgreSQL, about 7–8 commits per job, not by the number of Workers; more Workers on
+  the same database added contention. Give the job tables their own database
+  ([`jobsDatabase`](/operations/kubernetes)) and size its disk for commit latency before adding Workers.
+- **Event Gateway:** produce scales with the produce pool to 4 replicas (3,200 records a second with every record
+  delivered in about 110 ms at p99); 8 replicas added nothing. Kafka was nearly idle.
+- **Shared services:** at the highest rates PostgreSQL used at most 1.7 CPU (Worker) and 0.6 CPU on the API Gateway's
+  request path; Redis at most about 0.7 CPU (Event). Studio is not on the request path.
+
+## Limit accuracy
+
+Plan rate and quota limits are counted in Redis with leased admission (the default). With 20 Apps on a 100-per-minute
+Plan, driven at 200 requests a second for 150 seconds, **6,000 requests were admitted of 6,000 allowed at 1, 2, 4 and
+8 replicas**: none over the limit and none refused early. A Plan set to exact admission is exact by construction (one
+Redis call per request) and was not part of this measurement.
+
+## Starting sizes
+
+| Expected peak | API Gateway | AI Gateway | Worker | Shared services |
+|---|---|---|---|---|
+| Up to 1,000 requests a second, mostly proxy | 2 replicas × 1 CPU, 1 GiB | 2 replicas, sized by provider latency | 2 replicas | PostgreSQL 2 vCPU, Redis 1 vCPU |
+| Up to 5,000 a second, mostly proxy | 6 replicas × 1 CPU, or 3 × 2 CPU | as above | 2 replicas; job tables in their own database | PostgreSQL 4 vCPU, Redis 1 vCPU |
+| Flow-heavy traffic | about one 1-CPU replica per 300 Flow requests a second, plus one | — | — | as above |
+
+Run at least two replicas of each gateway that supports several, and keep one replica's worth of headroom: during a
+rolling upgrade each gateway runs with one replica fewer (see [Kubernetes](/operations/kubernetes)).
+
+## What these numbers do not cover
+
+- Real backends and models, larger payloads, more policies per API and TLS at the gateway each lower the rate.
+- One physical host: all runtimes, PostgreSQL and the load generator shared its 16 cores and one disk. Separate nodes
+  and faster disks raise the Worker's and the 8-replica figures.
+- A 24–72 hour run at a sustained rate has not been published yet.
