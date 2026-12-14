@@ -56,6 +56,15 @@ with a missing tenant are not automatically backfilled; an operator must investi
 retained evidence. Historical timestamps written using a non-UTC database session may be ambiguous;
 this change does not rewrite historical rows. Correlate them with the original deployment timezone.
 
+Denied, observed and failed produces are recorded one row per record. Allowed produces are recorded as one
+`EVENT_PRODUCE_ALLOWED` row per endpoint and governance mode each minute: `details.records` is the number of records
+the gateway accepted, and `windowStart`/`windowEnd` bound the minute. A record that was allowed shows in the audit
+log about a minute later; for one record, use its Kafka offset and the application's own event ID.
+
+An MCP tool call that delegates to an API writes one `MCP_TOOL_CALL` row; its `details.delegation` holds the
+delegated resource, method, correlation ID, actor chain (`actorChain`) and accountable principal. A separate
+`MCP_DELEGATION` row is written only for a delegation made outside a tool call.
+
 For Event acknowledgement timeouts, `EVENT_PRODUCE_FAILED` details contain
 `outcome: "unknown"`, `retrySafe: false` and reconciliation guidance. This records a failed wait,
 not confirmed broker rejection. The event may still arrive; reconcile application event IDs before retrying.
