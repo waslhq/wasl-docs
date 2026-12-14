@@ -4,6 +4,21 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## App usage kept bounded — December 14, 2026
+
+- App usage records (one per request that presents a Portal credential) are kept in one partition per UTC day, and
+  Studio drops each day after 90 days (`WASL_USAGE_RETENTION_DAYS`). Before, a database created by a fresh install kept
+  them forever. See [consumer Product and Plan reports](/operations/analytics#consumer-product-and-plan-reports).
+- Each record now carries the fleet that served the request, so the developer analytics fleet filter shows results.
+- A request Wasl's own rate or quota check refused still counts in App totals, but no longer in the key's request
+  count or in the Product and Plan lists. AI Gateway calls no longer appear in the Product and Plan lists either.
+- Developer analytics show the product each request was made under, not the App's newest subscription.
+- Portal and Studio usage windows are computed in UTC; a Studio running in another time zone no longer shifts them.
+- A rate or quota slot's bookkeeping is deleted once its window has passed, instead of after a year.
+
+Apply migrations **176** and **177** before upgrading Studio, the Portal and runtimes. Migration 176 keeps the last 90
+days of existing usage; see [its upgrade steps](/operations/database/migrations#app-usage-partitioned-by-day-176).
+
 ## Worker job tables on their own database — December 13, 2026
 
 - Studio and the Worker can keep the Worker's job tables (jobs, schedules, retries, listener and poll positions,
