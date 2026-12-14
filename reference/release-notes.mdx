@@ -14,7 +14,10 @@ icon: "clock-rotate-left"
   count or in the Product and Plan lists. AI Gateway calls no longer appear in the Product and Plan lists either.
 - Developer analytics show the product each request was made under, not the App's newest subscription.
 - Portal and Studio usage windows are computed in UTC; a Studio running in another time zone no longer shifts them.
-- A rate or quota slot's bookkeeping is deleted once its window has passed, instead of after a year.
+- A rate or quota slot's bookkeeping is deleted once its window has passed, instead of after a year, in PostgreSQL
+  and in the Redis that gateways admit through (a busy key's per-minute rate held about a year of slices there).
+- The Worker's job API sends the Portal admissions waiting together to PostgreSQL in one call, as Studio does,
+  instead of one call per job (`WASL_CONSUMER_ADMISSION_WRITERS`).
 
 Apply migrations **176** and **177** before upgrading Studio, the Portal and runtimes. Migration 176 keeps the last 90
 days of existing usage; see [its upgrade steps](/operations/database/migrations#app-usage-partitioned-by-day-176).
