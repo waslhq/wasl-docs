@@ -265,11 +265,24 @@ These are best-effort gateway outcome records. Errors and matched plan-rate/quot
 ### Billable usage by hour
 
 Studio also keeps App usage by hour, for billing. Each hour has one count per App, subscription, Product, Plan, portal,
-credential, API, method, status, outcome and fleet: how many requests there were, how many of them are billable, and
-their latency. The gateway that served a request decides whether it is billable, by the Plan's **Billable requests**
-rule: an admitted request answered below 500 (the default), below 400, or every admitted request. Requests Wasl's own
-admission refused are never billable. AI Gateway calls are not billable here, because they are billed from AI usage.
-Usage resent after a crash or a network failure is counted once.
+credential, API, method, status, outcome, test flag and fleet: how many requests there were, how many of them are
+billable, and their latency. The gateway that served a request decides whether it is billable, by the Plan's
+**Billable requests** rule: an admitted request answered below 500 (the default), below 400, or every admitted request.
+Requests Wasl's own admission refused are never billable. AI Gateway calls are not billable here, because they are
+billed from AI usage. Usage resent after a crash or a network failure is counted once.
+
+The outcome says how each request ended:
+
+| Outcome | Meaning |
+|---|---|
+| `upstream_response` | A target answered, whatever its status. An upstream 429 or 5xx is counted here. |
+| `failed_before_upstream` | Wasl answered with status 400 or more before any target answered: a policy, a Flow or a failed connection. |
+| `admitted` | Wasl answered below 400 without calling a target, for example a Flow that answered itself or a cached response. |
+| `refused_admission` | Wasl's own admission refused the request: the key, the subscription or the Plan's limits. |
+
+Calls made from the Developer Portal's API tester are marked as tests. They still count against the Plan's limits, but
+they are never billable and are counted apart from other traffic. A request that matched no deployed API is counted
+under the API `(unmatched)`, never under the path it asked for.
 
 Each hour's counts also name the Plan revision the subscription was granted under and the billing rule that applied,
 so a change to a Plan never changes how earlier usage was counted. A Plan's revision starts at 1 and goes up with every
@@ -282,8 +295,9 @@ and which gateways had not reported. A finalized hour never changes. Usage for i
 example from a gateway that was disconnected longer, is kept as a separate adjustment that names the batch it came in.
 Hourly usage is kept 400 days (`WASL_USAGE_AGGREGATE_RETENTION_DAYS`).
 
-Apply [migrations 180](/operations/database/migrations#migration-180) and
-[181](/operations/database/migrations#migration-181) before upgrading Studio, the Portal and the gateways. Studio's
+Apply [migrations 180](/operations/database/migrations#migration-180),
+[181](/operations/database/migrations#migration-181) and [182](/operations/database/migrations#migration-182) before
+upgrading Studio, the Portal and the gateways. Studio's
 analytics screens and exports still read the usage records described above. They will read the hourly usage in a
 later release.
 
