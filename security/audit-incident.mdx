@@ -52,6 +52,22 @@ archived; if an archive fails or rows arrive later, nothing is deleted and the m
 run. Protect the bucket or directory with object lock or write-once permissions. Without an archive URL, export a
 window with `scripts/evidence-export.sh` before it reaches the retention, if you need a copy beyond it.
 
+### Restore an archived month
+
+To read archived evidence in a database, copy the month's manifest and the file beside it from the archive (for
+example with `aws s3 cp`), point `POSTGRES_URL` at an investigation database or one restored from a backup, and run:
+
+```bash
+./scripts/evidence-archive-restore.sh --manifest audit_log_1992_04-….manifest.json
+```
+
+It first checks the file's size and SHA-256, the row count and, for the audit log and AI request audit, where each
+tenant's chain enters and leaves the month, all against the manifest; `--verify-only` stops there and writes nothing.
+It then restores the month in one transaction and runs the hash chain verifier, which passes when the restored rows
+close the gap their deletion left. It refuses a month that still holds rows. Never restore into the database of a
+Studio that runs retention: the month is past its retention there and would be archived and deleted again. Exit code
+`0` means intact and verified, `2` a failed check or a chain divergence.
+
 ### Hash chains after deletion
 
 Deleting evidence leaves gaps in the audit log's and AI request audit's per-tenant hash chains. Each deletion records
