@@ -23,7 +23,7 @@ them.
 | From | To | Migrations | Rollback with `.down.sql` | Rollback target | Steps beyond `apply` |
 |---|---|---|---|---|---|
 | empty database | next release | none: the consolidated schema, which records every migration | not applicable | not applicable | none |
-| v0.2.0 | next release | 133 (057–188) | no: 43 are forward-only, the newest 107; restore the pre-upgrade backup | — | [108](#studio-credential-generation-108), [113](#api-plan-admission-113), [114](#consumer-authorization-codes-114), [116](#portal-request-diagnostics-116), [119](#worker-source-admission-119), [123](#ai-native-model-publications-123), [124–128](#unified-configuration-124128), [135](#event-endpoint-releases-135), [140](#request-analytics-summaries-140), [141](#credential-check-cost-141), [151](#app-api-keys-without-a-hidden-rate-limit-151), [153](#limits-counted-where-they-are-configured-153), [154](#newest-first-index-on-request-events-154), [176](#app-usage-partitioned-by-day-176), [188](#per-request-tables-removed-188) |
+| v0.2.0 | next release | 134 (057–189) | no: 43 are forward-only, the newest 107; restore the pre-upgrade backup | — | [108](#studio-credential-generation-108), [113](#api-plan-admission-113), [114](#consumer-authorization-codes-114), [116](#portal-request-diagnostics-116), [119](#worker-source-admission-119), [123](#ai-native-model-publications-123), [124–128](#unified-configuration-124128), [135](#event-endpoint-releases-135), [140](#request-analytics-summaries-140), [141](#credential-check-cost-141), [151](#app-api-keys-without-a-hidden-rate-limit-151), [153](#limits-counted-where-they-are-configured-153), [154](#newest-first-index-on-request-events-154), [176](#app-usage-partitioned-by-day-176), [188](#per-request-tables-removed-188), [189](#evidence-tables-partitioned-by-month-189) |
 
 ### Migrations
 
@@ -162,6 +162,7 @@ them.
 | <span id="migration-186" />186 | next release | Analytics erasure: tenant offboarding and App or developer erasure. Apply before upgrading Studio. | Removes the analytics erasure records and makes finalized usage hours and adjustments refuse every change again. Downgrade Studio first. Erasures already done stay done: deleted rows are not restored and pseudonyms are kept. |
 | <span id="migration-187" />187 | next release | Debug captures record payloads. Apply before upgrading Studio and API Gateways; requires migrations 133, 168 and 170. | Captures return to 10 minutes and 25 requests per reader without App or status conditions, and per-API tracing settings come back empty. Stop active captures and downgrade Studio and API Gateways first. |
 | <span id="migration-188" />188 | next release | Per-request usage rows and stored request events leave PostgreSQL. Take and verify a backup first (see the upgrade guide's step for 188), then apply before upgrading Studio, the Portal and runtimes; requires migrations 180–187. [Steps](#per-request-tables-removed-188) | consumer_api_usage and observability_events come back empty (their dropped rows cannot be restored; restore the backup taken before 188 for that), and the migrated history stays in consumer_usage_adjustments (reconciled adjustments lose the operator who applied them). Downgrade Studio, the Portal and runtimes first. |
+| <span id="migration-189" />189 | next release | Evidence tables partitioned by month. Take and verify a backup first, then apply before upgrading Studio and runtimes; requires migration 188. [Steps](#evidence-tables-partitioned-by-month-189) | audit_log, governed_request_ledger and ai_request_provenance are rewritten as unpartitioned tables with their unique indexes and provenance's foreign key to the ledger, and the key tables, key triggers and the append-only guards on audit_log and the ledger are dropped. |
 
 {/* END GENERATED */}
 
@@ -290,3 +291,32 @@ counted twice. It then drops the per-request usage table and the stored request 
 `consumer_api_usage_pre176` table left by [migration 176](#app-usage-partitioned-by-day-176) is not dropped; drop it
 yourself when you no longer need it. On a large usage table the migration holds its locks while it reads every row;
 apply it with traffic stopped.
+
+## Evidence tables partitioned by month (189)
+
+The migration copies the audit log, the governed request ledger and the AI request provenance into new tables
+partitioned by calendar month (UTC), and splits the AI request audit's single partition into months. It holds exclusive
+locks on these tables until the copy finishes, which takes about as long as copying them. Before applying it:
+
+1. Take a backup of the database and verify that it restores (see [backup and disaster recovery](/operations/database)).
+2. Stop Studio, the Worker and every gateway, so nothing writes evidence while it runs.
+
+Check how long the copy will take from the size of the four tables (Studio's `wasl_database_table_bytes`), then apply it:
+
+```sql
+SELECT relname, pg_size_pretty(pg_total_relation_size(oid)) FROM pg_class
+ WHERE relname IN ('audit_log', 'governed_request_ledger', 'ai_request_provenance', 'ai_request_audit');
+```
+
+After it:
+- Each table has a partition for every month that holds rows and for the current month and the two after it, plus a
+  `_default` partition for rows outside every month. Upgrade Studio with the migration: Studio creates later months
+  once an hour and moves rows that arrived in `_default` into their month.
+- Duplicate protection moves to three key tables (`governed_request_ledger_keys`, `audit_log_event_keys`,
+  `ai_request_provenance_keys`); a repeated ledger or provenance row is still skipped.
+- The audit log and the ledger are append-only, like the AI request audit: `UPDATE` and `DELETE` fail unless the session
+  sets `wasl.audit_admin_mode` or `wasl.governance_retention_mode` to `true`. Scripts that clean up evidence must set
+  one of them first. Deleting a row removes its key.
+- The audit log's ID is a 64-bit number and every audit row has a timestamp.
+
+A rollback rewrites the three tables unpartitioned again, under the same locks; the AI request audit keeps its months.
