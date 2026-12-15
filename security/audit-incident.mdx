@@ -37,7 +37,27 @@ including [AI System retention policies](/governance/ai-systems#retain-records-d
 evidence. Placing and releasing a hold, and each retention run that deleted evidence, are recorded in the audit log
 under the **Retention** category.
 
-Export a window with `scripts/evidence-export.sh` before it reaches the retention, if you need a copy beyond it.
+### Archive evidence before it is deleted
+
+Set `WASL_EVIDENCE_ARCHIVE_URL` on Studio whenever you set a retention, so deletion never removes the only copy. It
+names an S3 bucket (`s3://bucket/prefix`, or an S3-compatible service with `WASL_EVIDENCE_ARCHIVE_S3_ENDPOINT`;
+credentials come from the standard AWS sources, such as the environment, a profile or the instance role) or an
+absolute directory. Apply migration 191 before upgrading Studio.
+
+Before it deletes anything from a month, Studio writes the month's rows as a compressed JSON Lines file and then a
+manifest beside it, `<table>/<YYYY-MM>/<partition>-<id>.manifest.json`, which records the row count, the file's
+SHA-256, the columns and, for the audit log and AI request audit, where each tenant's hash chain enters and leaves
+the month. Studio never replaces an existing archive. The month is deleted only while it holds exactly the rows
+archived; if an archive fails or rows arrive later, nothing is deleted and the month is archived again at the next
+run. Protect the bucket or directory with object lock or write-once permissions. Without an archive URL, export a
+window with `scripts/evidence-export.sh` before it reaches the retention, if you need a copy beyond it.
+
+### Hash chains after deletion
+
+Deleting evidence leaves gaps in the audit log's and AI request audit's per-tenant hash chains. Each deletion records
+where it cut a chain and why (retention, archive or an AI System retention policy), and the chain verifier
+(`scripts/verify-audit-chain.sh`) accepts a gap only there, counting it under **deletion gaps**. Rows removed any other
+way are still reported as a divergence, as are gaps left by deletions made before migration 191.
 
 ## Control-plane evidence
 
