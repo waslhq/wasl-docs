@@ -22,12 +22,30 @@ observable or that Wasl retains data forever.
 5. **Restore:** re-enable only after the owner confirms the new credential, plan/grant, egress
    approval, and monitoring checks.
 
+## Keep evidence: retention and legal holds
+
+Evidence (the audit log, AI request audit, AI request provenance and the governed request ledger) is kept
+indefinitely unless the operator sets a retention for it (`WASL_EVIDENCE_*_RETENTION_DAYS`, see
+[Environment](/reference/environment)). A retention must be at least 185 days, the six months EU AI Act Article 19
+requires; a shorter one stops Studio. Studio deletes a calendar month once all of it is past the retention, so
+evidence is kept for its retention plus up to a month.
+
+**Security → Audit log → Retention and legal holds** shows each table's retention and the tenant's legal holds.
+A tenant administrator can place a hold on their tenant with a reason, and release it; a platform administrator can
+do so for any tenant and also sees each table's last retention run. While a tenant has an active hold, no retention,
+including [AI System retention policies](/governance/ai-systems#retain-records-deliberately), deletes any of its
+evidence. Placing and releasing a hold, and each retention run that deleted evidence, are recorded in the audit log
+under the **Retention** category.
+
+Export a window with `scripts/evidence-export.sh` before it reaches the retention, if you need a copy beyond it.
+
 ## Control-plane evidence
 
 Tenant admins can use the Studio Security audit view, the tenant-scoped `GET /api/audit-logs`
 surface, or the [Management API](/api-reference/management/tasks#reports-and-the-audit-log)
 `GET /auditLogs` with a personal access token. Secret audit rows record the action and identity, never the secret value. Restrict export
-permissions and set retention to the tenant's legal and operational need.
+permissions, and place a [legal hold](#keep-evidence-retention-and-legal-holds) on a tenant whose evidence a case
+may need.
 
 ### What Studio records
 
