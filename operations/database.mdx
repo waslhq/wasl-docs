@@ -87,6 +87,38 @@ docker run --rm -e POSTGRES_URL -e POSTGRES_USER -e POSTGRES_PASSWORD wasl/studi
   java -cp 'app.jar:lib/*' com.wasl.integration.core.db.MigrationCli apply
 ```
 
+## Analytics store (ClickHouse)
+
+Studio can keep its request log in ClickHouse, which only Studio uses: gateways, the Worker and the Portal never
+connect to it, and billing, alerts and the Portal's usage stay in PostgreSQL. Wasl supports ClickHouse 26.3. It is
+optional: without it Studio runs normally and reports the analytics store as `not_configured`.
+
+When `WASL_CLICKHOUSE_URL` is set, `apply` migrates ClickHouse after PostgreSQL. It creates the database
+(`WASL_CLICKHOUSE_DATABASE`, default `wasl`), its tables and Studio's three users, named after the database:
+`<database>_writer` (inserts only), `<database>_tenant_reader` (one tenant's rows, read-only, with time and memory
+limits) and `<database>_platform_reader`. Give it a ClickHouse user that may create tables and users, and the passwords
+Studio will use:
+
+```bash
+export WASL_CLICKHOUSE_URL=https://clickhouse.example.com:8443
+export WASL_CLICKHOUSE_MIGRATOR_USER=... WASL_CLICKHOUSE_MIGRATOR_PASSWORD=...
+export WASL_CLICKHOUSE_WRITER_PASSWORD=... WASL_CLICKHOUSE_TENANT_READER_PASSWORD=... \
+       WASL_CLICKHOUSE_PLATFORM_READER_PASSWORD=...
+./scripts/migrate.sh apply                   # PostgreSQL, then ClickHouse
+./scripts/migrate.sh analytics-apply         # ClickHouse only
+```
+
+Each run also sets the users' passwords (so rerun it to rotate them) and retention:
+`WASL_ANALYTICS_EVENT_RETENTION_DAYS` (7–90, default 30) for request events and
+`WASL_ANALYTICS_CAPTURE_RETENTION_HOURS` (1–168, default 24) for debug captures. ClickHouse migrations are recorded
+with checksums like PostgreSQL's; a changed one stops the run. `status` shows both stores.
+
+Studio gets the URL, database and the three users' passwords (never the migrator's). Under
+`WASL_PROFILE=production` it refuses a plain `http` URL unless `WASL_CLICKHOUSE_ALLOW_PLAINTEXT=true`, for a
+ClickHouse reachable only on a private network. Studio never waits for ClickHouse: `GET /health/ready` reports
+`"analytics"` as `not_configured`, `unavailable`, `incompatible` (run `apply`) or `enabled`, without affecting
+readiness.
+
 ## Kubernetes
 
 The Helm chart runs `apply` in a Job (`<release>-wasl-migrate`) before every install and upgrade. Helm
@@ -97,6 +129,11 @@ log:
 ```bash
 kubectl logs job/<release>-wasl-migrate
 ```
+
+The ClickHouse schema is applied by a second Job, `<release>-wasl-migrate-analytics`, after every install and upgrade,
+because the chart's own ClickHouse exists only once the release is installed. It retries while ClickHouse starts; until
+it succeeds Studio reports the analytics store as `unavailable` or `incompatible`. See
+[Kubernetes](/operations/kubernetes#analytics-store).
 
 Set `migrations.enabled: false` only if you run the migrations yourself before every upgrade.
 `migrations.image` selects a different WASL image for the Job (default: the Studio image).
