@@ -266,9 +266,15 @@ These are best-effort gateway outcome records. Errors and matched plan-rate/quot
 
 Studio also keeps App usage by hour, for billing. Each hour has one count per App, subscription, Product, Plan, portal,
 credential, API, method, status, outcome and fleet: how many requests there were, how many of them are billable, and
-their latency. The gateway that served a request decides whether it is billable: a request Wasl admitted and answered
-with a status below 500. Requests Wasl's own admission refused are never billable. AI Gateway calls are not billable here,
-because they are billed from AI usage. Usage resent after a crash or a network failure is counted once.
+their latency. The gateway that served a request decides whether it is billable, by the Plan's **Billable requests**
+rule: an admitted request answered below 500 (the default), below 400, or every admitted request. Requests Wasl's own
+admission refused are never billable. AI Gateway calls are not billable here, because they are billed from AI usage.
+Usage resent after a crash or a network failure is counted once.
+
+Each hour's counts also name the Plan revision the subscription was granted under and the billing rule that applied,
+so a change to a Plan never changes how earlier usage was counted. A Plan's revision starts at 1 and goes up with every
+change to its limits or billing rule; subscriptions granted before
+[migration 181](/operations/database/migrations#migration-181) record revision 0.
 
 An hour is **complete** once every gateway that ran during it has delivered its usage past the hour's end. It is
 **finalized** 72 hours after it ends (`WASL_USAGE_FINALIZE_HOURS`), complete or not. Studio records whether it was complete
@@ -276,7 +282,8 @@ and which gateways had not reported. A finalized hour never changes. Usage for i
 example from a gateway that was disconnected longer, is kept as a separate adjustment that names the batch it came in.
 Hourly usage is kept 400 days (`WASL_USAGE_AGGREGATE_RETENTION_DAYS`).
 
-Apply [migration 180](/operations/database/migrations#migration-180) before upgrading Studio and the gateways. Studio's
+Apply [migrations 180](/operations/database/migrations#migration-180) and
+[181](/operations/database/migrations#migration-181) before upgrading Studio, the Portal and the gateways. Studio's
 analytics screens and exports still read the usage records described above. They will read the hourly usage in a
 later release.
 
