@@ -91,9 +91,9 @@ privileged control-plane action.
 ## How request metrics are recorded
 
 <Note>
-Studio's request log will be stored in an analytics store (ClickHouse), which installations can now provision; see
-[Analytics store](/operations/database#analytics-store-clickhouse). Nothing is written to it yet, and every view
-below still reads PostgreSQL.
+The [request log](#request-log) is kept in the analytics store (ClickHouse); see
+[Analytics store](/operations/database#analytics-store-clickhouse). The summaries described here, and every other view
+on this page, read PostgreSQL.
 </Note>
 
 Each runtime counts the requests it completes and the outbound calls its Flows make, and writes
@@ -151,6 +151,28 @@ answer, so counts stay exact. Figures appear a second or two later than with dir
 Give each runtime process its own folder. AI Gateway route and provider metrics and MCP tool usage travel the same
 way. Audit records use a separate folder that never drops records; see
 [evidence sent through Studio](/security/audit-incident#evidence-sent-through-studio).
+
+## Request log
+
+**Analytics → Request log** lists every request your gateways served (API, AI, Event and MCP Gateways), newest first:
+time, status, method, the deployed API, AI route, Event endpoint or MCP server, gateway, fleet, App, latency and how it
+ended (**Target answered**, **Failed before target**, **Answered by Wasl** or **Refused by admission**). Select a
+request to see its correlation ID, route and revision, error source and code, sizes, Product and Plan, credential and
+whether it was billable. The log keeps no bodies, headers, query strings or client addresses. Every role can read it,
+and it shows only the current tenant's requests.
+
+Filter by time range (the last 15 minutes to 7 days, or a custom range), status (a class such as `5xx`, or **Errors**),
+gateway, API, App ID and fleet. To find one request, enter its correlation ID (the `X-Correlation-ID` response header a
+consumer can give you): the lookup searches the whole log unless you choose a custom range. The filters stay in the URL,
+so a view can be shared, and **API metrics → View requests** opens the log over the metrics' time range. Requests are
+kept 30 days by default (`WASL_ANALYTICS_EVENT_RETENTION_DAYS`, 7–90).
+
+The log needs the analytics store. Without it, or while it is unavailable or its schema is older than Studio, the page
+says so; billing, alerts and the summaries on this page are unaffected. When Studio is behind in writing it, the page
+warns that recent requests may be missing. When Studio dropped records over the range shown (see
+[known gaps](/operations/database#analytics-store-clickhouse)), the page lists each gap with its time range, number of
+requests and reason, and calls the list incomplete. The same list is served at `GET /api/request-log` (parameters
+`from`, `to`, `api`, `app`, `fleet`, `runtime`, `method`, `status`, `outcome`, `correlation`, `before`, `limit`).
 
 ## Integrations
 
