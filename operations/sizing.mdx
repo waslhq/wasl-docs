@@ -82,6 +82,41 @@ Redis call per request) and was not part of this measurement.
 Run at least two replicas of each gateway that supports several, and keep one replica's worth of headroom: during a
 rolling upgrade each gateway runs with one replica fewer (see [Kubernetes](/operations/kubernetes)).
 
+## Database storage
+
+PostgreSQL's growth comes mostly from evidence. Every AI Gateway and MCP Gateway call is recorded in up to four tables:
+the AI request audit, the AI request provenance, the governed request ledger and the audit log. Studio keeps these
+records until they are deleted. Proxy and Flow requests add almost nothing to PostgreSQL: their per-request records go
+to the [analytics store](/operations/database#analytics-store-clickhouse), and App usage is kept per hour.
+
+Measured in a 55-minute run at about 1,750 requests a second across every gateway, including indexes:
+
+| Table | Bytes per row | Rows per AI or MCP call |
+|---|---:|---:|
+| `governed_request_ledger` | about 980 | up to 2 (reservation and settlement) |
+| `audit_log` | about 1,070 | 1 per MCP call, plus control-plane changes |
+| `ai_request_provenance` | about 540 | up to 2 |
+| `ai_request_audit` | about 680 | 1 per AI call |
+
+As a starting estimate, allow **about 4 KB per AI or MCP call**:
+
+```text
+storage per day ≈ AI and MCP calls per second × 86,400 × 4 KB
+```
+
+For example, 100 calls a second add about 35 GB a day, or about 1 TB a month. Measure your own traffic: Studio's
+`/metrics` reports `wasl_database_table_bytes` for each evidence table and the largest others, including all of a
+table's partitions.
+
+Declare the storage the database may use with `WASL_DATABASE_STORAGE_GIB` on Studio: the size of its volume, or the
+storage allocated to a managed instance. PostgreSQL cannot see its volume, so without this setting Studio does not alert
+on storage. With it:
+- Studio raises an alert at 70% and a critical alert at 85%.
+- `GET /health/ready` reports `"storage"` as `ok`, `warning`, `critical`, `capacity-not-declared` or `not-sampled`.
+
+The Prometheus rules in `observability/prometheus/wasl-alerts.yaml` (group `wasl-database-storage`) alert at the same
+thresholds. They also alert when the last 6 hours' growth would fill the database within 7 days.
+
 ## What these numbers do not cover
 
 - Real backends and models, larger payloads, more policies per API and TLS at the gateway each lower the rate.
