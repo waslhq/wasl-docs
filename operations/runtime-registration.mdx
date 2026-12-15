@@ -153,13 +153,15 @@ request, until Studio has stored older records. Readiness reports `meteringAccep
 
 Every batch a gateway sends keeps one ID from the moment the journal starts writing it, including after a crash or a
 power loss, and Studio stores a batch with a given ID once, whichever runtime sends it (a runtime that enrolls again
-resends what its volume held). Studio refuses a batch sealed more than 7 days ago (34 days when it holds only billable
-usage), because it can no longer tell whether it stored it; the gateway sets such a batch aside in the journal's
-`rejected/` folder. `journalBacklog` counts records that will not reach Studio from this gateway:
+resends what its volume held). Studio refuses a batch sealed more than 7 days ago (30 days when it holds billable usage),
+because it can no longer tell whether it stored it; the gateway sets such a batch aside in the journal's `rejected/`
+folder. Each batch also carries a digest of its records: Studio refuses a batch whose records do not match it, and a
+batch that arrives again under a stored ID with different records, which it reports as a Studio alert ("A runtime sent
+telemetry batch … again with different records"); the gateway sets that batch aside too. `journalBacklog` counts records that will not reach Studio from this gateway:
 `telemetryDroppedRecords`, `telemetryRejectedRecords`, `evidenceRejectedRecords`, `meteringRejectedRecords` and
 `expiredBatches`. Evidence and metering keep every refused batch on disk; a nonzero `meteringRejectedRecords` means
-billable usage that Studio did not store. Apply [migration 178](/operations/database/migrations#migration-178) before
-upgrading Studio.
+billable usage that Studio did not store. Apply [migrations 178](/operations/database/migrations#migration-178) and
+[179](/operations/database/migrations#migration-179) before upgrading Studio.
 
 Work for the Worker is handed over through Studio: an Event endpoint's Worker fan-out job, and an AI async job, are
 written to the gateway's evidence journal (on disk, never dropped) and Studio adds them to the Worker queue. A
