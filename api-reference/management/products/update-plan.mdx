@@ -40,7 +40,10 @@ or `month`). AI plans may add `tokenQuotaTotal`, `tokenQuotaInput`, `tokenQuotaO
 `admission: exact` makes a gateway without a database check this Plan's quota and rate
 in Redis on every request; by default gateways admit from short leases of the same
 counters (a limit is never exceeded while Redis answers, and a request may be refused
-slightly early).
+slightly early). `billableResponses` says which admitted API requests count as billable
+usage: `below-500` (the default), `success` (below 400) or `all`. Every change to the
+quota or rate limit increases the Plan's `revision`; usage records the revision a
+subscription captured.
 </ParamField>
 
 <ParamField body="scope" type="map" />
@@ -62,6 +65,10 @@ slightly early).
 <ResponseField name="status" type="string" required />
 
 <ResponseField name="approvalRequired" type="boolean" />
+
+<ResponseField name="revision" type="integer">
+  Starts at 1; increases by one whenever the quota or rate limit changes.
+</ResponseField>
 
 <ResponseField name="quota" type="map" />
 
