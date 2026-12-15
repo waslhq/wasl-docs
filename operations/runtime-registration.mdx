@@ -151,6 +151,16 @@ Studio stores it once even if it arrives again within 35 days. While the meterin
 request, until Studio has stored older records. Readiness reports `meteringAccepting` and the waiting bytes under
 `journalBacklog`. Apply [migration 169](/operations/database/migrations#migration-169) and upgrade Studio before these gateways.
 
+Every batch a gateway sends keeps one ID from the moment the journal starts writing it, including after a crash or a
+power loss, and Studio stores a batch with a given ID once, whichever runtime sends it (a runtime that enrolls again
+resends what its volume held). Studio refuses a batch sealed more than 7 days ago (34 days when it holds only billable
+usage), because it can no longer tell whether it stored it; the gateway sets such a batch aside in the journal's
+`rejected/` folder. `journalBacklog` counts records that will not reach Studio from this gateway:
+`telemetryDroppedRecords`, `telemetryRejectedRecords`, `evidenceRejectedRecords`, `meteringRejectedRecords` and
+`expiredBatches`. Evidence and metering keep every refused batch on disk; a nonzero `meteringRejectedRecords` means
+billable usage that Studio did not store. Apply [migration 178](/operations/database/migrations#migration-178) before
+upgrading Studio.
+
 Work for the Worker is handed over through Studio: an Event endpoint's Worker fan-out job, and an AI async job, are
 written to the gateway's evidence journal (on disk, never dropped) and Studio adds them to the Worker queue. A
 fan-out therefore answers `fanout.status: "accepted"` ("on its way to the Worker") instead of `queued`; a job whose
