@@ -26,6 +26,36 @@ in the list if you also want structured console output. Missing required setting
 to be skipped; check startup output for the active destinations. If no sink can be created, Wasl
 falls back to stdout. A running gateway alone does not mean external export is working.
 
+## Request records
+
+Every gateway (API, AI, Event and MCP) writes one request record per request it serves, with `"event": "request"` and
+`"meta": {"schema": "wasl.request/1", …}`. It carries what the [request log](/operations/analytics#request-log) keeps
+and nothing more: no bodies, headers, query strings, client addresses or concrete paths.
+
+| Field | Meaning |
+| --- | --- |
+| `@timestamp`, `level` | When the request completed; `INFO`, `WARN` for a 4xx, `ERROR` for a 5xx |
+| `tenantId`, `fleetSlug`, `source` | Tenant, fleet and the gateway type (`api-gateway`, `ai-gateway`, …) |
+| `path`, `method`, `statusCode`, `latencyMs` | The matched route template (never the concrete path), method, status, total latency |
+| `correlationId` | The `X-Correlation-ID` the consumer received |
+| `meta.eventId` | Unique ID of the request; use it to remove duplicates |
+| `meta.apiId`, `meta.revision` | The deployed API, AI route, Event endpoint or MCP server, and its revision |
+| `meta.outcome`, `meta.errorSource`, `meta.errorCode` | How it ended (`upstream_response`, `failed_before_upstream`, `refused_admission`, …) and why |
+| `meta.targetLatencyMs`, `meta.requestBytes`, `meta.responseBytes` | Time spent in the target, and sizes |
+| `meta.appId`, `meta.subscriptionId`, `meta.productId`, `meta.planId`, `meta.planRevision` | Who called, under which Product and Plan |
+| `meta.credentialType`, `meta.credentialId` | The credential's type and ID (never its secret) |
+| `meta.billable`, `meta.test` | Whether the Plan bills it, and whether it was a Portal test call |
+| `meta.captureId` | The [debug capture](/operations/traces#record-a-debug-capture) holding its payloads, if any |
+
+Absent values are left out, and `meta` values are strings. Fields may be added under the same schema name; a renamed
+or removed field gets a new one. The records replace the per-request success and error events these sinks received
+before, so each request appears once. They follow `LOG_EXPORT_MIN_LEVEL` (`WARN` keeps only 4xx and 5xx). Set
+`LOG_EXPORT_REQUEST_RECORDS=off` (or, for one runtime, for example `AI_GATEWAY_LOG_EXPORT_REQUEST_RECORDS=off`) to stop
+them.
+
+Log export can drop records (see [delivery limits](#levels-buffering-and-delivery-limits)), so it is a feed, not a
+complete copy. For a complete daily copy, use the [request log export](/operations/analytics#export-the-request-log).
+
 ## Configure one runtime or all runtimes
 
 A runtime-specific value overrides the global value, which overrides the default.
@@ -218,7 +248,7 @@ policy. Increasing queue wait time can add latency to event producers; measure b
 | --- | --- | --- |
 | Sink absent at startup | Required URL/key, spelling, runtime prefix | Correct the environment and restart |
 | Console records but none remotely | Network, credentials, flush interval, exporter warnings | Test collector access from the runtime network |
-| Successful requests missing | `LOG_EXPORT_MIN_LEVEL` | Use `INFO` when successful request events are needed |
+| Successful requests missing | `LOG_EXPORT_MIN_LEVEL`, `LOG_EXPORT_REQUEST_RECORDS` | Use `INFO` and leave request records on |
 | Repeated `401`/`403` | Collector credential/permissions | Rotate or correct the credential; inspect dead letters |
 | Queue-full warnings | Slow sink, queue capacity, traffic bursts | Fix delivery, then tune buffer sizes |
 | Dead-letter write fails | Volume permissions and free space | Restore writable storage and investigate lost records |

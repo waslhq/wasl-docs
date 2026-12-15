@@ -174,6 +174,29 @@ warns that recent requests may be missing. When Studio dropped records over the 
 requests and reason, and calls the list incomplete. The same list is served at `GET /api/request-log` (parameters
 `from`, `to`, `api`, `app`, `fleet`, `runtime`, `method`, `status`, `outcome`, `correlation`, `before`, `limit`).
 
+## Export the request log
+
+To keep request history longer than the request log, or to analyse it in your own tools (BigQuery, Athena, Snowflake,
+a data lake), set `WASL_ANALYTICS_EXPORT_URL` on Studio to `s3://bucket/prefix` (or an S3-compatible service with
+`WASL_ANALYTICS_EXPORT_S3_ENDPOINT`) or an absolute directory. Studio needs the analytics store and
+`WASL_CLICKHOUSE_PLATFORM_READER_PASSWORD`; S3 credentials come from the AWS default chain (environment, profile, workload
+identity). Apply [migration 192](/operations/database/migrations#migration-192) first.
+
+Once a day ends (UTC) and six more hours have passed, Studio writes each tenant's requests of that day once:
+
+- `request-events/tenant=<tenant ID>/day=<YYYY-MM-DD>/<export ID>.jsonl.gz`: one request per line, ordered by time, with
+  the fields of the [request record](/operations/log-export#request-records) (`eventId`, `occurredAt`, `status`,
+  `apiId`, `routeTemplate`, `appId`, `correlationId` and the rest); an absent value is an empty string.
+- `manifests/tenant=<tenant ID>/day=<YYYY-MM-DD>/<export ID>.json`: the number of rows, the file's size and SHA-256, and
+  the day's [known gaps](/operations/database#analytics-store-clickhouse) with their reason and number of requests.
+
+The `tenant=`/`day=` folders work as partitions in most query engines; point them at `request-events/` only. A day is
+never written twice or changed. After Studio was down, it catches up on up to seven days still in the request log.
+Requests that reached Studio after their day was exported are not in it. If Studio stops between writing a manifest
+and recording it, a day can get a second file; its rows repeat the same `eventId` values, so deduplicate by
+`eventId`. [Erasing an App's analytics](#erase-an-apps-or-developers-analytics) does not change exported files: the
+answer counts the tenant's exported days (`exportedDays`), so apply the erasure to those files yourself.
+
 ## Integrations
 
 **Analytics → Integrations** lists every Flow that ran on an API Gateway or Worker in the **Last 24 hours**, **Last 7
@@ -374,5 +397,7 @@ App removes its keys.
 
 A platform administrator removes a deleted tenant's analytics with `POST /api/tenants/{tenantId}/analytics:erase` in a
 Studio session, after the tenant is deleted.
+
+Exported request log files are never changed by an erasure; see [Export the request log](#export-the-request-log).
 
 Raw request query strings are redacted in logging context and observability events, including custom credential parameter names. Query values are unavailable for troubleshooting through these fields; use correlation IDs and non-secret structured context.
