@@ -257,6 +257,9 @@ These apply to every runtime and require the [request analytics database migrati
 | `WASL_ANALYTICS_ROLLUP_RETENTION_DAYS` | `90`. Days of minute and hour request summaries kept (1–730); older ones are folded into one row per UTC day with the same counts. Set the same on every Studio replica and Worker. |
 | `WASL_ANALYTICS_ROLLUP_DAY_RETENTION_MONTHS` | `13`. Months of daily request summaries kept (1–60), so reports can cover 365 days. Needs [migration 185](/operations/database/migrations#migration-185). |
 | `WASL_ANALYTICS_EVENT_RETENTION_DAYS` | `30`. Days the analytics store keeps request records (7–90), set by `migrate apply`; give Studio the same value, because it bounds the request log's time range. |
+| `WASL_ANALYTICS_EXPORT_URL` | Studio. Where to write each tenant's request log of each finished UTC day: `s3://bucket/prefix` or an absolute directory. Unset (the default), nothing is exported. Needs `WASL_CLICKHOUSE_PLATFORM_READER_PASSWORD`. See [Export the request log](/operations/analytics#export-the-request-log). |
+| `WASL_ANALYTICS_EXPORT_S3_REGION` / `WASL_ANALYTICS_EXPORT_S3_ENDPOINT` / `WASL_ANALYTICS_EXPORT_S3_PATH_STYLE` | Studio. The export bucket's region (default `us-east-1`), an S3-compatible endpoint, and path-style addressing (`true` for most S3-compatible services). |
+| `WASL_ANALYTICS_EXPORT_SPOOL_DIR` | Studio. Local working space for a day being written; it needs room for one tenant's compressed day. Default: a `wasl-analytics-export` folder in the system temporary directory. |
 | `WASL_ANALYTICS_CAPTURE_RETENTION_HOURS` | `24`. Hours the analytics store keeps requests recorded by a [debug capture](/operations/traces#record-a-debug-capture) (1–168), set by `migrate apply`; Studio shows it with each capture. |
 
 ## Flow run log
@@ -278,7 +281,8 @@ For example, `WORKER_LOG_EXPORT_SINKS=stdout,file` overrides the global sink lis
 Configuration is read at startup; restart after changes. See
 [log export configuration](/operations/log-export) for exact variable names, defaults, and sink recipes.
 Raw HTTP retries use `LOG_EXPORT_RETRY_MAX` (default 3 additional retries), and failed batches use
-`LOG_EXPORT_DEADLETTER_DIR` when dead-letter export is enabled.
+`LOG_EXPORT_DEADLETTER_DIR` when dead-letter export is enabled. Gateways write a
+[request record](/operations/log-export#request-records) for every request unless `LOG_EXPORT_REQUEST_RECORDS=off`.
 
 ## Next steps
 
