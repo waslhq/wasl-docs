@@ -42,10 +42,11 @@ with 7/30/90-day windows and grouping by App or agent, gateway or resource. It d
 precise provider-spend ledger. The selected view and filters reopen from the URL. Old
 `/analytics/ai-cost` bookmarks redirect here; old Pricing & budgets bookmarks open Design.
 
-In AI requests, search by request ID and use the filter icon for route, fleet, alias, App, revision and
-outcome, then **Find requests**. Reset clears those secondary filters while retaining the request ID.
-**About request history** explains asynchronous recording and retention. Inspect still opens the
-recorded provider/policy events, accounting source and trace links.
+In AI requests, search by correlation ID and use the filter icon for route, fleet and App, then **Find requests**.
+Reset clears those secondary filters while retaining the correlation ID. The list comes from the
+[request log](#request-log) joined with the tenant's own AI request audit, so it needs the analytics store. Inspect shows
+the outcome, deny reason or error code, route and revision, admission, provider and model, duration, tokens and cost,
+and opens the trace.
 
 **MCP Tool Calls** opens **Request history**. Search by agent ID; Decision, Server and Correlation ID
 are inside Search options. Reset preserves the agent search. Expand **View lifecycle events** for
@@ -108,7 +109,7 @@ They are not computed from stored copies of individual requests.
 | Latest activity | Appears up to one write interval (about 10 seconds) after the request. |
 | **Last request** time | The start of the latest minute that had traffic. |
 | Charts | Per minute for ranges up to 12 hours, then per hour or day. Per-minute detail is kept for 48 hours. |
-| History | 90 days unless the operator changes `WASL_ANALYTICS_ROLLUP_RETENTION_DAYS`. |
+| History | Per hour for 90 days (`WASL_ANALYTICS_ROLLUP_RETENTION_DAYS`), then per UTC day for 13 months (`WASL_ANALYTICS_ROLLUP_DAY_RETENTION_MONTHS`, [migration 185](/operations/database/migrations#migration-185)). A range older than the hourly history counts whole UTC days. |
 
 Each summary row also records the bundle revision that served the requests, so while a new revision rolls out its
 traffic and errors are counted apart from the old one's. This needs the [revision analytics database migration](/operations/database/migrations#migration-152); earlier rows have no revision.
@@ -121,21 +122,20 @@ Requests that match no API are listed by their path for the first 500 distinct p
 interval and as `_other` beyond that; totals are unaffected. A runtime that is killed, rather than
 stopped, loses the counts it had not yet written, at most one interval.
 
-Because analytics no longer need a stored copy of each request, most successful requests leave no
-individual record: a failed request does, a traced or captured request does, and about 1% of the
-rest do. To inspect one particular successful request, enable tracing for its API or start a
-capture first, then send it. See [request traces](/operations/traces). Structured log export is
-separate and still receives every request.
+PostgreSQL keeps no copy of individual requests. Every request is recorded once in the [request log](#request-log),
+without bodies or headers; to inspect one request's bodies and steps, start a
+[debug capture](/operations/traces#record-a-debug-capture) first, then send it. Structured log export is separate and
+still receives every request.
 
 Developer analytics, App usage and AI request history have their own records and are not changed
 by this.
 
 ### Sending analytics through Studio
 
-Studio and the Worker write their summaries, stored request records and App usage to the database themselves. The
+Studio and the Worker write their summaries and App usage to the database themselves. The
 API, AI, Event and MCP Gateways have no database access (see
 [gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)) and send
-them to Studio instead, with `WASL_CONTROL_PLANE_URL` and a [registered runtime](/operations/runtime-registration). Apply the [telemetry receipts database migration](/operations/database/migrations#migration-148) to Studio's database first.
+them, with their request records and debug captures, to Studio instead, with `WASL_CONTROL_PLANE_URL` and a [registered runtime](/operations/runtime-registration). Apply the [telemetry receipts database migration](/operations/database/migrations#migration-148) to Studio's database first.
 
 The runtime keeps what it records in a local folder (`WASL_TELEMETRY_DIR`, default `data/telemetry/<runtime type>`) and
 sends it to Studio every second. Studio stores each delivery once, even when the runtime resends it after a lost
@@ -284,11 +284,11 @@ before adding an SLO or cost report.
 
 The authenticated tenant-scoped `/api/analytics/consumer` and `/api/analytics/consumer/export` endpoints accept App, Product, Plan and day-window filters. Product/Plan filtering and top lists use IDs recorded for that request, rather than the App's newest subscription. Plan changes, revocation and subscription removal preserve earlier grouping. Top lists contain at most ten entries; they are not a complete export of raw usage. Portal **Apps → Usage** shows up to 100 Product/Plan combinations for the owned App.
 
-App usage records are kept 90 days, one partition per UTC day, unless the operator changes `WASL_USAGE_RETENTION_DAYS` on Studio. Each record carries the fleet that served the request (the tenant's default fleet when the request names none), so the developer analytics fleet filter applies; records written before the [usage partitions database migration](/operations/database/migrations#migration-176) have no fleet, and that migration keeps only the last 90 days of existing records.
+These reports read the [hourly usage](#billable-usage-by-hour), kept 400 days. Each hour's counts carry the fleet that served the requests (the tenant's default fleet when the request names none), so the developer analytics fleet filter applies. Usage recorded before the hourly usage existed was moved into it as adjustments by [migration 188](/operations/database/migrations#migration-188), which removed the per-request usage table.
 
 Apply the [usage attribution database migration](/operations/database/migrations#migration-115) before the new binaries. The columns are nullable; older traffic, older writers and requests without a matched selection remain unattributed. No backfill guesses historical entitlements. Labels come from the current tenant-owned catalog, with captured IDs as fallback.
 
-These are best-effort gateway outcome records. Errors and matched plan-rate/quota denials appear in request counts even when Flow does not run. A request Wasl's own admission refused (a key's rate limit, a Plan's rate or quota, or no subscription to the API) is recorded as refused: it counts in App totals but not in the Product and Plan lists or in the key's request count. Each AI Gateway call is one record; it counts in App totals but not in the Product and Plan lists; their usage is reported in AI usage reports. Independent client retries are separate inbound requests; internal retries contribute one final record. Crashes or DB write failures can leave a gap. Do not equate counts with quota reservations, downstream completion, delivery acknowledgments, price snapshots or billable usage. AI/Event/MCP attribution and billing reconciliation are checked separately. If migration storage is unavailable, the new reporting request fails; it does not assign traffic using current subscriptions.
+Errors and matched plan-rate/quota denials appear in request counts even when Flow does not run. A request Wasl's own admission refused (a key's rate limit, a Plan's rate or quota, or no subscription to the API) is recorded as refused: it counts in App totals but not in the Product and Plan lists or in the key's request count. Each AI Gateway call is one record; it counts in App totals but not in the Product and Plan lists; their usage is reported in AI usage reports. Independent client retries are separate inbound requests; internal retries contribute one final record. Do not equate counts with quota reservations, downstream completion or delivery acknowledgments; use the billable count below for billing. AI/Event/MCP attribution and billing reconciliation are checked separately. If migration storage is unavailable, the new reporting request fails; it does not assign traffic using current subscriptions.
 
 ### Billable usage by hour
 
@@ -326,6 +326,24 @@ Hourly usage is kept 400 days (`WASL_USAGE_AGGREGATE_RETENTION_DAYS`).
 Each hour also tells API calls from AI Gateway calls ([migration 184](/operations/database/migrations#migration-184));
 hours counted before it are all counted as API calls.
 
+### Usage Studio refused as too old
+
+A gateway's usage normally reaches Studio within seconds. A delivery sealed more than 30 days before Studio receives it
+is refused, and the gateway keeps it in the `rejected/` folder of its metering journal (`WASL_METERING_DIR`). An
+operator can apply such a delivery once, after checking it, with `scripts/usage-reconciliation.sh` on a host that
+reaches Studio's database (`POSTGRES_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`):
+
+```bash
+scripts/usage-reconciliation.sh inspect <segment file>
+scripts/usage-reconciliation.sh apply <segment file> --operator "<who>" --reason "<why>"
+```
+
+`inspect` shows the delivery's records, whether Studio already stored it and its App usage per tenant and App. `apply`
+adds its usage as adjustments that name the delivery, the operator and the reason; it refuses a delivery Studio stored
+or that was applied before, and skips records Studio already counted. After restoring Studio's database from a backup,
+`scripts/usage-reconciliation.sh receipts-since <ISO time>` counts, per gateway, the deliveries Studio acknowledged
+after that time: usage in those deliveries that the gateways no longer hold must be reconciled from your own records.
+
 Apply [migrations 180](/operations/database/migrations#migration-180),
 [181](/operations/database/migrations#migration-181), [182](/operations/database/migrations#migration-182) and
 [184](/operations/database/migrations#migration-184) before upgrading Studio, the Portal and the gateways. The
@@ -333,5 +351,28 @@ Developer Portal's App usage and status page, Studio's consumer analytics, devel
 usage** report read the hourly usage, adjustments included. Product and Plan breakdowns count API calls that Wasl
 admitted, whatever their outcome; AI Gateway calls and refused requests are not Plan usage. Time windows start at the
 beginning of the UTC hour they fall in.
+
+## Erase an App's or developer's analytics
+
+When a developer asks to be forgotten, a tenant administrator can erase the request analytics of one App, or of every
+App a developer owns, through the Management API with a personal access token:
+[erase an App's analytics](/api-reference/management/data-erasure/erase-app-analytics) or
+[erase a developer's analytics](/api-reference/management/data-erasure/erase-developer-analytics). Automation
+principals cannot erase.
+
+Erasure deletes the App's requests from the [request log](#request-log) and the debug captures they link to, and
+replaces the App, subscription and credential IDs in the hourly usage and its adjustments with pseudonyms, finalized
+hours included. Every count is kept, so invoices and totals do not change; the usage no longer names the App. Repeating
+an erasure is safe, and an App that no longer exists can still be erased by its ID. Each erasure is recorded in the
+audit log (category `privacy`).
+
+The analytics store is erased first. When it is configured but unavailable, nothing is changed and the call answers
+503; try again later. Without an analytics store, the usage is still erased. Apply
+[migration 186](/operations/database/migrations#migration-186) first. Flow run records, AI request audit, AI and MCP
+ledgers and the key's request count are not changed by an App erasure and may still name the App's ID; deleting the
+App removes its keys.
+
+A platform administrator removes a deleted tenant's analytics with `POST /api/tenants/{tenantId}/analytics:erase` in a
+Studio session, after the tenant is deleted.
 
 Raw request query strings are redacted in logging context and observability events, including custom credential parameter names. Query values are unavailable for troubleshooting through these fields; use correlation IDs and non-secret structured context.

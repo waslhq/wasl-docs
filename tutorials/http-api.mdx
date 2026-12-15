@@ -222,10 +222,10 @@ Keep the tenant/fleet scope supplied for that ingress. If local hostnames do not
 
   <Step title="Inspect the trace and analytics">
     Capture the response `x-correlation-id` (or the correlation value shown by the gateway). In an
-    authenticated Studio session, open **Analytics → Request traces** and search for that ID. The trace should
-    show the request, policy, Flow, and completion events that were recorded. A target call appears only
-    when you used the backend script. Enable the API's tracing toggle and send a fresh synthetic
-    request before expecting detailed bodies; minimal tracing may omit them. Studio management
+    authenticated Studio session, open **Analytics → Request traces** and search for that ID. The trace shows
+    the recorded request with its status, route, fleet and timing. To see its bodies and the policy, Flow and
+    target steps, start a [debug capture](/operations/traces#record-a-debug-capture) for the API on the same page
+    and send a fresh synthetic request. A target call appears only when you used the backend script. Studio management
     routes use the session cookie established by the Studio login/tenant-selection flow; a generic bearer
     or gateway App key is not a substitute.
 
@@ -281,11 +281,11 @@ record that number, fleet, request status, body and correlation ID.
    the status and body to distinguish this exercise from an unexpected exception.
 4. Before deploying B, send the authenticated gateway request again. It must still return A's
    `200` response. If it does not, check the serving fleet/revision before continuing.
-5. Enable the API's tracing toggle for this synthetic investigation. Preflight and deploy B to
-   the same test fleet. Send a fresh authenticated request and record its `503`, body and
-   correlation ID. An accepted deployment doesn't yet mean B is serving.
-6. Open **Analytics → Request traces** for that ID. Inspect **API response** and the recorded Flow
-   events. The final body explains the controlled failure. A returned `503` does not necessarily
+5. Preflight and deploy B to the same test fleet. Then start a debug capture for B's revision
+   (**Analytics → Request traces → Start capture**, record status 500 or above). Send a fresh authenticated request
+   and record its `503`, body and correlation ID. An accepted deployment doesn't yet mean B is serving.
+6. Open **Analytics → Request traces** for that ID. Inspect **API response** and any recorded
+   steps. The final body explains the controlled failure. A returned `503` does not necessarily
    imply a JavaScript exception or a failed target call; this script explicitly sets the status.
 7. Use the bundle header's rollback action for this fleet. Review the from/to numbers **B → A**,
    the preflight result, and confirm **Roll back**. If another revision has intervened, cancel and
@@ -297,7 +297,7 @@ record that number, fleet, request status, body and correlation ID.
 **Check:** you have demonstrated Draft isolation, policy enforcement, a deployed failure,
 correlation-based diagnosis, and restored serving behavior. A and B remain Sealed after deployment;
 rollback does not edit either source or change your selected editing revision. Real rollback does
-not undo downstream writes or published events. Turn off temporary diagnostic capture when done.
+not undo downstream writes or published events. Stop the debug capture when done; it also ends by itself.
 
 ## Clean up
 

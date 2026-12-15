@@ -4,6 +4,31 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Debug captures, erasure and per-request tables removed — December 15, 2026
+
+- **Debug captures** replace diagnostic captures and per-API tracing: on **Analytics → Request traces**, a developer
+  or administrator records one deployed API's requests, responses and steps for up to 30 minutes and 200 requests per
+  gateway, optionally for one App and only responses at or above a status. Credential headers and query strings are
+  never recorded, bodies are cut at 10,000 characters, and recorded requests are kept 24 hours
+  (`WASL_ANALYTICS_CAPTURE_RETENTION_HOURS`). Needs migration 187 and the analytics store. APIs traced with the
+  per-API tracing toggle stop being traced.
+- A trace, recent errors and AI request investigation now read the analytics store: every request has a record,
+  and its bodies and steps appear when a debug capture covered it. AI request investigation searches by correlation
+  ID.
+- Request summaries older than 90 days are kept per UTC day for 13 months
+  (`WASL_ANALYTICS_ROLLUP_DAY_RETENTION_MONTHS`, migration 185). Custom reports and Management API reports take
+  `90d` and `365d`.
+- Tenant administrators can erase an App's or a developer's request analytics through the Management API
+  (`apps/{app}:eraseAnalytics`, `developers/{developer}:eraseAnalytics`; migration 186). Counts are kept under
+  pseudonyms. Platform administrators can erase a deleted tenant's analytics.
+- Migration 188 removes the per-request App usage table and stored request events from PostgreSQL after moving older
+  usage into the hourly usage. Take and verify a backup first; see
+  [its upgrade steps](/operations/database/migrations#per-request-tables-removed-188).
+  `WASL_USAGE_RETENTION_DAYS`, `WASL_ANALYTICS_SUCCESS_ROW_SAMPLE_RATE`, `WASL_ANALYTICS_ERROR_ROWS_PER_SECOND` and
+  `WASL_ANALYTICS_STORE_REQUEST_START` are no longer read.
+- `scripts/usage-reconciliation.sh` applies usage Studio refused as too old, once, with an operator and reason, and
+  reports the deliveries Studio acknowledged since a time, for use after a restore.
+
 ## Studio request log — December 15, 2026
 
 - **Analytics → Request log** lists every request the API, AI, Event and MCP Gateways served, with filters by time,

@@ -1,0 +1,100 @@
+---
+title: "Erase an App's request analytics"
+description: "POST /mgmt/v1/tenants/{tenant}/apps/{app}:eraseAnalytics"
+icon: "file-search"
+---
+
+Deletes the App's request log rows and the debug captures they link to from the analytics store,
+and replaces the App, subscription and credential IDs in the hourly usage summary and its adjustments with pseudonyms, finalized hours included, so every
+count is kept. Needs a tenant administrator; automation principals are always refused. Audited
+as `ANALYTICS_APP_ERASURE`. Repeating an erasure is safe. When the analytics store is not
+configured, PostgreSQL is still erased and `clickHouse.state` is `not_configured`; when it is
+configured but unavailable the answer is 503 and nothing is changed. An App that no longer exists
+can still be erased by its ID.
+
+## HTTP request
+
+```http
+POST https://{studioHost}/mgmt/v1/tenants/{tenant}/apps/{app}:eraseAnalytics
+```
+
+## Path parameters
+
+<ParamField path="tenant" type="string" required>
+  Tenant slug, the same name used in gateway hostnames (`<tenant>.<fleet>.example.com`). Must be
+the token's tenant; any other value answers 404.
+</ParamField>
+
+<ParamField path="app" type="string" required>
+   
+</ParamField>
+
+## Headers
+
+<ParamField header="Idempotency-Key" type="string (uuid)">
+  A UUID. Retrying with the same key and body returns the original outcome for 24 hours.
+</ParamField>
+
+## Response
+
+**200**: What the erasure removed and pseudonymised.
+
+<ResponseField name="erasureId" type="string (uuid)" required />
+
+<ResponseField name="kind" type="string" required>
+  One of: `app`, `developer`, `tenant`.
+</ResponseField>
+
+<ResponseField name="subject" type="string" required>
+  The App or developer ID erased.
+</ResponseField>
+
+<ResponseField name="appIds" type="array of string" required />
+
+<ResponseField name="requestedAt" type="string (date-time)" required />
+
+<ResponseField name="completedAt" type="string (date-time)" required />
+
+<ResponseField name="clickHouse" type="object" required />
+
+<ResponseField name="clickHouse.state" type="string" required>
+  One of: `erased`, `not_configured`.
+</ResponseField>
+
+<ResponseField name="clickHouse.requestEventsDeleted" type="integer (int64)" />
+
+<ResponseField name="clickHouse.capturesDeleted" type="integer (int64)" />
+
+<ResponseField name="clickHouse.partitionsOptimized" type="integer" />
+
+<ResponseField name="clickHouse.mutations" type="array of string">
+  The ClickHouse mutations (`table/mutation_id`) that deleted the rows.
+</ResponseField>
+
+<ResponseField name="postgres" type="map" required>
+  Rows changed per table, for example `consumerUsageHourlyPseudonymised`.
+</ResponseField>
+
+## Errors
+
+Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed or a field is invalid. |
+| `401` | The token is missing, malformed, expired or revoked, or a session cookie was sent. |
+| `403` | The caller's rules do not allow this action on this bundle or fleet, or a release gate denied it. |
+| `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
+| Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
+
+## Access
+
+Action `erase`.
+
+## Example
+
+```bash
+curl -s -X POST "$WASL/mgmt/v1/tenants/acme/apps/{app}:eraseAnalytics" \
+  -H "Authorization: Bearer ${WASL_TOKEN}" \
+  -H "Idempotency-Key: $(uuidgen)"
+```
