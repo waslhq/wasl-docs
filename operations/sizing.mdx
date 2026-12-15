@@ -98,13 +98,17 @@ Measured in a 55-minute run at about 1,750 requests a second across every gatewa
 | `ai_request_provenance` | about 540 | up to 2 |
 | `ai_request_audit` | about 680 | 1 per AI call |
 
-As a starting estimate, allow **about 4 KB per AI or MCP call**:
+Each table is partitioned by month. Since migration 189, duplicate protection lives in small key tables, one key row
+per ledger row (about 280 bytes), per provenance row (about 210 bytes) and per audit event with a journal receipt
+(about 180 bytes). Net of the indexes they replace, they add about 0.8 KB per call.
+
+As a starting estimate, allow **about 5 KB per AI or MCP call**:
 
 ```text
-storage per day ≈ AI and MCP calls per second × 86,400 × 4 KB
+storage per day ≈ AI and MCP calls per second × 86,400 × 5 KB
 ```
 
-For example, 100 calls a second add about 35 GB a day, or about 1 TB a month. Measure your own traffic: Studio's
+For example, 100 calls a second add about 43 GB a day, or about 1.3 TB a month. Measure your own traffic: Studio's
 `/metrics` reports `wasl_database_table_bytes` for each evidence table and the largest others, including all of a
 table's partitions.
 
