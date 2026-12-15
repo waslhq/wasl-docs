@@ -150,6 +150,31 @@ Studio shows the log in **Analytics → Request log** ([request log](/operations
 the tenant reader through the tenant view, and shows the known gaps over the range displayed. The request log is
 operational data: billing, quotas and the Portal's usage never read it.
 
+### Rollup copy
+
+With the analytics store enabled, Studio also copies PostgreSQL's request, target call and Flow run rollups and the AI
+guardrail category counts to ClickHouse every 30 seconds ([migration 193](/operations/database/migrations#migration-193)).
+PostgreSQL stays the source of truth: alerts, billing and today's dashboards read it. Every write records when the row
+changed, and every deleted row (the hourly fold of minute rows, retention, tenant offboarding) is copied as a deletion,
+so the copy always converges on PostgreSQL's rows however often a row is sent. A table that was never copied, whose copy
+was off (no analytics store), or that fell more than seven days behind is copied in full again. AI route and provider
+totals are not copied.
+
+Compare the copy with PostgreSQL, and replace a range that differs, with `scripts/analytics-repair.sh`:
+
+```bash
+./scripts/analytics-repair.sh status
+./scripts/analytics-repair.sh check  --from 2026-12-01 --to 2026-12-15        # exit 2 when a tenant day differs
+./scripts/analytics-repair.sh repair --from 2026-12-14 --to 2026-12-15 --table request_rollups --tenant <tenant ID>
+```
+
+`check` compares, per tenant and UTC day (`--to` is exclusive), the number of rows, every count and sum, the longest
+latency and the latency histogram. `repair` deletes the range in ClickHouse, copies PostgreSQL's rows of it again and
+checks it. Without `--table` they cover all four tables. The script needs the PostgreSQL variables
+(`POSTGRES_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`) and `WASL_CLICKHOUSE_URL`, `WASL_CLICKHOUSE_DATABASE`,
+`WASL_CLICKHOUSE_WRITER_PASSWORD` and `WASL_CLICKHOUSE_PLATFORM_READER_PASSWORD`. `status` shows each table's last
+copy and last error.
+
 ## Kubernetes
 
 The Helm chart runs `apply` in a Job (`<release>-wasl-migrate`) before every install and upgrade. Helm
