@@ -30,8 +30,8 @@ The Portal calls an App's subscription to a Product its **product access**.
 that follow: add product access, create a credential, test an API. A new App opens on its
 **Product access** tab.
 
-App section navigation (Overview, Product access, Credentials, Usage, and Diagnostics) updates the URL so a section
-can be bookmarked or restored after refresh. On desktop the five destinations appear in a left section rail. On narrow screens they wrap above
+App section navigation (Overview, Product access, Credentials and Usage) updates the URL so a section
+can be bookmarked or restored after refresh. On desktop the four destinations appear in a left section rail. On narrow screens they wrap above
 the content. Product access and Credentials show a count of usable entries.
 
 On **Product access**, choose a Product under **Add product access** (and a Plan when the Product
@@ -105,7 +105,7 @@ credential type; approval-gated portals instead offer **Request approval**. Save
 values visible for correction. When a credential is issued, copy and securely store its values, then
 acknowledge storage before finishing. Leaving an unacknowledged issued credential asks for confirmation. Approval requests do not immediately issue a credential.
 
-## App readiness and request diagnostics
+## App readiness and usage
 
 **My apps → App → Overview → Access and testing** checks saved active product access, an active unexpired credential,
 and whether an HTTP 2xx response was recorded in the last 30 days. Each check has its own action.
@@ -115,24 +115,12 @@ subscriptions, **Available** describes active unexpired credentials, and **Obser
 an HTTP 2xx response in the last 30 days. A disabled App can still have an observed historical
 response. No check is a combined “Ready” guarantee. An available credential must still match the API's authentication scheme. One active subscription does not grant every API.
 
-**Diagnostics** shows the latest 50 recorded App outcomes in the last 30 days. Enter an exact
-request/correlation ID to find matching records. The ID can be copied from your client's gateway
-response headers; it may match multiple calls when a client reused it. Older rows and other runtime
-writers may show **Not recorded**. Suggested checks explain what to inspect for an HTTP status;
-they do not identify the actual failure cause. A 403 alone does not mean the credentials were accepted.
+**Usage** shows the App's requests over the last 30 days as hourly totals: requests, success and error rates, average
+latency, the busiest APIs and the [Product and Plan breakdown](/publish/portal/workspace#product-and-plan-usage).
+You must be signed in as the App owner; counts are scoped to your tenant and App and, in a managed portal, to that
+portal. The Portal shows totals only, never individual requests, as other API management portals do. To ask the API
+provider about one request, give them its correlation ID (the `X-Correlation-ID` response header) and the time; the
+provider finds it in Studio's request log.
 
-You must be signed in as the App owner. Results are scoped to your tenant and App and, in a managed
-portal, to that portal. The shared tenant portal includes the owner's App outcomes across its portals.
-The view excludes paths, bodies, headers, credential IDs/values, internal traces and stack traces.
-Only method, timestamp, status, latency and correlation ID are presented.
-
-These are best-effort outcome records. Requests rejected before App identification, recording
-failures, retention and uninstrumented runtime paths can leave gaps. **No matching recorded
-requests** does not mean no calls occurred, and an HTTP success does not verify business completion.
-The historical response check covers the full scoped 30-day window independently of the search.
-
-Operators must apply the [Portal request diagnostics migration](/operations/database/migrations#portal-request-diagnostics-116)
-before upgrading Portal and API Gateway. It adds a nullable correlation-ID field and App lookup indexes. API
-Gateway records validated correlation IDs for new identified consumer outcomes; historical rows
-are not backfilled. Plan index creation for a maintenance window on large usage stores. Rollback
-keeps recorded requests and the added indexes. Other runtimes retain their current recording behavior.
+A request appears in the totals shortly after its response. Hours are whole UTC hours, so a window begins at the
+start of the hour it falls in. An HTTP success does not verify business completion.
