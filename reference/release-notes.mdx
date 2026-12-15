@@ -4,6 +4,16 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Database storage alerts — December 15, 2026
+
+- Studio measures its PostgreSQL database and every table's size each minute and reports them on `/metrics`
+  (`wasl_database_size_bytes`, `wasl_database_table_bytes`, `wasl_database_table_rows_estimate`), counting a
+  partitioned table's partitions under its own name.
+- Declare the storage the database may use with `WASL_DATABASE_STORAGE_GIB`. Studio then raises an alert at 70% and a
+  critical alert at 85%, and `GET /health/ready` reports `"storage"`. The shipped Prometheus rules alert at the same
+  thresholds, when growth would fill the database within 7 days, and when Studio stops measuring.
+- The [Capacity](/operations/sizing#database-storage) page estimates PostgreSQL growth: about 4 KB per AI or MCP call.
+
 ## Debug captures, erasure and per-request tables removed — December 15, 2026
 
 - **Debug captures** replace diagnostic captures and per-API tracing: on **Analytics → Request traces**, a developer
