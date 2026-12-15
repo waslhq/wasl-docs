@@ -23,7 +23,7 @@ them.
 | From | To | Migrations | Rollback with `.down.sql` | Rollback target | Steps beyond `apply` |
 |---|---|---|---|---|---|
 | empty database | next release | none: the consolidated schema, which records every migration | not applicable | not applicable | none |
-| v0.2.0 | next release | 129 (057–184) | no: 43 are forward-only, the newest 107; restore the pre-upgrade backup | — | [108](#studio-credential-generation-108), [113](#api-plan-admission-113), [114](#consumer-authorization-codes-114), [116](#portal-request-diagnostics-116), [119](#worker-source-admission-119), [123](#ai-native-model-publications-123), [124–128](#unified-configuration-124128), [135](#event-endpoint-releases-135), [140](#request-analytics-summaries-140), [141](#credential-check-cost-141), [151](#app-api-keys-without-a-hidden-rate-limit-151), [153](#limits-counted-where-they-are-configured-153), [154](#newest-first-index-on-request-events-154), [176](#app-usage-partitioned-by-day-176) |
+| v0.2.0 | next release | 133 (057–188) | no: 43 are forward-only, the newest 107; restore the pre-upgrade backup | — | [108](#studio-credential-generation-108), [113](#api-plan-admission-113), [114](#consumer-authorization-codes-114), [116](#portal-request-diagnostics-116), [119](#worker-source-admission-119), [123](#ai-native-model-publications-123), [124–128](#unified-configuration-124128), [135](#event-endpoint-releases-135), [140](#request-analytics-summaries-140), [141](#credential-check-cost-141), [151](#app-api-keys-without-a-hidden-rate-limit-151), [153](#limits-counted-where-they-are-configured-153), [154](#newest-first-index-on-request-events-154), [176](#app-usage-partitioned-by-day-176), [188](#per-request-tables-removed-188) |
 
 ### Migrations
 
@@ -158,6 +158,10 @@ them.
 | <span id="migration-182" />182 | next release | App usage tells how each request ended and marks Portal API tester calls, which are never billable. Apply before upgrading Studio, the Portal and runtimes. | The new outcomes become admitted, the tester mark is dropped (hourly rows that differ only in it are summed) and the outcome check is restored. Downgrade Studio, the Portal and runtimes first. |
 | <span id="migration-183" />183 | next release | Known gaps in the request log. Apply before upgrading Studio. | Drops the record of known request log gaps. Downgrade Studio first. |
 | <span id="migration-184" />184 | next release | App usage summaries tell API calls from AI Gateway calls, so Plan and product breakdowns, which count API calls only, are read from the hourly summary. Apply before upgrading Studio, the Portal and runtimes. | Merges API and AI Gateway calls in the hourly App usage summary again. Downgrade Studio, the Portal and runtimes first. |
+| <span id="migration-185" />185 | next release | Request, target-call and Flow run rollups keep day rows for 13 months. Apply before upgrading Studio, API Gateways and Workers. | Returns rollups to minute and hour rows only. Day rows are deleted, so analytics older than WASL_ANALYTICS_ROLLUP_RETENTION_DAYS are lost. Downgrade Studio, API Gateways and Workers first. |
+| <span id="migration-186" />186 | next release | Analytics erasure: tenant offboarding and App or developer erasure. Apply before upgrading Studio. | Removes the analytics erasure records and makes finalized usage hours and adjustments refuse every change again. Downgrade Studio first. Erasures already done stay done: deleted rows are not restored and pseudonyms are kept. |
+| <span id="migration-187" />187 | next release | Debug captures record payloads. Apply before upgrading Studio and API Gateways; requires migrations 133, 168 and 170. | Captures return to 10 minutes and 25 requests per reader without App or status conditions, and per-API tracing settings come back empty. Stop active captures and downgrade Studio and API Gateways first. |
+| <span id="migration-188" />188 | next release | Per-request usage rows and stored request events leave PostgreSQL. Take and verify a backup first (see the upgrade guide's step for 188), then apply before upgrading Studio, the Portal and runtimes; requires migrations 180–187. [Steps](#per-request-tables-removed-188) | consumer_api_usage and observability_events come back empty (their dropped rows cannot be restored; restore the backup taken before 188 for that), and the migrated history stays in consumer_usage_adjustments (reconciled adjustments lose the operator who applied them). Downgrade Studio, the Portal and runtimes first. |
 
 {/* END GENERATED */}
 
@@ -267,3 +271,22 @@ DROP TABLE consumer_api_usage_pre176 CASCADE;
 Copied records have no fleet and are all counted as admitted, because older records cannot tell a refused request
 from an upstream `429`. Upgrade Studio with the migration: Studio creates and drops the daily partitions (see
 [App usage retention](/reference/environment#portal-credential-checks-and-usage)).
+
+## Per-request tables removed (188)
+
+The migration permanently deletes Wasl's per-request usage table and its stored request events from PostgreSQL. Before
+applying it:
+
+1. Upgrade to a release whose Studio, Portal and gateways read App usage from the hourly usage
+   ([migration 184](#migration-184)) and look requests up in the analytics store, and confirm the reports you rely on
+   show the same totals as before.
+2. Take a backup of the database and verify that it restores (see [backup and disaster recovery](/operations/database)).
+   A rollback recreates both tables empty: it cannot bring their rows back.
+
+The migration first moves the App usage recorded before the hourly usage existed into the hourly usage, as adjustments
+named `migrated-history-188`, one per hour and attribution, with the billable count each request would have had (an
+admitted API request answered below 500 that was not a Portal test). Usage the hourly usage already counts is not
+counted twice. It then drops the per-request usage table and the stored request events. A
+`consumer_api_usage_pre176` table left by [migration 176](#app-usage-partitioned-by-day-176) is not dropped; drop it
+yourself when you no longer need it. On a large usage table the migration holds its locks while it reads every row;
+apply it with traffic stopped.

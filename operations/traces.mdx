@@ -1,6 +1,6 @@
 ---
 title: "Request traces and correlation IDs"
-description: "Enable detailed tracing, inspect final API bodies, and understand missing, empty, redacted and truncated payloads."
+description: "Find a request by correlation ID, record a debug capture, inspect captured bodies, and understand missing, empty, redacted and truncated payloads."
 icon: "route"
 ---
 
@@ -19,42 +19,55 @@ From Canvas’s direct test, the trace shows the launch Flow, revision and fleet
 context. Inspect recorded events to see what ran: direct Studio testing does not submit
 a durable Worker job. Searching a different correlation clears this launch context.
 
-## Enable detailed capture
+## What a trace contains
 
-For a native buffered HTTP API, open **Analytics → Request traces → Start capture** as an
-administrator. Choose the deployed Bundle/fleet/revision, full public path, method (**All** supported),
-duration and request budget. Defaults are 2 minutes/10 requests per selected reader; maximums are
-10 minutes/25 per reader. Send ordinary matching API traffic, select **Refresh**, then open a recorded
-request. Its link shows only that capture's metadata in the existing trace viewer.
+Every request an API, AI, Event or MCP Gateway serves is recorded once in the
+[analytics store](/operations/analytics), with its method, route, status, outcome, timing, App and fleet, and is kept
+`WASL_ANALYTICS_EVENT_RETENTION_DAYS` (30 days by default). A trace lists the requests recorded under its correlation
+ID, up to 50, from every replica. Bodies, headers and the policy, Flow and target steps of a request are recorded only
+while a [debug capture](#record-a-debug-capture) covers it. Gateway requests need the analytics store
+(`WASL_CLICKHOUSE_URL` on Studio); without it a trace shows only Studio's own test runs and Worker events.
 
-The metadata profile records policy/phase, matched operation template, status and timing. It excludes
-payloads, headers, query/target URL values, SQL, arbitrary variables/context, client IP/user agent,
-exception text and stacks before event memory, storage or export. It does not provide a payload diff.
-Existing metrics, deliberate legacy tracing and external telemetry remain separate controls.
+A trace also asks every live Worker of the tenant for the events it still holds in memory under the correlation ID,
+so Worker steps appear only while that Worker process keeps them. Worker jobs and API Flow runs keep their own durable
+records: open the job, or the run under [Analytics → Integrations](/operations/analytics), for its steps and calls.
 
-Captures require the [diagnostic captures database migration](/operations/database/migrations#migration-132), readers that receive capture settings with Studio's configuration, and an upgraded, recently reporting reader on every serving runtime. Each session freezes 1–32 reader processes;
-a restarted/new reader needs a new capture. Limits are 4 active sessions per tenant and 64 globally.
-The runtime refreshes configuration asynchronously with 1-second freshness; initial traffic may warm
-the cache without being captured. Stale/unavailable or saturated diagnostic configuration skips
-collection without affecting business requests. Stop affects new admissions after refresh;
-in-flight requests can finish. Counts arrive with reader heartbeats and show what was accepted for capture, not what was stored across the fleet. Buffers/storage are best effort. Recorded metadata follows existing
-observability retention (30 days unless the operator sets `WASL_ANALYTICS_EVENT_RETENTION_DAYS`) and
-its periodic sweep. The 20 most recent sessions from the last
-30 days are listed. Session rows retain lifecycle metadata rather than payloads.
+## Record a debug capture
 
-This first profile covers native buffered request/policy/target events. Early router errors, streamed
-bodies, arbitrary Flow JS/Worker execution and post-client asynchronous completion remain outside
-it. Optional recording can be dropped; a missing event does not mean a step did not run.
+For a native buffered HTTP API, open **Analytics → Request traces → Start capture** with a role that can change the
+API (developer or administrator). Choose the deployed Bundle, fleet and revision, the public path and method
+(**All** supported), and optionally:
 
-Public `x-debug-session` and `x-enable-trace` boolean headers cannot enable detail by default.
-Deliberate local development may set `WASL_TRACING_ALLOW_DEBUG_HEADERS=true` and restart; production
-always ignores that opt-in. Existing authenticated per-API/per-flow controls, sampling and super-admin
-global tracing retain their separate privacy and lifecycle behavior. They are not converted to sessions.
+- **App**: record only requests admitted for that App ID.
+- **Record**: all requests, or only responses with status 400 or above, or 500 or above.
 
-Turning on tracing for one API applies to every API Gateway replica in about a second, including replicas that start
-later, and stays on until you turn it off. It needs [migration 170](/operations/database/migrations#migration-170);
-APIs traced before that upgrade must be turned on again. A trace lookup in Studio shows the events stored by every
-replica, so it no longer depends on which replica served the request.
+Then choose the duration (5, 10, 15 or 30 minutes; 10 by default) and the requests per reader (1–200; 50 by default).
+Only requests that match the App and condition count towards the limit, so waiting for a rare failure does not use it
+up. Send matching traffic, select **Refresh**, then open a recorded request in the trace viewer.
+
+A capture records the request (method, path without its query, headers, body), the response (status, headers, body)
+and the steps the gateway recorded for it. Credential headers (`Authorization`, cookies, API keys and any header whose
+name suggests a token, secret, password, signature or session) and query strings are never recorded. Bodies are cut at
+10,000 characters and step payloads at 2,000; at most 200 steps are kept and the rest are counted. The route's
+privacy rules apply before anything is recorded. Recorded requests are kept
+`WASL_ANALYTICS_CAPTURE_RETENTION_HOURS` (24 hours by default) and then deleted by the analytics store.
+
+Captures need [migration 187](/operations/database/migrations#migration-187), the analytics store, readers that receive
+capture settings with Studio's configuration, and an upgraded, recently reporting reader on every serving runtime.
+Each capture freezes 1–32 reader processes; a restarted or new reader needs a new capture. Limits are 4 active
+captures per tenant and 64 in all. The runtime refreshes capture settings asynchronously within about a second, so
+initial traffic may warm the settings without being recorded. Stale or unavailable settings skip recording without
+affecting business requests. **Stop** applies to new requests after the next refresh; in-flight requests can finish.
+Reader counts arrive with heartbeats and show what each reader accepted. The 20 most recent captures from the last 30
+days are listed.
+
+Captures cover native buffered request, policy and target events. Early router errors, streamed bodies, Flow JS and
+Worker execution and asynchronous completion after the response are outside them. Recording is best effort: a missing
+step does not mean it did not run.
+
+Public `x-debug-session` and `x-enable-trace` boolean headers cannot enable recording. Deliberate local development may
+set `WASL_TRACING_ALLOW_DEBUG_HEADERS=true` and restart; production always ignores that opt-in. Per-API tracing was
+removed in [migration 187](/operations/database/migrations#migration-187): use a debug capture instead.
 
 A Studio Flow test captures its own design-time trace. It does not traverse the deployed Gateway and
 cannot prove the final deployed API exchange or a consumer's access.
@@ -183,7 +196,7 @@ condition outcome, elapsed time and, for outbound calls, target-call ID when rec
 calls stay distinguishable. A source-load failure is **Not run**, separately from a policy failure.
 
 Change summaries collect only broad affected fields, such as `request.headers` or `response.body`.
-They never store before/after values or a full payload diff. Disabled tracing, sampling or privacy
+They never store before/after values or a full payload diff. A request outside a debug capture, or privacy,
 can prevent collection; error-only capture cannot reconstruct a missing before-image. The inspector
 shows disabled or truncated summaries explicitly. Policy configuration values are not included.
 
@@ -214,11 +227,11 @@ because the adapter name matches. A missing or ambiguous response remains visibl
 | Display | Meaning | Next action |
 |---|---|---|
 | Empty body | The body was captured as empty, common on GET requests | Inspect the response and status. |
-| No captured body | That event did not record a body | Select the API response, Flow or target event; make a fresh traced request if necessary. |
+| No captured body | That event did not record a body | Select the API response, Flow or target event; make a fresh captured request if necessary. |
 | Redacted payload | Route/integration privacy suppresses bodies; unresolved privacy also suppresses them | Use status and non-sensitive metadata while retaining the privacy rule. |
-| Truncation notice | The final API body exceeded 5,000 characters | Treat the displayed body as a prefix, not the full exchange. |
+| Truncation notice | A captured body exceeded 10,000 characters | Treat the displayed body as a prefix, not the full exchange. |
 
-Detailed tracing does not override privacy policy. Each final API body is limited to 5,000
+A debug capture does not override privacy policy. Each captured body is limited to 10,000
 characters. Old traces cannot recover payloads that were never captured. Authentication failures
 before route resolution retain their existing payload-free behavior.
 
@@ -226,9 +239,9 @@ before route resolution retain their existing payload-free behavior.
 
 | Symptom | Check |
 |---|---|
-| Trace missing | Correct ID, selected tenant, capture settings, sampling and retention. |
-| No trace for a successful request | Expected for an ordinary successful request: analytics count it without storing an individual record. Failed requests, traced or captured requests and about 1% of the rest are stored. Enable tracing for the API or start a capture, then send the request again. |
-| Tracing enabled but no body | Fresh request, correct event, route privacy, truncation and early rejection. |
+| Trace missing | Correct ID, selected tenant, retention and the analytics store's state (Analytics → Request log shows it). |
+| Request found but no steps or bodies | Expected unless a debug capture covered it. Start a capture for the API, App and condition, then send the request again. |
+| Captured but no body | Fresh request, correct event, route privacy, truncation and early rejection. |
 | Mock response lacks Flow events | Expected when no Flow ran; inspect **API response**. |
 | Child event missing | Context not propagated to an external system, or a timeout before recording. |
 | Duplicate events | Retries/replay and attempt number; this alone does not mean the business action happened twice. |

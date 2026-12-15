@@ -236,9 +236,8 @@ These apply to every gateway that validates Portal credentials and need the [cre
 | Variable | Default and purpose |
 | --- | --- |
 | `WASL_CONSUMER_ADMISSION_WRITERS` | `1`. Studio and the Worker (job API): how many groups of waiting rate and quota admissions one process sends to the database at once (1–16); gateways admit in Redis. One gives the largest groups and suits shared keys; raise it only when traffic is spread over many unrelated keys and Apps and the database has spare capacity. |
-| `WASL_CONSUMER_USAGE_FLUSH_MS` | `250`. How often queued App usage records are written (10–60000). A killed process loses at most this much usage; a normal stop writes what is waiting. While the database is unreachable, records wait and are written when it returns. Limits never depend on these records. |
+| `WASL_CONSUMER_USAGE_FLUSH_MS` | `250`. Studio and the Worker: how often queued App usage records are added to the hourly usage summary (10–60000); gateways send usage in their metering journal instead. A killed process loses at most this much usage; a normal stop writes what is waiting. While the database is unreachable, records wait and are written when it returns. Limits never depend on these records. |
 | `WASL_CONSUMER_USAGE_QUEUE_SIZE` | `50000`. Usage records that may wait in memory (500–1000000), including during a database outage. Beyond it records are dropped and the running total is logged; requests are not delayed. |
-| `WASL_USAGE_RETENTION_DAYS` | Studio. `90`. Days of App usage records kept (a whole number, at least 1). Studio keeps one partition per UTC day and drops each day once it is older than this; needs the [usage partitions database migration](/operations/database/migrations#migration-176). |
 | `WASL_USAGE_FINALIZE_HOURS` | Studio. `72`. Hours after an hour ends before its [billable usage](/operations/analytics#billable-usage-by-hour) is finalized (1–744). A finalized hour never changes; usage that reaches Studio later is kept as an adjustment. Needs [migration 180](/operations/database/migrations#migration-180). |
 | `WASL_USAGE_AGGREGATE_RETENTION_DAYS` | Studio. `400`. Days of hourly billable usage and its adjustments kept (35–3660). This is usage retention, not invoice retention. |
 
@@ -250,11 +249,10 @@ These apply to every runtime and require the [request analytics database migrati
 | Variable | Default and purpose |
 | --- | --- |
 | `WASL_ANALYTICS_ROLLUP_FLUSH_MS` | `10000`. How often each process writes its per-minute request summaries (1000–60000). A killed process loses at most this much of its own counts. |
-| `WASL_ANALYTICS_ROLLUP_RETENTION_DAYS` | `90`. Days of request summaries kept (1–730). |
-| `WASL_ANALYTICS_SUCCESS_ROW_SAMPLE_RATE` | `0.01`. Share of ordinary successful requests, and of successful Worker jobs, that store an individual record (0–1). Traced and captured requests, and failed jobs, always store theirs. |
-| `WASL_ANALYTICS_ERROR_ROWS_PER_SECOND` | `100`. Failed requests that store an individual record per second per process (1–10000). Failures beyond it are still counted. |
-| `WASL_ANALYTICS_STORE_REQUEST_START` | `traced`. Stores a request's start event only when it is traced, sampled, captured or fails; `always` stores it for every request. |
-| `WASL_ANALYTICS_EVENT_RETENTION_DAYS` | `30`. Days of stored request records and trace events kept (1–365). |
+| `WASL_ANALYTICS_ROLLUP_RETENTION_DAYS` | `90`. Days of minute and hour request summaries kept (1–730); older ones are folded into one row per UTC day with the same counts. Set the same on every Studio replica and Worker. |
+| `WASL_ANALYTICS_ROLLUP_DAY_RETENTION_MONTHS` | `13`. Months of daily request summaries kept (1–60), so reports can cover 365 days. Needs [migration 185](/operations/database/migrations#migration-185). |
+| `WASL_ANALYTICS_EVENT_RETENTION_DAYS` | `30`. Days the analytics store keeps request records (7–90), set by `migrate apply`; give Studio the same value, because it bounds the request log's time range. |
+| `WASL_ANALYTICS_CAPTURE_RETENTION_HOURS` | `24`. Hours the analytics store keeps requests recorded by a [debug capture](/operations/traces#record-a-debug-capture) (1–168), set by `migrate apply`; Studio shows it with each capture. |
 
 ## Flow run log
 
@@ -326,6 +324,6 @@ own authentication and the App's Product access. See [Call the deployed API](/bu
 
 `WASL_TRACING_ALLOW_DEBUG_HEADERS` defaults to false. Only deliberate local development may set it
 to true so boolean `x-debug-session` / `x-enable-trace` headers enable detail. Under
-`WASL_PROFILE=production` they are always ignored. Prefer administrator-controlled metadata sessions
-in [Request traces](/operations/traces#enable-detailed-capture); the local switch is not a session
+`WASL_PROFILE=production` they are always ignored. Prefer a debug capture
+in [Request traces](/operations/traces#record-a-debug-capture); the local switch is not a session
 token, access grant or production capture authorization.
