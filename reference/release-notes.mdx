@@ -10,8 +10,13 @@ icon: "clock-rotate-left"
   Studio drops each day after 90 days (`WASL_USAGE_RETENTION_DAYS`). Before, a database created by a fresh install kept
   them forever. See [consumer Product and Plan reports](/operations/analytics#consumer-product-and-plan-reports).
 - Each record now carries the fleet that served the request, so the developer analytics fleet filter shows results.
-- A request Wasl's own rate or quota check refused still counts in App totals, but no longer in the key's request
-  count or in the Product and Plan lists. AI Gateway calls no longer appear in the Product and Plan lists either.
+  A request that names no fleet is recorded under the default fleet it is served from, in usage records and in
+  Studio's request analytics; before, both recorded no fleet for it and fleet filters missed it.
+- Each AI Gateway call now writes one App usage record. Before, it wrote two (one for the `/v1` request and one for the
+  AI route), so App totals counted AI calls twice.
+- A request Wasl's own admission refused (a key's rate limit, a Plan's rate or quota, or no subscription to the API)
+  still counts in App totals, but no longer in the key's request count or in the Product and Plan lists. Before, the
+  API Gateway recorded a Plan's `429` as an admitted request. AI Gateway calls no longer appear in the Product and Plan lists either.
 - Developer analytics show the product each request was made under, not the App's newest subscription.
 - Portal and Studio usage windows are computed in UTC; a Studio running in another time zone no longer shifts them.
 - A rate or quota slot's bookkeeping is deleted once its window has passed, instead of after a year, in PostgreSQL
