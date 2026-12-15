@@ -4,6 +4,23 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Telemetry batches recognised after a crash — December 15, 2026
+
+- A batch a gateway sends to Studio keeps its ID from the moment the journal starts writing it. Before, a power loss
+  just after a batch was sealed could bring it back under a new ID, and Studio could store it twice.
+- Evidence and metering journals sync the directory when they start a file, so records already synced to disk cannot
+  disappear with it after a power loss.
+- Studio recognises a batch by its ID alone, so a runtime that enrolls again and resends what its volume held is not
+  counted twice. It refuses a batch sealed more than 7 days ago (34 days when the batch holds only billable usage),
+  which it could no longer recognise; the gateway sets the batch aside.
+- Readiness (`journalBacklog`) counts the records that will not reach Studio: dropped analytics and the records of
+  refused batches, per journal. Before, refused batches were not counted.
+- A large flush (request rollups, App usage) is split into batches within the journal's limits. Before, a flush of
+  more than 50,000 records was refused for good.
+
+Apply [migration **178**](/operations/database/migrations#migration-178) before upgrading Studio. See
+[runtime registration](/operations/runtime-registration).
+
 ## App usage kept bounded — December 14, 2026
 
 - App usage records (one per request that presents a Portal credential) are kept in one partition per UTC day, and
