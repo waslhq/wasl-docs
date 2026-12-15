@@ -262,4 +262,22 @@ Apply the [usage attribution database migration](/operations/database/migrations
 
 These are best-effort gateway outcome records. Errors and matched plan-rate/quota denials appear in request counts even when Flow does not run. A request Wasl's own admission refused (a key's rate limit, a Plan's rate or quota, or no subscription to the API) is recorded as refused: it counts in App totals but not in the Product and Plan lists or in the key's request count. Each AI Gateway call is one record; it counts in App totals but not in the Product and Plan lists; their usage is reported in AI usage reports. Independent client retries are separate inbound requests; internal retries contribute one final record. Crashes or DB write failures can leave a gap. Do not equate counts with quota reservations, downstream completion, delivery acknowledgments, price snapshots or billable usage. AI/Event/MCP attribution and billing reconciliation are checked separately. If migration storage is unavailable, the new reporting request fails; it does not assign traffic using current subscriptions.
 
+### Billable usage by hour
+
+Studio also keeps App usage by hour, for billing. Each hour has one count per App, subscription, Product, Plan, portal,
+credential, API, method, status, outcome and fleet: how many requests there were, how many of them are billable, and
+their latency. The gateway that served a request decides whether it is billable: a request Wasl admitted and answered
+with a status below 500. Requests Wasl's own admission refused are never billable. AI Gateway calls are not billable here,
+because they are billed from AI usage. Usage resent after a crash or a network failure is counted once.
+
+An hour is **complete** once every gateway that ran during it has delivered its usage past the hour's end. It is
+**finalized** 72 hours after it ends (`WASL_USAGE_FINALIZE_HOURS`), complete or not. Studio records whether it was complete
+and which gateways had not reported. A finalized hour never changes. Usage for it that reaches Studio later, for
+example from a gateway that was disconnected longer, is kept as a separate adjustment that names the batch it came in.
+Hourly usage is kept 400 days (`WASL_USAGE_AGGREGATE_RETENTION_DAYS`).
+
+Apply [migration 180](/operations/database/migrations#migration-180) before upgrading Studio and the gateways. Studio's
+analytics screens and exports still read the usage records described above. They will read the hourly usage in a
+later release.
+
 Raw request query strings are redacted in logging context and observability events, including custom credential parameter names. Query values are unavailable for troubleshooting through these fields; use correlation IDs and non-secret structured context.
