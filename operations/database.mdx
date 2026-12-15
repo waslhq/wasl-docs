@@ -119,6 +119,23 @@ ClickHouse reachable only on a private network. Studio never waits for ClickHous
 `"analytics"` as `not_configured`, `unavailable`, `incompatible` (run `apply`) or `enabled`, without affecting
 readiness.
 
+API Gateways send Studio one record per request (method, status, outcome, deployed API, App, Plan and timings; never
+the request's path, query, headers, body or client address) with the analytics they already send. Studio writes them
+to ClickHouse on its own thread, so a slow or stopped ClickHouse never delays ingest or PostgreSQL. While ClickHouse is
+unreachable the records wait on Studio's disk and are inserted once when it returns; `/health/ready` then shows
+`"analytics": "unavailable"`, or `"delayed"` while records are more than a minute behind. Records are dropped, and
+counted, when they wait longer than the replay horizon, the spool is full, or the disk is nearly full:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WASL_ANALYTICS_SPOOL_DIR` | `data/analytics-spool` | Where records wait; one Studio per directory |
+| `WASL_ANALYTICS_SPOOL_MAX_BYTES` | 1 GiB | Spool size; the oldest records are dropped first |
+| `WASL_ANALYTICS_SPOOL_MIN_FREE_BYTES` | 512 MiB | Free disk below which new records are dropped |
+| `WASL_ANALYTICS_REPLAY_HORIZON_MINUTES` | `60` | Records older than this (5–1440) are dropped, not inserted |
+| `WASL_ANALYTICS_QUEUE_RECORDS` | `100000` | Records waiting in memory to be spooled |
+
+The request log is operational data: billing, quotas and the Portal's usage never read it.
+
 ## Kubernetes
 
 The Helm chart runs `apply` in a Job (`<release>-wasl-migrate`) before every install and upgrade. Helm
