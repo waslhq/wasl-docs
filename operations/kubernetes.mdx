@@ -342,10 +342,17 @@ behind the release's schema. The migrations Job migrates it before every install
 the main database; only the job tables are used. Queue autoscaling counts jobs there. Deployments, fleets and
 configuration stay in `externalDatabase`. Apply migration **175** first.
 
+The first Studio or Worker to start records which job database it uses in the main database (migration **194**). A
+Pod that names a different job database, or none, then refuses to start, so Studio and the Workers can never split
+between two. Back the job database up and rehearse its recovery with `WASL_DB_ROLE=jobs` (see
+[Database operations](/operations/database#make-a-backup)).
+
 Existing jobs are not moved for you. Scale the Workers to zero, copy the rows of the nine job tables (`worker_jobs`,
 `worker_job_receipts`, `worker_job_reconciliations`, `worker_schedules`, `worker_runtime_registry`,
 `worker_connector_polls`, `worker_listener_offsets`, `connector_webhook_subscriptions`, `connector_webhook_events`) into
-the migrated job database, for example with `pg_dump --data-only`, then upgrade with `jobsDatabase` set.
+the migrated job database, for example with `pg_dump --data-only`, then upgrade with `jobsDatabase` set. To move
+them later to another job database, also run `DELETE FROM secondary_databases WHERE role = 'jobs'` in the main database
+before the Pods start with the new one.
 
 ## Add runtimes and replicas deliberately
 
