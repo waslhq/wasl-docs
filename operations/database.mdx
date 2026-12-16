@@ -232,7 +232,19 @@ WASL_BACKUP_DIR=backups WASL_BACKUP_KEEP=7 ./scripts/db-backup.sh
 ```
 
 Keep the printed `.dump` path and its matching `.sha256` sidecar together. The script creates
-private files and retains complete pairs per database. Configure retention, off-host storage,
+private files and retains complete pairs per database.
+
+When the Worker's job tables have [their own database](/operations/kubernetes#worker-job-database), back it up as
+well. `WASL_DB_ROLE=jobs` makes the backup and restore scripts connect to `WASL_JOBS_DATABASE_URL`, with
+`WASL_JOBS_DATABASE_USER` and `WASL_JOBS_DATABASE_PASSWORD` (or the `PG*` user and password):
+
+```bash
+WASL_DB_ROLE=jobs WASL_BACKUP_DIR=backups ./scripts/db-backup.sh
+```
+
+Its dumps are named `wasl-jobs_…`, and neither database's retention removes the other's. The two backups are not one
+point in time: after restoring both, jobs that refer to a bundle revision the restored main database never deployed are
+dead-lettered by the Worker. Configure retention, off-host storage,
 encryption, and access for your recovery requirements; a checksum proves integrity, not confidentiality.
 
 ## Restore to a separate database
@@ -258,6 +270,9 @@ or ACLs. A missing checksum is a failure to resolve, not an invitation to bypass
 Run with explicit `PG*` settings against the intended source. The drill uses a throwaway database,
 checks restore faithfulness and data parity, and measures a recovery-time proxy. Set
 `WASL_DR_RTO_TARGET_SECONDS` to your objective and `WASL_DR_EVIDENCE_FILE` when you need a saved, sanitized drill report. Ensure the drill account can create its temporary database.
+
+With `WASL_JOBS_DATABASE_URL` set, the drill rehearses the job database too, one database after the other, and its
+report holds a result for each (`wasl.logical-dr.v2`). `WASL_DR_ROLES=main` or `jobs` limits it to one.
 
 Database recovery is one part of platform recovery. Preserve the bundle/artifact storage, encryption
 keys, external secret access, configuration, and connector dependencies required to use the restored
@@ -292,6 +307,11 @@ then checks every second that at least one standby streams from its primary, and
 database (requests answer `503` as in an outage) and reports not ready. This narrows what a partition can lose to the
 writes made before the check notices, within `wal_sender_timeout` or about 15 seconds; in a lab drill 21 accepted jobs
 were lost instead of 290. Keep the value at 1: a higher value fences every runtime during standby maintenance.
+
+The setting covers the main database. A separate job database has its own,
+`WASL_JOBS_DATABASE_WRITE_FENCE_MIN_STANDBYS`, set on Studio and every Worker: it checks that database's primary and,
+while fenced, refuses job-table use without making the process unready. A connection failure on one database replaces
+only that database's pooled connections.
 
 `POSTGRES_EXPECTED_STANDBYS` reports missing or lagging standbys in each runtime's `/health/ready` details.
 `POSTGRES_REQUIRE_REPLICATION_HEALTH=true` also makes every runtime report not ready while a standby is missing or
