@@ -223,6 +223,36 @@ it succeeds Studio reports the analytics store as `unavailable` or `incompatible
 Set `migrations.enabled: false` only if you run the migrations yourself before every upgrade.
 `migrations.image` selects a different WASL image for the Job (default: the Studio image).
 
+## Evidence on its own database
+
+Governed evidence (the audit log, AI request audit and provenance, the governed request ledger, AI cost attempts, Plan
+reservations, legal holds, retention runs and archives) can live in a PostgreSQL database of its own, so it is sized,
+backed up and restored apart from configuration. Set `WASL_EVIDENCE_DATABASE_URL` (with `WASL_EVIDENCE_DATABASE_USER`
+and `WASL_EVIDENCE_DATABASE_PASSWORD`, which default to the main database's) on every Studio and Portal, and migrate
+the database with `apply` like the main one:
+
+```bash
+POSTGRES_URL="$WASL_EVIDENCE_DATABASE_URL" POSTGRES_USER=wasl POSTGRES_PASSWORD="$EVIDENCE_PASSWORD" ./scripts/migrate.sh apply
+```
+
+Only its evidence tables are used. The first Studio or Portal to start with the setting records the database in the
+main one; a process that names another database, or none while one is recorded, refuses to start, so a replica can
+never write evidence somewhere else. Set it only on a new installation: moving the evidence of an existing installation
+into its own database is not supported.
+
+- **Tools.** The evidence tools (`verify-audit-chain.sh`, `evidence-export.sh`, `evidence-archive-restore.sh`,
+  `ledger-backfill.sh`, `ai-cost-reconciliation.sh`, `ai-agent-cost.sh`, `finops-focus-export.sh`,
+  `ai-audit-replay.sh`) need the same `WASL_EVIDENCE_DATABASE_URL` beside `POSTGRES_URL`; without it they refuse to
+  run.
+- **Readiness.** `GET /health/ready` on Studio and the Portal reports `"evidenceDatabase": "up"` or `"down"`. It does
+  not make them unready: while the evidence database is down, gateways keep their evidence in their journals and send
+  it when Studio can store it again (their AI, Event and MCP requests are refused with `503` only once a journal is
+  full).
+- **Write fence.** `WASL_EVIDENCE_DATABASE_WRITE_FENCE_MIN_STANDBYS` works like `POSTGRES_WRITE_FENCE_MIN_STANDBYS`
+  for the evidence database's own primary.
+- **Storage.** `WASL_EVIDENCE_DATABASE_STORAGE_GIB` declares its storage; see
+  [Database storage](/operations/sizing#database-storage).
+
 ## Make a backup
 
 The backup script uses `PG*` variables and requires PostgreSQL client tools plus Python 3:
@@ -242,7 +272,9 @@ well. `WASL_DB_ROLE=jobs` makes the backup and restore scripts connect to `WASL_
 WASL_DB_ROLE=jobs WASL_BACKUP_DIR=backups ./scripts/db-backup.sh
 ```
 
-Its dumps are named `wasl-jobs_…`, and neither database's retention removes the other's. The two backups are not one
+Its dumps are named `wasl-jobs_…`, and neither database's retention removes the other's. Back up an
+[evidence database](#evidence-on-its-own-database) the same way with `WASL_DB_ROLE=evidence` (dumps `wasl-evidence_…`).
+The two backups are not one
 point in time: after restoring both, jobs that refer to a bundle revision the restored main database never deployed are
 dead-lettered by the Worker. Configure retention, off-host storage,
 encryption, and access for your recovery requirements; a checksum proves integrity, not confidentiality.
@@ -271,8 +303,9 @@ Run with explicit `PG*` settings against the intended source. The drill uses a t
 checks restore faithfulness and data parity, and measures a recovery-time proxy. Set
 `WASL_DR_RTO_TARGET_SECONDS` to your objective and `WASL_DR_EVIDENCE_FILE` when you need a saved, sanitized drill report. Ensure the drill account can create its temporary database.
 
-With `WASL_JOBS_DATABASE_URL` set, the drill rehearses the job database too, one database after the other, and its
-report holds a result for each (`wasl.logical-dr.v2`). `WASL_DR_ROLES=main` or `jobs` limits it to one.
+With `WASL_JOBS_DATABASE_URL` or `WASL_EVIDENCE_DATABASE_URL` set, the drill rehearses that database too, one
+database after the other, and its report holds a result for each (`wasl.logical-dr.v2`). `WASL_DR_ROLES` (`main`,
+`jobs`, `evidence`) limits it.
 
 ### Find telemetry batches whose evidence is missing
 
