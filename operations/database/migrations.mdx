@@ -23,7 +23,7 @@ them.
 | From | To | Migrations | Rollback with `.down.sql` | Rollback target | Steps beyond `apply` |
 |---|---|---|---|---|---|
 | empty database | next release | none: the consolidated schema, which records every migration | not applicable | not applicable | none |
-| v0.2.0 | next release | 140 (057–195) | no: 43 are forward-only, the newest 107; restore the pre-upgrade backup | — | [108](#studio-credential-generation-108), [113](#api-plan-admission-113), [114](#consumer-authorization-codes-114), [116](#portal-request-diagnostics-116), [119](#worker-source-admission-119), [123](#ai-native-model-publications-123), [124–128](#unified-configuration-124128), [135](#event-endpoint-releases-135), [140](#request-analytics-summaries-140), [141](#credential-check-cost-141), [151](#app-api-keys-without-a-hidden-rate-limit-151), [153](#limits-counted-where-they-are-configured-153), [154](#newest-first-index-on-request-events-154), [176](#app-usage-partitioned-by-day-176), [188](#per-request-tables-removed-188), [189](#evidence-tables-partitioned-by-month-189) |
+| v0.2.0 | next release | 141 (057–196) | no: 43 are forward-only, the newest 107; restore the pre-upgrade backup | — | [108](#studio-credential-generation-108), [113](#api-plan-admission-113), [114](#consumer-authorization-codes-114), [116](#portal-request-diagnostics-116), [119](#worker-source-admission-119), [123](#ai-native-model-publications-123), [124–128](#unified-configuration-124128), [135](#event-endpoint-releases-135), [140](#request-analytics-summaries-140), [141](#credential-check-cost-141), [151](#app-api-keys-without-a-hidden-rate-limit-151), [153](#limits-counted-where-they-are-configured-153), [154](#newest-first-index-on-request-events-154), [176](#app-usage-partitioned-by-day-176), [188](#per-request-tables-removed-188), [189](#evidence-tables-partitioned-by-month-189) |
 
 ### Migrations
 
@@ -169,6 +169,7 @@ them.
 | <span id="migration-193" />193 | next release | ClickHouse copy of the analytics rollups. Apply before upgrading Studio. | Stops recording changes for the ClickHouse rollup copy (the copy in ClickHouse is left as it is). Downgrade Studio first. |
 | <span id="migration-194" />194 | next release | Secondary database identity and evidence partition defaults. Apply before upgrading Studio and Workers. | Forgets which database serves the job tables. Downgrade Studio and Workers first; the job tables themselves are not touched. Evidence partitions keep the column defaults 194 gave them, and new partitions keep receiving them, which is harmless to the earlier release. |
 | <span id="migration-195" />195 | next release | Evidence batch receipts and provenance references checked by Studio. Apply before upgrading Studio. | Removes evidence batch receipts and restores AI provenance's foreign keys. Downgrade Studio first. A key is restored only when every provenance row's reference still exists; otherwise it stays dropped and a notice names it. Never run this on a database that holds only evidence. |
+| <span id="migration-196" />196 | next release | Debug captures kept in PostgreSQL. Apply before upgrading Studio. | Deletes the requests debug captures recorded in PostgreSQL. Downgrade Studio first; captured requests are lost. |
 
 {/* END GENERATED */}
 
