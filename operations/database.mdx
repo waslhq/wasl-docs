@@ -274,6 +274,20 @@ checks restore faithfulness and data parity, and measures a recovery-time proxy.
 With `WASL_JOBS_DATABASE_URL` set, the drill rehearses the job database too, one database after the other, and its
 report holds a result for each (`wasl.logical-dr.v2`). `WASL_DR_ROLES=main` or `jobs` limits it to one.
 
+### Find telemetry batches whose evidence is missing
+
+Studio stores the evidence a runtime sends (audit events, AI request audit and provenance, governed request records)
+in a transaction of its own, recorded in `evidence_batches`, before the rest of the batch, whose receipt counts that
+evidence. If the evidence was restored alone to an earlier point, list the batches whose evidence was lost:
+
+```bash
+./scripts/evidence-reconcile.sh --list
+```
+
+It reports by runtime and UTC day, as far back as receipts are kept (8 days, 30 for batches with metered usage), and
+exits with status 1 when batches are missing (`--json` for a report). The lost evidence cannot be recovered from Wasl:
+the runtime removed it from its journal once Studio acknowledged the batch.
+
 Database recovery is one part of platform recovery. Preserve the bundle/artifact storage, encryption
 keys, external secret access, configuration, and connector dependencies required to use the restored
 rows. A green database drill alone does not mean the whole service recovers.
