@@ -4,6 +4,19 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Evidence stored on its own — December 16, 2026
+
+- Studio stores the evidence in each telemetry batch (audit events, AI request audit and provenance, governed request
+  records, FinOps attempts) in a transaction of its own before the rest of the batch, preparing a separate evidence
+  database. A batch is still stored exactly once. Apply migration **195** before upgrading Studio.
+- AI request provenance that names an AI route revision, AI system or evaluation run Studio no longer holds is stored
+  and counted (`wasl_evidence_unresolved_references_total`); before, Studio refused that batch on every attempt.
+  Deleting an AI route that has served requests is still refused.
+- [`scripts/evidence-reconcile.sh`](/operations/database#find-telemetry-batches-whose-evidence-is-missing) lists
+  batches whose evidence is missing after a restore.
+- Fixed: a runtime resending a batch while another Studio replica stored it could be answered `503` (the runtime sent it
+  again and it was stored once).
+
 ## Job database checks and recovery — December 16, 2026
 
 - Studio and the Workers now refuse to start when they name different [job databases](/operations/kubernetes#worker-job-database),
