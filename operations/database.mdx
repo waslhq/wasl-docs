@@ -120,6 +120,35 @@ ClickHouse reachable only on a private network. Studio never waits for ClickHous
 readiness. It reports PostgreSQL's storage the same way, as `"storage"` (see
 [Database storage](/operations/sizing#database-storage)).
 
+### Replicated analytics store
+
+A single ClickHouse node is not highly available: while it restarts, the request log is unavailable and Studio keeps
+request records on its disk. To keep the request log through the loss of a node, run ClickHouse as one shard of two or
+more replicas with a ClickHouse Keeper quorum (three or five Keepers), and set `WASL_CLICKHOUSE_CLUSTER` to the
+cluster's name in ClickHouse's `remote_servers`, for both Studio and `apply`. The [Helm chart](/operations/kubernetes#analytics-store)
+deploys this with `clickhouse.replication.enabled`. For your own cluster, each replica also needs:
+
+- the `shard` and `replica` macros;
+- `distributed_ddl`, so the database can be created on every replica;
+- replicated access storage (`user_directories/replicated`) as the only writable access storage, so Studio's users
+  exist on every replica.
+
+`apply` checks each of these, and that the cluster has one shard and at least two replicas, and names what is missing.
+It then creates the database on every replica with the `Replicated` engine and every table as `Replicated*MergeTree`.
+It never converts a database created on a single node: give the replicated store a new database name, or use an empty
+cluster. The request log then starts empty; refill the [rollup copy](#rollup-copy) with `analytics-repair.sh repair`.
+A replica added later gets the database and every table the next time `apply` runs.
+
+With one replica down, requests are still logged and read on the others, and `apply` finishes without it (the replica
+catches up when it returns). [Analytics erasures](/operations/analytics#erase-an-apps-or-developers-analytics) and
+rollup repairs answer 503 until every
+replica is back, because they must complete on all of them; retry them then. `GET /health/ready` shows
+`"analytics": "replicas-degraded"` while a replica is down or a table cannot take writes, and Studio's `/metrics`
+reports `wasl_analytics_store_replicas_active`, `wasl_analytics_store_replicas_total`,
+`wasl_analytics_store_replication_delay_seconds`, `wasl_analytics_store_readonly_tables` and
+`wasl_analytics_store_replication_queue`. Replication is asynchronous: if a replica's disk is destroyed, requests it
+had recorded but not yet passed on (normally under a second) are lost.
+
 Every gateway (API, AI, Event and MCP) sends Studio one record per request (method, status, outcome, the deployed API,
 AI route, Event endpoint or MCP server it served, App, Plan, sizes and timings; never the request's path, query,
 headers, body or client address) with the analytics it already sends. Studio writes them

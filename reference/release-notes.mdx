@@ -4,6 +4,17 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Replicated analytics store — December 16, 2026
+
+- The analytics store can now run as [replicated ClickHouse](/operations/database#replicated-analytics-store) with a
+  ClickHouse Keeper quorum, so the request log survives the loss of a node. Set `WASL_CLICKHOUSE_CLUSTER` for Studio and
+  `migrate apply`, or `clickhouse.replication.enabled` in the [Helm chart](/operations/kubernetes#analytics-store). An
+  existing single-node store is not converted: use a new database name.
+- Studio reports the replicas' health in `/metrics` and `/health/ready` (`"analytics": "replicas-degraded"`).
+- Run `migrate apply` (or `analytics-apply`) for the analytics store when upgrading Studio (the Helm chart's analytics
+  migration Job does it): it grants Studio the replica-health columns it reads. Until then Studio reports the analytics
+  store as `incompatible`.
+
 ## Faster analytics dashboards — December 16, 2026
 
 - The API proxy performance and errors-by-policy views no longer slow down over long ranges for busy tenants (up to
