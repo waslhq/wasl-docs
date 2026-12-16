@@ -237,8 +237,9 @@ POSTGRES_URL="$WASL_EVIDENCE_DATABASE_URL" POSTGRES_USER=wasl POSTGRES_PASSWORD=
 
 Only its evidence tables are used. The first Studio or Portal to start with the setting records the database in the
 main one; a process that names another database, or none while one is recorded, refuses to start, so a replica can
-never write evidence somewhere else. Set it only on a new installation: moving the evidence of an existing installation
-into its own database is not supported.
+never write evidence somewhere else. On Kubernetes, set `evidenceDatabase` in the chart
+([Kubernetes](/operations/kubernetes#evidence-database)); with the Linux installer, pass `--evidence-database-url`.
+On an existing installation, [move the evidence](#move-existing-evidence) before setting it.
 
 - **Tools.** The evidence tools (`verify-audit-chain.sh`, `evidence-export.sh`, `evidence-archive-restore.sh`,
   `ledger-backfill.sh`, `ai-cost-reconciliation.sh`, `ai-agent-cost.sh`, `finops-focus-export.sh`,
@@ -252,6 +253,43 @@ into its own database is not supported.
   for the evidence database's own primary.
 - **Storage.** `WASL_EVIDENCE_DATABASE_STORAGE_GIB` declares its storage; see
   [Database storage](/operations/sizing#database-storage).
+
+### Move existing evidence
+
+`scripts/evidence-move.sh` copies an installation's evidence into the new database. Run it where it reaches both, with
+`POSTGRES_URL` naming the main database and `WASL_EVIDENCE_DATABASE_URL` the new one, already migrated:
+
+1. Check that the move can start and see how many rows it copies:
+
+   ```bash
+   ./scripts/evidence-move.sh plan
+   ```
+
+   Plan the stop from it: a local test copied and verified 1.5 million rows (500 MB) in 22 seconds.
+2. Stop every Studio and Portal. Gateways keep their evidence in their journals meanwhile; their AI, Event and MCP
+   requests are refused with `503` only once a journal is full (`WASL_EVIDENCE_JOURNAL_MAX_BYTES`, 1 GiB by default),
+   so the stop must fit in the journals.
+3. Copy:
+
+   ```bash
+   ./scripts/evidence-move.sh copy
+   ```
+
+   It copies everything from one snapshot in one transaction, then compares every table's rows and the audit hash
+   chains before committing. Any difference, or evidence written to the main database meanwhile, rolls the new database
+   back and exits with status 2. On success the new database is recorded as the evidence database, so a Studio or
+   Portal started without the setting refuses to start.
+4. Set `WASL_EVIDENCE_DATABASE_URL` on every Studio and Portal (and for the evidence tools), and start them.
+5. [Back up](#make-a-backup) the main database, then remove its old evidence:
+
+   ```bash
+   ./scripts/evidence-move.sh clear-source --backup backups/wasl_<backup>.dump
+   ```
+
+   It checks the dump against its `.sha256` file and that the new database holds every old row and chain, then
+   empties the old evidence tables. Run it before retention deletes anything in the new database.
+
+`./scripts/evidence-move.sh verify` compares the two databases at any time after the copy.
 
 ## Make a backup
 

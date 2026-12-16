@@ -354,6 +354,24 @@ the migrated job database, for example with `pg_dump --data-only`, then upgrade 
 them later to another job database, also run `DELETE FROM secondary_databases WHERE role = 'jobs'` in the main database
 before the Pods start with the new one.
 
+## Evidence database
+
+Set `evidenceDatabase.host` to keep governed evidence (the audit log, AI request audit and provenance, the governed
+request ledger, AI cost attempts, Plan reservations, legal holds, retention and archives) on a PostgreSQL of its own:
+
+```yaml
+evidenceDatabase:
+  host: wasl-evidence-db
+  database: wasl_evidence
+  existingSecret: wasl-evidence-db   # key postgres-password; empty: the main database's password
+  storageGiB: 500                    # Studio alerts at 70% and 85%; empty: no storage alert
+```
+
+Studio and the Portal connect to it directly, not through PgBouncer; gateways and Workers never do. The migrations Job
+migrates it too. See [Evidence on its own database](/operations/database#evidence-on-its-own-database). On an existing
+installation, scale Studio and the Portal to zero and [move the evidence](/operations/database#move-existing-evidence)
+before upgrading with `evidenceDatabase` set.
+
 ## Add runtimes and replicas deliberately
 
 | Component values key | Use | Additional preparation |
