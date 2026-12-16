@@ -239,7 +239,12 @@ one replica of `clickhouse/clickhouse-server:26.3.77.6` running as a non-root us
 
 | Value | Default | Purpose |
 | --- | --- | --- |
-| `clickhouse.existingSecret` | generated | Secret with `migrator-password`, `writer-password`, `tenant-reader-password`, `platform-reader-password` |
+| `clickhouse.existingSecret` | generated | Secret with `migrator-password`, `writer-password`, `tenant-reader-password`, `platform-reader-password`, and `interserver-password` when replication is on |
+| `clickhouse.replication.enabled` | `false` | Replicated ClickHouse with a ClickHouse Keeper quorum (see below) |
+| `clickhouse.replication.replicas` | `2` | ClickHouse replicas, 2 or more; each holds all data |
+| `clickhouse.replication.keeper.replicas` | `3` | Keepers, odd and 3 or more |
+| `clickhouse.replication.podAntiAffinity` | `soft` | `soft` prefers a node per replica and per Keeper; `hard` requires it |
+| `clickhouse.external.cluster` | empty | For a replicated external ClickHouse, its cluster name in `remote_servers` |
 | `clickhouse.database` | `wasl` | Database, also the prefix of Studio's ClickHouse users |
 | `clickhouse.migratorUser` | `wasl_migrator` | User that creates tables and users (created by the chart's ClickHouse) |
 | `clickhouse.eventRetentionDays` | `30` | Request event retention, 7–90 days |
@@ -253,6 +258,24 @@ The generated passwords are kept across upgrades. Only Studio receives the addre
 ```bash
 kubectl -n wasl logs job/wasl-migrate-analytics
 kubectl -n wasl exec deploy/wasl-studio -- curl -s localhost:9090/health/ready   # "analytics": "enabled"
+```
+
+The chart's single ClickHouse is not highly available. With `clickhouse.replication.enabled: true` the chart deploys
+`clickhouse.replication.replicas` ClickHouse Pods (StatefulSet `<release>-wasl-clickhouse`) and a ClickHouse Keeper
+quorum (`<release>-wasl-clickhouse-keeper`, from the same image), each Pod with its own volume, a PodDisruptionBudget
+that lets one Pod at a time be evicted, and anti-affinity that spreads them over nodes. Give the cluster enough nodes
+for `hard` anti-affinity, or the extra Pods stay pending. The analytics migration Job then creates the store as
+replicated (see [Replicated analytics store](/operations/database#replicated-analytics-store)). The request log survives
+the loss of one ClickHouse replica and of one Keeper of three. Each replica needs the full
+`clickhouse.persistence.size`.
+
+Turning replication on for a release whose single ClickHouse already holds the request log is refused by the migration
+Job, because the store cannot be converted in place. Set a new `clickhouse.database` with it; the old database stays on
+the first replica's volume until you drop it.
+
+```bash
+kubectl -n wasl get pods -l app.kubernetes.io/component=clickhouse-keeper
+kubectl -n wasl exec deploy/wasl-studio -- curl -s localhost:9090/metrics | grep wasl_analytics_store_replicas
 ```
 
 ## Studio replicas
