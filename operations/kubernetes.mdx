@@ -28,7 +28,7 @@ Before installing, provision:
   password it generates into `<release>-wasl-redis` and keeps across upgrades (`redis.existingSecret` names your
   own). For high availability, point `cluster.redisHost` at a managed or Sentinel-managed Redis with
   `appendonly yes`; the chart's Redis is then not deployed.
-- Optionally, an analytics store for Studio's request log. The chart deploys ClickHouse by default; see
+- Optionally, an analytics store for Studio's request log. The chart deploys ClickHouse only when you ask; see
   [Analytics store](#analytics-store).
 - A ReadWriteMany storage class only if you run the Worker with more than one replica (`persistence`). Studio and the
   Portal keep what they share in PostgreSQL and need no shared volume.
@@ -231,18 +231,26 @@ and approved provider/target access.
 
 ## Analytics store
 
-With Studio in the release the chart deploys ClickHouse for Studio's request log (`clickhouse.enabled`, default true):
-one replica of `clickhouse/clickhouse-server:26.3.77.6` running as a non-root user, with a 100Gi volume
-(`clickhouse.persistence.size`) and 2–4 CPUs and 8Gi of memory (`clickhouse.resources`). To use your own ClickHouse
-26.3, set `clickhouse.external.url` (https under the production profile); the chart's is then not deployed. Set
-`clickhouse.enabled: false` to run without one; Studio then reports the analytics store as `not_configured`, and
-requests are found in your log store through the [log export](/operations/log-export) instead. Debug captures are kept
-in PostgreSQL either way, for `studio.debugCaptureRetentionHours` (1–168, default 24).
+The analytics store is optional and off by default. Without it every feature works: Studio reports the analytics store
+as `not_configured`, and requests are found in your log store through the [log export](/operations/log-export). It adds
+Studio's request log. With Studio in the release, `clickhouse.enabled: true` deploys ClickHouse for it: one replica of
+`clickhouse/clickhouse-server:26.3.77.6` running as a non-root user, with a 100Gi volume (`clickhouse.persistence.size`)
+and 2–4 CPUs and 8Gi of memory (`clickhouse.resources`). To use your own ClickHouse 26.3 instead, set
+`clickhouse.external.url` (https under the production profile). Debug captures are kept in PostgreSQL either way, for
+`studio.debugCaptureRetentionHours` (1–168, default 24).
+
+<Note>
+  Releases installed before December 16, 2026 deployed ClickHouse by default. To keep it, set `clickhouse.enabled: true`
+  before upgrading. Otherwise the upgrade removes the ClickHouse StatefulSet; its PersistentVolumeClaim, holding the
+  request log, stays until you delete it.
+</Note>
 
 | Value | Default | Purpose |
 | --- | --- | --- |
+| `clickhouse.enabled` | `false` | Deploy the chart's ClickHouse for Studio's request log |
+| `clickhouse.external.url` | empty | Your own ClickHouse instead of the chart's |
 | `clickhouse.existingSecret` | generated | Secret with `migrator-password`, `writer-password`, `tenant-reader-password`, `platform-reader-password`, and `interserver-password` when replication is on |
-| `clickhouse.replication.enabled` | `false` | Replicated ClickHouse with a ClickHouse Keeper quorum (see below) |
+| `clickhouse.replication.enabled` | `false` | Replicated ClickHouse with a ClickHouse Keeper quorum (see below); needs `clickhouse.enabled` |
 | `clickhouse.replication.replicas` | `2` | ClickHouse replicas, 2 or more; each holds all data |
 | `clickhouse.replication.keeper.replicas` | `3` | Keepers, odd and 3 or more |
 | `clickhouse.replication.podAntiAffinity` | `soft` | `soft` prefers a node per replica and per Keeper; `hard` requires it |
@@ -261,7 +269,8 @@ kubectl -n wasl logs job/wasl-migrate-analytics
 kubectl -n wasl exec deploy/wasl-studio -- curl -s localhost:9090/health/ready   # "analytics": "enabled"
 ```
 
-The chart's single ClickHouse is not highly available. With `clickhouse.replication.enabled: true` the chart deploys
+The chart's single ClickHouse is not highly available. With `clickhouse.enabled: true` and
+`clickhouse.replication.enabled: true` the chart deploys
 `clickhouse.replication.replicas` ClickHouse Pods (StatefulSet `<release>-wasl-clickhouse`) and a ClickHouse Keeper
 quorum (`<release>-wasl-clickhouse-keeper`, from the same image), each Pod with its own volume, a PodDisruptionBudget
 that lets one Pod at a time be evicted, and anti-affinity that spreads them over nodes. Give the cluster enough nodes
