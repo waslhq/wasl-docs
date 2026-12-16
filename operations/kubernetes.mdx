@@ -235,7 +235,9 @@ With Studio in the release the chart deploys ClickHouse for Studio's request log
 one replica of `clickhouse/clickhouse-server:26.3.77.6` running as a non-root user, with a 100Gi volume
 (`clickhouse.persistence.size`) and 2–4 CPUs and 8Gi of memory (`clickhouse.resources`). To use your own ClickHouse
 26.3, set `clickhouse.external.url` (https under the production profile); the chart's is then not deployed. Set
-`clickhouse.enabled: false` to run without one; Studio then reports the analytics store as `not_configured`.
+`clickhouse.enabled: false` to run without one; Studio then reports the analytics store as `not_configured`, and
+requests are found in your log store through the [log export](/operations/log-export) instead. Debug captures are kept
+in PostgreSQL either way, for `studio.debugCaptureRetentionHours` (1–168, default 24).
 
 | Value | Default | Purpose |
 | --- | --- | --- |
@@ -248,7 +250,6 @@ one replica of `clickhouse/clickhouse-server:26.3.77.6` running as a non-root us
 | `clickhouse.database` | `wasl` | Database, also the prefix of Studio's ClickHouse users |
 | `clickhouse.migratorUser` | `wasl_migrator` | User that creates tables and users (created by the chart's ClickHouse) |
 | `clickhouse.eventRetentionDays` | `30` | Request event retention, 7–90 days |
-| `clickhouse.captureRetentionHours` | `24` | Debug capture retention, 1–168 hours |
 | `studio.analyticsSpoolMaxBytes` | `536870912` | Request records each Studio Pod keeps while ClickHouse is unreachable (512 MiB); keep it well below `studio.dataVolume.sizeLimit` |
 
 The generated passwords are kept across upgrades. Only Studio receives the address and its users' passwords, and with

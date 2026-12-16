@@ -122,10 +122,10 @@ Requests that match no API are listed by their path for the first 500 distinct p
 interval and as `_other` beyond that; totals are unaffected. A runtime that is killed, rather than
 stopped, loses the counts it had not yet written, at most one interval.
 
-PostgreSQL keeps no copy of individual requests. Every request is recorded once in the [request log](#request-log),
-without bodies or headers; to inspect one request's bodies and steps, start a
-[debug capture](/operations/traces#record-a-debug-capture) first, then send it. Structured log export is separate and
-still receives every request.
+PostgreSQL keeps no copy of individual requests. Every request is sent once to the log export and, with the analytics
+store, recorded once in the [request log](#request-log), without bodies or headers; to inspect one request's bodies and
+steps, start a [debug capture](/operations/traces#record-a-debug-capture) first, then send it. A capture keeps the
+requests it recorded in PostgreSQL for a day.
 
 Developer analytics, App usage and AI request history have their own records and are not changed
 by this.
@@ -154,6 +154,19 @@ way. Audit records use a separate folder that never drops records; see
 
 ## Request log
 
+Every request a gateway serves reaches you in one of two places, and you choose which:
+
+| | Your log store (default) | Studio's request log (optional) |
+|---|---|---|
+| Needs | [Log export](/operations/log-export) (`LOG_EXPORT_SINKS`) to Loki, Elasticsearch, Datadog, an OTLP backend or files | The analytics store, ClickHouse ([Analytics store](/operations/database#analytics-store-clickhouse)) |
+| Holds | One `wasl.request/1` record per request, kept as long as your log store keeps it | Every request for 30 days (7–90) |
+| Who searches | Whoever can read your log store | Every Studio role, each tenant seeing only its own requests |
+| Best for | A single operating team that already runs a log stack | Multi-tenant operators, and teams that want to search requests in Studio |
+
+Both record the same metadata and never bodies, headers, query strings or client addresses. Everything else on this
+page, [debug captures](/operations/traces#record-a-debug-capture), alerts and billing work the same either way. To find
+one request in your log store, search for its correlation ID, which every response returns in `x-correlation-id`.
+
 **Analytics → Request log** lists every request your gateways served (API, AI, Event and MCP Gateways), newest first:
 time, status, method, the deployed API, AI route, Event endpoint or MCP server, gateway, fleet, App, latency and how it
 ended (**Target answered**, **Failed before target**, **Answered by Wasl** or **Refused by admission**). Select a
@@ -167,8 +180,9 @@ consumer can give you): the lookup searches the whole log unless you choose a cu
 so a view can be shared, and **API metrics → View requests** opens the log over the metrics' time range. Requests are
 kept 30 days by default (`WASL_ANALYTICS_EVENT_RETENTION_DAYS`, 7–90).
 
-The log needs the analytics store. Without it, or while it is unavailable or its schema is older than Studio, the page
-says so; billing, alerts and the summaries on this page are unaffected. When Studio is behind in writing it, the page
+The log needs the analytics store. Without it the page says that requests are in your log store and how to find one;
+while the store is unavailable or its schema is older than Studio, the page says so. Billing, alerts and the summaries on
+this page are unaffected. When Studio is behind in writing it, the page
 warns that recent requests may be missing. When Studio dropped records over the range shown (see
 [known gaps](/operations/database#analytics-store-clickhouse)), the page lists each gap with its time range, number of
 requests and reason, and calls the list incomplete. The same list is served at `GET /api/request-log` (parameters

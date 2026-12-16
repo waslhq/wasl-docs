@@ -90,8 +90,10 @@ docker run --rm -e POSTGRES_URL -e POSTGRES_USER -e POSTGRES_PASSWORD wasl/studi
 ## Analytics store (ClickHouse)
 
 Studio can keep its request log in ClickHouse, which only Studio uses: gateways, the Worker and the Portal never
-connect to it, and billing, alerts and the Portal's usage stay in PostgreSQL. Wasl supports ClickHouse 26.3. It is
-optional: without it Studio runs normally and reports the analytics store as `not_configured`.
+connect to it, and billing, alerts, debug captures and the Portal's usage stay in PostgreSQL. Wasl supports ClickHouse
+26.3. It is optional: PostgreSQL and Redis are all an installation needs. Without ClickHouse Studio runs normally,
+reports the analytics store as `not_configured`, and requests are found in your log store through the
+[log export](/operations/log-export) instead (see [Request log](/operations/analytics#request-log) to choose).
 
 When `WASL_CLICKHOUSE_URL` is set, `apply` migrates ClickHouse after PostgreSQL. It creates the database
 (`WASL_CLICKHOUSE_DATABASE`, default `wasl`), its tables and Studio's three users, named after the database:
@@ -108,9 +110,9 @@ export WASL_CLICKHOUSE_WRITER_PASSWORD=... WASL_CLICKHOUSE_TENANT_READER_PASSWOR
 ./scripts/migrate.sh analytics-apply         # ClickHouse only
 ```
 
-Each run also sets the users' passwords (so rerun it to rotate them) and retention:
-`WASL_ANALYTICS_EVENT_RETENTION_DAYS` (7–90, default 30) for request events and
-`WASL_ANALYTICS_CAPTURE_RETENTION_HOURS` (1–168, default 24) for debug captures. ClickHouse migrations are recorded
+Each run also sets the users' passwords (so rerun it to rotate them) and the request events' retention,
+`WASL_ANALYTICS_EVENT_RETENTION_DAYS` (7–90, default 30). Debug captures are kept in PostgreSQL, not ClickHouse
+(migration 196; ClickHouse migration 007 drops the table that held them before). ClickHouse migrations are recorded
 with checksums like PostgreSQL's; a changed one stops the run. `status` shows both stores.
 
 Studio gets the URL, database and the three users' passwords (never the migrator's). Under

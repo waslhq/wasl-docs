@@ -25,8 +25,10 @@ Every request an API, AI, Event or MCP Gateway serves is recorded once in the
 [analytics store](/operations/analytics), with its method, route, status, outcome, timing, App and fleet, and is kept
 `WASL_ANALYTICS_EVENT_RETENTION_DAYS` (30 days by default). A trace lists the requests recorded under its correlation
 ID, up to 50, from every replica. Bodies, headers and the policy, Flow and target steps of a request are recorded only
-while a [debug capture](#record-a-debug-capture) covers it. Gateway requests need the analytics store
-(`WASL_CLICKHOUSE_URL` on Studio); without it a trace shows only Studio's own test runs and Worker events.
+while a [debug capture](#record-a-debug-capture) covers it. Every gateway request is in the trace when the analytics
+store is configured (`WASL_CLICKHOUSE_URL` on Studio). Without it a trace shows requests a debug capture recorded,
+Studio's own test runs and Worker events; find any other request in your
+[log store](/operations/log-export) by its correlation ID, which every response returns in `x-correlation-id`.
 
 A trace also asks every live Worker of the tenant for the events it still holds in memory under the correlation ID,
 so Worker steps appear only while that Worker process keeps them. Worker jobs and API Flow runs keep their own durable
@@ -50,9 +52,10 @@ and the steps the gateway recorded for it. Credential headers (`Authorization`, 
 name suggests a token, secret, password, signature or session) and query strings are never recorded. Bodies are cut at
 10,000 characters and step payloads at 2,000; at most 200 steps are kept and the rest are counted. The route's
 privacy rules apply before anything is recorded. Recorded requests are kept
-`WASL_ANALYTICS_CAPTURE_RETENTION_HOURS` (24 hours by default) and then deleted by the analytics store.
+`WASL_ANALYTICS_CAPTURE_RETENTION_HOURS` on Studio (24 hours by default, 1–168) in Studio's PostgreSQL database and
+then deleted. Captures do not need the analytics store.
 
-Captures need [migration 187](/operations/database/migrations#migration-187), the analytics store, readers that receive
+Captures need [migrations 187 and 196](/operations/database/migrations#migration-196), readers that receive
 capture settings with Studio's configuration, and an upgraded, recently reporting reader on every serving runtime.
 Each capture freezes 1–32 reader processes; a restarted or new reader needs a new capture. Limits are 4 active
 captures per tenant and 64 in all. The runtime refreshes capture settings asynchronously within about a second, so
@@ -239,7 +242,7 @@ before route resolution retain their existing payload-free behavior.
 
 | Symptom | Check |
 |---|---|
-| Trace missing | Correct ID, selected tenant, retention and the analytics store's state (Analytics → Request log shows it). |
+| Trace missing | Correct ID, selected tenant, retention and the analytics store's state (Analytics → Request log shows it). Without the analytics store, search your log store by correlation ID. |
 | Request found but no steps or bodies | Expected unless a debug capture covered it. Start a capture for the API, App and condition, then send the request again. |
 | Captured but no body | Fresh request, correct event, route privacy, truncation and early rejection. |
 | Mock response lacks Flow events | Expected when no Flow ran; inspect **API response**. |
