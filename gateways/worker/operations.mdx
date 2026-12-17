@@ -64,7 +64,8 @@ leaves subscriptions in place. Received event IDs are kept for
 `WORKER_DLQ_RETENTION_DAYS` defaults to **30** days and `WORKER_COMPLETED_RETENTION_DAYS` to **7** days;
 **0 disables** the corresponding cleanup. Negative or malformed retention values fail startup.
 `WORKER_DLQ_CLEANUP_BATCH` must be positive (default 500, effective maximum 10,000). While eligible
-backlog remains, each scheduler tick deletes at most one batch from each enabled job class.
+backlog remains, each scheduler tick keeps deleting full batches from each enabled job class, up to
+20 batches or 2 seconds per class, and the rest continues on the next tick.
 After a class drains, it is checked again after 60 seconds. Failed cycles retry on the next tick.
 Cleanup depends on the Worker scheduler being enabled; there is no shared cleanup leader.
 
