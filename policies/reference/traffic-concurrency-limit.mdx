@@ -1,6 +1,6 @@
 ---
 title: "traffic.concurrency-limit policy"
-description: "Limit in-flight work per runtime replica. Excess requests receive HTTP 429; permits release on completion or failure."
+description: "Limit in-flight work across the fleet with Redis, or per runtime replica without it. Excess requests receive HTTP 429; permits release on completion or failure."
 icon: "users"
 ---
 
@@ -12,7 +12,7 @@ Use a Draft bundle revision, an API operation that invokes its Flow, and authori
 
 ## Behavior and failures
 
-- **Purpose:** Reject work beyond a per-process in-flight cap; it does not queue excess calls.
+- **Purpose:** Reject work beyond an in-flight cap (fleet-wide with Redis); it does not queue excess calls.
 - **Fields:** `maxConcurrent` (default `20`), `keyScope` (`api`, `app`, or `target`), and `identifier`.
 - **Stages:** `proxy.request` for API/App scope; `target.request` for target scope.
 - **Failure:** `429` with `CONCURRENCY_LIMIT_EXCEEDED`; App scope requires verified App identity.
@@ -20,13 +20,13 @@ Use a Draft bundle revision, an API operation that invokes its Flow, and authori
 
 ## Configuration
 
-Limit in-flight work per runtime replica. Excess requests receive HTTP 429; permits release on completion or failure.
+Limit in-flight work across the fleet with Redis, or per runtime replica without it. Excess requests receive HTTP 429; permits release on completion or failure.
 
 **Category:** Traffic Management. **Stages:** `proxy.request`, `target.request`.
 
-**Dependencies:** None. **Counter/state scope:** per-node permit pool keyed by tenant + fleet + bundle + identifier + keyScope and API route, trusted app, or integration target.
+**Dependencies:** None. **Counter/state scope:** fleet-wide permits in Redis (per node without Redis) keyed by tenant + fleet + bundle + identifier + keyScope and API route, trusted app, or integration target.
 
-**Failure/lifecycle behavior:** Rejects when the configured concurrency permit is unavailable; normally returned execution responses can continue through proxy.response.
+**Failure/lifecycle behavior:** Rejects when the configured concurrency permit is unavailable, and with 503 when Redis fails in production or a declared cluster; normally returned execution responses can continue through proxy.response.
 
 **Template inputs to supply:** None.
 
@@ -79,8 +79,8 @@ Read the [configuration notes](/policies/configuration-reference#configuration-n
 | Scenario | Exercise |
 |---|---|
 | Normal | Work below the configured in-flight cap. |
-| Negative or degraded | Hold safe requests open and exceed the cap on one replica. |
-| What to check | Inspect 429 and permit release; adding replicas changes aggregate capacity. |
+| Negative or degraded | Hold safe requests open and exceed the cap across replicas. |
+| What to check | Inspect 429 and permit release; with Redis, adding replicas does not raise the cap. |
 
 1. Save the definition in the Draft, attach it at a supported stage, and inspect the effective chain.
 2. Run preflight, deploy to a disposable test fleet, and invoke a request that should pass the configured rule.

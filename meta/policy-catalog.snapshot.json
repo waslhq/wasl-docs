@@ -2234,11 +2234,11 @@
       "name": "Concurrency Limit",
       "category": "Traffic Management",
       "icon": "layers",
-      "description": "Limit in-flight work per runtime replica. Excess requests receive HTTP 429; permits release on completion or failure.",
+      "description": "Limit in-flight work across the fleet with Redis, or per runtime replica without it. Excess requests receive HTTP 429; permits release on completion or failure.",
       "fields": [
         {
           "name": "maxConcurrent",
-          "label": "Maximum concurrent requests per replica",
+          "label": "Maximum concurrent requests",
           "type": "number",
           "default": 20,
           "min": 1,
@@ -2280,8 +2280,8 @@
         "target.request"
       ],
       "dependencies": [],
-      "counterScope": "per-node permit pool keyed by tenant + fleet + bundle + identifier + keyScope and API route, trusted app, or integration target",
-      "faultSemantics": "Rejects when the configured concurrency permit is unavailable; normally returned execution responses can continue through proxy.response.",
+      "counterScope": "fleet-wide permits in Redis (per node without Redis) keyed by tenant + fleet + bundle + identifier + keyScope and API route, trusted app, or integration target",
+      "faultSemantics": "Rejects when the configured concurrency permit is unavailable, and with 503 when Redis fails in production or a declared cluster; normally returned execution responses can continue through proxy.response.",
       "example": {
         "type": "traffic.concurrency-limit",
         "maxConcurrent": 20,

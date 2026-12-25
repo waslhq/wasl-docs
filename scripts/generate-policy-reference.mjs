@@ -168,8 +168,8 @@ const verificationCases = {
   ],
   "traffic.concurrency-limit": [
     "Work below the configured in-flight cap.",
-    "Hold safe requests open and exceed the cap on one replica.",
-    "Inspect 429 and permit release; adding replicas changes aggregate capacity."
+    "Hold safe requests open and exceed the cap across replicas.",
+    "Inspect 429 and permit release; with Redis, adding replicas does not raise the cap."
   ],
   "traffic.header-transform": [
     "A response/request with headers chosen for remove, rename, and set.",
