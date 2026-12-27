@@ -33,7 +33,7 @@ Each example is a starting configuration; it does not test connectivity and is n
 | [`security.waf`](#securitywaf) | Inspect inbound requests for injection, traversal, and malformed input signatures |
 | [`security.bot-detection`](#securitybot-detection) | Detect scripted and bursty clients using user-agent and request-behavior heuristics |
 | [`security.ip-reputation`](#securityip-reputation) | Block IPs listed in operator-provided reputation feed URLs. Feed data is cached in Redis and refreshed asynchronously. |
-| [`traffic.concurrency-limit`](#trafficconcurrency-limit) | Limit in-flight work per runtime replica. Excess requests receive HTTP 429; permits release on completion or failure. |
+| [`traffic.concurrency-limit`](#trafficconcurrency-limit) | Limit in-flight work across the fleet with Redis, or per runtime replica without it. Excess requests receive HTTP 429; permits release on completion or failure. |
 | [`traffic.header-transform`](#trafficheader-transform) | Remove, rename, then set headers at a request or response stage. Transport headers are protected. |
 | [`traffic.circuitbreaker`](#trafficcircuitbreaker) | Prevent cascading failures — fails fast when backend failure rate exceeds threshold. Redis-backed in cluster mode with per-tenant isolation. |
 | [`traffic.spike-arrest`](#trafficspike-arrest) | Smooth burst traffic over time without using a fixed-window rate limit |
@@ -823,13 +823,13 @@ Block IPs listed in operator-provided reputation feed URLs. Feed data is cached 
 
 ## `traffic.concurrency-limit`
 
-Limit in-flight work per runtime replica. Excess requests receive HTTP 429; permits release on completion or failure.
+Limit in-flight work across the fleet with Redis, or per runtime replica without it. Excess requests receive HTTP 429; permits release on completion or failure.
 
 **Category:** Traffic Management. **Stages:** `proxy.request`, `target.request`.
 
-**Dependencies:** None. **Counter/state scope:** per-node permit pool keyed by tenant + fleet + bundle + identifier + keyScope and API route, trusted app, or integration target.
+**Dependencies:** None. **Counter/state scope:** fleet-wide permits in Redis (per node without Redis) keyed by tenant + fleet + bundle + identifier + keyScope and API route, trusted app, or integration target.
 
-**Failure/lifecycle behavior:** Rejects when the configured concurrency permit is unavailable; normally returned execution responses can continue through proxy.response.
+**Failure/lifecycle behavior:** Rejects when the configured concurrency permit is unavailable, and with 503 when Redis fails in production or a declared cluster; normally returned execution responses can continue through proxy.response.
 
 **Template inputs to supply:** None.
 

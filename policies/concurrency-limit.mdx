@@ -9,8 +9,10 @@ limits count arrivals over time; a concurrency permit remains occupied until the
 call finishes. This policy rejects excess work immediately with `429`; it does not queue it.
 
 <Note>
-Requires a build containing the current policy lifecycle update. Limits are **per runtime process**,
-not a shared fleet counter. Three replicas limited to 20 can accept up to 60 calls across the fleet.
+With Redis, the limit covers the **whole fleet**: three replicas limited to 20 run at most 20 calls
+together. Without Redis, each replica counts its own calls, and Studio refuses a release that uses this
+policy to a fleet with several live API Gateway replicas. If you tuned `maxConcurrent` per replica on
+an earlier build, multiply it by the replica count to keep the same capacity.
 </Note>
 
 ## Choose a scope
@@ -76,7 +78,12 @@ Permits release through runtime cleanup on all these paths. Idle entries are rem
 header is a hint, not a reservation for a future slot.
 
 The counted request ends when the buffered result is ready, not when a slow client finishes reading
-its socket. Runtime restart resets local counters. This does not add concurrency limits to AI, MCP,
+its socket. A crashed replica's permits return within a minute.
+
+If Redis fails in production or in a declared cluster, new calls answer `503` with
+`CONCURRENCY_BACKEND_UNAVAILABLE`. A single node counts locally until Redis returns.
+
+This policy does not add concurrency limits to AI, MCP,
 A2A, Event streaming, or Worker jobs; configure those runtimes through their own controls.
 
 Continue with [limits and resilience](/policies/limits-resilience) to combine arrival-rate,
