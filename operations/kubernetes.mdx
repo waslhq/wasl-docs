@@ -54,6 +54,8 @@ and the chart's PgBouncer, reads `POSTGRES_PASSWORD` from it. The production pro
 | `wasl-portal-secrets` | `PORTAL_KEY_ENCRYPTION_KEY` and `PORTAL_ADMIN_TOKEN` |
 | TLS Secrets referenced by ingress | Certificate and private key matching the configured hostname |
 
+The production profile refuses to install the Portal without `portal.envFromSecret`.
+
 Use matching encryption/signing settings across processes that share protected state. The secret
 and Portal key-encryption keys require 64 hexadecimal characters. Give only Studio the artifact
 signing private key; runtimes need its public trust material. If you use a file-path setting, add
@@ -306,6 +308,12 @@ shared volume and no sticky sessions: any replica serves any request.
 
 All replicas need the same `WASL_SECRET_ENCRYPTION_KEY` and artifact signing key, which the chart supplies to each
 from the same Secret. Set `studio.replicaCount: 1` for a small evaluation install.
+
+## Availability of the other components
+
+The API Gateway, AI Gateway, Portal and Worker each get a PodDisruptionBudget (`maxUnavailable: 1`) when they run more
+than one replica or autoscale, and their replicas spread over nodes and zones where the cluster allows. All Wasl
+containers run without Linux capabilities or privilege escalation.
 
 ## Worker autoscaling
 

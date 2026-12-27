@@ -14,6 +14,7 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 | `WASL_PROFILE` | Selects the production contract or another explicitly supported profile. `production` also makes Studio, the Portal and the Worker refuse to start without their database (gateways have none) and makes rate limits and quotas refuse requests when Redis fails. |
 | `WASL_DEV_INSECURE` | Development-only umbrella; refused when a runtime requires the database. Keep unset in production. |
 | `WASL_SECRET_ENCRYPTION_KEY` | External 64-hex secret-at-rest key required by production gates. |
+| `WASL_SECRET_ENCRYPTION_FALLBACK_KEYS` | Earlier secret-at-rest keys, comma-separated, still used to read values stored under them. See [Change the encryption key](/security/secrets#change-the-encryption-key). |
 | `CONTROL_BIND_ADDRESS` | Bind address for a runtime control API; keep loopback/private. |
 | `CONTROL_AUTH_TOKEN` | Token required when a control API is reachable off-host. |
 | `GATEWAY_PORT` / `GATEWAY_CONTROL_PORT` | API Gateway public/control ports (defaults `8090`/`8190`). |
@@ -38,6 +39,9 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 | `WASL_ADMISSION_LEASE_MS` | Longest time a gateway keeps a lease before returning its unused units; default `1000`. |
 | `WASL_ADMISSION_FALLBACK_HOLD_MS` | While Redis is unreachable, how long a gateway paces admissions by its last lease before pacing by its own demand; default `60000`. Either way it admits at most the limit divided by the live gateways per window. |
 | `GATEWAY_NODE_HEADER` | `true` adds `x-served-by: <node id>` to every API Gateway response, for telling replicas apart while testing. Default off: the node id names the host. Traces and logs record the node either way. |
+| `GATEWAY_PROBLEM_JSON_ERRORS` | `true` answers gateway errors as RFC 9457 problems (`application/problem+json`) instead of the usual error envelope. OpenAI-compatible errors and bodies a policy supplies are unchanged. Default off. |
+| `GATEWAY_PUBLIC_METRICS_ENABLED` | `true` also serves Prometheus `/metrics` on the gateways' traffic ports, without authentication. Default off: scrape `/control/metrics` on the control port. |
+| `REDIS_SENTINEL_TLS` | Whether to use TLS to the Redis Sentinels; default the value of `REDIS_TLS`. |
 | `WASL_CP_DB_POOL_SIZE` | Studio control-plane connection pool size; tune with PostgreSQL/PgBouncer capacity. |
 | `WASL_DATABASE_STORAGE_GIB` | Studio. The storage, in GiB, the PostgreSQL database may use (its volume or a managed instance's allocated storage). Studio alerts at 70% and 85% of it and reports the level in `/health/ready`; unset, no storage alert. See [Database storage](/operations/sizing#database-storage). |
 | `WASL_EVIDENCE_AUDIT_LOG_RETENTION_DAYS` / `WASL_EVIDENCE_AI_AUDIT_RETENTION_DAYS` / `WASL_EVIDENCE_PROVENANCE_RETENTION_DAYS` / `WASL_EVIDENCE_LEDGER_RETENTION_DAYS` | Studio. Days to keep the audit log, AI request audit, AI request provenance and governed request ledger. Unset (the default), evidence is kept indefinitely. A value must be 185–36,500; anything else stops Studio. Legal holds keep a tenant's evidence past it; see [Retention and legal holds](/security/audit-incident#keep-evidence-retention-and-legal-holds). |
@@ -288,7 +292,7 @@ For example, `WORKER_LOG_EXPORT_SINKS=stdout,file` overrides the global sink lis
 Configuration is read at startup; restart after changes. See
 [log export configuration](/operations/log-export) for exact variable names, defaults, and sink recipes.
 Raw HTTP retries use `LOG_EXPORT_RETRY_MAX` (default 3 additional retries), and failed batches use
-`LOG_EXPORT_DEADLETTER_DIR` when dead-letter export is enabled. Gateways write a
+`LOG_EXPORT_DEADLETTER_DIR` when dead-letter export is enabled, up to `LOG_EXPORT_DEADLETTER_MAX_BYTES` per sink. Gateways write a
 [request record](/operations/log-export#request-records) for every request unless `LOG_EXPORT_REQUEST_RECORDS=off`.
 
 ## Next steps

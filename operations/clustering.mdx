@@ -26,8 +26,8 @@ your own Redis (`cluster.redisHost`) set `cluster.clusterMode: true` yourself. S
 
 ## Limits on replicas without Redis
 
-An API Gateway refuses to start without Redis. A replica that reports no Redis counts `rate.limit`, `rate.limit.fixed`, `rate.limit.sliding`, `quota` and
-`traffic.spike-arrest` on its own, so two replicas allow up to twice each limit. Each API Gateway reports to Studio
+An API Gateway refuses to start without Redis. A replica that reports no Redis counts `rate.limit`, `rate.limit.fixed`, `rate.limit.sliding`, `quota`,
+`traffic.spike-arrest` and `traffic.concurrency-limit` on its own, so two replicas allow up to twice each limit. Each API Gateway reports to Studio
 whether it connected to Redis. When a fleet has two or more live API Gateway replicas (reported in the last 90 seconds)
 and at least one has no Redis, the **Policy dependencies** readiness check fails for a revision that uses those
 policies, and its deploy is refused. It names how many replicas serve the fleet, how many have no Redis, and how many times each limit the fleet would allow. Connect every replica to the same Redis (`REDIS_URL` or `REDIS_HOST`), or run one replica.
@@ -62,7 +62,8 @@ configured; rate and quota checks answer `503`), then retries once, so an outage
 that finds a connection broken makes the runtime discard its other idle connections, so requests succeed again as soon
 as Redis answers instead of failing once on each connection opened before the restart. Redis Cluster is not supported for rate and quota counting; use a
 single Redis or a Sentinel-managed primary. For Sentinel, set `REDIS_SENTINELS` (`host:port,…`) and
-`REDIS_MASTER_NAME` instead of `REDIS_URL`; connections follow a failover.
+`REDIS_MASTER_NAME` instead of `REDIS_URL`; connections follow a failover. `REDIS_TLS=true` uses TLS for
+both Redis and the Sentinels; set `REDIS_SENTINEL_TLS=false` when the Sentinels do not use TLS.
 
 ## API Gateway ingress
 

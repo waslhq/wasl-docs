@@ -10,10 +10,9 @@ request governance; do not assume it has the same production identity or deploym
 MCP Gateway.
 
 <Warning>
-The current handler identifies callers through `X-Agent-Id`; it does not perform the MCP Gateway's
-bearer verification. A client-controlled identity header is not production authentication. Keep
-this Preview on a private network that only trusted callers can reach. Don't expose the default
-setup publicly.
+Callers authenticate with one shared token (`A2A_AUTH_TOKEN`) and name themselves in `X-Agent-Id`. Every holder of
+the token can use any agent's name, so it is not per-agent authentication like the MCP Gateway's bearer verification.
+Keep this Preview on a private network that only trusted callers can reach. Don't expose it publicly.
 </Warning>
 
 ## What is implemented
@@ -28,6 +27,15 @@ setup publicly.
 The curated catalog and Flow bindings are configuration-loaded. There is no general automatic
 projection of every deployed bundle into A2A skills. A known, allowed skill without an execution
 binding returns an execution-unavailable error.
+
+## Authenticate callers
+
+Set `A2A_AUTH_TOKEN` and send it as `Authorization: Bearer <token>` with `X-Agent-Id`. Without a valid token the
+caller is anonymous: discovery returns no granted skills and every skill call is denied. With no token configured, every
+caller is anonymous.
+
+For local development only, `A2A_ALLOW_UNAUTHENTICATED_AGENT_HEADER=true` (or `WASL_DEV_INSECURE=true`) trusts
+`X-Agent-Id` without a token. It has no effect when a token is set or under `WASL_PROFILE=production`.
 
 ## Inspect discovery in Studio
 
@@ -67,6 +75,9 @@ Use [Worker](/gateways/worker) when durable asynchronous execution is the requir
 | `A2A_GATEWAY_PORT` | HTTP port; default `8095`. |
 | `A2A_TENANT_ID` | Explicit runtime tenant context. |
 | `A2A_SERVER_SLUG` | Grant namespace; default `wasl-a2a`. |
+| `A2A_AUTH_TOKEN` | Shared bearer token callers must send. |
+| `A2A_ALLOW_UNAUTHENTICATED_AGENT_HEADER` | Development only: trust `X-Agent-Id` without a token. Default `false`. |
+| `GATEWAY_MAX_BODY_BYTES` | Largest request body; a larger one is answered `413`. |
 | `A2A_SKILLS_FILE` | Curated skill catalog JSON. |
 | `A2A_SKILL_BINDINGS_FILE` | Server-side skill-to-Flow bindings. |
 | `A2A_TASKS_ENABLED` | Enables the current in-memory task surface. |

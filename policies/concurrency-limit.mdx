@@ -10,8 +10,8 @@ call finishes. This policy rejects excess work immediately with `429`; it does n
 
 <Note>
 With Redis, the limit covers the **whole fleet**: three replicas limited to 20 run at most 20 calls
-together. Without Redis, each replica counts its own calls, and Studio refuses a release that uses this
-policy to a fleet with several live API Gateway replicas. If you tuned `maxConcurrent` per replica on
+together. An API Gateway doesn't start without Redis. If a replica still reports none, it counts its own calls, and
+Studio refuses a release that uses this policy to a fleet with several live API Gateway replicas. If you tuned `maxConcurrent` per replica on
 an earlier build, multiply it by the replica count to keep the same capacity.
 </Note>
 
@@ -81,10 +81,12 @@ The counted request ends when the buffered result is ready, not when a slow clie
 its socket. A crashed replica's permits return within a minute.
 
 If Redis fails in production or in a declared cluster, new calls answer `503` with
-`CONCURRENCY_BACKEND_UNAVAILABLE`. A single node counts locally until Redis returns.
+`CONCURRENCY_BACKEND_UNAVAILABLE`; calls already admitted finish. Otherwise the replica counts locally until Redis
+returns.
 
-This policy does not add concurrency limits to AI, MCP,
-A2A, Event streaming, or Worker jobs; configure those runtimes through their own controls.
+This policy does not limit AI, MCP, A2A or Event requests, or how many Worker jobs run at once; configure those
+runtimes through their own controls. A `target` limit does apply to the calls a Flow makes when a Worker runs it. A
+Worker without Redis counts those calls on its own.
 
 Continue with [limits and resilience](/policies/limits-resilience) to combine arrival-rate,
 concurrency, and cumulative-use controls.
