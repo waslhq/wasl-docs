@@ -28,8 +28,17 @@ an existing TargetEndpoint, a Target Server, or a local response. Default base-p
 Target endpoint. Guided **Path and verb** conditional flows apply policies without creating serving
 routes. Existing restricted operation declarations and sealed revisions are preserved.
 
+To accept only certain requests, set **Methods and paths** to **Specific operations** and list each
+method and path. A path follows the base path, and `{name}` is a path parameter: base path
+`/billing` with operation `GET /{accountId}` serves `GET /billing/{accountId}`. If you type a
+parameter into the base path, Studio moves it into an operation. A path that matches no
+operation gets `404`, and a method its path does not accept gets `405`.
+
+To delete a proxy endpoint, open its **⋮** menu in the explorer and choose **Delete proxy endpoint**. An endpoint
+with several operations is deleted as a whole. A deployed revision keeps serving it until you deploy the new one.
+
 Give each API a **Portal title**: it is the name developers see in the Developer Portal catalog,
-API pages and search. A base-path proxy has one title; with **Explicit operations**, each operation
+API pages and search. A base-path proxy has one title; with **Specific operations**, each operation
 has its own (saved as `summary`). Without a title, the Portal shows the operation ID, or the base
 path for a proxy still named `default`. Runtimes that predate this field refuse a proxy-level
 `summary`, so upgrade API Gateway runtimes before authoring base-path titles.
@@ -40,7 +49,7 @@ When creating a Proxy endpoint, choose **Inbound authentication**:
 | --- | --- | --- |
 | App API key (default) | Verify API Key in Proxy request PreFlow | `x-api-key: <App API key>` |
 | JWT | Verify JWT in Proxy request PreFlow, using the selected tenant Identity provider | `Authorization: Bearer <JWT>` |
-| No client authentication | An explicit opt-in to anonymous access | No credential unless another policy or fleet hook requires one |
+| No client authentication | An explicit opt-in to anonymous access, for the endpoint or for each of its operations | No credential unless another policy or fleet hook requires one |
 
 Studio saves the selected policy and proxy together. Edit the policy from the PreFlow or Policies
 explorer. The App still needs Product access to the API and must meet its Plan terms. JWT validation
@@ -62,7 +71,8 @@ address on port 8090.
 When the revision you are viewing has a public proxy endpoint with no authentication policy, and no
 conditional flow or Policy Set that could add one, **Overview** starts with **No client authentication
 in revision N**, naming each such endpoint. Anyone who can reach the Gateway can call it. Attach an
-authentication policy to Proxy request PreFlow or turn off **Public**, then save a new revision.
+authentication policy to Proxy request PreFlow, or edit the endpoint and clear **Accept requests without a client
+credential** (with specific operations, clear **Open** beside each one), then save a new revision.
 Fleet policy hooks can still add requirements at runtime.
 
 Add a native TargetEndpoint with **Develop → Target endpoints → +**: enter **Target endpoint name**

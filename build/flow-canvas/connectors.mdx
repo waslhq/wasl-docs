@@ -64,6 +64,40 @@ plans retain their behavior. This change adds no database migration or runtime p
 Preview. For rollback, retain a compatible earlier revision rather than manually lowering the plan
 version while leaving HTTP fields in place.
 
+## Call a SOAP service
+
+Select **Call SOAP service** to call a SOAP operation with ordinary fields and get JSON back. Choose the
+**Connection** and **Path** as for a REST call, then take these values from the service's WSDL:
+
+| Field | Value |
+| --- | --- |
+| **Operation** | The request element inside the SOAP body, such as `GetBill` |
+| **Namespace** | The schema's `targetNamespace`, such as `urn:example:billing` |
+| **SOAPAction** | The operation's `soapAction`, if it has one |
+| **SOAP version** | 1.1 (default) or 1.2 |
+| **Fields use the service namespace** | On unless the schema says `elementFormDefault="unqualified"` |
+
+**Request fields** maps the elements inside the operation, in order. Wasl writes the envelope, escapes values and sets
+the content type and SOAPAction. A nested object is a nested element, a list repeats its element, `@name` is an
+attribute, `#text` is the text beside attributes, and a `null` value is left out.
+
+The step's output is the content of the response element, without namespaces. For example,
+`<b:GetBillResponse><b:amount>149.00</b:amount></b:GetBillResponse>` becomes `{"amount": "149.00"}`. XML carries no types, so:
+
+- Values are text. Set a field to **number**, **integer** or **boolean** in **Output fields** to convert it. A value that
+  does not fit its type, or a number too long to be exact, stays text.
+- An element that appears once is a single value and one that repeats is a list. Set its type to **array** to always get a
+  list, including an empty one.
+
+A SOAP fault fails the step, whatever its HTTP status: the trace shows `SOAP_FAULT` and the caller gets `502` without the
+service's text. To answer a known fault yourself, use a fallback or error handler, where `error.soapFault` holds its
+`code`, `message` and `detail`, and `error.httpStatus` the status. A reply that is not a SOAP envelope fails with
+`SOAP_RESPONSE_INVALID`.
+
+Retries follow the rules for a REST **POST**. WSDL import, SOAP headers, WS-Security and attachments are not
+supported. Upgrade every API Gateway and Worker that runs the Flow before you deploy it: an earlier runtime ignores the
+SOAP settings and sends the fields as JSON.
+
 ## Set up a saved connector connection
 
 In **Steps / Connectors → Connectors**, choose an **Installed** connector to add its step
