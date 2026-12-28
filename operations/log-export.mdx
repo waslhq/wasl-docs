@@ -179,11 +179,12 @@ collector/proxy when your destination requires authentication.
 In Grafana Explore, choose the Loki data source and query:
 
 ```text
-{job="wasl-gateway"} | json
+{service=~"wasl-.+"} | json
 {service="wasl-event-gateway"} | json
 ```
 
-`job` selects every Wasl runtime. `service` selects one: `wasl-api-gateway`, `wasl-event-gateway`,
+The first query selects every Wasl runtime with a default name, the second one runtime. `job` and `service` carry the
+same name: `wasl-api-gateway`, `wasl-event-gateway`,
 `wasl-ai-gateway`, `wasl-worker` or `wasl-mcp-gateway`, or `OTEL_SERVICE_NAME` when it is set.
 
 Select the matching Loki tenant and a time range including your request.
@@ -218,6 +219,7 @@ the raw HTTP retry/dead-letter controls below do not apply to it.
 | `LOG_EXPORT_RETRY_MAX_BACKOFF_MS` | `5000` | Maximum retry delay in milliseconds |
 | `LOG_EXPORT_DEADLETTER_ENABLED` | `true` | Persist failed raw HTTP batches to disk |
 | `LOG_EXPORT_DEADLETTER_DIR` | `data/log-export-deadletter` | Directory for failed batches, grouped by sink |
+| `LOG_EXPORT_DEADLETTER_MAX_BYTES` | `104857600` (100 MiB) | Most bytes kept per sink; when full, failed batches are dropped and logged |
 
 Raw HTTP delivery (`http`, `elasticsearch`, `datadog`, `loki`) retries network failures,
 timeouts, HTTP `429`, and server errors. Other client errors go to dead letter without repeated
@@ -225,7 +227,8 @@ attempts. With `LOG_EXPORT_RETRY_MAX=3`, there are at most four delivery attempt
 
 <Warning>
   Log export is not a durable message queue. Events can be lost when the in-memory queue fills,
-  the process exits abruptly, or dead-letter storage cannot be written. A disk dead letter protects
+  the process exits abruptly, or dead-letter storage is full or cannot be written. The `loki` sink also drops batches,
+  with a warning, while 32 are already waiting to be sent. A disk dead letter protects
   failed HTTP batches after export; it does not protect events dropped before export.
 </Warning>
 

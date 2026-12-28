@@ -165,7 +165,8 @@ because they do not install the API Flow authorizer. Sessions are local to one p
 
 The gRPC adapter validates one uncompressed length-prefixed message over HTTP/2. Unsigned lengths
 must equal the received payload exactly; incomplete, trailing and multiple frames are rejected
-before dispatch. Unsupported compression and oversized bodies are rejected too. This qualifies
-input framing safety, not generated-client/protobuf codecs, complete trailer/error handling,
+before dispatch. Oversized bodies are rejected too, and compressed messages with gRPC status 12 (`UNIMPLEMENTED`).
+A response carries `grpc-status` and `grpc-message` in HTTP/2 trailers, 0 unless the Flow sets
+the `grpc-status` response header. This qualifies input framing and response status, not protobuf codecs,
 transcoding or client/server/bidirectional streaming. Ordinary Flow JS text conversion is not a
 protobuf codec. Review the supported release surface before selecting it for gRPC service traffic.

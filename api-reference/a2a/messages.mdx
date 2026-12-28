@@ -5,8 +5,8 @@ icon: "comment-dots"
 ---
 
 <Warning>
-This is an isolated Preview surface with `X-Agent-Id` identity and in-memory task state, not a
-production bearer-authenticated service. Read the [A2A Gateway limits](/gateways/a2a) before calling it.
+This is an isolated Preview surface with one shared bearer token, a caller-supplied `X-Agent-Id` and in-memory task
+state, not a production service with per-agent authentication. Read the [A2A Gateway limits](/gateways/a2a) before calling it.
 </Warning>
 
 The runtime uses its configured tenant and server slug. Do not assume hostname tenancy or MCP
@@ -19,11 +19,12 @@ For a configured isolated local runtime and test principal:
 ```bash
 curl --silent --show-error \
   http://localhost:8095/.well-known/agent-card.json \
+  -H "Authorization: Bearer $A2A_AUTH_TOKEN" \
   -H 'X-Agent-Id: <configured-test-agent-id>'
 ```
 
-The card is filtered by grants. An empty skill list can mean no permitted skills or unavailable
-grant storage. It is not proof that the catalog is empty for every principal.
+The card is filtered by grants. An empty skill list can mean a missing or wrong token, no permitted skills or
+unavailable grant storage. It is not proof that the catalog is empty for every principal.
 
 ## Send a message
 
@@ -42,7 +43,7 @@ grant storage. It is not proof that the catalog is empty for every principal.
 }
 ```
 
-POST this JSON to `/a2a` with `Content-Type: application/json` and the configured test principal's
+POST this JSON to `/a2a` with `Content-Type: application/json`, the bearer token and the configured test principal's
 `X-Agent-Id`. The skill selector can also be supplied through `params.metadata["wasl/skillId"]`.
 The skill must be known, permitted, and bound to an executable Flow.
 
@@ -61,7 +62,7 @@ task; terminal tasks cannot be canceled. Restart can make an earlier task ID una
 ## Handle errors
 
 Inspect the JSON-RPC `error` member, not only HTTP status. Protocol and governance errors can be
-returned in an HTTP `200` envelope. Unsupported HTTP methods return `405`.
+returned in an HTTP `200` envelope. Unsupported HTTP methods return `405`, and a body over the size limit `413`.
 
 Common errors distinguish malformed JSON, missing/unknown skill, denied grant, approval required,
 policy denial, execution unavailable, and task-not-found. Do not retry a denied or unbound skill

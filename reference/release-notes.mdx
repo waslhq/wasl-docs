@@ -4,6 +4,35 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Security, availability and observability hardening — December 27, 2026
+
+**Check before you upgrade**
+
+- **Concurrency limits cover the fleet.** `traffic.concurrency-limit` [counts across all replicas](/policies/concurrency-limit)
+  in Redis. If you tuned `maxConcurrent` per replica, multiply it by the replica count. When Redis fails, production and
+  declared clusters answer `503`.
+- **Metrics moved off the traffic ports.** The gateways no longer serve `/metrics` where consumers connect. Scrape
+  `/control/metrics` on the control port, or set `GATEWAY_PUBLIC_METRICS_ENABLED=true`.
+- **A2A callers need a token.** Set [`A2A_AUTH_TOKEN`](/gateways/a2a#authenticate-callers); `X-Agent-Id` alone is now
+  anonymous.
+- **Dynamic client registration in production** needs `PORTAL_DCR_INITIAL_ACCESS_TOKEN`, and is
+  [rate limited](/security/credentials).
+- **Loki's `job` label** now names the runtime, as `service` does. Replace `{job="wasl-gateway"}` in saved queries with
+  `{service=~"wasl-.+"}`.
+- **Docker Compose uses PostgreSQL 17.** It cannot open a data volume created by version 16: dump the database before
+  upgrading and restore it into a new volume.
+- **Helm:** the production profile requires `portal.envFromSecret`.
+
+**New**
+
+- [Trace sampling](/operations/traces#sample-exported-traces), [audit log download](/security/audit-incident#download-audit-rows)
+  and [encryption key replacement](/security/secrets#change-the-encryption-key).
+- `GATEWAY_PROBLEM_JSON_ERRORS=true` answers gateway errors as `application/problem+json`.
+- gRPC responses carry their status in HTTP/2 trailers, and the Portal's generated API documents are OpenAPI 3.1.
+- The Helm chart adds [disruption budgets and replica spreading](/operations/kubernetes#availability-of-the-other-components)
+  for the API Gateway, AI Gateway, Portal and Worker.
+- Failed log batches are kept up to `LOG_EXPORT_DEADLETTER_MAX_BYTES` per sink (100 MiB by default).
+
 ## Request log: AI and MCP target time — December 16, 2026
 
 - `targetLatencyMs` in the [request record](/operations/log-export#request-records) now also covers the AI Gateway's

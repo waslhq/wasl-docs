@@ -29,7 +29,8 @@ the relevant guide labels explicitly.
 Studio listens on `9090` and Portal on `9091` (Portal UI development server: `3000`). Runtime
 control ports `8190`–`8194` are cluster-internal and should not be exposed to consumers. Prefer
 `/health/live` and `/health/ready` on the protected runtime control port for standardized probes;
-`/control/health` is a compatibility alias. The API Gateway also serves public
+`/control/health` is a compatibility alias. Scrape Prometheus metrics from `/control/metrics` on the control port;
+the gateways' traffic ports do not serve `/metrics` unless `GATEWAY_PUBLIC_METRICS_ENABLED=true`. The API Gateway also serves public
 `/__health/live` and `/__health/ready` probes. Use [the per-service probe table](/getting-started/verify)
 and keep consumer traffic on the documented workload paths.
 
@@ -37,8 +38,8 @@ and keep consumer traffic on the documented workload paths.
 
 - API Gateway WebSocket upgrades on registered GET APIs execute route authentication/policies before
   101, then governed Flow events; disabled support returns 501. This does not imply transparent
-  upstream WebSocket proxying. Unary gRPC qualifies exact input framing only, with no claim of
-  complete generated-client/protobuf or streaming support. See [API Gateway](/gateways/api).
+  upstream WebSocket proxying. Unary gRPC qualifies input framing and response status in trailers, with no claim
+  of protobuf codec or streaming support. See [API Gateway](/gateways/api).
 - API and Event requests use the credential/header shown by their guide; a published resource is
   not public by default.
 - AI responses use OpenAI-shaped buffered or SSE frames on the declared `/v1` surface.
