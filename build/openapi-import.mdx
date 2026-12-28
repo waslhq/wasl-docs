@@ -4,9 +4,10 @@ description: "OpenAPI import creates a starting bundle from a versioned OpenAPI 
 icon: "file"
 ---
 
-WASL Studio can generate a full bundle of `direct-proxy` (or `mock`) APIs
-directly from an OpenAPI 3.0 / 3.1 document. This is the fastest way to stand up
-a gateway for an existing backend: hand Studio the spec and review the preview.
+WASL Studio can create a bundle from an OpenAPI 3.0 / 3.1 document: a
+[proxy endpoint](/build/bundles-apis) with the document's operations, the targets they
+forward to, and an App key check. This is the fastest way to stand up
+a gateway for an existing backend: hand Studio the document and review the preview.
 When `servers[0].url` is present, Studio derives a stable logical target alias so
 ordinary OpenAPI documents import without WASL-specific extensions. The alias is
 reused or created in the tenant-wide Target Catalog; the fleet endpoint/TLS binding
@@ -17,67 +18,71 @@ Editor and `swagger2openapi` both work).
 
 ## What gets created
 
-For each operation (`path` × `method`) in the spec, Studio creates one API in
-the new bundle:
+All operations go into one proxy endpoint, `apis/default.yaml`, so a policy you add to it applies to
+every operation. Since it is a proxy endpoint, you can add conditional flows, call an integration Flow from it and use
+every endpoint policy.
 
 | OpenAPI construct                  | WASL artifact                                    |
 |------------------------------------|--------------------------------------------------|
 | `info.title`                       | Bundle name (slugified)                          |
-| `servers[0].url` path              | Bundle `basePath`                                |
+| `servers[0].url` path              | The proxy endpoint's base path, and the path added before each operation path at the target |
 | `servers[0].url` host              | Tenant catalog alias (for example, `api.example.com` → `api-example-com`) |
-| `paths./foo.get`                   | One API `GET /foo`                               |
-| `paths./foo/{id}` (direct-proxy)   | Path Rewrite `/foo/{id}`: the backend receives the contract path below the target's base path |
-| `operationId`                      | API name (falls back to `method-path-slug`)      |
-| `summary` / `description`          | API description                                  |
-| `x-wasl-target`                    | Target for `direct-proxy` mode                   |
-| `x-wasl-execution-mode`            | Execution mode (`direct-proxy` default, `mock`)  |
-| `x-wasl-policies[]`                | Policy files with API reference attachments              |
-| `responses.200.content.example`    | Mock body when `x-wasl-execution-mode: mock`     |
+| `paths./foo.get`                   | Operation `GET /foo`                             |
+| `operationId`                      | Operation ID (falls back to `method-path-slug`); characters other than letters, digits, `_` and `-` become `-` |
+| `summary` / `description`          | Operation summary                                |
+| `deprecated`                       | Deprecated operation, shown in the Developer Portal |
+| `x-wasl-target`                    | The operation's target                           |
+| `x-wasl-execution-mode`            | `direct-proxy` (default) or `mock`               |
+| `x-wasl-policies[]`                | Policy files, attached in a conditional flow for that operation |
+| `responses.200.content.example`    | Local response when `x-wasl-execution-mode: mock` |
 
-Flow-mode APIs are **not** generated. Import creates zero-code proxies by
-design — hand-author Flow(JS) when custom logic is required.
+Operations with a different target or a static response get their own route, selected by
+`operation.id`. An import above 256 operations, 32 routes or 32 operations with policies is split into
+several proxy endpoints with the same base path (`default`, `default-2`, …).
 
-### Stub bundle targets
+The import does not create Flows. Add a Flow to the bundle afterwards when you need custom logic.
 
-For every unique logical target referenced by the imported APIs, Studio ensures a
-tenant catalog row and creates a matching YAML request stub under the new bundle
-revision's `targets/` directory:
+### Sign-in
+
+A new import is not open to anyone. When the document declares no sign-in policy, Studio adds
+`policies/verify-api-key.yaml` to the endpoint's request PreFlow, and callers need an App key in
+`x-api-key`. After importing, replace it with OAuth, JWT or mutual TLS on the endpoint, or allow open access.
+
+When any operation declares its own sign-in policy in `x-wasl-policies` (`auth.apikey`, `auth.basic`,
+`auth.jwt`, `auth.mtls` or `auth.oauth2`), Studio adds no App key check. Operations without a sign-in
+policy then answer `401`; Preview names them. The document's own `security` section is not applied.
+
+### Targets
+
+For every logical target the operations use, Studio ensures a
+tenant catalog row and creates a target file in the bundle:
 
 ```yaml
 name: crm-target
-description: "Stub target generated from OpenAPI import — points at https://api.example.com/v1. Bind this logical target to a fleet target server before deployment."
-targetServer: crm-target
-basePath: /v1
-defaultMethod: GET
-headers: {}
-timeoutMs: 10000
+connection:
+  server: crm-target
+  path: /v1
+  timeoutMs: 10000
 ```
 
-- The file is `targets/<alias>.yaml` and `name` is the alias itself, which is what operations,
-  preflight and the runtime use.
-- `basePath` is derived from the path component of `servers[0].url`.
-- `targetServer` is seeded to the same catalog alias for runtime compatibility.
-  Each fleet must bind that alias in Fleet → Targets. The bundle stub stores only
-  request/basePath/timeout defaults; it does not define another endpoint or a
-  second alias.
+- `path` is the path of `servers[0].url`. The backend receives it followed by the operation's path.
+- `server` is the catalog alias. Bind it in each fleet's target servers before deploying.
 - If the alias already exists for the tenant, import reuses it and does not
-  overwrite its metadata or create a duplicate bundle-local identity.
-- Existing targets are never overwritten — if a file with the same name is
-  already in the bundle, the import leaves it untouched.
-- Names of created stubs are returned in the apply response as
+  overwrite its metadata.
+- Names of created targets are returned in the apply response as
   `targetsCreated`.
 
 ## API version and consumer contract review
 
 Import retains info.version in the new bundle's apiVersion metadata, separate from Wasl revision
-numbers and bundle artifact version. Imported operation deprecation is retained in the API's
-`importedSource` metadata and appears in the existing Portal catalog/detail and OpenAPI export.
+numbers and bundle artifact version. A deprecated operation stays marked `deprecated`
+and appears in the existing Portal catalog/detail and OpenAPI export.
 Deprecation is a notice; it does not stop traffic, schedule retirement or send notifications.
 Portal export remains a simplified generated specification, not a lossless source export.
 
 After import, use the bundle's **Bundle actions (⋮) → Bundle governance → API lifecycle** on a saved editable Draft to configure the
 consumer API version and lifecycle notices. Generated Portal OpenAPI prefers that explicit bundle
-version over imported source metadata. Bundle-level deprecation and independent imported operation
+version over the version an older import recorded. Bundle-level deprecation and independent imported operation
 deprecation are both reflected; withdrawing one does not withdraw the other. Deploy/publish the
 revision through the existing controls. See [API lifecycle notices](/build/bundles-apis/advanced#api-lifecycle-notices).
 
@@ -150,9 +155,9 @@ paths:
 
 Creates:
 
-- Bundle `customer-api` with `basePath: /customer/v1`
-- API `getProfile` (`GET /profile`) in `direct-proxy` mode → `crm-target`, with Path Rewrite `/profile`,
-  so `GET /customer/v1/profile` reaches the backend as `/profile`
+- Bundle `customer-api` with a proxy endpoint at `/customer/v1` that requires an App key
+- Operation `getProfile` (`GET /profile`) and target `crm-target` with path `/customer/v1`,
+  so `GET /customer/v1/profile` reaches the backend as `/customer/v1/profile`
 
 ### Mock with example payload
 
@@ -198,7 +203,7 @@ POST /api/openapi/review performs read-only lint/comparison. Import/preview reje
 |--------|--------------------------|-------------------------------------------------------------|
 | POST   | `/api/openapi/review`    | Read-only structural lint and supplied-contract comparison  |
 | POST   | `/api/openapi/preview`   | Parse a spec and return the blueprint preview (no writes)   |
-| POST   | `/api/openapi/import`    | Parse + create bundle + APIs (requires Developer or Admin)  |
+| POST   | `/api/openapi/import`    | Create the bundle (requires Developer or Admin)  |
 | GET    | `/api/openapi/targets`   | List available targets for the import wizard                |
 
 Import/preview request body (review also accepts the two document strings):
@@ -240,13 +245,14 @@ target-free even when a server URL is present.
   explicitly when custom logic is required
 - An `x-wasl-policies` item without `name` or `type`, with a `config` that is not an object,
   with a `config.type` that differs from `type`, or with a field the policy type does not have →
-  the operation is skipped with a warning in Preview. `type` is required; you do not repeat it
+  the operation is skipped with a warning in Preview. So is an operation whose path has a parameter that
+  is not a whole segment (`/files/{name}.json`), or a static response that is not JSON, XML or plain text. `type` is required; you do not repeat it
   inside `config`.
-- Two operations with the same `operationId` → 400; each operation becomes an API named by its
-  `operationId`.
-- Import is all or nothing. If any API, policy or stub target cannot be created (for example a
-  `security.jsonschema` schema that is not valid JSON Schema), Studio removes the bundle it was
-  creating and returns 400 with `error` and an `errors` list; fix the spec and import again.
+- Two operations with the same `operationId` → 400. Two different policies with the same `name` → 400;
+  operations can share one policy by repeating it unchanged.
+- A base path with a parameter → 400; set another in the import options.
+- Import is all or nothing. If any part is not valid (for example a
+  `security.jsonschema` schema that is not valid JSON Schema), Studio creates no bundle and returns 400 with `error` and an `errors` list; fix the spec and import again.
   Catalog aliases ensured for the import's targets are kept, because other bundles may use them.
 - Empty `paths` → 400 (`error: Spec contains no operations to import`)
 
@@ -272,11 +278,10 @@ From **Bundles → Import OpenAPI**:
 
 1. **Source** — paste the spec or upload a `.yaml` / `.json` file (≤1 MB).
    Optionally override bundle name and base path.
-2. **Preview** — review version/lint/consumer changes (optionally against a pasted previous contract), then detected APIs with method, path, logical target, mode,
+2. **Preview** — review version/lint/consumer changes (optionally against a pasted previous contract), then the detected operations with method, path, logical target, mode,
    and policy counts. When a server URL is present, Studio shows the derived
    catalog alias and reminds you to bind it for the destination fleet.
-3. **Confirm** — acknowledge breaking/uncertain findings after reviewing them; creates the bundle and APIs, then navigates to the new bundle
-   detail view.
+3. **Confirm** — acknowledge breaking/uncertain findings after reviewing them; creates the bundle, then opens it.
 
 ## Declarative connector generation
 
