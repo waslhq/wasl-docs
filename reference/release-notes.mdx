@@ -4,6 +4,39 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Billing, credential and settings corrections — December 28, 2026
+
+**Check before you upgrade**
+
+- **App credentials in the Management API.** Reading, changing or revoking a credential of an App no longer returns
+  stored secrets. A secret is shown once, when the credential is issued, as documented. If a script read keys back from
+  `GET …/apps/{app}`, store them when you issue them. Studio no longer shows the secret of a revoked credential.
+- **Credential types.** `api_key` and `oauth_client` are accepted with a hyphen too. Any other `type` now answers `400`;
+  before, it created an API key.
+- **MCP servers.** A new governance field that Wasl does not know, such as `requestsPerMinute` instead of
+  `rateLimitPerMinute`, and a newly selected API that its bundle does not have now answer `400`. Before, they were saved
+  and had no effect. Fields and APIs saved earlier stay as they are: check that your limits use the names in
+  [the reference](/api-reference/management/mcp/create-mcp-server).
+- **`integration.call` needs a proxy endpoint.** Saving or releasing an older-format API that uses this
+  [policy](/policies/reference/integration-call) is now refused. Before, it was released and every call answered `500`.
+
+**Fixed**
+
+- Calls refused by a Plan's quota or rate limit are no longer counted as billable for Apps that sign in with OAuth, JWT,
+  Basic or mutual TLS. They also carry `Retry-After`, and admitted calls the remaining allowance, as with API keys.
+  Usage already recorded is not changed.
+- A request to a host name that belongs to no tenant no longer makes Studio refuse the usage and request records other
+  tenants had in the same delivery. Billing and audit records of an unknown tenant are kept on the gateway for review.
+- On AI routes, `{"auth": {"mode": "app"}}` now accepts App credentials, as documented. Before, such a route was released
+  and answered `401` to every call; save and release it again. Settings that name no sign-in method are refused.
+- Repeating an MCP tool call right after its approval was used asks for a new approval at once.
+
+**New**
+
+- The AI Gateway's PII settings and the [AI guardrail policy](/policies/reference/ai-guardrail) also find bank account
+  numbers (IBAN) with a valid checksum, and Saudi mobile numbers written as `9665…` or `009665…`. A route that lists its
+  PII categories needs `iban` added; a route that lists none includes it.
+
 ## Event endpoints need a literal topic name — December 28, 2026
 
 Creating or changing an [Event endpoint](/gateways/event#configure-an-endpoint-and-kafka-topic) through the Management
