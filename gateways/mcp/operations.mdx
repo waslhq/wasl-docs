@@ -16,8 +16,34 @@ tools it can call. MCP exchanges that bearer token for a different short-lived t
 identifies the exact API. The API Gateway then independently validates that exchanged token and
 runs its policy chain before executing the Flow.
 
-For the built-in Portal issuer, attach `auth.oauth2` using `wasl-internal`, enable Portal-managed
-validation (`usePortalKeys: true`), require a bearer token, and configure this exact audience:
+### The App your MCP Gateway signs in with
+
+Only an App that a tenant administrator marked as an MCP gateway can exchange an agent's token. The Developer Portal
+refuses everyone else with `unauthorized_client`, so an agent cannot make itself a token for an API and call it without
+the MCP Gateway's access rules, approvals and limits.
+
+1. In Studio, open **Apps** and choose **Create app**. Use an App of its own, never an
+   agent's App.
+2. Select **An MCP gateway signs in with this App** and create the App with a **Client Credentials** credential.
+3. Give the client ID and secret to the MCP Gateway as `MCP_TOKEN_EXCHANGE_CLIENT_ID` and
+   `MCP_TOKEN_EXCHANGE_CLIENT_SECRET`.
+
+The App's developer cannot issue or see its client credentials in the Developer Portal; an administrator issues them in
+Studio. If you mark an App that already existed, issue a new credential, give it to the gateway and revoke the old one,
+because the developer may have seen it.
+
+If tool calls fail and the MCP Gateway's log says that its App is not marked as an MCP
+gateway, open that App in Studio, choose **Edit app**, select the box and save. The next call works; no restart is needed.
+
+### Authentication on a tool's API
+
+When you create the Proxy endpoint, choose **MCP gateway** as **Inbound authentication**. Studio adds an OAuth 2.0
+policy that accepts only a token issued for that API. On an existing endpoint, edit its `auth.oauth2` policy: use
+`wasl-internal`, enable Portal-managed validation (`usePortalKeys: true`), and set the audience to **This API**
+(`audienceMode: api`). The policy then works out the audience from the API it protects, so it stays correct when the
+path changes. Upgrade API Gateways before you deploy a policy that uses it.
+
+The gateway requests each token for this audience, which you need only with `audienceMode: explicit`:
 
 ```text
 wasl:api:<tenantId>:<bundleName>:<METHOD> <full API path>
