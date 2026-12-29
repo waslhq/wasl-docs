@@ -1,17 +1,20 @@
 ---
 title: "Developer Portal"
-description: "Consumer catalog, App onboarding, API keys, OAuth client credentials, testing, and usage"
+description: "Browse published APIs, AI models, events, and MCP tools, create Apps, issue credentials, and test endpoints interactively."
 icon: "globe"
 ---
 
-Portal is the consumer-facing control-plane experience on backend port `9091`. It presents published
-catalogs, App onboarding, credentials, OAuth client credentials, interactive API testing, and usage.
-Studio remains the operator surface for Products, Plans, fleet deployments, policy configuration, and
-audit review.
+The **Developer Portal** (backend port `9091`) is the consumer self-service workspace for
+discovering published services, managing Apps and credentials, testing APIs interactively, and
+viewing usage. **Studio** remains the operator control plane for Products, Plans, deployments, and
+audit logs.
 
-Portal keeps one brief success confirmation at a time and clears it when you navigate.
-Check the App's product/credential status and the request response for the lasting result.
-Errors and warnings retain their normal notice lifetime; a later success does not erase them.
+```mermaid
+flowchart LR
+  Dev[Developer] --> Portal[Developer Portal\nDiscover & subscribe]
+  Portal --> App[App & Credential\nAPI key / OAuth]
+  App --> Gateway[Gateway Runtime\nAPI · AI · Event · MCP]
+```
 
 <figure>
   <a href="/images/studio/portal-create.jpg" aria-label="Open screenshot at full size: Managed developer portal identity and branding options">
@@ -24,201 +27,123 @@ Errors and warnings retain their normal notice lifetime; a later success does no
 
 <CardGroup cols={2}>
   <Card title="Apps, keys and credentials in the Portal" icon="key" href="/publish/portal/apps">
-    Apps, API keys, OAuth clients and readiness diagnostics.
+    Apps, API keys, OAuth clients, and readiness diagnostics.
   </Card>
   <Card title="Test APIs in the Portal" icon="flask" href="/publish/portal/testing">
-    Interactive testing, saved collections and contract versions.
+    Interactive testing, saved collections, and contract versions.
   </Card>
   <Card title="Developer workspace" icon="chart-line" href="/publish/portal/workspace">
-    Usage, notifications, API comparison and the MCP Hub.
+    Usage, notifications, API comparison, and the MCP Hub.
   </Card>
 </CardGroup>
 
 ## Choose the portal before signing in
 
-A managed portal is a tenant-owned catalog and consumer experience. It is not simply a theme over
-the shared Portal. Its selected products, branding, feature flags, developer sessions, Apps, and
-usage are scoped to the resolved portal and its tenant.
+A **managed portal** is a tenant-owned catalog with its own Products, branding, developer sessions,
+and Apps. Tenant and portal context are resolved on the server before any catalog or credential
+action runs:
 
-| Access pattern | Example | What resolves |
+| Access pattern | Example | How context resolves |
 | --- | --- | --- |
-| Shared portal | `http://localhost:3000/` | No managed portal is selected. Sign-in offers only workspaces that run a public portal; with one such workspace it is used without asking, and with none the developer enters the workspace ID from their administrator. Other workspaces are reached through their own portal link. |
-| Managed portal by slug or ID | `http://localhost:3000/?portal=public` | The managed portal record resolves first; its tenant is locked for catalog, sign-in, Apps, and credentials. |
-| Managed portal by domain | `https://developers.example.com/` | The request host resolves the managed portal record. Use this pattern for a production-facing portal. |
-| Tenant-scoped shared portal | `http://acme.localhost:3000/` or `?tenant=acme` | Tenant context resolves without selecting a managed portal. Use only when the shared experience is intended. |
-
-When both are present, a valid managed `portal` reference takes precedence and determines the tenant.
-Do not rely on a browser-side tenant selector to isolate a private portal: tenant and portal context
-are resolved on the server before catalog and credential operations run.
+| **Managed portal by domain** | `https://developers.example.com/` | Hostname resolves the managed portal and locks its tenant (recommended for production). |
+| **Managed portal by slug/ID** | `http://localhost:3000/?portal=public` | Managed portal resolves first and locks its tenant (overrides `?tenant=`). |
+| **Tenant-scoped shared portal** | `http://acme.localhost:3000/` or `?tenant=acme` | Selects tenant without a managed portal. |
+| **Shared portal** | `http://localhost:3000/` | Offers workspaces with a public portal (or asks for a workspace ID from your admin). |
 
 <Note>
-  In Studio, open **Distribution → Portals** to create a portal, set its slug/domain and visibility, then
-  expose only the intended Products. A portal can be public or require developer sign-in; private
-  visibility controls access; it does not just hide navigation items.
+Operators configure portals under **Distribution → Portals** in Studio, setting slug/domain,
+public vs. sign-in-required visibility, and exposed Products.
 </Note>
-
-## Sign in with your organization (optional, Preview)
-
-A Portal can offer **Continue with Organization SSO** on its sign-in page, so developers use their
-company identity provider instead of a Portal password. An operator turns it on for the whole
-Portal process with `WASL_PORTAL_OIDC_ISSUER` and its client settings, after the
-[database migration](/operations/database/migrations#migration-138).
-It is separate from Studio sign-in.
-
-- The first time a developer signs in this way, the Portal creates their account in the tenant they
-  are signing in to. Developer accounts stay tenant-local: signing in to two tenants gives two accounts.
-- It does not connect to an existing password account. A developer who already registered with a
-  password gets a second, separate account through organization sign-in; Apps and credentials stay
-  with the account that created them.
-- A session started this way lasts 8 hours by default, rather than 14 days.
-- The operator can turn Portal passwords off entirely (`WASL_PORTAL_OIDC_PASSWORD_LOGIN=deny`); the
-  page then offers organization sign-in only.
-
-Anyone your provider allows to use the Portal's client can sign in, so restrict that client at the
-provider if the Portal should not be open to your whole directory. To remove a developer, suspend
-their Portal account and remove their access at the provider; disabling them at the provider alone
-does not end a Portal session that is already open. There is one provider per Portal process, and
-no password reset by email.
-
-## Find your way around
-
-Use **Discover** to search published interfaces and filter by type, tenant (in the shared
-portal), or saved items. Open an interface to review its reference, authentication, and testing options.
-**Back to catalog** restores the search and type/saved filters used to open the reference.
-**Resources → Products** shows Products: the resources, limits and approval terms your App can
-get access to. Interfaces answer “what can I call?”; Products answer “what can my App use?”.
-
-The header contains **Discover** and **MCP Hub**. The **Resources** menu (the ⋯ button) contains
-Products, Guides when documentation is enabled, Service status, Updates and configured Support.
-Guides opens the configured documentation in a new tab. Search, theme, and the sign-in or
-account/tenant menu remain in the header; signed-in users open **Workspace** from the account menu. On narrow screens, primary navigation moves below the header.
-
-**Workspace** opens signed-in Home, prioritizing recent applications and their Usage shortcuts.
-Recent/saved interfaces appear beside them only when present, followed by service discovery.
-A create-first-App prompt appears after the App list loads successfully with no Apps. The App badge
-**App enabled** describes its lifecycle; it does not verify subscriptions or credentials.
-If Home is disabled, Workspace opens **My apps** directly; **My apps** is also in the account menu. Signed-out users reach public Home
-through the brand; private portals still require sign-in before protected content is available.
-Home does not display an analytics dashboard or a required onboarding walkthrough.
-
-**Discover** lists each API by its Portal title, set by the API owner in Studio; without one it
-shows the operation ID, or the path for an unnamed proxy. An API page is headed by the Bundle's
-display name, else its Product. **My apps** uses a table of application
-names, update dates and status, with **Create App** in the page header. Technical identifiers and
-credentials remain inside the App workspace. Select an application name to open it.
-
-The default header uses the current Wasl mark and **WASL Developer Portal** identity. Tenant branding files and managed-portal
-branding can override the name and logo explicitly. The account menu retains your tenant context.
-
-Portal uses Wasl's locally served Google Sans Flex typography, readable controls and a clear page/section hierarchy.
-Documentation retains its 24px titles; general page titles are larger than section headings. Neutral light/dark
-surfaces and restrained action colors keep focus on the current task. Metadata stays at least 12px;
-code and technical identifiers remain monospace. Fonts are served locally. Signed-out **Home** and sign-in
-use a quiet connection illustration. Sign-in pairs the Portal identity with a focused account form;
-Sign in and Create account keep their existing tenant context and validation. Disabled actions have a
-muted appearance until their required setup is complete; the signed-out Home omits the repeated first-integration
-checklist. Tenant-provided names, logos, hero text, documentation/support links and feature flags
-remain in effect. Generic list subtitles and repeated inventory counts are omitted, while resource,
-access, usage, credential and recovery information remain beside the relevant action.
-
-App details provide **Overview**, **Product access**, **Credentials**, **Usage**, and **Diagnostics** sections. Use the section navigation to move within the selected App. **Edit App** remains in the
-header; its fields use a two-column form that stacks on smaller screens; **Delete App** is beneath Overview. Catalog uses rows with interface names, endpoints and
-Products; select a name to open its reference. Saved controls and search/type filters remain available.
-Revision, provider and bundle labels no longer repeat in every row. Products uses rows with service-type icons, names,
-supplied descriptions and types, without repeating slugs, counts or generic description text.
-On narrow screens, scroll the Catalog table horizontally to reach all columns. Interfaces without
-a description still show their name and endpoint.
-The **Products** list begins with type filters and search and shows each Product's display name. Open a Product to inspect its included
-resources and plans in the main column, with an access panel for your App beside them. The panel
-moves below the resources and plans on smaller screens. Expand **Limits and scope** to read every
-published quota, rate and selector term as labeled rows, including its window. Empty or absent
-terms do not imply unrestricted access. A single available plan needs no selection toggle. The
-App chooser starts with the owned App provided by the link, or with your only App; with several Apps and none in the link you choose one, and the selection
-stays in the URL for reopening. No access is activated by choosing an App; select **Add access** or **Request access**. Once access is active or pending the panel offers **Go to App credentials** (or **Continue testing**) and **Back to** the App. Access that is rejected, revoked or expired shows its status and no action. Subscription and credential requirements still apply.
-
-**Try this API** starts with one **Access** line: the App and key the next request uses, or the
-single thing missing (sign in, choose a key, get a key, wait for approval). **Change** opens a
-compact editor with the App and key, **Paste a key**, and **Get a new API key**. An authentication
-mode menu appears only when the API declares more than one scheme.
-
-For an API-key API with no usable key, **Get an API key** opens a drawer on the API page: choose an
-existing App or keep **New App** (its name is prefilled), choose the Product when more than one
-grants the operation, then **Get API key**. Portal creates the App if needed, adds the Product
-subscription (keeping the App's other subscriptions), issues an ordinary App API key named after the
-API (for example “orders key”) that expires in 90 days, and selects it for the request. The key
-works anywhere the App has access, not only in the Portal. The secret is shown once in the drawer with **Copy**. When the Product's
-default Plan requires approval, the Access line and the drawer say so before you ask; the key is
-issued at once and works after an administrator approves the App. Portals that approve keys show
-the pending state as well; requests are rejected until approval. If an administrator removed the
-App's access, the Access line says **Access was removed** and offers **Review access**; it cannot be
-added again from the Portal, so ask the administrator to restore it or use another App. Manage or
-revoke the key later in **My apps**. When the chosen App already has an active API key, the drawer offers **Keep using** that key and the button becomes **Add access**: Portal adds the Product to the App and selects the existing key, without issuing another. Choose **Issue a new key** to get one anyway; **Get a new key** starts with that choice. If one step fails, the drawer says which part succeeded and
-retries against the App it already created.
-
-You can still arrange access from **My apps**. Creating an App from an API preselects the Product
-when exactly one matches the operation, and **Done · back to API** after issuing a credential
-returns to that API. The same applies when you came from an AI route, an MCP server or an Event
-endpoint; the button names it (for example **Done · back to MCP server**).
-
-When following an API's Product link, **Continue testing** returns to that API with the selected
-owned App. App management keeps the return path through **Product access** or **Credentials**. Tenant,
-portal and discovery filters are preserved; conflicting tenant/portal returns are rejected.
-AI/MCP/Event access-management links also retain the originating reference. Return URLs contain
-navigation metadata only, not request values or secrets.
 
 ## Consumer onboarding
 
-Use a Portal developer account to sign in. Studio accounts and tenant roles are separate: Studio
-viewer, developer and administrator roles do not grant access to a consumer workspace. App
-management is scoped to the signed-in Portal developer and tenant. Consuming an API also requires
-a valid App credential, approved product access and the published operation/fleet.
+Portal developer accounts are separate from Studio operator accounts.
 
-1. Open the Portal base URL supplied by the operator.
-2. Sign in. On the shared portal, choose your workspace when more than one is listed, or enter the
-   workspace ID from your administrator when none is; a managed or tenant-scoped portal does not ask.
-3. Open **Discover**, select an interface, and review authentication and its fleet.
-4. For an API-key API, choose **Get an API key** in **Try this API**. It creates or reuses an App,
-   adds access and issues a key in one step. For other credentials, create or select an owned App
-   and add the Product on the App's **Product access** tab (or from **Resources → Products** or the
-   reference’s Product link).
-5. Wait for approval when the Product or Portal requires it.
-6. Copy secret values when they are shown; they are not shown again. Keep production secrets in
-   a private secret store; Portal should not be treated as a password vault.
-7. Use the interactive tester or a local shell with the correct tenant/fleet hostname.
+<Steps>
+  <Step title="Open the Portal and sign in">
+    Open the Portal URL from your platform team and sign in with your developer account (or
+    organization SSO if enabled).
+  </Step>
+  <Step title="Discover an API or service">
+    Open **Discover** (or **MCP Hub**), pick an interface, and review its authentication scheme and
+    target fleet.
+  </Step>
+  <Step title="Get an API key or subscribe an App">
+    For an API-key API, click **Get an API key** directly in **Try this API** — Portal creates or
+    reuses an App, subscribes it to the Product, and issues a 90-day key in one step. For OAuth or
+    multi-product access, manage subscriptions under **My apps → Product access** or **Resources →
+    Products**.
+  </Step>
+  <Step title="Copy your secret and test">
+    Copy newly issued secrets immediately (they are shown once; store them in a private secret
+    manager). If the Product requires approval, wait until an operator approves the request, then
+    test in **Try this API** or your local HTTP client.
+  </Step>
+</Steps>
 
-## Usage and limits
+## Sign in with your organization (optional, Preview)
 
-Portal usage views are derived from gateway/usage stores and retention settings. A displayed count is
-what was recorded for the selected period, not an SLA or billing guarantee. Plan limits can be
-enforced before a request reaches a Flow/provider; inspect the trace for the exact decision.
+Operators can enable **Continue with Organization SSO** on the Portal process via
+`WASL_PORTAL_OIDC_ISSUER` after [migration 138](/operations/database/migrations#migration-138)
+(separate from Studio SSO):
 
-## Consumer failure modes
+- First sign-in creates a tenant-local developer account — it does **not** merge with an existing
+  password account (Apps stay on the account that created them).
+- SSO sessions last **8 hours** by default (vs. 14 days for password sessions).
+- Set `WASL_PORTAL_OIDC_PASSWORD_LOGIN=deny` to disable Portal password login.
+- Restrict the OIDC client at your IdP so only intended users can sign in; to offboard a developer,
+  suspend their Portal account **and** revoke IdP access.
+
+## Details & workspace behavior
+
+<AccordionGroup>
+  <Accordion title="Try this API & quick key issuance">
+    **Try this API** displays an **Access** bar showing the active App/key or the next required
+    action (**Change** lets you switch Apps, paste a key, or issue a new one).
+
+    - **Existing key reuse:** When the chosen App already has an active key, the drawer defaults to
+      **Keep using** it (**Add access**) instead of creating a duplicate key.
+    - **Pending or removed access:** If a Plan or Portal requires approval, the key works once
+      approved. If an administrator removed access, the bar shows **Access was removed** — ask an
+      admin to restore it or use another App.
+    - **Return paths:** Following **Product access**, **Credentials**, or **Continue testing** keeps
+      your originating API/AI/MCP/Event reference without placing secrets in the URL.
+  </Accordion>
+
+  <Accordion title="Navigation, Workspace, and Status/Updates">
+    - **Header:** **Discover**, **MCP Hub**, and the **Resources (⋯)** menu (**Products**,
+      **Guides**, **Service status**, **Updates**, **Support**). Signed-in users open **Workspace**
+      and **My apps** from the account menu.
+    - **App details:** Organized into **Overview**, **Product access**, **Credentials**, **Usage**,
+      and **Diagnostics** (with **Edit App** in the header and **Delete App** below Overview).
+    - **Products:** Expand **Limits and scope** on any Product to view exact quotas, windows, and
+      selectors. Selecting an App never activates a subscription until you click **Add access** or
+      **Request access**.
+    - **Status & Updates:** **Resources → Service status** separates health, incidents, and
+      availability; **Resources → Updates** tracks **For you**, **API changes**, and **Published
+      releases**. Usage views reflect recorded gateway data, not an SLA or billing guarantee.
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
 
 | Symptom | Action |
 | --- | --- |
-| Product not visible | Confirm tenant, publication status, and catalog audience. |
-| Wrong brand or tenant appears | Verify the portal slug/ID or mapped domain, then check that the portal is active and exposes the intended Product. |
-| Subscription pending | Check operator approval and App status; do not retry credential issuance indefinitely. |
-| Key rejected `401` | Use the secret value, correct header, active App, and intended tenant/fleet host. |
-| `403` after successful login | Compare Plan selector/subscription with requested surface. |
-| OAuth token rejected | Check issuer/audience/expiry/provider mode and Portal base URL. |
-| Tester CORS error | Use a local client or have the operator configure the published CORS policy. |
+| Product not visible | Confirm tenant, Product status (**Active**), and Portal exposure. |
+| Wrong brand or tenant | Verify portal slug/ID or custom domain and ensure the portal is active. |
+| Subscription stays `pending` | Wait for operator approval in Studio; do not repeatedly reissue credentials. |
+| Key rejected (`401`) | Confirm secret value, header name, active App status, and tenant/fleet hostname. |
+| `403` after sign-in | Check that the App's Plan snapshot includes the requested operation/fleet. |
+| OAuth token rejected | Verify issuer, audience, expiry, and `PORTAL_BASE_URL`. |
+| Interactive tester CORS error | Test from a local client or attach a `cors` policy to the API. |
 
-## Security
-
-Portal is not a bypass around Studio governance. A consumer can use only published, subscribed,
-policy-authorized surfaces. Expose a public developer Portal through its intended HTTPS edge and access policy. Keep Studio
-management access separately protected; consumer requests still use the runtime endpoints.
+<Warning>
+Portal enforces Studio governance — consumers can only access published, subscribed,
+policy-authorized surfaces. Always expose public Portals behind HTTPS and keep Studio management
+separately protected.
+</Warning>
 
 ## Next steps
 
-Read [entitlement resolution](/publish/entitlements), then the [API Gateway guide](/gateways/api) or
-[MCP guide](/gateways/mcp) for wire examples.
-
-## Status and update workspaces
-
-**Resources → Service status** keeps current health, incidents, observed metrics and service
-availability in separate sections. Missing observations remain distinct from a healthy service.
-**Resources → Updates** provides For you, API changes and Published releases. Releases use the
-actual active deployments and lifecycle notices; repeated inventory summary tiles are omitted.
-Notification preferences and read markers keep their existing scope and persistence.
+Trace authorization decisions in [Entitlement resolution](/publish/entitlements), or review wire
+examples in [API Gateway](/gateways/api) and [MCP Gateway](/gateways/mcp).

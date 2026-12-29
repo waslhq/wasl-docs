@@ -1,141 +1,149 @@
 ---
 title: "Bundles and APIs"
-description: "A bundle is the versioned unit Studio authors and deployments select, grouping APIs, Flows, resources, targets, policies, policy sets, and optional event triggers"
+description: "Group APIs, Flows, targets, policies, and resources into a versioned bundle that you deploy to a fleet."
 icon: "layer-group"
 ---
 
-A bundle is the versioned unit Studio authors and deployments select. It groups APIs, Flows,
-resources, targets, policies, policy sets, and optional event triggers. An API operation maps an
-HTTP method/path to a Flow, direct proxy, or mock behavior.
+A **bundle** is the versioned deployment unit in Wasl Studio. It packages your APIs, Flows,
+targets, policies, policy sets, resources, and optional event triggers into immutable revisions that
+you promote across fleets.
+
+```mermaid
+flowchart LR
+  Client[Client request] --> Pre[Proxy PreFlow\nauth & limits]
+  Pre --> Route[Route & conditions]
+  Route --> Backend[Target / Flow /\nLocal response]
+  Backend --> Post[Proxy PostFlow\nresponse & faults]
+```
 
 ## In this section
 
 <CardGroup cols={2}>
   <Card title="Legacy Flow API authoring" icon="file-code" href="/build/bundles-apis/legacy-flow">
-    The legacy Flow-backed API model.
+    Maintain existing Flow-backed API definitions.
   </Card>
   <Card title="Errors, streaming and reuse" icon="wrench" href="/build/bundles-apis/advanced">
-    Error presentation, streaming, notices, reviews and reuse.
+    Error presentation, streaming, lifecycle notices, and reuse.
   </Card>
 </CardGroup>
 
-## Native Proxy and Target endpoints
+## Create a proxy endpoint
 
-New API Gateway Bundles use `apiModelVersion: 2`. Create a **Proxy endpoint**, enter a base path
-and select a backend. Choose **URL** and enter a **Target URL** to create the Proxy and its named
-TargetEndpoint in one atomic source save, without shared backend configuration. You can also choose
-an existing TargetEndpoint, a Target Server, or a local response. Default base-path routing forwards all suffixes and concrete methods to its
-Target endpoint. Guided **Path and verb** conditional flows apply policies without creating serving
-routes. Existing restricted operation declarations and sealed revisions are preserved.
+New API Gateway bundles use `apiModelVersion: 2`. Each proxy endpoint maps a base path (or specific
+operations) to a backend and enforces request/response policies.
 
-To accept only certain requests, set **Methods and paths** to **Specific operations** and list each
-method and path. A path follows the base path, and `{name}` is a path parameter: base path
-`/billing` with operation `GET /{accountId}` serves `GET /billing/{accountId}`. If you type a
-parameter into the base path, Studio moves it into an operation. A path that matches no
-operation gets `404`, and a method its path does not accept gets `405`.
+<Steps>
+  <Step title="Create the proxy endpoint">
+    Open **Design → Bundles → [bundle] → Develop**, select **Proxy endpoints → +**, and enter a
+    **Base path** (for example `/billing`).
+  </Step>
+  <Step title="Choose route matching and Portal title">
+    By default, the proxy forwards all suffixes and methods under its base path. To restrict routes,
+    switch **Methods and paths** to **Specific operations** and list each method and path (for
+    example `GET /{accountId}`).
 
-To delete a proxy endpoint, open its **⋮** menu in the explorer and choose **Delete proxy endpoint**. An endpoint
-with several operations is deleted as a whole. A deployed revision keeps serving it until you deploy the new one.
+    Give the endpoint (or each operation) a **Portal title** — this is the display name shown in the
+    Developer Portal catalog and search.
+  </Step>
+  <Step title="Select a backend">
+    Choose an HTTP target URL, a reusable Target Server, a Flow in this revision, or a local
+    response (see [Choose a backend](#choose-a-backend)).
+  </Step>
+  <Step title="Choose inbound authentication">
+    Keep **App API key** (recommended default) or choose **JWT**, **OAuth 2.0**, **MCP gateway**, or
+    **No client authentication**, then save.
+  </Step>
+  <Step title="Deploy and copy the endpoint URL">
+    Deploy the revision to a fleet, then open **Overview → Details → Endpoint URLs** to copy the
+    live fleet URL and caller credential instructions.
+  </Step>
+</Steps>
 
-Give each API a **Portal title**: it is the name developers see in the Developer Portal catalog,
-API pages and search. A base-path proxy has one title; with **Specific operations**, each operation
-has its own (saved as `summary`). Without a title, the Portal shows the operation ID, or the base
-path for a proxy still named `default`. Runtimes that predate this field refuse a proxy-level
-`summary`, so upgrade API Gateway runtimes before authoring base-path titles.
+### Choose a backend
 
-When creating a Proxy endpoint, choose **Inbound authentication**:
+<Tabs>
+  <Tab title="Target URL">
+    Choose **URL** and enter a **Target URL** to create the Proxy and its named `TargetEndpoint` in
+    one atomic save, without creating shared fleet records.
 
-| Choice | What Studio saves | What the caller sends |
+    To add or edit a standalone Target endpoint later, use **Develop → Target endpoints → +** or
+    open **Connection** on an existing target.
+  </Tab>
+  <Tab title="Target Server">
+    Choose **Use Target Server** and select a reusable fleet Target Server name (and optional path)
+    so the same revision can move across `dev`, `staging`, and `prod` without code edits.
+
+    A bundle with a Flow starts on **Target Server** because Flows call named servers; choose
+    **create a Target Server** inline to add one without leaving the bundle. See
+    [Target Servers](/build/target-servers#native-targetendpoint-connection).
+  </Tab>
+  <Tab title="Flow">
+    Choose a `<name> · Flow` backend to serve the API from a Flow in the same revision (or open the
+    Flow and choose **Add API**, **Expose as API**, or **Settings → Used by → Create API for this
+    flow**).
+
+    The Flow runs after Proxy request policies, and its response passes through Proxy response
+    policies and fault rules. Attach policies to the Proxy endpoint — Flow targets do not carry
+    Target policies or timeout settings, and referenced Flows cannot be deleted.
+  </Tab>
+  <Tab title="Local response">
+    Choose **Local response** to return a fixed status, content type, and body directly from the
+    gateway without a backend target.
+
+    Proxy request authentication/access policies and Proxy response policies still run. Bodies are
+    limited to **32 KiB** (valid JSON value for JSON; empty body for `204`/`304`/`HEAD`).
+  </Tab>
+</Tabs>
+
+### Inbound authentication
+
+Studio saves the selected authentication policy in **Proxy request PreFlow** together with the proxy:
+
+| Choice | Policy saved | What the caller sends |
 | --- | --- | --- |
-| App API key (default) | Verify API Key in Proxy request PreFlow | `x-api-key: <App API key>` |
-| JWT | Verify JWT in Proxy request PreFlow, using the selected tenant Identity provider | `Authorization: Bearer <JWT>` |
-| OAuth 2.0 | Verify OAuth 2.0 in Proxy request PreFlow, using the selected tenant Identity provider | `Authorization: Bearer <access token>` |
-| MCP gateway | Verify OAuth 2.0 in Proxy request PreFlow, accepting only tokens issued for this API | Nothing: agents call the [MCP gateway](/gateways/mcp/operations), which requests the token |
-| No client authentication | An explicit opt-in to anonymous access, for the endpoint or for each of its operations | No credential unless another policy or fleet hook requires one |
+| **App API key** (default) | Verify API Key | `x-api-key: <App API key>` |
+| **JWT** | Verify JWT (tenant Identity provider) | `Authorization: Bearer <JWT>` |
+| **OAuth 2.0** | Verify OAuth 2.0 (tenant Identity provider) | `Authorization: Bearer <access token>` |
+| **MCP gateway** | Verify OAuth 2.0 (scoped to this API) | Agents call the [MCP gateway](/gateways/mcp/operations), which requests the token |
+| **No client authentication** | Explicit opt-in to anonymous access | No credential (unless another policy or fleet hook requires one) |
 
-Studio saves the selected policy and proxy together. Edit the policy from the PreFlow or Policies
-explorer. The App still needs Product access to the API and must meet its Plan terms. JWT validation
-requires an active provider with JWKS or an HMAC verification secret, and the token must identify
-an authorized App.
+The calling App still needs Product access to the API and must meet its Plan terms.
 
-Existing revisions keep their access settings. If an older native proxy requires authentication
-and has no auth policy, callers can still use an authorized App API key when the gateway has App
-key validation enabled. To enforce a specific mechanism, create a new revision, attach the policy
-to Proxy request PreFlow, and deploy it.
+### Attach policies to an endpoint
 
-After deployment, go to **Overview → Details → Endpoint URLs**. Each fleet shows the revision
-it is serving, even when you are viewing a draft. Copy the address and use the credential
-instruction in Postman or another HTTP client. Conditional flows, Policy Sets and fleet hooks
-can add requirements. The address uses the fleet's configured API Gateway URL. When Studio is
-on localhost and the fleet has no configured address, it uses the standard local Gateway
-address on port 8090.
+Select any Proxy or Target endpoint in the explorer to open its flow diagram, then select
+**PreFlow**, a **conditional flow**, or **PostFlow**. Click **+** on the Request or Response lane to
+attach an existing policy, a Policy Set, or a new policy type, then choose **Save & attach**.
 
-When the revision you are viewing has a public proxy endpoint with no authentication policy, and no
-conditional flow or Policy Set that could add one, **Overview** starts with **No client authentication
-in revision N**, naming each such endpoint. Anyone who can reach the Gateway can call it. Attach an
-authentication policy to Proxy request PreFlow, or edit the endpoint and clear **Accept requests without a client
-credential** (with specific operations, clear **Open** beside each one), then save a new revision.
-Fleet policy hooks can still add requirements at runtime.
+<Tip>
+To run a Flow **without** making it the backend, attach the **Call integration Flow** policy to the
+Proxy request. It stores the Flow's `status` and `body` in a variable (default `integration`) and
+lets routing continue. A failing Flow stops the request with `INTEGRATION_CALL_FAILED` or the Flow's
+own outcome code; when the Flow refuses the request, the caller also reads the Flow's reason.
+</Tip>
 
-Add a native TargetEndpoint with **Develop → Target endpoints → +**: enter **Target endpoint name**
-and **HTTP target**, or choose **Use Target Server** and select a reusable name and optional path.
-A bundle with a Flow starts on **Target Server**, because a Flow can call only that kind of target;
-choose **create a Target Server** to add one for a fleet without leaving the bundle (see
-[Target Servers](/build/target-servers#native-targetendpoint-connection)). Choose **Add** once for
-either type; a named-server endpoint does not require a placeholder URL.
-To edit a saved endpoint, open **Connection**, change its URL or server/path and **Save**.
-The Target workspace stays open on the same flow segment. **Configure server** opens shared settings
-under **Management → Fleets & runtimes → [fleet] → Target Servers**, with **Back to Bundle** preserving
-the revision and inspected endpoint. Existing source options and policies are retained. Saving a
-Bundle endpoint creates no shared backend records. Cancel discards connection changes.
+## Direct proxy APIs
 
-### Serve an API from a Flow
+A direct proxy forwards requests to an upstream backend without a custom Flow. Use it when the
+upstream contract can pass through unchanged while still enforcing authentication, validation, rate
+limits, TLS, and egress controls.
 
-A Flow in the same revision can be the backend. In **Create proxy endpoint**, choose a
-`<name> · Flow` backend; when you start it while a Flow is open, that Flow is preselected. A bundle with no Flow yet says so in this dialog. From a Flow, **Add API** in the run panel and **Expose as API** in its explorer menu open the same dialog. Or open the Flow and choose **Settings → Used by → Create API for this
-flow**. In **Add target endpoint**, choose **Use a Flow**. Studio saves a Flow target:
-a Target endpoint whose connection names the Flow.
+- Follow [Create a direct proxy with policies](/tutorials/direct-proxy) for a complete walkthrough.
+- Follow [Build a Flow JS database integration](/tutorials/flow-js-integration) when you need custom
+  orchestration or database access.
 
-A Proxy route selects a Flow target like any other target. The Flow receives the request after the
-Proxy request policies have run, and its response passes through the Proxy response policies and
-fault rules. A Flow target has no path, timeout or response-delivery settings and cannot carry
-Target policies; attach policies to the Proxy endpoint. A Flow that a target or policy references
-cannot be deleted.
+### Backend path and path parameters
 
-To run a Flow without making it the backend, attach the **Call integration Flow** policy to the
-Proxy request. It stores the Flow's `status` and `body` in a variable (default `integration`),
-leaves the request unchanged, and lets the request continue to its route. A failing Flow stops the
-request with `INTEGRATION_CALL_FAILED` or the Flow's own outcome code. When the Flow refuses the request, the
-caller also reads the Flow's reason.
+When **Path Rewrite** is empty and **Strip Request Path** is off, the gateway forwards the full
+request path (including the bundle base path). Set a rewrite when the backend expects a different
+prefix — Studio validates rewrite parameters on save and deployment preflight checks them under
+**Direct proxy path settings**.
 
+## Mock APIs
 
-Outbound Basic authentication is an ordered `auth.basic-encode` policy attached to **Target request**.
-Choose **+**, pick the type from the **New policy** groups (or search for it), configure allowed
-Value/Secret references, and **Save & attach**.
-Native connections do not inherit authentication or headers from shared target bindings; configure
-those transformations in policies. Inbound `auth.basic` remains a separate credential verifier.
-
-Select a Proxy or Target endpoint in the explorer to open its diagram; select PreFlow, a
-conditional flow or PostFlow in the diagram. The explorer also lists those segments under an
-endpoint that has conditional flows. Use **+** on the desired
-Request/Response lane, select a configured policy/compatible Policy Set or a new policy type, then
-**Save & attach**. The definition and occurrence commit together. Existing definitions open from
-their attached names. Editing a definition affects its other calls in this revision.
-In an older-format API, policies attached at the Target Request or Target Response stage
-run around the target call rather than in an endpoint flow. The Proxy diagram lists them under
-**Target call policies**, after the target, with their stage; select one to open it.
-
-Choose **Local response** as a Proxy backend/destination to configure status, type and body in the
-same form. Each ordered route selects exactly one Target or local response. Local routes execute
-Proxy request authentication and access policies and Proxy response policies, skipping Target/backend work.
-A local-only proxy needs no Target. Bodies are limited to 32 KiB; JSON must contain one value;
-204/304 require an empty body and HEAD is bodyless. Use policies for variable-driven transformations.
-Local responses require `api.native-composition.v1` on current eligible runtime readers.
-
-Bundle navigation keeps Overview, Develop and MCP. Use **Analytics → Request traces** for recorded traces; the
-Bundle does not embed a second API tester or Trace workspace. JavaScript/Canvas Flow testing
-remains on its supported authoring surface. Legacy Flow/direct-proxy/mock API source formats remain
-supported and are not automatically rewritten.
+Mock APIs return an owner-authored example while a backend is unavailable. A mock revision still
+requires a fleet deployment and an explicit authentication policy — Product publication alone does
+not make an unauthenticated API require a key.
 
 ## What belongs in a bundle
 
@@ -143,68 +151,17 @@ supported and are not automatically rewritten.
 | --- | --- | --- |
 | `apis/` | HTTP method/path, name, Flow or proxy reference, policies | API Gateway |
 | `flows/` | Flow JS definitions, Canvas plans, or module entries | API Gateway or Worker |
-| `resources/` | Schemas, mappings, scripts, OpenAPI documents | Editable in Drafts; read only in Sealed revisions |
+| `resources/` | Schemas, mappings, scripts, OpenAPI documents | Editable in Drafts; read-only in Sealed revisions |
 | `targets/` | Native URL/server connections or Flow named-server targets | API/Flow egress |
 | `policies/` | Policy definitions and attachment references | Policy Engine |
 | `policy-sets/` | Reusable attachment groups | Bundle/API scope |
-| `triggers/` | Kafka/event listener and connector polling trigger definitions | Worker listener owner |
+| `triggers/` | Kafka/event listener and connector polling triggers | Worker listener owner |
 | `bundle.yaml` / manifest | Bundle identity and metadata | Revision validation |
 
 <Note>
 Authored Wasl bundle artifacts are YAML in the current pre-GA path. Treat generated revision files
 as inspectable output, not as a second authoring interface.
 </Note>
-
-## Find resources and release controls
-
-Until a revision has something callers can reach, **Overview** starts with **Get started**: the next steps
-in order, with **Create Flow** and **Create proxy endpoint** for writers. In an API Gateway bundle it lists
-creating a Flow, putting it behind a proxy endpoint, then testing and deploying; once Flows exist, the
-Flow step shows as done and the proxy endpoint step is the primary action. It disappears once the
-revision has an API. In a Worker bundle it lists creating a Flow, then testing and scheduling or
-triggering it, and disappears once the revision has a Flow. A viewer sees the steps without the actions.
-
-A populated bundle Overview links its actual APIs, Flows and targets. The explorer keeps each API’s
-method and path on one line with separate row actions. Local **Policies** and **Policy Sets** open
-inside Develop at the selected revision; use each phase's **+** to attach a policy. Independently
-published reusable sequences live under **Design → Policy Sets**. Flow JS outbound configuration is
-under the Flow editor's **Settings → Outbound call policies**.
-Use **Bundle actions (⋮) → Bundle governance** for governance profiles, evaluation results and waivers.
-
-The API workspace distinguishes its selected source revision from the deployed revision used for
-consumer tests. An unknown JavaScript outbound inventory is described as configured in the Flow,
-rather than as a missing backend. Use **Bundle actions (⋮) → Bundle governance → API lifecycle** for lifecycle notices.
-Existing release and deployment requirements apply.
-
-**Resources** groups revision-local scripts/modules, schemas, mapping assets and API specifications.
-Expand it to load a paged inventory, search names, create/import supported UTF-8 files and inspect
-source with **Used by** links. Source saves preserve revision edit tokens; unresolved dependencies
-block guided deletion. See [Bundle resources](/build/resources) for limits, recovery and lifecycle.
-
-## Direct proxy APIs
-
-A direct proxy forwards an operation to a target without a custom Flow. Use it when the upstream
-contract and response can pass through unchanged. Still attach authentication, validation, limits,
-and threat policies. A direct proxy does not bypass target server TLS or egress controls.
-
-Follow [Create a direct proxy with policies](/tutorials/direct-proxy) for exact editor fields,
-path/header choices, App authentication, deployment and consumer verification. For a database
-integration, follow [Build a Flow JS database integration](/tutorials/flow-js-integration).
-
-### Backend path and path parameters
-
-For a parameterized API path, the gateway forwards the full request path, including the bundle
-base path, when **Path Rewrite** is empty and **Strip Request Path** is off. Set a rewrite when the
-backend expects a different prefix. Studio validates rewrite parameters on save, and deployment
-preflight reports invalid saved settings under **Direct proxy path settings**. See the
-[direct proxy tutorial](/tutorials/direct-proxy) for rewrite examples and error codes.
-
-## Mock APIs
-
-Mock APIs return an owner-authored example while a backend is unavailable. Keep mock behavior obvious
-in the API description and do not describe it as production data. A mock revision still needs a
-fleet deployment. Require consumer entitlement through the intended authentication policy;
-Product publication alone does not make an unauthenticated API require a key.
 
 ## Revisions
 
@@ -215,51 +172,104 @@ Product publication alone does not make an unauthenticated API require a key.
   <figcaption>The selected Draft revision 4 is separate from revision 3 deployed to the Default fleet. Use the revision selector to inspect source and Actions for revision operations; authoring and deployment require the appropriate permissions. Select the image to view it at full size.</figcaption>
 </figure>
 
-Revisions group the bundle assets under a number. A **Draft** saves in place, including an older
-Draft when newer revisions exist. A **Sealed** revision stays read only after undeployment. Select
-the source and choose **Save as new revision** to edit a copy; save or discard pending browser
-changes first. The copy uses the selected saved source, not the newest revision.
+- **Draft revisions** save in place without contacting a gateway or affecting live traffic.
+- **Sealed revisions** stay read-only even after undeployment. Choose **Save as new revision** to
+  edit a copy of the selected saved revision.
+- **Deleting endpoints:** open the endpoint's **⋮** menu and choose **Delete proxy endpoint**. Live
+  revisions keep serving until you deploy the updated revision.
+
+See [Deployments and revisions](/build/deployments) for promotion, rollback, and stale-edit recovery.
 
 ### Keep bundle source in git
 
-**Actions → Download bundle** saves the selected revision as a zip with `bundle.yaml` at its root.
-Keep that tree in source control and change it there. To bring a change back, choose
-**Actions → Upload revision**, pick the zip and add a description. Studio creates the next revision
-as a Draft; nothing is deployed. The archive's `bundle.yaml` must name this bundle (or no bundle) and
-keep its bundle type, and the archive is validated like any revision. It can be up to 10 MiB, with up
-to 5,000 entries and 100 MiB once expanded. An uploaded revision has no **from rN**: it is not a copy
-of another revision. Pipelines upload the same archive through the
-[Management API](/api-reference/management/tasks#upload-a-revision-from-source-control).
+<Steps>
+  <Step title="Export a revision">
+    Choose **Actions → Download bundle** to save the selected revision as a `.zip` with `bundle.yaml`
+    at its root, and commit that tree to source control.
+  </Step>
+  <Step title="Upload a new Draft revision">
+    Choose **Actions → Upload revision**, select the `.zip`, and add a description. Studio validates
+    the archive and creates the next Draft revision without deploying it.
+  </Step>
+  <Step title="Automate in CI/CD">
+    Upload the same archive from pipelines via the
+    [Management API](/api-reference/management/tasks#upload-a-revision-from-source-control).
+  </Step>
+</Steps>
 
-Draft API creation, saves and deletions persist without contacting a gateway. An offline or
-stalled runtime does not block drafting. These edits do not change a currently serving release;
-deployment and its runtime reload/acknowledgement remain separate explicit operations. Remove references before
-deleting a Flow or resource, then deploy the changed revision deliberately. Follow
-[deployments and revisions](/build/deployments) for the complete lifecycle and stale-edit recovery.
+Archive limits: up to **10 MiB** compressed, **5,000 entries**, and **100 MiB** expanded. The
+archive's `bundle.yaml` must match this bundle name (or omit it) and keep the same bundle type.
 
-## Imports and validation
+## OpenAPI import
 
-OpenAPI import creates a proxy endpoint with the document's operations, its targets and an App key check.
-Review the paths and targets in the preview before creating the bundle. See [OpenAPI import](/build/openapi-import).
+OpenAPI import generates a proxy endpoint with the document's operations, targets, and an App API
+key policy. Review the generated paths and targets in the preview before creating the bundle. See
+[OpenAPI import](/build/openapi-import).
+
+## Details & edge cases
+
+<AccordionGroup>
+  <Accordion title="Unauthenticated endpoint warnings & legacy revisions">
+    When a revision has a public proxy endpoint with no authentication policy (and no conditional
+    flow or Policy Set that could add one), **Overview** warns **No client authentication in
+    revision N**. Attach an authentication policy to Proxy request PreFlow, or clear **Accept
+    requests without a client credential** (or **Open** per operation) and save a new revision.
+
+    - **Path/method mismatches:** With **Specific operations**, an unmatched path returns `404` and
+      an unallowed method returns `405`. Typing `{param}` into the base path automatically moves it
+      into an operation.
+    - **Portal titles on older runtimes:** Runtimes predating base-path `summary` refuse proxy-level
+      titles; upgrade API Gateway runtimes before authoring them. Without a title, Portal shows the
+      operation ID (or the base path if the proxy is named `default`).
+    - **Local responses:** Require `api.native-composition.v1` on eligible runtime readers.
+    - **Older revisions:** Existing revisions keep their access settings. Legacy Flow, direct-proxy,
+      and mock source formats remain supported and are not rewritten automatically.
+  </Accordion>
+
+  <Accordion title="Outbound Basic auth & Target call policies">
+    Native connections do not inherit authentication or headers from shared target bindings. Attach
+    `auth.basic-encode` to **Target request** with allowed Value/Secret references instead
+    (inbound `auth.basic` remains a separate verifier).
+
+    Editing a shared policy definition in a revision affects all its attachments in that revision.
+    In older-format APIs, policies on Target Request/Response appear under **Target call policies**
+    on the Proxy diagram.
+  </Accordion>
+
+  <Accordion title="Studio workspace, resources, and governance controls">
+    - **Get started checklist:** Empty revisions show a **Get started** guide in **Overview**
+      (Create Flow → Create proxy endpoint → Test & deploy) until an API (or Worker Flow) exists.
+    - **Navigation:** Bundle navigation keeps **Overview**, **Develop**, and **MCP**. Use
+      **Analytics → Request traces** for live traces.
+    - **Resources:** Expand **Resources** in Develop to search, import UTF-8 scripts/schemas/specs,
+      and inspect **Used by** links. Unresolved references block guided deletion. See
+      [Bundle resources](/build/resources).
+    - **Governance & Policy Sets:** Independent reusable policy sequences live under **Design →
+      Policy Sets**. Flow JS outbound policies live under **Settings → Outbound call policies**.
+      Governance profiles, waivers, and API lifecycle notices live under **Bundle actions (⋮) →
+      Bundle governance**.
+    - **Target Server shortcut:** **Configure server** opens **Management → Fleets & runtimes →
+      [fleet] → Target Servers**, with **Back to Bundle** returning to your exact revision and
+      endpoint.
+  </Accordion>
+</AccordionGroup>
 
 ## Common mistakes
 
-- **API exists but returns `404`:** operation is not in the deployed revision or the hostname selects
-  another tenant/fleet.
-- **Flow calls the wrong backend:** bundle target name or fleet target binding is missing.
-- **Policy appears ignored:** attachment stage or policy set scope is wrong; inspect the revision.
-- **Import creates a surprising target:** inspect vendor extensions and generated target names before
-  deployment.
-- **Revision cannot deploy:** preflight found an unavailable adapter, target, runtime type, or policy
-  field.
-
-## Security
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| API exists but returns `404` | Operation not in deployed revision, or wrong tenant/fleet hostname | Check deployed revision in **Overview → Endpoint URLs**. |
+| Flow calls the wrong backend | Missing bundle target name or fleet Target Server binding | Verify target name matches the fleet's Target Server. |
+| Policy appears ignored | Wrong attachment stage or Policy Set scope | Inspect the endpoint diagram's PreFlow/PostFlow lanes. |
+| OpenAPI import creates unexpected targets | Vendor extensions or generated target names | Review the import preview before saving. |
+| Revision fails to deploy | Preflight flagged missing adapter, target, runtime type, or policy field | Fix the reported preflight items and retry. |
 
 <Warning>
-Bundle source is tenant-scoped. Fleet bindings may contain secret references and must be protected by
-tenant RBAC. Never commit credentials, private hostnames, or unreviewed generated OpenAPI examples.
+Bundle source is tenant-scoped. Fleet bindings may reference secrets and must be protected by tenant
+RBAC. Never commit credentials, private hostnames, or unreviewed OpenAPI examples.
 </Warning>
 
 ## Next steps
 
-Read [Flow(JS)](/build/flow-js) for executable behavior, then [deployments](/build/deployments) for fleet placement.
+Build executable logic with [Flow Canvas](/build/flow-canvas) or [Flow JS](/build/flow-js), then
+promote revisions in [Deployments and revisions](/build/deployments).

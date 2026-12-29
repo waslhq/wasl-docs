@@ -1,278 +1,26 @@
 ---
 title: "Analytics and observability"
-description: "Request traces, aggregate analytics, and structured log exports at three levels"
+description: "Monitor API metrics, AI spend, Flow runs, request logs, billable hourly usage, and GDPR erasure from one workspace."
 icon: "chart-line"
 ---
 
-Wasl shows what happened at three levels: request traces, aggregate analytics, and
-structured log exports. Use all three for an investigation. A dashboard can show what Wasl saw; it does not mean that a provider, broker, or downstream system completed work.
-
-In **API metrics**, select the bundle and time range from the compact selectors, then Refresh.
-Time range, bundle and the active metric category remain in the URL when reopening the page.
-The time-range selector replaces the row of time chips; aggregation and chart values are unchanged.
-
-Below a trend chart, **View data** exposes exact timestamps and values. Focus the chart and use
-Left/Right to inspect points, or Home/End to move to either edge. Missing samples remain distinct
-from measured zero. Summary labels and hints use the shared text hierarchy; ordinary summary tables
-remain readable without changing chart scales or aggregation.
-
-## Focused analysis views
-
-**Analytics → Usage & cost** is the single reporting workspace. **AI spend** shows tokens, legacy configured estimates, usage confidence and daily
-charts for **Today (daily)** or the selected 7- or 30-calendar-day window, including today
-according to the analytics database date. Welcome links retain that daily selection. **AI requests**
-holds request investigation; its one-day option is labeled **Last 24 hours**, because request
-history uses a rolling lookback rather than the daily cost ledger;
-**AI breakdown** contains daily rows and explicitly labeled lifetime route/provider totals. Section
-and period stay in the URL. Incoming request/filter links open AI requests directly unless a section
-is explicitly selected. Unpriced data stays unpriced; an empty cost column is not a zero charge.
-
-For tenant administrators, **AI spend → Metered pricing** separately shows settled provider cost
-and settled/partial/unpriced attempt counts for the selected UTC calendar-day period. **Pending /
-uncertain exposure** includes earlier periods and is not a settled invoice amount. Unknown cost
-is excluded from settled totals, not interpreted as free. The legacy daily estimate table does not
-sum the authoritative metered ledger. Provider contract amounts and per-attempt records remain administrator-only.
-
-**Management → AI pricing & budgets** contains Pricing and Budgets with centered save/reopen dialogs. Its subsection
-stays in the URL. Configure reviewed prices, effective times, explicit free meters and all matching
-budget scopes before depending on a hard spending cap. Read the [pricing and budgets guide](/governance/ai-governance/pricing#metered-pricing-and-budgets).
-
-**App usage** in the same workspace shows consumer charges and governed requests across gateways,
-with 7/30/90-day windows and grouping by App or agent, by gateway, or by model, tool or API. Tenant administrators also
-see **Provider cost**, what the calls cost at your providers. AI calls recorded before this column existed are grouped
-under their provider's type, such as `openai`, instead of the model. App usage does not replace the
-precise provider-spend ledger. The selected view and filters reopen from the URL. Old
-`/analytics/ai-cost` bookmarks redirect here; old Pricing & budgets bookmarks open Design.
-
-In AI requests, search by correlation ID and use the filter icon for route, fleet and App, then **Find requests**.
-Reset clears those secondary filters while retaining the correlation ID. The list comes from the
-[request log](#request-log) joined with the tenant's own AI request audit, so it needs the analytics store. Inspect shows
-the outcome, deny reason or error code, route and revision, admission, provider and model, duration, tokens and cost,
-and opens the trace.
-
-**MCP Tool Calls** opens **Request history**. Search by agent ID; Decision, Server and Correlation ID
-are inside Search options. Reset preserves the agent search. Each call is one entry that says how it ended. A call held
-for approval shows **Waiting for approval**, then **Approved** or **Rejected** once someone decides; if it was approved
-while the agent waited, it shows the result of the call. The agent's repeat of the call is an entry of its own. Expand **View lifecycle events** for
-identities, record IDs, missing-correlation/trace labels and trace actions. **About this history**
-explains grouping and the 200-activity bound. The **Usage** tab has a separate 7-, 30- or 90-day
-aggregate window; switching that window does not narrow request history. Section and existing
-history filters remain in the URL, including the return link to the owning MCP page. Preview and
-partial-source warnings still apply.
-
-**Developer analytics** uses **Overview**, **Traffic**, **Errors** and **Latency** tabs. Period and fleet
-remain visible; Bundle, Developer, App and Product filters are inside the engagement search field.
-Reset preserves period, fleet and search text. Search matches app, developer, email, bundle and
-product across engagement rows and the detail charts. The overview's top lists retain their server
-scope; table search does not recalculate those aggregate rankings. Developer email is available on
-name hover. These controls filter retained reporting data; they do not change subscriptions or access.
-
-## What to observe
-
-| Signal | Useful questions | Limits |
-| --- | --- | --- |
-| Request metrics | Which tenant, fleet, route, status, or latency bucket changed? | Aggregates can hide a single failing request. |
-| Correlation trace | Which policy, Flow, target, provider, adapter, Worker job, or MCP tool ran? | Only Wasl-emitted events are present; payloads are truncated. |
-| Structured logs | What startup, retry, egress, or connector error explains the decision? | Protect sinks and dead-letter files like application data. |
-| Audit log | Who changed a deployment, grant, secret reference, or plugin? | Tenant/admin scope applies; secret values are omitted. |
+Wasl gives you three complementary signals: **aggregate metrics** (PostgreSQL rollups), **request
+logs & traces** (ClickHouse or your log store + debug captures), and **audit logs**. Together they
+show what Wasl received, decided, and sent — always verify downstream systems separately for
+business completion.
 
 ```mermaid
 flowchart TB
   request[Gateway request or Worker job] --> event[Correlation events]
   event --> trace[Trace timeline]
-  event --> metrics[Metrics and dashboards]
+  event --> metrics[Metrics & hourly billing]
   event --> logs[Structured log sinks]
-  control[Studio audit action] --> audit[Audit log]
+  control[Studio action] --> audit[Audit log]
   trace --> review[Operator review]
   metrics --> review
   logs --> review
   audit --> review
 ```
-
-The paths converge in an operator review, but they are not interchangeable: a metric is an
-aggregate, a trace is a Wasl event timeline, a log is a runtime record, and an audit row records a
-privileged control-plane action.
-
-## How request metrics are recorded
-
-<Note>
-The [request log](#request-log) is kept in the analytics store (ClickHouse); see
-[Analytics store](/operations/database#analytics-store-clickhouse). The summaries described here, and every other view
-on this page, read PostgreSQL.
-</Note>
-
-Each runtime counts the requests it completes and the outbound calls its Flows make, and writes
-those counts to the database as per-minute summaries about every 10 seconds. API metrics, error,
-latency, cache and target views, the overview cards and custom reports all read these summaries.
-They are not computed from stored copies of individual requests.
-
-| Figure | How to read it |
-| --- | --- |
-| Request, success and error counts; averages | Exact, for every request on every runtime replica. |
-| Response time | From receiving a request to answering it. Time an MCP tool call spends waiting for an operator's approval is left out, so the caller can see a longer time. |
-| p50, p95, p99 | Estimated from latency ranges (for example 100–150 ms), so a value is accurate to the width of its range. |
-| Latest activity | Appears up to one write interval (about 10 seconds) after the request. |
-| **Last request** time | The start of the latest minute that had traffic. |
-| Charts | Per minute for ranges up to 12 hours, then per hour or day. Per-minute detail is kept for 25 hours. |
-| History | Per hour for 90 days (`WASL_ANALYTICS_ROLLUP_RETENTION_DAYS`), then per UTC day for 13 months (`WASL_ANALYTICS_ROLLUP_DAY_RETENTION_MONTHS`, [migration 185](/operations/database/migrations#migration-185)). A range older than the hourly history counts whole UTC days. |
-
-Each summary row also records the bundle revision that served the requests, so while a new revision rolls out its
-traffic and errors are counted apart from the old one's. This needs the [revision analytics database migration](/operations/database/migrations#migration-152); earlier rows have no revision.
-
-A failed request counts as a target error when one of its outbound calls answered 4xx or 5xx, or
-was sent and got no complete answer (connection refused or reset, timeout). A call the gateway
-refused before sending, a request that matches no API and a Flow exception count as bundle errors.
-
-Requests that match no API are listed by their path for the first 500 distinct paths in a write
-interval and as `_other` beyond that; totals are unaffected. A runtime that is killed, rather than
-stopped, loses the counts it had not yet written, at most one interval.
-
-PostgreSQL keeps no copy of individual requests. Every request is sent once to the log export and, with the analytics
-store, recorded once in the [request log](#request-log), without bodies or headers; to inspect one request's bodies and
-steps, start a [debug capture](/operations/traces#record-a-debug-capture) first, then send it. A capture keeps the
-requests it recorded in PostgreSQL for a day.
-
-Developer analytics, App usage and AI request history have their own records and are not changed
-by this.
-
-### Sending analytics through Studio
-
-Studio and the Worker write their summaries and App usage to the database themselves. The
-API, AI, Event and MCP Gateways have no database access (see
-[gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)) and send
-them, with their request records and debug captures, to Studio instead, with `WASL_CONTROL_PLANE_URL` and a [registered runtime](/operations/runtime-registration). Apply the [telemetry receipts database migration](/operations/database/migrations#migration-148) to Studio's database first.
-
-The runtime keeps what it records in a local folder (`WASL_TELEMETRY_DIR`, default `data/telemetry/<runtime type>`) and
-sends it to Studio every second. Studio stores each delivery once, even when the runtime resends it after a lost
-answer, so counts stay exact. Figures appear a second or two later than with direct writes.
-
-| Situation | What happens |
-| --- | --- |
-| Studio unreachable | Records wait in the folder and are sent oldest first when Studio answers. Requests are not slowed or refused. |
-| Folder full (`WASL_TELEMETRY_JOURNAL_MAX_BYTES`, default 256 MiB) | The oldest records are dropped and the runtime logs how many. |
-| A record for a tenant the runtime does not serve | Studio refuses that delivery; the runtime moves it to `rejected/` in the folder and logs it. |
-| Runtime not registered yet | Records wait until it has its credential. |
-
-Give each runtime process its own folder. AI Gateway route and provider metrics and MCP tool usage travel the same
-way. Audit records use a separate folder that never drops records; see
-[evidence sent through Studio](/security/audit-incident#evidence-sent-through-studio).
-
-## Request log
-
-Every request a gateway serves reaches you in one of two places, and you choose which:
-
-| | Your log store (default) | Studio's request log (optional) |
-|---|---|---|
-| Needs | [Log export](/operations/log-export) (`LOG_EXPORT_SINKS`) to Loki, Elasticsearch, Datadog, an OTLP backend or files | The analytics store, ClickHouse ([Analytics store](/operations/database#analytics-store-clickhouse)) |
-| Holds | One `wasl.request/1` record per request, kept as long as your log store keeps it | Every request for 30 days (7–90) |
-| Who searches | Whoever can read your log store | Every Studio role, each tenant seeing only its own requests |
-| Best for | A single operating team that already runs a log stack | Multi-tenant operators, and teams that want to search requests in Studio |
-
-Both record the same metadata and never bodies, headers, query strings or client addresses. Everything else on this
-page, [debug captures](/operations/traces#record-a-debug-capture), alerts and billing work the same either way. To find
-one request in your log store, search for its correlation ID, which every response returns in `x-correlation-id`.
-
-**Analytics → Request log** lists every request your gateways served (API, AI, Event and MCP Gateways), newest first:
-time, status, method, the deployed API, AI route, Event endpoint or MCP server, gateway, fleet, App, latency and how it
-ended (**Target answered**, **Failed before target**, **Answered by Wasl** or **Refused by admission**). Select a
-request to see its correlation ID, route and revision, error source and code, sizes, Product and Plan, credential and
-whether it was billable. The log keeps no bodies, headers, query strings or client addresses. Every role can read it,
-and it shows only the current tenant's requests.
-
-Filter by time range (the last 15 minutes to 7 days, or a custom range), status (a class such as `5xx`, or **Errors**),
-gateway, API, App ID and fleet. To find one request, enter its correlation ID (the `X-Correlation-ID` response header a
-consumer can give you): the lookup searches the whole log unless you choose a custom range. The filters stay in the URL,
-so a view can be shared, and **API metrics → View requests** opens the log over the metrics' time range. Requests are
-kept 30 days by default (`WASL_ANALYTICS_EVENT_RETENTION_DAYS`, 7–90).
-
-The log needs the analytics store. Without it the page says that requests are in your log store and how to find one;
-while the store is unavailable or its schema is older than Studio, the page says so. Billing, alerts and the summaries on
-this page are unaffected. When Studio is behind in writing it, the page
-warns that recent requests may be missing. When Studio dropped records over the range shown (see
-[known gaps](/operations/database#analytics-store-clickhouse)), the page lists each gap with its time range, number of
-requests and reason, and calls the list incomplete. Studio's `/metrics` reports its spool and drops
-(`wasl_analytics_writer_*`, by reason), so you can alert on drops before anyone opens the page. The same list is served at `GET /api/request-log` (parameters
-`from`, `to`, `api`, `app`, `fleet`, `runtime`, `method`, `status`, `outcome`, `correlation`, `before`, `limit`).
-
-## Export the request log
-
-To keep request history longer than the request log, or to analyse it in your own tools (BigQuery, Athena, Snowflake,
-a data lake), set `WASL_ANALYTICS_EXPORT_URL` on Studio to `s3://bucket/prefix` (or an S3-compatible service with
-`WASL_ANALYTICS_EXPORT_S3_ENDPOINT`) or an absolute directory. Studio needs the analytics store and
-`WASL_CLICKHOUSE_PLATFORM_READER_PASSWORD`; S3 credentials come from the AWS default chain (environment, profile, workload
-identity). Apply [migration 192](/operations/database/migrations#migration-192) first.
-
-Once a day ends (UTC) and six more hours have passed, Studio writes each tenant's requests of that day once:
-
-- `request-events/tenant=<tenant ID>/day=<YYYY-MM-DD>/<export ID>.jsonl.gz`: one request per line, ordered by time, with
-  the fields of the [request record](/operations/log-export#request-records) (`eventId`, `occurredAt`, `status`,
-  `apiId`, `routeTemplate`, `appId`, `correlationId` and the rest); an absent value is an empty string.
-- `manifests/tenant=<tenant ID>/day=<YYYY-MM-DD>/<export ID>.json`: the number of rows, the file's size and SHA-256, and
-  the day's [known gaps](/operations/database#analytics-store-clickhouse) with their reason and number of requests.
-
-The `tenant=`/`day=` folders work as partitions in most query engines; point them at `request-events/` only. A day is
-never written twice or changed. After Studio was down, it catches up on up to seven days still in the request log.
-Requests that reached Studio after their day was exported are not in it. If Studio stops between writing a manifest
-and recording it, a day can get a second file; its rows repeat the same `eventId` values, so deduplicate by
-`eventId`. [Erasing an App's analytics](#erase-an-apps-or-developers-analytics) does not change exported files: the
-answer counts the tenant's exported days (`exportedDays`), so apply the erasure to those files yourself.
-
-## Integrations
-
-**Analytics → Integrations** lists every Flow that ran on an API Gateway or Worker in the **Last 24 hours**, **Last 7
-days** or **Last 30 days**, one row per Flow and fleet, those with the most failed runs first: its health, runs,
-success rate, failed and rejected runs, 95th-percentile duration, its most frequent error (the step and code) and when
-it last ran. **Healthy** means no failed runs; **Failing** means fewer than 90% of runs succeeded; **Some failures**
-is in between. Rejected runs never lower the success rate, because a rejection is the Flow's answer to its input.
-Search by bundle, Flow or fleet, and select a row to open that Flow's failed runs in that fleet
-([below](#find-a-deployed-run)). The page reads per-minute run counts, not stored runs, so it
-covers every run whatever the Flow records, for as long as request analytics are kept (90 days by default). Durations
-are estimated from a latency histogram, as API metrics' are. Studio test runs and Flows called from another Flow are not
-counted. Every role can read it. It needs the [Flow run counts database migration](/operations/database/migrations#migration-163).
-
-### Find a deployed run
-
-Selecting a row in **Integrations** opens the run log of that Flow in that fleet; **Integrations** above the list
-returns to every integration. The run log is where you look into a deployed run that went wrong. It lists the Flow's
-failed runs on API Gateways and Workers by default, newest first: when each started, its status, run key, duration,
-trigger (API, Schedule, Queue, Webhook and others), revision and fleet.
-
-- **Succeeded**: the Flow completed with a status below 400.
-- **Rejected**: a configured check or validation rejected the input, or the Flow answered with a 4xx status.
-- **Failed**: a step failed, the Flow answered with a 5xx status, or the run stopped (timeout, client gone, error).
-
-Failed and rejected runs are always recorded. Successful runs are recorded only when the Flow's
-[Record runs](/build/flow-canvas/release#which-runs-are-recorded) setting is **Every run**. Studio test runs,
-simulations and Flows called from another Flow are not recorded separately; a called Flow is part of its caller's run.
-
-Change **Status** to list rejected, successful or all recorded runs, and set **From** and **To** to list runs that
-started in a time window (your local time; **From** is included, **To** is not). To find one run, enter its **Run key**
-(the record it handled) or the **Correlation ID** from a log, response or trace and choose **Find**; a lookup searches
-every recorded run, whatever its status. Select a run to see its trigger and Worker job attempt, response status, code,
-the step it failed at, the error and its correlation ID, and its recorded steps. The error of a failed step names the
-step and why it failed, for example `Step 'customer' failed (UPSTREAM_STATUS, HTTP 503): Upstream service returned
-HTTP 503`; it never contains upstream bodies or URLs. A Canvas run lists its steps by name, from the revision that
-ran: select one to see its status, time, failure reason and, when kept, its input and output. A JavaScript Flow's run
-lists its **Calls**: each `http.*` response with its status, each call that failed (also when the Flow caught the
-error), with a code such as `UPSTREAM_TIMEOUT`, `UPSTREAM_CONNECTION_FAILED` or `TARGET_NOT_FOUND` and whether it was
-sent, each status a helper such as `http.expectSuccess` rejected, and each connector call. When the Flow answers an
-error status itself after catching a failure, the error names the last failed call, for example `The Flow returned
-HTTP 502 after the call GET crm failed (UPSTREAM_TIMEOUT).` An error the Flow did not catch names its message and where
-it was raised, for example `TypeError: orders.items.map is not a function (scripts/orders.js, line 12, column 30)`.
-Calls keep the connection name, method, status, code and duration only, never URLs, headers or bodies.
-
-**Open Flow** opens the Flow in the revision that ran, where you fix it and test the fix with a Studio test. Use the
-correlation ID to open the run's trace under **Observability → Request traces**. Step inputs and outputs are shown to
-developers and administrators.
-
-### Reprocess a failed run
-
-Studio does not run a deployed run again. An API Flow answers its caller synchronously, so the caller retries. A Worker
-run's job retries transient failures on its own and, once its attempts run out, waits in the Worker
-[dead-letter queue](/gateways/worker/reliability), where you resubmit it after fixing the cause. The job link in a
-Worker run's detail opens that job.
-
-## Studio workflow
 
 <figure>
   <a href="/images/studio/api-metrics.jpg" aria-label="Open screenshot at full size: API metrics showing synthetic tenant traffic over one day">
@@ -281,144 +29,176 @@ Worker run's detail opens that job.
   <figcaption>Select a bundle and time range before interpreting traffic and latency. This example displays retained synthetic traffic, not a performance benchmark. Use the category tabs for errors, cache and target performance. Select the image to view it at full size.</figcaption>
 </figure>
 
-1. Select the tenant and open **Analytics**. Choose API metrics, Integrations, Usage & cost,
-   MCP tool calls, Governance activity, Identity health, or Request traces. Use the time and fleet filters offered by that view.
-2. Use **Analytics** for Developer analytics and Custom reports. From an operational dashboard, pivot to a correlation ID from a request or Worker job.
-3. Compare the trace timeline with policy decisions, deployment revision, and structured logs.
-4. Export only the redacted data needed for the incident or capacity review.
+## Studio analytics views
 
-The control-plane read surfaces include `/api/analytics/dashboard` and
-`/api/analytics/advanced?period=1h`; operators can configure tracing through
-`/api/analytics/config/tracing` and read a trace at `/api/analytics/trace/{correlationId}`. These
-routes require the authenticated Studio session established by login and tenant selection; a
-generic bearer token or data-plane App key is not a substitute. The Studio UI is the recommended
-operator path.
+<Tabs>
+  <Tab title="API metrics">
+    Open **Analytics → API metrics**, select a bundle and time range, and switch between Errors,
+    Latency, Cache, and Target performance tabs. Click **View data** below any trend chart for exact
+    timestamps and values (arrow keys/`Home`/`End` navigate chart points; missing samples stay
+    distinct from `0`).
+  </Tab>
+  <Tab title="Usage & cost (AI)">
+    **Analytics → Usage & cost** unifies **AI spend** (daily/7d/30d token and metered provider cost;
+    unpriced attempts stay unpriced), **AI requests** (rolling 24 h search by correlation ID,
+    route, fleet, or App — requires ClickHouse), **AI breakdown**, and **App usage** (7/30/90d
+    consumer charges across gateways). Configure price books and budgets in **Management → AI
+    pricing & budgets** ([pricing guide](/governance/ai-governance/pricing#metered-pricing-and-budgets)).
+  </Tab>
+  <Tab title="MCP Tool Calls">
+    Opens **Request history** (search by agent ID, decision, server, or correlation ID; 200-entry
+    window). Each call shows one entry (including **Waiting for approval** → **Approved** /
+    **Rejected**); expand **View lifecycle events** for full trace links. The **Usage** tab tracks
+    7/30/90-day aggregates separately.
+  </Tab>
+  <Tab title="Developer analytics">
+    Provides **Overview**, **Traffic**, **Errors**, and **Latency** tabs filterable by period,
+    fleet, bundle, developer, App, and Product. Filters persist in the URL for sharing and never
+    alter subscriptions or access.
+  </Tab>
+</Tabs>
 
-## Gateway-specific signals
+## How request metrics are recorded
 
-- API: request count, status, latency, policy decisions, Flow/target spans.
-- AI: model/provider, tokens and cost metadata when rate cards are configured, guardrail/evaluation
-  outcomes, buffered versus streaming completion, and fallback attempts.
-- Event: produce/consume offsets, lag, batch/SSE/long-poll outcomes, and broker errors.
-- Worker: job state, retry count, listener ownership, execution time, and DLQ entries.
-- MCP: server/tool discovery, grant filtering, catalog revision, call outcome, and external-egress
-  approval state.
+Runtimes aggregate completed requests and outbound calls into **per-minute summaries** written every
+~10 seconds (stored in PostgreSQL — independent of ClickHouse). API metrics, overview cards, and
+custom reports all read these summaries:
 
-## Verify and failure modes
+| Metric | How it works |
+| --- | --- |
+| **Counts & averages** | Exact across every replica (tagged by bundle revision after [migration 152](/operations/database/migrations#migration-152)). |
+| **Response time** | Request receipt to answer (excludes MCP human-approval wait time). |
+| **p50 / p95 / p99** | Estimated from latency histogram buckets. |
+| **Retention** | Per-minute for **25 h** → hourly for **90 days** (`WASL_ANALYTICS_ROLLUP_RETENTION_DAYS`) → UTC daily for **13 months** (`WASL_ANALYTICS_ROLLUP_DAY_RETENTION_MONTHS`, [migration 185](/operations/database/migrations#migration-185)). |
+| **Error attribution** | Upstream `4xx`/`5xx`/timeout/connection failure = **target error**; pre-send refusal, unmatched route, or Flow exception = **bundle error**. |
 
-Generate one known request with a disposable App credential and record its correlation ID. If the
-dashboard is empty, confirm the time zone/window, tenant, fleet, deployed revision, and tracing
-configuration. If logs and traces disagree, use the event timestamp and runtime identity to
-separate a stale replica from a missing upstream event; a `202` alone does not mean success.
+### Sending analytics through Studio
 
-## Adapter traces and plugin metrics
+API, AI, Event, and MCP Gateways have no database access (see
+[runtime registration](/operations/runtime-registration#gateways-without-database-access-preview))
+and forward summaries, request records, and debug captures to Studio (`WASL_CONTROL_PLANE_URL`,
+requires [migration 148](/operations/database/migrations#migration-148)). Each runtime spools to a
+dedicated local folder (`WASL_TELEMETRY_DIR`, default `data/telemetry/<runtime-type>`) and flushes
+every second with deduplicated receipts:
 
-Each Flow adapter call contributes one execution step with its call result, duration and available request/response details. Plugin counters, gauges and timing emissions use `PLUGIN_METRIC`; they
-are operational telemetry rather than extra adapter execution steps. Plugin analytics accepts
-legacy `ADAPTER_INVOKED` metric records marked `source: plugin.metrics` as well as the new event
-kind. Call/error counts and mean timing are tenant-scoped; timing-only records do not add calls.
+| Situation | Behavior |
+| --- | --- |
+| **Studio unreachable** | Spools locally and sends oldest-first on reconnect; live traffic is unaffected. |
+| **Spool full** (`WASL_TELEMETRY_JOURNAL_MAX_BYTES`, 256 MiB) | Drops oldest records and logs drop count. |
+| **Unauthorized tenant record** | Studio rejects delivery; runtime moves it to `rejected/`. |
 
-## Next steps
+*(Audit records use a separate non-dropping folder; see [evidence sent through Studio](/security/audit-incident#evidence-sent-through-studio).)*
 
-Read [traces](/operations/traces) for a concrete investigation, then configure [logs and alerts](/operations/logs-alerts)
-before adding an SLO or cost report.
+## Request log
+
+Choose where to store per-request metadata (neither stores bodies, headers, query strings, or client
+IPs — use [debug captures](/operations/traces#record-a-debug-capture) for payloads):
+
+| | Your log store (default) | Studio Request log (optional) |
+| --- | --- | --- |
+| **Requires** | [Log export](/operations/log-export) (`LOG_EXPORT_SINKS`) | ClickHouse ([Analytics store](/operations/database#analytics-store-clickhouse)) |
+| **Retention** | Controlled by your log stack (`wasl.request/1`) | **30 days** default (`WASL_ANALYTICS_EVENT_RETENTION_DAYS`, 7–90) |
+| **Search** | Your log UI by `x-correlation-id` | **Analytics → Request log** (tenant-scoped, all Studio roles) or `GET /api/request-log` |
+
+Filter **Analytics → Request log** by time window, status (`5xx`, **Errors**), gateway, API, App
+ID, fleet, or correlation ID. If Studio dropped records during a window, the page flags the gap and
+exposes `wasl_analytics_writer_*` metrics on Studio `/metrics`.
+
+## Export the request log
+
+To archive request history to S3 or a data lake (BigQuery, Athena, Snowflake), apply
+[migration 192](/operations/database/migrations#migration-192) and set `WASL_ANALYTICS_EXPORT_URL`
+(`s3://bucket/prefix` or an absolute directory; optional `WASL_ANALYTICS_EXPORT_S3_ENDPOINT`) plus
+`WASL_CLICKHOUSE_PLATFORM_READER_PASSWORD` on Studio.
+
+Six hours after each UTC day ends, Studio writes each tenant's requests once:
+- `request-events/tenant=<tenantId>/day=<YYYY-MM-DD>/<exportId>.jsonl.gz` (partition-ready JSONL; deduplicate by `eventId` if a crash caused a retry file)
+- `manifests/tenant=<tenantId>/day=<YYYY-MM-DD>/<exportId>.json` (row count, SHA-256, and any known gaps)
+
+## Integrations
+
+**Analytics → Integrations** (requires [migration 163](/operations/database/migrations#migration-163))
+summarizes every deployed API Gateway and Worker Flow over the last 24 hours, 7 days, or 30 days,
+sorted by failures: **Healthy** (0 failures), **Some failures**, or **Failing** (< 90% success;
+client rejections never lower success rate).
+
+### Find a deployed run
+
+Click any Flow row in **Integrations** to open its run log (filtered to **Failed** runs by default;
+switch **Status** to **Rejected**, **Succeeded**, or **All**, or search by **Run key** /
+**Correlation ID**):
+
+- **Failed** and **Rejected** runs are always recorded; **Succeeded** runs are recorded when
+  [Record runs](/build/flow-canvas/release#which-runs-are-recorded) is **Every run**.
+- Click a run to see the failed step/code (e.g. `UPSTREAM_TIMEOUT`), Canvas step inputs/outputs, or
+  Flow JS outbound **Calls** (connection, method, status, duration — never raw URLs/headers/bodies).
+- Click **Open Flow** to jump straight to the exact revision that ran. To retry a failed Worker
+  run, open its job link and replay from the [dead-letter queue](/gateways/worker/reliability).
 
 ## Consumer Product and Plan reports
 
-The authenticated tenant-scoped `/api/analytics/consumer` and `/api/analytics/consumer/export` endpoints accept App, Product, Plan and day-window filters. Product/Plan filtering and top lists use IDs recorded for that request, rather than the App's newest subscription. Plan changes, revocation and subscription removal preserve earlier grouping. Top lists contain at most ten entries; they are not a complete export of raw usage. Portal **Apps → Usage** shows up to 100 Product/Plan combinations for the owned App.
-
-These reports read the [hourly usage](#billable-usage-by-hour), kept 400 days. Each hour's counts carry the fleet that served the requests (the tenant's default fleet when the request names none), so the developer analytics fleet filter applies. Usage recorded before the hourly usage existed was moved into it as adjustments by [migration 188](/operations/database/migrations#migration-188), which removed the per-request usage table.
-
-Apply the [usage attribution database migration](/operations/database/migrations#migration-115) before the new binaries. The columns are nullable; older traffic, older writers and requests without a matched selection remain unattributed. No backfill guesses historical entitlements. Labels come from the current tenant-owned catalog, with captured IDs as fallback.
-
-Errors and matched plan-rate/quota denials appear in request counts even when Flow does not run. A request Wasl's own admission refused (a key's rate limit, a Plan's rate or quota, or no subscription to the API) is recorded as refused: it counts in App totals but not in the Product and Plan lists or in the key's request count. Each AI Gateway call is one record; it counts in App totals but not in the Product and Plan lists; their usage is reported in AI usage reports. Independent client retries are separate inbound requests; internal retries contribute one final record. Do not equate counts with quota reservations, downstream completion or delivery acknowledgments; use the billable count below for billing. AI/Event/MCP attribution and billing reconciliation are checked separately. If migration storage is unavailable, the new reporting request fails; it does not assign traffic using current subscriptions.
+`/api/analytics/consumer` and `/api/analytics/consumer/export` read **hourly usage** (kept **400
+days**; requires [migrations 115](/operations/database/migrations#migration-115) and
+[188](/operations/database/migrations#migration-188)), grouping by the Product and Plan IDs captured
+at request time so later Plan edits never rewrite history.
 
 ### Billable usage by hour
 
-Studio also keeps App usage by hour, for billing. Each hour has one count per App, subscription, Product, Plan, portal,
-credential, API, method, status, outcome, test flag and fleet: how many requests there were, how many of them are
-billable, and their latency. The gateway that served a request decides whether it is billable, by the Plan's
-**Billable requests** rule: an admitted request answered below 500 (the default), below 400, or every admitted request.
-A request that a policy refused before the target was called is billable only under the last rule. An error a Flow
-answers itself follows the rule like any other answer. Requests Wasl's own admission refused are never billable. AI Gateway calls are not billable here, because they are
-billed from AI usage. Usage resent after a crash or a network failure is counted once.
-
-The outcome says how each request ended:
+Studio aggregates hourly App usage per subscription, Product, Plan revision, API, method, status,
+outcome, test flag, and fleet (requires [migrations 180](/operations/database/migrations#migration-180),
+[181](/operations/database/migrations#migration-181), [182](/operations/database/migrations#migration-182),
+and [184](/operations/database/migrations#migration-184)):
 
 | Outcome | Meaning |
-|---|---|
-| `upstream_response` | A target answered, whatever its status. An upstream 429 or 5xx is counted here. An MCP tool call whose tool returned counts here too. |
-| `failed_before_upstream` | Wasl answered with status 400 or more before any target answered: a policy, a Flow or a failed connection. |
-| `admitted` | Wasl answered below 400 without calling a target, for example a Flow that answered itself or a cached response. |
-| `refused_admission` | Wasl's own admission refused the request: the key, the subscription or the Plan's limits. |
+| --- | --- |
+| `upstream_response` | Target (or MCP tool) answered, regardless of status |
+| `failed_before_upstream` | Wasl returned ≥ `400` before any target answered |
+| `admitted` | Wasl returned `< 400` without calling a target (Flow or cache) |
+| `refused_admission` | Key, subscription, or Plan limit rejected the request (never billable) |
 
-Calls made from the Developer Portal's API tester are marked as tests. They still count against the Plan's limits, but
-they are never billable and are counted apart from other traffic. A request that matched no deployed API is counted
-under the API `(unmatched)`, never under the path it asked for.
-
-Each hour's counts also name the Plan revision the subscription was granted under and the billing rule that applied,
-so a change to a Plan never changes how earlier usage was counted. A Plan's revision starts at 1 and goes up with every
-change to its limits or billing rule; subscriptions granted before
-[migration 181](/operations/database/migrations#migration-181) record revision 0.
-
-An hour is **complete** once every gateway that ran during it has delivered its usage past the hour's end. It is
-**finalized** 72 hours after it ends (`WASL_USAGE_FINALIZE_HOURS`), complete or not. Studio records whether it was complete
-and which gateways had not reported. A finalized hour never changes. Usage for it that reaches Studio later, for
-example from a gateway that was disconnected longer, is kept as a separate adjustment that names the batch it came in.
-Hourly usage is kept 400 days (`WASL_USAGE_AGGREGATE_RETENTION_DAYS`).
-
-Each hour also tells API calls from AI Gateway calls ([migration 184](/operations/database/migrations#migration-184));
-hours counted before it are all counted as API calls.
-
-### Usage Studio refused as too old
-
-A gateway's usage normally reaches Studio within seconds. A delivery sealed more than 30 days before Studio receives it
-is refused, and the gateway keeps it in the `rejected/` folder of its metering journal (`WASL_METERING_DIR`). An
-operator can apply such a delivery once, after checking it, with `scripts/usage-reconciliation.sh` on a host that
-reaches Studio's database (`POSTGRES_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`):
-
-```bash
-scripts/usage-reconciliation.sh inspect <segment file>
-scripts/usage-reconciliation.sh apply <segment file> --operator "<who>" --reason "<why>"
-```
-
-`inspect` shows the delivery's records, whether Studio already stored it and its App usage per tenant and App. `apply`
-adds its usage as adjustments that name the delivery, the operator and the reason; it refuses a delivery Studio stored
-or that was applied before, and skips records Studio already counted. After restoring Studio's database from a backup,
-`scripts/usage-reconciliation.sh receipts-since <ISO time>` counts, per gateway, the deliveries Studio acknowledged
-after that time: usage in those deliveries that the gateways no longer hold must be reconciled from your own records.
-
-Apply [migrations 180](/operations/database/migrations#migration-180),
-[181](/operations/database/migrations#migration-181), [182](/operations/database/migrations#migration-182) and
-[184](/operations/database/migrations#migration-184) before upgrading Studio, the Portal and the gateways. The
-Developer Portal's App usage and status page, Studio's consumer analytics, developer analytics and the **Developer
-usage** report read the hourly usage, adjustments included. Product and Plan breakdowns count API calls that Wasl
-admitted, whatever their outcome; AI Gateway calls and refused requests are not Plan usage. Time windows start at the
-beginning of the UTC hour they fall in.
+- **Billing rule:** Set on the Plan (**< 500** default, **< 400**, or **every admitted request**).
+  Portal API tester calls and AI Gateway calls are never billed here.
+- **Finalization:** Hours finalize **72 hours** after closing (`WASL_USAGE_FINALIZE_HOURS`); later
+  deliveries are stored as separate adjustments without mutating finalized hours.
 
 ## Erase an App's or developer's analytics
 
-When a developer asks to be forgotten, a tenant administrator can erase the request analytics of one App, or of every
-App a developer owns, through the Management API with a personal access token:
-[erase an App's analytics](/api-reference/management/data-erasure/erase-app-analytics) or
-[erase a developer's analytics](/api-reference/management/data-erasure/erase-developer-analytics). Automation
-principals cannot erase.
+Tenant administrators can erase an App's or developer's analytics via a personal access token (not
+automation principals) after [migration 186](/operations/database/migrations#migration-186):
+- [Erase an App's analytics](/api-reference/management/data-erasure/erase-app-analytics)
+- [Erase a developer's analytics](/api-reference/management/data-erasure/erase-developer-analytics)
 
-Erasure deletes the App's requests from the [request log](#request-log) and the debug captures they link to, and
-replaces the App, subscription and credential IDs in the hourly usage and its adjustments with pseudonyms, finalized
-hours included. Every count is kept, so invoices and totals do not change; the usage no longer names the App. Repeating
-an erasure is safe, and an App that no longer exists can still be erased by its ID. Each erasure is recorded in the
-audit log (category `privacy`).
+Erasure deletes matching requests from ClickHouse and linked debug captures, pseudonymizes App/key
+IDs in hourly usage (preserving billing totals), and logs a `privacy` audit record. Exported S3
+files are immutable (`exportedDays` in the response tells you which daily exports to scrub).
+Platform admins erase a deleted tenant via `POST /api/tenants/{tenantId}/analytics:erase`.
 
-The analytics store is erased first. When it is configured but unavailable, nothing is changed and the call answers
-503; try again later. Without an analytics store, the usage is still erased. Apply
-[migration 186](/operations/database/migrations#migration-186) first. Flow run records, AI request audit, AI and MCP
-ledgers and the key's request count are not changed by an App erasure and may still name the App's ID; deleting the
-App removes its keys.
+## Details & reconciliation
 
-A platform administrator removes a deleted tenant's analytics with `POST /api/tenants/{tenantId}/analytics:erase` in a
-Studio session, after the tenant is deleted.
+<AccordionGroup>
+  <Accordion title="Reconcile metering deliveries refused as too old (> 30 days)">
+    Deliveries sealed more than 30 days late move to `rejected/` in `WASL_METERING_DIR`. Inspect
+    and apply once as an adjustment:
 
-Exported request log files are never changed by an erasure; see [Export the request log](#export-the-request-log).
+    ```bash
+    scripts/usage-reconciliation.sh inspect <segment file>
+    scripts/usage-reconciliation.sh apply <segment file> --operator "<who>" --reason "<why>"
+    scripts/usage-reconciliation.sh receipts-since <ISO time>
+    ```
+  </Accordion>
 
-Raw request query strings are redacted in logging context and observability events, including custom credential parameter names. Query values are unavailable for troubleshooting through these fields; use correlation IDs and non-secret structured context.
+  <Accordion title="API endpoints, plugin telemetry, and query-string redaction">
+    - **Studio endpoints:** `/api/analytics/dashboard`, `/api/analytics/advanced?period=1h`,
+      `/api/analytics/config/tracing`, and `/api/analytics/trace/{correlationId}` require an
+      authenticated Studio session (not a consumer App key).
+    - **Plugin metrics:** Operational counters/gauges emit `PLUGIN_METRIC` (excluded from execution
+      steps); adapter calls emit one execution step each.
+    - **Redaction:** Raw query strings are redacted across logging and observability events; rely
+      on correlation IDs and structured non-secret context.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+Investigate a single request in [Request traces](/operations/traces), or configure
+[Logs and alerts](/operations/logs-alerts).

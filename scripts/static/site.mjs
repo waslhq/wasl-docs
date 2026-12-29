@@ -1,4 +1,4 @@
-import { createElement as h } from 'react';
+import { Children, createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { evaluate } from '@mdx-js/mdx';
 import * as runtime from 'react/jsx-runtime';
@@ -173,6 +173,7 @@ export async function renderContent(source, base = '') {
     const language = String(props?.className ?? '').match(/language-([\w-]+)/)?.[1];
     return language ? LANGUAGES[language] ?? language : 'Code';
   };
+  let tabGroupId = 0;
   const components = {
     a: ({ href, children, ...props }) => h('a', { ...props, href: withBase(href, base) }, children),
     img: ({ src, ...props }) => h('img', { ...props, src: withBase(src, base), loading: 'lazy' }),
@@ -195,6 +196,33 @@ export async function renderContent(source, base = '') {
     Info: callout('info'), Note: callout('note'), Warning: callout('warning'), Tip: callout('tip'),
     Steps: ({ children }) => h('ol', { className: 'steps' }, children),
     Step: ({ title, children }) => h('li', null, h('h3', null, title), children),
+    AccordionGroup: ({ children }) => h('div', { className: 'accordion-group' }, children),
+    Accordion: ({ title, icon: name, defaultOpen = false, children }) => h('details', {
+      className: 'accordion', open: defaultOpen || undefined
+    },
+      h('summary', { className: 'accordion-summary' },
+        name && h(Icon, { name, className: 'icon accordion-icon' }),
+        h('span', { className: 'accordion-title' }, title)),
+      h('div', { className: 'accordion-body' }, children)),
+    Tabs: ({ children }) => {
+      const group = ++tabGroupId;
+      const items = Children.toArray(children).filter(child => child && typeof child === 'object' && child.props?.title);
+      return h('div', { className: 'tabs', 'data-tabs': '' },
+        h('div', { className: 'tab-list', role: 'tablist', 'data-pagefind-ignore': true },
+          items.map((item, i) => h('button', {
+            key: i, type: 'button', role: 'tab', className: 'tab-trigger',
+            id: `tab-${group}-${i}`, 'aria-controls': `panel-${group}-${i}`,
+            'aria-selected': i === 0 ? 'true' : 'false', tabIndex: i === 0 ? 0 : -1,
+            'data-tab-title': String(item.props.title)
+          }, item.props.title))),
+        h('div', { className: 'tab-panels' },
+          items.map((item, i) => h('div', {
+            key: i, role: 'tabpanel', className: 'tab-panel',
+            id: `panel-${group}-${i}`, 'aria-labelledby': `tab-${group}-${i}`,
+            hidden: i !== 0
+          }, item.props.children))));
+    },
+    Tab: ({ children }) => h('div', { className: 'tab-panel' }, children),
     ParamField: field, ResponseField: field,
     RequestExample: ({ children }) => h('section', { className: 'example', 'aria-label': 'Request example' },
       h('div', { className: 'example-label' }, 'Request example'), children),

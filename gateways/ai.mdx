@@ -1,14 +1,19 @@
 ---
 title: "AI Gateway"
-description: "Route OpenAI-shaped requests through approved providers, AI routes, Products and Plans on port 8092."
+description: "Route OpenAI-shaped model requests through approved providers, AI routes, Products, Plans, and budgets on port 8092."
 icon: "sparkle"
 ---
 
-The AI Gateway runs on port `8092`, with an internal control port `8192`. It accepts OpenAI-shaped requests and sends each one through an approved provider profile, an AI route, the consumer's Product and Plan, and their App credential.
+The **AI Gateway** runs on port `8092` (internal control port `8192`). It accepts OpenAI-shaped
+requests and enforces approved provider profiles, AI route guardrails, consumer Product/Plan caps,
+and App credentials before calling upstream models.
 
-<Note>
-For reviewed model and cache prices and shared spending caps, use [AI metered pricing and budgets](/governance/ai-governance/pricing#metered-pricing-and-budgets). Metered accounting separates provider contracts from consumer allocation, keeps unknown usage partial and unpriced, and reserves before every billable attempt. Legacy blended rate cards remain labeled estimates; no default price is fabricated.
-</Note>
+```mermaid
+flowchart LR
+  Client[App / OpenAI SDK\nport 8092] --> Auth[App key & Plan\nquotas & budgets]
+  Auth --> Route[AI Route\nguardrails & fallback]
+  Route --> Provider[Approved Provider\nOpenAI · Anthropic · Gemini]
+```
 
 ## In this section
 
@@ -17,80 +22,105 @@ For reviewed model and cache prices and shared spending caps, use [AI metered pr
     Tested SDKs and providers, native operations, and published models.
   </Card>
   <Card title="Configure AI routes in Studio" icon="route" href="/gateways/ai/routes">
-    Inspect and edit a route, and release permissions.
+    Inspect and edit AI routes, fallbacks, and release permissions.
   </Card>
   <Card title="Run the AI Gateway" icon="server" href="/gateways/ai/operations">
-    Readiness, deadlines and concurrency, replicas and recovery.
+    Readiness probes, deadlines, concurrency, replicas, and recovery.
+  </Card>
+  <Card title="Metered pricing & budgets" icon="chart-line" href="/governance/ai-governance/pricing#metered-pricing-and-budgets">
+    Model/cache price books, shared operator budgets, and cost reports.
   </Card>
 </CardGroup>
 
-## Understand AI costs and allowances
+## Supported HTTP surface
 
-The **Product Plan** defines the consumer's allowed models, token quotas and daily/monthly
-spending caps. An App API key identifies the App; the allowance is shared by **tenant + App +
-Plan** across its keys. A new key does not create a fresh allowance.
+| Endpoint | Status | Purpose |
+| --- | --- | --- |
+| `POST /v1/chat/completions` | GA | Buffered or SSE streaming chat responses |
+| `POST /v1/embeddings` | GA | Buffered embeddings for supported providers/models |
+| `GET /v1/models` | GA | Subscription- and Plan-filtered model catalog |
+| `POST /v1/responses` | Preview | [Native Responses or chat translation](/api-reference/ai/responses) |
+| `POST /v1/decisions` | Preview | [Native typed Decisions](/api-reference/ai/responses#decisions) (OpenAI / TypeSafe Jev) |
+| `GET /v1/responses/{id}` | Preview | Background Responses retrieval |
+| `GET /v1/jobs/{jobId}` | Preview (off by default) | [Durable async job state](/api-reference/ai/jobs) |
+| `POST /v1/feedback` | Preview | [Online feedback](/api-reference/ai/feedback) with App ownership checks |
 
-**Management → AI pricing & budgets** holds model-specific provider prices, optional consumer prices
-and shared operator budgets. Rates are matched to the physical provider model and operation,
-with separate input, output and cache meters. The route selects the price books; Plan caps do not
-set model rates, and Product/Plan-specific price-book binding is not yet provided.
+Images, audio, realtime, batch/files, and fine-tuning are outside the current surface. OpenAI,
+Anthropic, and Gemini are tested with specific models; Azure OpenAI, Vertex, Bedrock, and TypeSafe
+Jev (Decisions-only) are in Preview.
 
-Follow [prices, Plan allowances and App keys](/governance/ai-governance/pricing#prices-plan-allowances-and-app-keys)
+## Make a chat completion call
+
+<Tabs>
+  <Tab title="Buffered request">
+    ```bash
+    AI_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8092/v1"
+    AI_KEY="<app-credential>"
+
+    curl -s "${AI_BASE_URL}/chat/completions" \
+      -H "Authorization: Bearer ${AI_KEY}" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "model": "<plan-allowed-model>",
+        "messages": [{"role": "user", "content": "Say hello in one sentence."}]
+      }'
+    ```
+  </Tab>
+  <Tab title="Streaming (SSE)">
+    Set `"stream": true` or send `Accept: text/event-stream` to receive OpenAI
+    `chat.completion.chunk` SSE frames:
+
+    ```bash
+    curl -N "${AI_BASE_URL}/chat/completions" \
+      -H "Authorization: Bearer ${AI_KEY}" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "model": "<plan-allowed-model>",
+        "stream": true,
+        "messages": [{"role": "user", "content": "Say hello in one sentence."}]
+      }'
+    ```
+  </Tab>
+</Tabs>
+
+Provider-native shapes are translated server-side. Response metadata (correlation ID, route,
+provider, fallback, and cost) is returned in `X-WASL-*` headers.
+
+## Costs, allowances, and budgets
+
+- **Plan allowances:** Your Product Plan sets allowed models, token quotas, and daily/monthly spend
+  caps. Allowances are shared by **tenant + App + Plan** across all keys of that App (rotating or
+  adding a key does not reset caps).
+- **Price books & budgets:** **Management → AI pricing & budgets** holds physical provider rates
+  (separate input, output, and cache meters), optional consumer rates, and shared operator budgets.
+  Routes select the price books; Plan caps never fabricate default prices.
+- **Spend visibility:** Use **Analytics → Usage & cost → AI spend** for provider exposure and **App
+  usage** for recorded consumer charges and per-model cost.
+
+See [prices, Plan allowances and App keys](/governance/ai-governance/pricing#prices-plan-allowances-and-app-keys)
 and the [two-model pricing example](/governance/ai-governance/pricing#worked-example-two-models-and-cached-input).
-Use **Analytics → Usage & cost → AI spend** for provider costs/exposure and **App usage** for
-recorded consumer charges, traffic and, for tenant administrators, provider cost per App and per model. Internal provider-cost allocation without a consumer book
-is not a published consumer tariff or an invoice.
 
-## Current HTTP surface
+## Details & preview rules
 
-- `POST /v1/chat/completions` — buffered or SSE streaming chat responses.
-- `POST /v1/embeddings` — buffered embeddings for supported providers/models.
-- `GET /v1/models` — subscription- and plan-filtered model catalog.
-- `POST /v1/responses` — [native Responses or retained chat translation](/api-reference/ai/responses), Preview.
-- `POST /v1/decisions` — [native typed Decisions](/api-reference/ai/responses#decisions), Preview.
-- `GET /v1/responses/{id}` — background Responses retrieval, Preview.
-- `GET /v1/jobs/{jobId}` — [durable async job state](/api-reference/ai/jobs), Preview and disabled by default.
-- `POST /v1/feedback` — [online feedback](/api-reference/ai/feedback), Preview with App ownership and current route entitlement checks.
+<AccordionGroup>
+  <Accordion title="Sampling parameters & fallback compatibility">
+    Per-request sampling, stop sequences, and output limits follow the same
+    [chat field contract](/api-reference/ai/chat-completions) for both buffered and streaming calls.
+    Explicit request values override provider defaults while Plan reservations enforce output bounds.
+    Verify every configured fallback provider supports the fields your client sends — unsupported
+    fields return an explicit client error.
+  </Accordion>
 
-Choose **Responses** for native OpenAI requests or **Decisions** for OpenAI/TypeSafe Jev typed judgments. Native routes are in Preview; chat routes retain the earlier Responses translation. Neither provides a general hosted-tool or conversation API. Images,
-audio, realtime, batch/files, and fine-tuning are outside the current surface. Support depends on the provider and model: OpenAI, Anthropic and Gemini are tested with
-specific models; TypeSafe Jev is a Decisions-only Preview; and Azure OpenAI, Vertex and Bedrock are
-in Preview. Confirm the installed build and provider/model capability before selecting a model.
-
-## Call shape
-
-```bash
-AI_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8092/v1"
-AI_KEY="<app-credential>"
-
-curl -s "${AI_BASE_URL}/chat/completions" \
-  -H "Authorization: Bearer ${AI_KEY}" \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "model": "<plan-allowed-model>",
-    "messages": [{"role": "user", "content": "Say hello in one sentence."}]
-  }'
-```
-
-For chat completions, set `"stream": true` or request `Accept: text/event-stream` for OpenAI `chat.completion.chunk`
-SSE frames. Provider-native shapes are translated server-side; metadata such as correlation ID,
-route, provider, fallback, and cost is exposed in `X-WASL-*` response headers.
-
-Per-request sampling, stop sequences and output limits now follow the same
-[chat field contract](/api-reference/ai/chat-completions) in buffered and streaming calls.
-Explicit request values override provider defaults while plan reservations retain their output
-bounds. Check that every intended fallback supports the fields your client sends; unsupported
-adapter fields return an explicit client error.
+  <Accordion title="Preview endpoint access rules (Jobs, Responses, Feedback)">
+    Background Response/job reads and feedback require a Portal App credential, verify recorded App
+    ownership, and recheck current route/fleet subscription access (external JWT and Basic
+    credentials alone do not satisfy these endpoints). Public API feedback cannot be used as
+    baseline or canary promotion results. See [jobs](/api-reference/ai/jobs) and
+    [feedback](/api-reference/ai/feedback).
+  </Accordion>
+</AccordionGroup>
 
 ## Next steps
 
-Use [OpenAI-shaped request verification](/getting-started/verify) and keep the [ports reference](/reference/ports)
-near your client configuration.
-
-## Preview access rules
-
-Background job/Response reads and feedback authenticate a Portal App credential, establish its
-tenant, verify recorded App ownership, and recheck current route/fleet subscription access.
-External JWT and Basic credentials alone do not satisfy these Preview resource endpoints.
-Feedback sent through the public API can't be used as baseline or canary promotion results. See [jobs](/api-reference/ai/jobs)
-and [feedback](/api-reference/ai/feedback) for status codes, historical-resource limits, and recovery.
+Verify your client setup in [Verify and troubleshoot](/getting-started/verify) and keep the
+[ports reference](/reference/ports) handy.

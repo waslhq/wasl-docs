@@ -1,74 +1,93 @@
 ---
 title: "Install on Kubernetes"
-description: "Prepare infrastructure and secrets, configure the Helm chart, validate it, and verify a running consumer service"
+description: "Deploy Studio, Portal, and data-plane gateways with the Wasl Helm chart, external PostgreSQL, Redis, and optional ClickHouse."
 icon: "dharmachakra"
 ---
 
-Use the Helm chart shipped with your Wasl version to install runtime processes, Studio, and Portal.
-Deploying these processes does not deploy your integration: after installation, use Studio to assign
-bundle/route revisions to fleets and publish consumer access.
+Use the Helm chart at `helm/wasl` (in the Wasl application repository) to deploy Studio, Portal,
+and your data-plane runtimes. Installing the chart starts the platform — after installation, use
+Studio to deploy bundle/route revisions to fleets and publish consumer access.
 
-Run chart commands from the **Wasl application repository**, where `helm/wasl` exists. Use a tested
-image version accessible to your cluster; the examples do not assume a public image registry.
+```mermaid
+flowchart TB
+  Ingress[Ingress + TLS] --> Studio[Studio x3\n9090 UI · 9092 ingest]
+  Ingress --> Portal[Portal\n9091]
+  Ingress --> GW[Gateways StatefulSet\nAPI · AI · Event · MCP]
+  GW -->|poll config / push telemetry| Studio
+  GW --> Redis[(Redis\nrate limits & snapshots)]
+  Studio --> PG[(External PostgreSQL)]
+  Portal --> PG
+  Worker[Worker] --> PG
+  Studio -. optional .-> CH[(ClickHouse\nRequest log)]
+```
 
 ## Prepare infrastructure
 
 Before installing, provision:
 
-- A Kubernetes namespace and an account permitted to manage the release.
-- PostgreSQL with the [schema bootstrap or migrations](/operations/database) already applied. The chart does not
-  deploy PostgreSQL: rendering fails without `externalDatabase.host` when Studio, Portal or the Worker is
-  enabled, and refuses `postgresql.enabled`. Gateways never use it.
-- A production PgBouncer endpoint configured to preserve tenant isolation and prepared-statement
-  compatibility. The example uses an externally managed endpoint and leaves chart PgBouncer disabled.
-- An ingress controller, DNS, and TLS certificates for gateway, Studio, and Portal hostnames.
-- A NetworkPolicy-capable cluster network; match ingress-controller namespace labels in chart values.
-- Redis for rate limits, quotas and Plan caps. The chart deploys one by default (`redis.enabled`): a single replica
-  with append-only persistence (synced every second) on an 8Gi volume (`redis.persistence.size`), `noeviction`, and a
-  password it generates into `<release>-wasl-redis` and keeps across upgrades (`redis.existingSecret` names your
-  own). For high availability, point `cluster.redisHost` at a managed or Sentinel-managed Redis with
-  `appendonly yes`; the chart's Redis is then not deployed.
-- Optionally, an analytics store for Studio's request log. The chart deploys ClickHouse only when you ask; see
-  [Analytics store](#analytics-store).
-- A ReadWriteMany storage class only if you run the Worker with more than one replica (`persistence`). Studio and the
-  Portal keep what they share in PostgreSQL and need no shared volume.
-- The gateway, Studio, and Portal images for the same reviewed release.
-- External secret delivery and artifact signing/trust material where signature enforcement is enabled.
-
-Keep Studio ingress on the operator network. Preserve the hostname/tenant-routing configuration
-required by your APIs. An ingress route to a gateway alone does not select the correct tenant/fleet.
+- **External PostgreSQL** (`externalDatabase.host`) — the chart does not deploy PostgreSQL. The
+  chart runs `<release>-wasl-migrate` automatically before install/upgrade. *(Gateways never connect
+  to PostgreSQL.)*
+- **PgBouncer** (recommended for production) preserving tenant isolation and prepared-statement
+  safety (`?prepareThreshold=0` for transaction pooling).
+- **Redis** for rate limits, quotas, and startup snapshots — deployed by default (`redis.enabled`,
+  8 GiB AOF, `noeviction`) or point `cluster.redisHost` at managed/Sentinel Redis with `appendonly
+  yes` for HA.
+- **Ingress, DNS, TLS, and NetworkPolicy** preserving tenant/fleet hostnames for gateways and
+  keeping Studio on your operator network.
+- **RWX storage class** only if running multiple **Worker** replicas (`persistence`). Studio and
+  Portal share state in PostgreSQL and need no shared volume.
+- **Release images** and Kubernetes Secrets for the same tested Wasl version.
 
 ## Supply Secrets outside values files
 
-Create the referenced Secrets in the release namespace using your secret-management workflow.
-`externalDatabase.existingSecret` names the Secret that holds the database password, under the key
-`externalDatabase.existingSecretPasswordKey` (default `postgres-password`). Every component that uses the database,
-and the chart's PgBouncer, reads `POSTGRES_PASSWORD` from it. The production profile requires it;
-`externalDatabase.password` is accepted for development only.
+Create these Secrets in your release namespace before running Helm (`externalDatabase.existingSecret`
+and `portal.envFromSecret` are required in the production profile):
 
-| Secret in this example | Required contents |
+| Secret | Required keys |
 | --- | --- |
-| `wasl-postgres` | `postgres-password`: the database user's password |
-| `wasl-runtime-secrets` | `CONTROL_AUTH_TOKEN`, external `WASL_SECRET_ENCRYPTION_KEY`, and `WASL_ARTIFACT_TRUST_PUBLIC_KEY` or a mounted trust certificate |
-| `wasl-studio-secrets` | `WASL_SECRET_ENCRYPTION_KEY`, `WASL_ARTIFACT_SIGNING_KEY` or a mounted signing-key file; temporary bootstrap admin password for a new installation |
-| `wasl-portal-secrets` | `PORTAL_KEY_ENCRYPTION_KEY` and `PORTAL_ADMIN_TOKEN` |
-| TLS Secrets referenced by ingress | Certificate and private key matching the configured hostname |
+| `wasl-postgres` | `postgres-password` (or `externalDatabase.existingSecretPasswordKey`) |
+| `wasl-runtime-secrets` | `CONTROL_AUTH_TOKEN`, `WASL_SECRET_ENCRYPTION_KEY` (64 hex), `WASL_ARTIFACT_TRUST_PUBLIC_KEY` (or mounted cert) |
+| `wasl-studio-secrets` | `WASL_SECRET_ENCRYPTION_KEY`, `WASL_ARTIFACT_SIGNING_KEY` (Studio only), temporary bootstrap admin password |
+| `wasl-portal-secrets` | `PORTAL_KEY_ENCRYPTION_KEY` (64 hex), `PORTAL_ADMIN_TOKEN` |
+| Ingress TLS Secrets | Certificate and private key matching each hostname |
 
-The production profile refuses to install the Portal without `portal.envFromSecret`.
+<Note>
+Remove the temporary bootstrap password after activating Studio. For GitOps (`helm template`),
+supply `portal.internalTokenSecret` (`WASL_INTERNAL_TOKEN`) and explicit enrollment Secrets so
+repeated renders do not regenerate tokens.
+</Note>
 
-Use matching encryption/signing settings across processes that share protected state. The secret
-and Portal key-encryption keys require 64 hexadecimal characters. Give only Studio the artifact
-signing private key; runtimes need its public trust material. If you use a file-path setting, add
-an appropriate volume mount through your deployment workflow; a path does not mount a file.
-Remove the temporary bootstrap password after activating and changing the administrator password.
-See [secrets](/security/secrets) and [production safety](/operations/production).
+## Validate and install
 
-## Write a deployment overlay
+<Steps>
+  <Step title="Write a deployment overlay (wasl-values.yaml)">
+    Save your overlay outside source control (start from `helm/wasl/examples` for other topologies).
+    See the complete sample overlay in the accordion below.
+  </Step>
+  <Step title="Lint and inspect rendered manifests">
+    ```bash
+    helm lint ./helm/wasl -f wasl-values.yaml
+    helm template wasl ./helm/wasl --namespace wasl -f wasl-values.yaml > wasl-rendered.yaml
+    ```
+  </Step>
+  <Step title="Install and verify rollout">
+    ```bash
+    helm upgrade --install wasl ./helm/wasl \
+      --namespace wasl --create-namespace \
+      -f wasl-values.yaml --wait --timeout 10m
 
-Save an overlay such as `wasl-values.yaml` outside source control when it contains private
-infrastructure names. Replace image tags, hosts, database/user names, storage class, and Secrets
-with your installation's values. The sample installs one API Gateway plus Studio and Portal.
+    kubectl -n wasl get pods,deployments,statefulsets,services,pvc,ingress
+    kubectl -n wasl rollout status statefulset/wasl-gateway --timeout=5m
+    ```
+  </Step>
+  <Step title="Verify end-to-end">
+    Confirm control ports `8190–8194` stay private, sign in to Studio to verify enrolled runtimes
+    under each fleet, and run [Your first governed API](/quickstart) through ingress.
+  </Step>
+</Steps>
 
+<Accordion title="Sample production overlay (wasl-values.yaml)">
 ```yaml
 global:
   profile: production
@@ -116,210 +135,115 @@ ingress:
   className: nginx
   gateway:
     host: api.example.com
-    tls:
-      - hosts: [api.example.com]
-        secretName: wasl-api-tls
+    tls: [{ hosts: [api.example.com], secretName: wasl-api-tls }]
   studio:
     host: studio.example.com
-    tls:
-      - hosts: [studio.example.com]
-        secretName: wasl-studio-tls
+    tls: [{ hosts: [studio.example.com], secretName: wasl-studio-tls }]
   portal:
     host: developers.example.com
-    tls:
-      - hosts: [developers.example.com]
-        secretName: wasl-portal-tls
+    tls: [{ hosts: [developers.example.com], secretName: wasl-portal-tls }]
 ```
-
-For externally managed transaction-mode PgBouncer, supply a compatible `POSTGRES_URL` such as
-`jdbc:postgresql://pgbouncer.example.com:6432/wasl?prepareThreshold=0` through each component's
-protected environment configuration. This explicit URL retains the prepared-statement safeguard.
-Validate the pooler's reset behavior with your database operator.
-
-Studio reaches the Portal at the release's Portal Service (`STUDIO_PORTAL_URL`, set by the chart) to flush the
-Portal's cached Product and model listings after plan, profile and approval changes. The Portal accepts those calls
-only with the token both read from the `<release>-portal-internal` Secret, which the chart generates once and keeps
-across upgrades; to supply your own, name a Secret with the key `WASL_INTERNAL_TOKEN` in `portal.internalTokenSecret`
-(not in `envFromSecret`, which the chart's value overrides). `helm template` cannot look up the existing Secret and
-renders a new token each time, so GitOps tools that apply rendered manifests should use `portal.internalTokenSecret`.
-A missed flush is not lost: the Portal's cache expires within 60 seconds.
-
-Image pulls from a private registry may require `global.imagePullSecrets`. For another topology,
-start from the matching overlay under `helm/wasl/examples` and review its values. Data-plane-only
-installations use a reachable control-plane URL, runtime enrollment and trust configuration rather than the shared
-volume assumed here; every runtime pulls its bundles either way.
+</Accordion>
 
 ## Gateways without database access (Preview)
 
-The chart installs the API, AI, Event and MCP Gateways without a connection to the Wasl database; there is no value
-to give them one (see
-[gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)).
-`values-prod-data-plane-only.yaml` installs gateways in a cluster without Studio. If your values file still sets
-`dataPlane.topology`, remove it: the chart no longer reads it.
+API, AI, Event, and MCP Gateways never connect to PostgreSQL (Studio, Portal, and Worker always do).
+Use `values-prod-data-plane-only.yaml` to run gateways in a cluster separate from Studio.
 
-- Each gateway runs as a StatefulSet with its own volume (`dataPlane.state.size`, default 2Gi) for its runtime
-  credential, cached configuration, staged bundles and the analytics, usage and audit records not yet delivered to
-  Studio.
-  Volumes are kept when a gateway is scaled down or uninstalled; delete them yourself once nothing remains to deliver.
-  At shutdown a gateway spends up to 20 seconds (`SHUTDOWN_JOURNAL_DRAIN_SECONDS`) sending those records to Studio;
-  readiness (`/health/ready` on the control port) reports what is still waiting under `journalBacklog`. Records left
-  on a volume are sent when that pod starts again.
-- Gateway pods receive no database address, user or password.
-- With Studio in the same release, the chart generates an enrollment key for each enabled gateway into
-  `<release>-wasl-<gateway>-enrollment` and mounts the same Secrets into Studio, which registers the keys for the tenant
-  `dataPlane.enrollment.bootstrap.tenant` (default `default`) and one fleet per gateway type
-  (`dataPlane.enrollment.bootstrap.fleets`: `default` for API Gateways, `ai`, `events` and `mcp`), creating a fleet
-  that does not exist yet. A key is kept across upgrades. To rotate one, delete its Secret and run `helm upgrade`:
-  within a few minutes, without a restart, Studio registers the new key and revokes the previous one; gateways it
-  already enrolled keep their credentials, and a new replica retries its enrollment until the new key is registered. A key
-  revoked in Studio stays revoked until its Secret holds a new one. `helm template` cannot look up existing Secrets and
-  renders new keys each time, so GitOps tools that apply rendered manifests should name their own Secrets as below.
-- `dataPlane.enrollment.existingSecret` names a Secret with `WASL_ENROLLMENT_KEY`, an
-  [enrollment key](/operations/runtime-registration#enroll-many-replicas-with-an-enrollment-key) for the gateway's
-  fleet; the chart then generates none. Every replica, including autoscaled ones, enrolls from it with its own identity. A key belongs to one fleet
-  and runtime type, so a second gateway in the same release names its own Secret in `<gateway>.enrollmentSecret`.
-  With `dataPlane.enrollment.type: token` the Secret holds a one-time `WASL_RUNTIME_TOKEN` instead, and the gateway
-  runs one replica.
-- Rendering fails, naming the missing setting, without a Studio address (`cluster.controlPlaneUrl` when Studio is not
-  in the release), Redis (`redis.enabled` or `cluster.redisHost` with `appendonly yes`) or an enrollment Secret for
-  each gateway, when two gateways share one, and, in the production profile, without
-  `artifactSigning.signatureRequired: true`.
-- `networkPolicy.egress.enabled` with `networkPolicy.egress.to` limits gateway pods to DNS, the release's own pods
-  and the destinations you list (Studio, Redis, upstreams), so they have no network route to a database.
+- **StatefulSet state:** Each gateway pod mounts its own PVC (`dataPlane.state.size`, default 2 GiB)
+  for its runtime credential, cached config, staged bundles, and undelivered telemetry/audit
+  journals. At shutdown it drains journals for up to 20 s (`SHUTDOWN_JOURNAL_DRAIN_SECONDS`); check
+  `journalBacklog` on `/health/ready`.
+- **Enrollment:** With Studio in the same release, the chart generates and registers per-gateway
+  enrollment keys automatically (delete a key Secret and `helm upgrade` to rotate). For separate
+  clusters or GitOps, supply `dataPlane.enrollment.existingSecret` (`WASL_ENROLLMENT_KEY`, or
+  one-time `WASL_RUNTIME_TOKEN` with `type: token` for 1 replica).
+- **Network egress:** Enable `networkPolicy.egress.enabled` + `networkPolicy.egress.to` to restrict
+  gateway pods strictly to DNS, Studio, Redis, and approved upstreams.
 
-Studio, Portal and the Worker always use the database.
+## Optional databases & Analytics store
 
-## Validate before installing
+<Tabs>
+  <Tab title="ClickHouse (Analytics store)">
+    ### Analytics store
 
-```bash
-helm lint ./helm/wasl -f wasl-values.yaml
-helm template wasl ./helm/wasl --namespace wasl \
-  -f wasl-values.yaml > wasl-rendered.yaml
-```
+    Optional (`clickhouse.enabled: false` by default). Enables Studio's **Request log** (otherwise
+    use [log export](/operations/log-export)). Set `clickhouse.enabled: true` (deploys ClickHouse
+    26.3 with a 100 GiB PVC) or point `clickhouse.external.url` at your own cluster. Add
+    `clickhouse.replication.enabled: true` for HA (2+ ClickHouse replicas + 3+ Keeper quorum; cannot
+    convert a single-node DB in place — choose a new `clickhouse.database`).
 
-Inspect the rendered resources for the expected images, enabled components, Secret references,
-PVC, probes, ingress HTTP service ports, and NetworkPolicy. Do not publish rendered files if your
-custom overlay contains sensitive configuration. Helm rendering checks chart syntax and some
-configuration constraints; it cannot verify Secret contents, network access, image availability,
-storage provisioning, database readiness, or a consumer request.
+    Verify after install:
+    ```bash
+    kubectl -n wasl logs job/wasl-migrate-analytics
+    kubectl -n wasl exec deploy/wasl-studio -- curl -s localhost:9090/health/ready
+    ```
 
-## Install and verify
+    <Note>
+    Releases installed before December 16, 2026 deployed ClickHouse by default — set
+    `clickhouse.enabled: true` before upgrading to retain it.
+    </Note>
+  </Tab>
+  <Tab title="Worker job database">
+    ### Worker job database
 
-```bash
-helm upgrade --install wasl ./helm/wasl \
-  --namespace wasl --create-namespace \
-  -f wasl-values.yaml --wait --timeout 10m
+    Set `jobsDatabase.host` (after [migration 175](/operations/database/migrations#migration-175)
+    and [194](/operations/database/migrations#migration-194)) to isolate Worker job tables on their
+    own PostgreSQL instance (Studio and Worker connect directly; the migration Job migrates it
+    automatically):
 
-kubectl -n wasl get pods,deployments,statefulsets,services,pvc,ingress
-kubectl -n wasl rollout status statefulset/wasl-redis --timeout=5m
-kubectl -n wasl rollout status statefulset/wasl-clickhouse --timeout=5m
-kubectl -n wasl rollout status statefulset/wasl-gateway --timeout=5m
-kubectl -n wasl logs pod/wasl-gateway-0 --tail=100
-```
+    ```yaml
+    jobsDatabase:
+      host: wasl-jobs-db
+      database: wasl_jobs
+      existingSecret: wasl-jobs-db
+    ```
 
-Names above assume release name `wasl` without a name override. Inspect resource names when using
-another release name. Review logs privately; avoid exporting credentials or unredacted payloads.
+    Back up with `WASL_DB_ROLE=jobs` ([Database operations](/operations/database#make-a-backup)).
+    Existing jobs are not moved automatically — scale Workers to 0, copy the 9 `worker_*` /
+    `connector_webhook_*` tables via `pg_dump --data-only`, then upgrade.
+  </Tab>
+  <Tab title="Evidence database">
+    ### Evidence database
 
-1. Confirm pods are ready and the shared, Redis and gateway volumes are bound.
-2. Confirm gateway readiness and that no required production input is missing at startup.
-3. Verify TLS and DNS from the intended client network. Control ports `8190`–`8194` remain private.
-4. Sign in to Studio, select the tenant, and check that each gateway replica is listed under its fleet's runtimes.
-5. Complete the [quickstart](/quickstart), including Product, Plan, App, and consumer credential.
-6. Make a request through ingress and verify its response, serving revision, trace, and log delivery.
+    Set `evidenceDatabase.host` to isolate governed audit/AI evidence on its own PostgreSQL
+    instance (Studio and Portal connect directly; migrated automatically). On an existing cluster,
+    scale Studio and Portal to 0 and [move existing evidence](/operations/database#move-existing-evidence)
+    first:
 
-The NetworkPolicy in this chart limits ingress; configure outbound restrictions separately if your
-cluster security policy requires them. Ensure any restriction still permits DNS, database, broker,
-and approved provider/target access.
-
-## Analytics store
-
-The analytics store is optional and off by default. Without it every feature works: Studio reports the analytics store
-as `not_configured`, and requests are found in your log store through the [log export](/operations/log-export). It adds
-Studio's request log. With Studio in the release, `clickhouse.enabled: true` deploys ClickHouse for it: one replica of
-`clickhouse/clickhouse-server:26.3.77.6` running as a non-root user, with a 100Gi volume (`clickhouse.persistence.size`)
-and 2–4 CPUs and 8Gi of memory (`clickhouse.resources`). To use your own ClickHouse 26.3 instead, set
-`clickhouse.external.url` (https under the production profile). Debug captures are kept in PostgreSQL either way, for
-`studio.debugCaptureRetentionHours` (1–168, default 24).
-
-<Note>
-  Releases installed before December 16, 2026 deployed ClickHouse by default. To keep it, set `clickhouse.enabled: true`
-  before upgrading. Otherwise the upgrade removes the ClickHouse StatefulSet; its PersistentVolumeClaim, holding the
-  request log, stays until you delete it.
-</Note>
-
-| Value | Default | Purpose |
-| --- | --- | --- |
-| `clickhouse.enabled` | `false` | Deploy the chart's ClickHouse for Studio's request log |
-| `clickhouse.external.url` | empty | Your own ClickHouse instead of the chart's |
-| `clickhouse.existingSecret` | generated | Secret with `migrator-password`, `writer-password`, `tenant-reader-password`, `platform-reader-password`, and `interserver-password` when replication is on |
-| `clickhouse.replication.enabled` | `false` | Replicated ClickHouse with a ClickHouse Keeper quorum (see below); needs `clickhouse.enabled` |
-| `clickhouse.replication.replicas` | `2` | ClickHouse replicas, 2 or more; each holds all data |
-| `clickhouse.replication.keeper.replicas` | `3` | Keepers, odd and 3 or more |
-| `clickhouse.replication.podAntiAffinity` | `soft` | `soft` prefers a node per replica and per Keeper; `hard` requires it |
-| `clickhouse.external.cluster` | empty | For a replicated external ClickHouse, its cluster name in `remote_servers` |
-| `clickhouse.database` | `wasl` | Database, also the prefix of Studio's ClickHouse users |
-| `clickhouse.migratorUser` | `wasl_migrator` | User that creates tables and users (created by the chart's ClickHouse) |
-| `clickhouse.eventRetentionDays` | `30` | Request event retention, 7–90 days |
-| `studio.analyticsSpoolMaxBytes` | `536870912` | Request records each Studio Pod keeps while ClickHouse is unreachable (512 MiB); keep it well below `studio.dataVolume.sizeLimit` |
-
-The generated passwords are kept across upgrades. Only Studio receives the address and its users' passwords, and with
-`networkPolicy.enabled` only Studio and the analytics migration Job can reach ClickHouse. The Job
-(`<release>-wasl-migrate-analytics`) runs after every install and upgrade and retries while ClickHouse starts:
-
-```bash
-kubectl -n wasl logs job/wasl-migrate-analytics
-kubectl -n wasl exec deploy/wasl-studio -- curl -s localhost:9090/health/ready   # "analytics": "enabled"
-```
-
-The chart's single ClickHouse is not highly available. With `clickhouse.enabled: true` and
-`clickhouse.replication.enabled: true` the chart deploys
-`clickhouse.replication.replicas` ClickHouse Pods (StatefulSet `<release>-wasl-clickhouse`) and a ClickHouse Keeper
-quorum (`<release>-wasl-clickhouse-keeper`, from the same image), each Pod with its own volume, a PodDisruptionBudget
-that lets one Pod at a time be evicted, and anti-affinity that spreads them over nodes. Give the cluster enough nodes
-for `hard` anti-affinity, or the extra Pods stay pending. The analytics migration Job then creates the store as
-replicated (see [Replicated analytics store](/operations/database#replicated-analytics-store)). The request log survives
-the loss of one ClickHouse replica and of one Keeper of three. Each replica needs the full
-`clickhouse.persistence.size`.
-
-Turning replication on for a release whose single ClickHouse already holds the request log is refused by the migration
-Job, because the store cannot be converted in place. Set a new `clickhouse.database` with it; the old database stays on
-the first replica's volume until you drop it.
-
-```bash
-kubectl -n wasl get pods -l app.kubernetes.io/component=clickhouse-keeper
-kubectl -n wasl exec deploy/wasl-studio -- curl -s localhost:9090/metrics | grep wasl_analytics_store_replicas
-```
+    ```yaml
+    evidenceDatabase:
+      host: wasl-evidence-db
+      database: wasl_evidence
+      existingSecret: wasl-evidence-db
+      storageGiB: 500
+    portal:
+      replicaCount: 2
+      auditVolume:
+        enabled: true
+        size: 1Gi
+    ```
+  </Tab>
+</Tabs>
 
 ## Studio replicas
 
-Studio runs three replicas by default (`studio.replicaCount`). Everything Studio shares is in PostgreSQL: bundles,
-plugins, certificates, sign-in sessions, alerts and Studio help conversations. Each replica has only its own scratch
-disk (`studio.dataVolume.sizeLimit`, default 2Gi), rebuilt from the database when its Pod starts, so replicas need no
-shared volume and no sticky sessions: any replica serves any request.
-
-- A PodDisruptionBudget (`studio.podDisruptionBudget`, `maxUnavailable: 1`) keeps two replicas serving through node
-  drains and cluster upgrades.
-- Replicas spread over nodes and zones where the cluster allows (`studio.topologySpread`; it never blocks scheduling).
-- Gateways send analytics, audit and usage records to Studio's ingest listener (`studio.ingest`, port 9092 on the Studio
-  Service), so a burst of them never queues behind Studio's UI and API requests.
-- When a replica is stopped normally (a rollout, a drain), its requests finish first and none fail. When a replica's
-  Pod is lost abruptly, requests it was serving fail and are retried by the browser or client; the Service stops sending
-  it requests within seconds. Alert evaluation moves to another replica within about 15 seconds.
-
-All replicas need the same `WASL_SECRET_ENCRYPTION_KEY` and artifact signing key, which the chart supplies to each
-from the same Secret. Set `studio.replicaCount: 1` for a small evaluation install.
+Studio runs **3 replicas** by default (`studio.replicaCount`), backed by PostgreSQL with a 2 GiB
+per-pod scratch volume (`studio.dataVolume.sizeLimit`) — no shared volume or sticky sessions
+required. A `PodDisruptionBudget` (`maxUnavailable: 1`) and topology spread keep 2 replicas serving
+through drains, while gateway telemetry lands on a dedicated ingest port (`9092`) so UI traffic
+never queues behind telemetry bursts.
 
 ## Availability of the other components
 
-The API Gateway, AI Gateway, Portal and Worker each get a PodDisruptionBudget (`maxUnavailable: 1`) when they run more
-than one replica or autoscale, and their replicas spread over nodes and zones where the cluster allows. All Wasl
-containers run without Linux capabilities or privilege escalation.
+API Gateway, AI Gateway, Portal, and Worker each receive a `PodDisruptionBudget`
+(`maxUnavailable: 1`) when running > 1 replica or autoscaling, spread across nodes/zones, and run
+with all Linux capabilities dropped and privilege escalation disabled.
 
 ## Worker autoscaling
 
-With `worker.autoscaling.enabled`, the Worker scales on CPU (`metric: cpu`, a HorizontalPodAutoscaler) or on its job
-queue (`metric: queue`). Queue scaling needs [KEDA](https://keda.sh) installed in the cluster and adds Workers as soon
-as jobs wait, before CPU rises:
+Enable `worker.autoscaling.enabled` with `metric: cpu` (HPA) or `metric: queue`
+([KEDA](https://keda.sh), requires [migration 174](/operations/database/migrations#migration-174)):
 
 ```yaml
 worker:
@@ -327,175 +251,72 @@ worker:
   autoscaling:
     enabled: true
     metric: queue
-    minReplicas: 1          # at least 1: Workers also run schedules and listeners
+    minReplicas: 1          # >= 1 so schedules and listeners stay active
     maxReplicas: 10
     queue:
       fleetId: tenant_default::worker
-      jobsPerReplica: 16    # jobs one Worker takes at once (WORKER_MAX_CONCURRENT_JOBS)
+      jobsPerReplica: 16
 ```
 
-KEDA counts the fleet's jobs that are ready to run plus those running, for the Workers' capabilities
-(`queue.capabilities`, by default the Worker's `WORKER_CAPABILITIES`) about every 15 seconds and scales to that count
-divided by `jobsPerReplica`. Jobs scheduled for later or waiting to retry do not add Workers. Workers are removed only
-after the queue has stayed smaller for `queue.scaleDownStabilizationSeconds` (300 seconds), and never below one.
-KEDA connects to PostgreSQL directly with the release's database user and password Secret (`queue.sslmode`, default
-`require`); a database Service name without a domain is qualified with the release's namespace. Apply migration **174**,
-which adds the index this count uses. The chart refuses `metric: queue` without KEDA or without `queue.fleetId`.
-
-## Worker job database
-
-Set `jobsDatabase.host` to keep the Worker's job tables (jobs, retries, schedules, listener and poll positions,
-connector webhooks) in a PostgreSQL database of their own, so job traffic never competes with Studio, the Portal and
-configuration reads:
-
-```yaml
-jobsDatabase:
-  host: wasl-jobs-db
-  database: wasl_jobs
-  existingSecret: wasl-jobs-db      # key postgres-password; empty: the main database's password
-```
-
-Studio and the Worker connect to it directly, not through PgBouncer, and refuse to start when it is unreachable or
-behind the release's schema. The migrations Job migrates it before every install and upgrade, with the same schema as
-the main database; only the job tables are used. Queue autoscaling counts jobs there. Deployments, fleets and
-configuration stay in `externalDatabase`. Apply migration **175** first.
-
-The first Studio or Worker to start records which job database it uses in the main database (migration **194**). A
-Pod that names a different job database, or none, then refuses to start, so Studio and the Workers can never split
-between two. Back the job database up and rehearse its recovery with `WASL_DB_ROLE=jobs` (see
-[Database operations](/operations/database#make-a-backup)).
-
-Existing jobs are not moved for you. Scale the Workers to zero, copy the rows of the nine job tables (`worker_jobs`,
-`worker_job_receipts`, `worker_job_reconciliations`, `worker_schedules`, `worker_runtime_registry`,
-`worker_connector_polls`, `worker_listener_offsets`, `connector_webhook_subscriptions`, `connector_webhook_events`) into
-the migrated job database, for example with `pg_dump --data-only`, then upgrade with `jobsDatabase` set. To move
-them later to another job database, also run `DELETE FROM secondary_databases WHERE role = 'jobs'` in the main database
-before the Pods start with the new one.
-
-## Evidence database
-
-Set `evidenceDatabase.host` to keep governed evidence (the audit log, AI request audit and provenance, the governed
-request ledger, AI cost attempts, Plan reservations, legal holds, retention and archives) on a PostgreSQL of its own:
-
-```yaml
-evidenceDatabase:
-  host: wasl-evidence-db
-  database: wasl_evidence
-  existingSecret: wasl-evidence-db   # key postgres-password; empty: the main database's password
-  storageGiB: 500                    # Studio alerts at 70% and 85%; empty: no storage alert
-```
-
-Studio and the Portal connect to it directly, not through PgBouncer; gateways and Workers never do. The migrations Job
-migrates it too. See [Evidence on its own database](/operations/database#evidence-on-its-own-database). On an existing
-installation, scale Studio and the Portal to zero and [move the evidence](/operations/database#move-existing-evidence)
-before upgrading with `evidenceDatabase` set.
-
-With an evidence database, the Portal queues the audit event for each Product a developer removes and sends it within
-about 5 seconds. A Portal that stops normally sends what is left first. The queue is on the Pod's own disk, so events in
-it are lost if the Pod is killed, or is replaced while the evidence database is down. To keep them, give each replica a volume:
-
-```yaml
-portal:
-  replicaCount: 2
-  auditVolume:
-    enabled: true
-    size: 1Gi
-    storageClass: ""   # empty: the cluster's default
-```
-
-The Portal then runs as a StatefulSet. Changing this setting replaces every Portal Pod at once, so expect a short Portal
-outage. Run at least two replicas, because each Pod stops before its replacement starts.
+KEDA polls ready + running jobs every 15 s (ignoring future schedules/retries) and stabilizes scale
+down for 300 s.
 
 ## Add runtimes and replicas deliberately
 
-| Component values key | Use | Additional preparation |
+| Values key | Runtime | Key prerequisites |
 | --- | --- | --- |
-| `aiGateway.enabled` | Governed model requests | Provider/secret configuration and `WASL_AI_EGRESS_ALLOWLIST` |
-| `eventGateway.enabled` | Event produce/consume | Broker access, endpoints, contracts, and fleet placement |
-| `worker.enabled` | Durable jobs/listeners | Job database, dependencies, and listener ownership |
-| `mcpGateway.enabled` | Governed MCP tools | Bearer/credential posture and `WASL_MCP_EGRESS_ALLOWLIST` |
+| `aiGateway.enabled` | AI Gateway | Provider profiles/secrets and `WASL_AI_EGRESS_ALLOWLIST` |
+| `eventGateway.enabled` | Event Gateway | Kafka access, contracts, and fleet placement (consume owner fixed at 1 replica) |
+| `worker.enabled` | Worker | Job DB (optional), connector plugins, listener ownership |
+| `mcpGateway.enabled` | MCP Gateway | OAuth bearer posture and `WASL_MCP_EGRESS_ALLOWLIST` |
 
-Set each enabled runtime's `envFromSecret` and tested image tag. The A2A Preview is outside this
-chart's listed components. Event Gateway is restricted to `eventGateway.replicaCount:1` and
-`eventGateway.autoscaling.enabled:false` in every profile. The chart rejects other counts and
-enabled HPA, including an HPA limited to one replica. That replica is the consume owner: its
-`Recreate` Deployment strategy interrupts consume while the old process exits and its replacement
-becomes ready. Retain processed-record checkpoints, then verify consume and explicit commit after
-reconnect.
+<AccordionGroup>
+  <Accordion title="Event Gateway produce pool (zero-downtime produce upgrades)">
+    The Event Gateway consume owner is fixed at `replicaCount: 1` (`Recreate` strategy). To keep
+    HTTP produce online during upgrades, add a dedicated produce pool (≥ 2 replicas) and a
+    separate `consumeHost`:
 
-To upgrade without refusing produce, run produce on its own replicas:
+    ```yaml
+    eventGateway:
+      producePool: { enabled: true, replicaCount: 2 }
+    ingress:
+      eventGateway:
+        host: events.example.com
+        consumeHost: consume.events.example.com
+    ```
 
-```yaml
-eventGateway:
-  producePool: {enabled: true, replicaCount: 2}
-ingress:
-  eventGateway:
-    host: events.example.com                  # produce
-    consumeHost: consume.events.example.com   # SSE, long-poll and commit
-```
+    Produce pool replicas return `421 CONSUME_NOT_SERVED_HERE` for SSE/long-poll/commit so the
+    single consume owner keeps subscription ownership.
+  </Accordion>
 
-The pool (`<release>-event-gateway-produce`) rolls one replica at a time behind a
-PodDisruptionBudget. Its replicas answer `421 CONSUME_NOT_SERVED_HERE` to SSE, long-poll and commit,
-so the owner remains the only consumer of each subscription. The chart requires at least two pool
-replicas and, when the Event ingress host is set, `consumeHost`. Give clients the consume address:
-set the fleet's **Consume URL** on [Overview](/operations/fleets/configuration#event-placement-and-gateway-url), or
-`WASL_EVENT_GATEWAY_PUBLIC_CONSUME_URL` on Studio and the Portal for fleets without their own.
-
-This is a chart placement limit, not distributed subscription ownership or automatic failover.
-`Recreate` governs Deployment upgrades; it does not establish fencing during manual Pod replacement
-or a network partition. Do not add an external HPA or another Event release/process serving the same
-subscriptions behind a shared load balancer. A separate explicit-owner topology needs its own [handoff testing](/gateways/event/operations#replicas-backpressure-and-rolling-restarts).
-
-Replicas of the API, AI and MCP Gateways share the chart's Redis, so their limits and quotas hold across replicas.
-With your own Redis (`cluster.redisHost`), also set `cluster.clusterMode: true` before raising replica counts; the
-chart refuses several replicas without shared Redis. The MCP Gateway keeps governed-egress session mappings in Redis.
-See [clustering](/operations/clustering).
-
-During a rolling update each Pod (Studio, the Portal and every data plane) keeps serving for `preStopSleepSeconds`
-(default 5) after Kubernetes starts terminating it, so the Service stops sending it new connections before `SIGTERM`
-starts the drain, in which requests already in progress finish for up to 30 seconds. Keep
-`terminationGracePeriodSeconds` above that delay plus the drain (default 45; 60 for the Portal, which may then send queued audit events for up to 10 seconds). Releases before this one stopped Studio
-and the Portal at once, so while you upgrade from one of them, requests that reach the old Studio Pod as it stops
-fail; in a test at 10 requests per second, 5 to 7 did. A new API, AI or Event Gateway Pod reports ready only
-after it has applied its fleets and their deployments from Studio (or its cached copy), so it is not sent traffic before
-its APIs, AI routes or Event endpoints are loaded; a fleet with nothing deployed is ready at once. An API Gateway also prepares each deployed Flow's JavaScript contexts before then (it never runs a Flow to do it), so a new Pod's first requests do not each create one. An MCP Gateway Pod
-likewise waits for the API bundles its servers list tools from, and a Worker leases no job until its bundles are in
-place. A new API, AI, Event or MCP Gateway Pod with no cached copy starts from the last-good snapshot its fleet's running
-Pods keep in Redis, so autoscaling and rescheduled Pods keep working while Studio is unreachable (see
-[Start new replicas while Studio is unreachable](/operations/runtime-registration#start-new-replicas-while-studio-is-unreachable)).
-Without one (no running Pod has written it yet, or Redis was replaced too) the Pod stays not ready until Studio answers,
-so a rollout waits for Studio instead of sending traffic to a Pod that would answer `404`; running Pods keep serving.
-The API, AI, Event and MCP Gateways' readiness probes also require the data port to answer `/__health/live`, so a Pod
-whose data port stops answering leaves the Service even while its control port is healthy. Earlier releases could
-stop accepting connections on that port on a Pod limited to one CPU; this release fixes it.
-
-Each gateway is a StatefulSet, which (unlike a Deployment) stops a Pod before it starts its successor and replaces one
-Pod at a time. While a gateway upgrades, its other replicas carry its whole load until the successor is ready, so size
-`replicaCount` to serve your traffic with one replica fewer; a single replica has a gap at every upgrade. Each gateway
-has a startup probe (`startupProbe`, the control port's `/health/live` every 2 seconds for up to 180 seconds), after
-which readiness runs every 5 seconds, so a successor joins as soon as it has loaded its deployments and liveness does not
-restart a Pod that a busy node starts slowly.
+  <Accordion title="Rolling updates, startup snapshots, and StatefulSet sizing">
+    - **Graceful drain:** Pods keep serving for `preStopSleepSeconds` (5 s) before `SIGTERM` drains
+      in-flight work (up to 30 s; `terminationGracePeriodSeconds` = 45 s, 60 s for Portal).
+    - **Zero-404 readiness:** New gateway pods warm Flow JS contexts and wait for fleet deployments
+      (pulling from Studio or a Redis last-good snapshot if Studio is unreachable) before reporting
+      ready; readiness also verifies the data port (`/__health/live`).
+    - **StatefulSet sizing:** Gateways replace one pod at a time (stopping before starting the
+      successor) — size `replicaCount` so remaining replicas handle full traffic during upgrades,
+      and set `cluster.clusterMode: true` with external Redis before scaling past 1 replica.
+  </Accordion>
+</AccordionGroup>
 
 ## Diagnose and upgrade
 
 | Signal | First check |
 | --- | --- |
-| Chart validation fails | Required component Secret name, allowlist, database host, and cluster settings |
-| ImagePullBackOff | Image repository/tag, registry access, image pull Secret |
-| PVC Pending | Storage class and ReadWriteMany support (the Worker's volume) |
-| CrashLoopBackOff | Previous container logs, production inputs, database credentials/access |
-| Ingress `502`/`503` | Pod readiness, service ports, ingress-controller NetworkPolicy labels |
-| Gateway ready but API `404` | Tenant/fleet hostname, API path, and bundle revision deployment |
-| Gateway `401`/`403` | Consumer credential, policy, subscription, and selectors |
+| Chart render fails | Missing Secret, `externalDatabase.host`, Redis, or `artifactSigning.signatureRequired` |
+| `ImagePullBackOff` | Image repository/tag and `global.imagePullSecrets` |
+| `PVC Pending` | Storage class (RWX needed for multi-replica Worker) |
+| `CrashLoopBackOff` | Previous container logs, required production env vars, DB credentials |
+| Ingress `502` / `503` | Pod readiness, service ports, NetworkPolicy ingress-controller labels |
+| Ready gateway returns `404` | Tenant/fleet hostname and bundle revision deployment |
 
-Before an upgrade, record `helm history wasl -n wasl`, back up and review schema changes, then test
-the new images/chart/overlay in a canary installation. Apply reviewed migrations explicitly and
-repeat the installation's consumer verification after rollout. Helm rollback only restores release
-resources; it does not undo schema changes, completed work, or Studio bundle deployments.
-Use [upgrade operations](/operations/deployment-upgrades) and the
-[operations runbook](/operations/runbook) for recovery decisions.
+Before upgrading, run `helm history wasl -n wasl`, back up PostgreSQL, and test in a canary
+release. Helm rollback restores Kubernetes objects only — it never reverts schema migrations or
+Studio deployments.
 
 ## Next steps
 
-Complete [the integration lifecycle](/getting-started/integration-lifecycle), configure
-[log export](/operations/log-export), and rehearse [backup/recovery](/operations/database).
+Follow [Integration lifecycle](/getting-started/integration-lifecycle), configure
+[Log export](/operations/log-export), and rehearse [Database recovery](/operations/database).

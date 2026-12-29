@@ -9,6 +9,17 @@ Keep changes factual, task-oriented, and explicit about support boundaries.
   frontmatter.
 - Use sentence-case headings and descriptive link text.
 - Prefer one task per page. End every page with a useful next step.
+- **Write scannable, Apigee-style user guides:**
+  - Keep paragraphs to **2–4 sentences** (~60 words max). Break up dense explanations with bullet
+    lists, tables, or subheadings.
+  - Lead with the **happy path**. Use `<Steps>` / `<Step>` for multi-step procedures.
+  - Use `<Tabs>` / `<Tab>` when presenting alternatives (for example, Studio UI vs. Management API,
+    or backend/gateway variants) instead of repeating prose.
+  - Put edge cases, legacy compatibility notes, and UI micro-behaviors in `<AccordionGroup>` /
+    `<Accordion>` sections near the bottom of the page so technical accuracy is preserved without
+    interrupting the main task.
+  - Add a compact Mermaid diagram (`flowchart LR` for ≤ 5 links, `flowchart TB` for larger graphs)
+    for core lifecycles and object models.
 - Use placeholders such as `<tenant-slug>` and `<credential>`; never commit real credentials,
   private hostnames, local filesystem paths, or temporary trackers.
 - Mark preview, optional, and development-only behavior in the heading or an admonition

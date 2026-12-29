@@ -39,6 +39,8 @@ description: "A complete example"
 <CardGroup cols={2}><Card title="Start" href="/quickstart">Start here.</Card></CardGroup>
 <Warning>Keep credentials private.</Warning>
 <Steps><Step title="First">Run the request.</Step></Steps>
+<AccordionGroup><Accordion title="Edge cases">Extra details here.</Accordion></AccordionGroup>
+<Tabs><Tab title="Studio">Use the UI.</Tab><Tab title="API">Call POST /api.</Tab></Tabs>
 <ParamField header="x-api-key" type="string" required>Use the full key.</ParamField>
 <ResponseField name="status" type="number">HTTP status.</ResponseField>
 <RequestExample>
@@ -68,7 +70,9 @@ flowchart TD
   const { html, headings } = await renderContent(source, '/docs');
   assert.deepEqual(headings.map(h => h.id), ['repeated-heading', 'repeated-heading-1']);
   for (const fragment of ['href="/docs/build/deployments#edit"', 'href="/docs/quickstart"',
-    'Keep credentials private.', 'Run the request.', 'x-api-key', 'required', 'HTTP status.',
+    'Keep credentials private.', 'Run the request.', 'Edge cases', 'Extra details here.',
+    'role="tablist"', 'data-tab-title="Studio"', 'Use the UI.', 'Call POST /api.',
+    'x-api-key', 'required', 'HTTP status.',
     'curl', 'Request example', 'Response example', '<table>', 'language-mermaid', 'A --&gt; B']) {
     assert.ok(html.includes(fragment), `Missing rendered content: ${fragment}`);
   }
