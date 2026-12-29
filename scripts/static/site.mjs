@@ -302,9 +302,9 @@ ${chips ? `<div class="chips">${chips}</div>` : ''}${lead ? `<p class="descripti
 <html lang="en" data-base="${escape(base)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} | ${escape(config.name)} Docs</title><meta name="description" content="${description}">${canonical}
 <link rel="icon" href="${url(config.favicon)}"><link rel="preload" href="${url('/assets/fonts/roboto-latin-wght-normal.woff2')}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="${url('/pagefind/pagefind-ui.css')}">
+<link rel="stylesheet" href="${url('/pagefind/pagefind-component-ui.css')}">
 <link rel="stylesheet" href="${url('/assets/site.css')}"><script src="${url('/assets/theme.js')}"></script>
-<script defer src="${url('/pagefind/pagefind-ui.js')}"></script><script type="module" src="${url('/assets/site.js')}"></script></head>
+<script type="module" src="${url('/pagefind/pagefind-component-ui.js')}"></script><script type="module" src="${url('/assets/site.js')}"></script></head>
 <body><a class="skip-link" href="#content">Skip to content</a>
 <header class="header" id="site-header"><div class="header-inner"><button id="menu-toggle" class="icon-button" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Menu">${icon('menu')}</button><a class="brand" href="${url('/introduction/')}" aria-label="${escape(config.name)} Docs home">
 <img class="logo-light" src="${url(config.logo.light)}" alt=""><img class="logo-dark" src="${url(config.logo.dark)}" alt=""><span class="brand-name">${escape(config.name)}</span></a><span class="brand-section">Documentation</span>
@@ -328,6 +328,6 @@ ${landing ? '' : `<div class="card-feedback">${feedbackButton('bottom')}</div>`}
 ${landing ? '' : `<aside class="toc" aria-label="On this page">${page.headings.length ? '<strong>On this page</strong>' : ''}${page.headings.map(item => `<a class="${item.level}" href="#${escape(item.id)}">${escape(item.title)}</a>`).join('')}</aside>`}</div>
 <footer class="site-footer"><div class="footer-columns">${footerColumns}</div>
 <div class="footer-bar"><span class="footer-brand">${escape(config.name)} documentation</span><a href="https://github.com/waslhq/wasl-docs">GitHub</a><a href="${url('/reference/versioning/')}">Versions</a></div></footer>
-<dialog id="search-dialog" aria-labelledby="search-title"><div class="search-heading"><h2 id="search-title">Search documentation</h2><button id="close-search" type="button" aria-label="Close search">Esc</button></div><div id="search"></div><noscript>Enable JavaScript to search. All documentation remains readable without it.</noscript></dialog>
+<dialog id="search-dialog" aria-labelledby="search-title"><div class="search-heading"><h2 id="search-title">Search documentation</h2><button id="close-search" type="button" aria-label="Close search">Esc</button></div><div id="search"><pagefind-config bundle-path="${escape(`${base}/pagefind/`)}" base-url="${escape(`${base}/`)}"></pagefind-config><pagefind-input placeholder="Search documentation"></pagefind-input><div class="search-filters"><pagefind-filter-dropdown filter="Section" label="Section"></pagefind-filter-dropdown><pagefind-filter-dropdown filter="Surface" label="Surface"></pagefind-filter-dropdown></div><pagefind-summary></pagefind-summary><pagefind-results show-sub-results></pagefind-results></div><noscript>Enable JavaScript to search. All documentation remains readable without it.</noscript></dialog>
 </body></html>`;
 }

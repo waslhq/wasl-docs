@@ -2,19 +2,26 @@ import { searchTerm } from './search-utils.js';
 const base = document.documentElement.dataset.base || '';
 const dialog = document.querySelector('#search-dialog');
 let searchReady = false;
-function openSearch() {
+async function openSearch() {
   if (!searchReady) {
-    if (!window.PagefindUI) {
-      document.querySelector('#search').textContent = 'Search could not load. Reload the page and try again.';
-    } else {
-      new window.PagefindUI({ element: '#search', showImages: false, showSubResults: true,
-        baseUrl: `${base}/`, bundlePath: `${base}/pagefind/`, resetStyles: false, processTerm: searchTerm, showEmptyFilters: false });
+    try {
+      const mod = await import(`${base}/pagefind/pagefind-component-ui.js`);
+      const instance = mod.getInstanceManager?.().getInstance('default');
+      if (instance && !instance.__waslAliased) {
+        const origSearch = instance.triggerSearch.bind(instance);
+        const origFiltered = instance.triggerSearchWithFilters.bind(instance);
+        instance.triggerSearch = term => origSearch(searchTerm(term));
+        instance.triggerSearchWithFilters = (term, filters) => origFiltered(searchTerm(term), filters);
+        instance.__waslAliased = true;
+      }
       searchReady = true;
+    } catch {
+      document.querySelector('#search').textContent = 'Search could not load. Reload the page and try again.';
     }
   }
   dialog.showModal();
   document.querySelector('#open-search').setAttribute('aria-expanded', 'true');
-  dialog.querySelector('input')?.focus();
+  dialog.querySelector('pagefind-input')?.focus();
 }
 document.querySelector('#open-search').addEventListener('click', openSearch);
 dialog.addEventListener('close', () => { document.querySelector('#open-search').setAttribute('aria-expanded', 'false'); document.querySelector('#open-search').focus(); });
