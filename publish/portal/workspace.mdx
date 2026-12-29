@@ -6,9 +6,17 @@ icon: "chart-line"
 
 ## Product and plan usage
 
-Open **Apps → your App → Usage**. **Product and plan usage** shows the top 100 recorded Product/Plan combinations with request and error counts over the selected App's last 30 days. New managed API requests capture the subscription, Product and Plan selected at authorization. Later Plan changes or subscription removal do not move those earlier counts. Plan-rate/quota denials can retain their matched selection; requests denied before a selection and older traffic remain unattributed.
+Open **Apps → your App → Usage**. **Product and plan usage** shows up to 100 Product/Plan combinations over the selected App's last 30 days, with three counts:
 
-Counts describe recorded gateway outcomes, including failed requests, and come from the hourly App usage that billing also uses. API calls count here; AI Gateway calls and requests Wasl's own admission refused do not. A request appears here a moment after its response, because gateways deliver usage in the background. They are separate from atomic quota reservations and downstream completion. Separate inbound retries count separately; an internal retry does not create another completed-request row. A crash, storage outage or delivery failure can prevent an outcome from being recorded. Other gateway writers retain their existing telemetry; this increment does not add their Plan attribution.
+| Column | Counts |
+|---|---|
+| **Admitted requests** | API requests the Plan let through. |
+| **Errors after admission** | Admitted requests that ended with a 4xx or 5xx status, including a `429` from the API itself. |
+| **Limit rejections (429)** | Requests refused because they went over the Plan's quota or rate limit. They are not in the other two columns. |
+
+New managed API requests capture the subscription, Product and Plan selected at authorization. Later Plan changes or subscription removal do not move those earlier counts. Plan-rate/quota denials can retain their matched selection; requests denied before a selection and older traffic remain unattributed.
+
+Counts describe recorded gateway outcomes, including failed requests, and come from the hourly App usage that billing also uses. Only API calls count here, not AI Gateway calls. Requests Wasl refused for another reason, such as inactive access, are not shown. A request appears here a moment after its response, because gateways deliver usage in the background. They are separate from atomic quota reservations and downstream completion. Separate inbound retries count separately; an internal retry does not create another completed-request row. A crash, storage outage or delivery failure can prevent an outcome from being recorded. Other gateway writers retain their existing telemetry; this increment does not add their Plan attribution.
 
 Attribution needs an [upgraded database](/operations/database/migrations#migration-115), Portal, Studio and API Gateway. Older versions leave the attribution fields empty, so a mix of versions gives partial attribution. Display names come from the current tenant catalog, while captured IDs retain the historical grouping.
 

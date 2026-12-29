@@ -390,6 +390,22 @@ migrates it too. See [Evidence on its own database](/operations/database#evidenc
 installation, scale Studio and the Portal to zero and [move the evidence](/operations/database#move-existing-evidence)
 before upgrading with `evidenceDatabase` set.
 
+With an evidence database, the Portal queues the audit event for each Product a developer removes and sends it within
+about 5 seconds. A Portal that stops normally sends what is left first. The queue is on the Pod's own disk, so events in
+it are lost if the Pod is killed, or is replaced while the evidence database is down. To keep them, give each replica a volume:
+
+```yaml
+portal:
+  replicaCount: 2
+  auditVolume:
+    enabled: true
+    size: 1Gi
+    storageClass: ""   # empty: the cluster's default
+```
+
+The Portal then runs as a StatefulSet. Changing this setting replaces every Portal Pod at once, so expect a short Portal
+outage. Run at least two replicas, because each Pod stops before its replacement starts.
+
 ## Add runtimes and replicas deliberately
 
 | Component values key | Use | Additional preparation |
@@ -438,7 +454,7 @@ See [clustering](/operations/clustering).
 During a rolling update each Pod (Studio, the Portal and every data plane) keeps serving for `preStopSleepSeconds`
 (default 5) after Kubernetes starts terminating it, so the Service stops sending it new connections before `SIGTERM`
 starts the drain, in which requests already in progress finish for up to 30 seconds. Keep
-`terminationGracePeriodSeconds` above that delay plus the drain (default 45). Releases before this one stopped Studio
+`terminationGracePeriodSeconds` above that delay plus the drain (default 45; 60 for the Portal, which may then send queued audit events for up to 10 seconds). Releases before this one stopped Studio
 and the Portal at once, so while you upgrade from one of them, requests that reach the old Studio Pod as it stops
 fail; in a test at 10 requests per second, 5 to 7 did. A new API, AI or Event Gateway Pod reports ready only
 after it has applied its fleets and their deployments from Studio (or its cached copy), so it is not sent traffic before
