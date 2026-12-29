@@ -1,27 +1,24 @@
 ---
 title: "Define and configure policies"
-description: "Create policy files, attach them at supported stages, configure a protected API, validate dependencies, and prove rejection behavior."
+description: "Author policy definitions, build a fully protected API chain, attach target-scoped controls, and verify rejection behavior."
 icon: "file-code"
 ---
 
-A policy definition is a JSON/YAML asset with a canonical `type` and that type's configuration.
-An attachment references the asset and chooses when it runs. A saved definition does not execute
-until it is attached to an API, outbound Flow, or selected Policy Set.
+A **policy definition** is a JSON/YAML file with a canonical `type` and root-level fields (no
+generic `config` or `parameters` wrapper). An **attachment** references that definition and sets its
+stage, optional target scope, and condition. Definitions never run until attached.
 
-Use the [built-in catalog](/policies/catalog) to choose a policy and the
-[field-by-field configuration reference](/policies/configuration-reference) for the installed built-in
-types, their defaults, supported stages, templates, and dependencies.
+Use the [Policy catalog](/policies/catalog) to pick a policy type and the
+[Configuration reference](/policies/configuration-reference) for every field and default.
 
 ## Definition, attachment, and dependency
 
-| Item | Example | Where it belongs |
-|---|---|---|
-| Definition | `policies/app-key.yaml` containing `type:"auth.apikey"` | Bundle revision asset. |
-| Attachment | `ref`, `stage`, optional target `scope` and condition | API definition or Policy Set. |
-| Dependency | Identity Provider, certificate, schema, secret, target server | Its appropriate tenant/fleet registry or bundle resource. |
-| Effective chain | Resolved definitions and attachments in execution order | Inspect in Studio after inheritance and overrides. |
-
-Configure policy fields at the document root. Use actual JSON numbers and booleans. For example:
+| Item | Example | Where it lives |
+| --- | --- | --- |
+| **Definition** | `policies/app-key.yaml` (`type: "auth.apikey"`) | Bundle revision asset |
+| **Attachment** | `ref`, `stage`, optional `scope` and `condition` | Proxy/Target endpoint or Policy Set |
+| **Dependency** | Identity Provider, certificate, schema, Secret, Target Server | Tenant/fleet registry or bundle resource |
+| **Effective chain** | Merged bundle defaults + Policy Sets + direct attachments | Inspected in Studio Develop |
 
 ```json
 {
@@ -33,107 +30,14 @@ Configure policy fields at the document root. Use actual JSON numbers and boolea
 }
 ```
 
-Do not introduce a generic `config` or `parameters` wrapper. A few older types have specific
-compatibility wrappers, documented in the [catalog](/policies/catalog); they do not make wrappers
-valid for every policy. Unknown fields, incorrect scalar types, and old unregistered type spellings
-can fail authoring validation.
-
-Metadata keys `name`, `description`, `version`, and `enabled` are accepted by the built-in authoring
-contract. Configuration field names are still type-specific. Use Studio's catalog for your installed
-build rather than copying a field from another gateway product.
-
-## Enter structured fields in Studio
-
-Within a bundle's **Develop** workspace, select a policy under **Policies** to open its
-configuration directly. Expand **Attached to** to inspect configured consumers. The type picker supports
-search by task, installed type name or common Apigee names such as **AssignMessage** and
-**ExtractVariables**. Search terms locate Wasl policies; saved types and their execution contracts
-remain the canonical catalog types. Select **+** at an API stage to use the existing create-and-attach
-workflow. Target flow diagrams expose **+** on each request/response segment; select the resulting
-step to choose a compatible configured definition, set a step condition, reorder or detach it.
-Save flow changes before opening **Configure policy**.
-
-**Add policy step** offers one searchable list: **Configured policies** from this revision, **Call
-shared Policy Set** when sets exist, and **New policy · *category*** groups. It offers only policies
-and types that can run at the selected request/response stage. Flow rows show both the configured
-name and policy type; choose a configured policy to attach it or a type to configure a new one.
-
-On a saved Target endpoint, choose **Backend authentication → Configure** directly below its flow
-lanes. The Target Request policy chooser also offers **Configure backend authentication**, and the
-new-policy catalog includes a backend-authentication action. Choose a configured fleet within the
-editor, then select **Basic Authentication**, **Bearer token**, or **API key**. Passwords and tokens
-reference allowed Secrets. Administrators can create and explicitly allow a Secret for this target
-without leaving the task. An administrator is required to save credentials here; sealed revisions
-remain inspect-only.
-
-**Save authentication** updates the shared target binding immediately for the chosen fleet, including
-deployed consumers; it does not save or deploy a Bundle revision. The editor identifies that scope
-before saving. Other connection settings are preserved, and concurrent edits require reload instead
-of silently overwriting saved configuration. Backend authentication is not an ordered or conditional
-policy step. Wasl's **auth.basic** policy continues to verify incoming App credentials and cannot be used
-to encode backend credentials.
-
-Open **Design → Bundles → Bundle → Develop**, select the revision, then choose a policy in the
-explorer or use **+** beside **Policies** to create one. A flow's **+** also supports creating,
-configuring and attaching a policy in one save. Catalog-fixed values, such as API-key **Validation Mode**, appear as readable facts.
-The query parameter name is hidden while query authentication is disabled; an existing value is
-retained so toggling the option does not discard configuration.
-
-String-list fields labeled **one per line**, such as header removal names and masking JSON paths,
-accept one complete value per line. A JSON string array is also accepted. Saved policy files use
-arrays; commas inside a value are preserved.
-
-Header transform opens as a list of changes. Choose **Add header change**, then set each row's
-**Action** (**Set header**, **Rename header** or **Remove header**), header name and value or new
-name. Header names are case-insensitive; duplicate names and rename destinations must be corrected
-before saving. An empty set value is allowed. **Remove change** removes that configured operation.
-
-**Masking Rules** opens as ordered rules. Choose a built-in pattern or **Custom Java regex**, give
-the rule an optional name, and choose its replacement. **Use default replacement** omits the
-replacement property so the runtime chooses its default. Clear that checkbox to enter a custom
-replacement; an explicitly empty replacement removes the matched text. Use **Move up** and
-**Move down** to change execution order. Enter custom Java regex directly, without JSON escaping;
-the server validates Java syntax when you save.
-
-Both guided controls have a **JSON** view: header maps remain objects and masking rules remain an
-array in the saved policy. Switching views alone does not rewrite input or add absent optional
-fields. Incomplete JSON, duplicate JSON keys, or fields the guided view cannot represent stay in
-JSON view with an explanation; no fields are silently discarded. Resolve exact duplicate header
-rows before switching to JSON, so both values are retained until you choose distinct names.
-Sealed revisions and users without write permission open saved facts and **Configuration JSON** in an inspection dialog; editing and formatting actions are hidden.
-
-Field instructions and catalog examples appear below each control. For JSON object/array fields,
-**Format JSON** reformats valid input on request; incomplete or incorrectly shaped JSON stays
-unchanged. Review the values before saving. The **Configuration issues** summary links to
-the affected fields. Configurations with editor-detected errors keep their input but cannot be
-previewed or copied; correcting those errors restores both actions. Server-side checks, including
-Java regex syntax, run on Save and may reject input that passes the editor checks. Copied JSON
-excludes the revision edit token. Expand **JSON configuration** to inspect or copy the complete
-policy; that preview starts collapsed.
-
-The policy editor does not list execution stages. Saving a definition does not attach it; the
-stage is set where you attach it. A flow's **+** offers only the policies that can run at that
-point, following the current configuration, including target-scoped concurrency limits.
-
-When attaching from a response section, Studio keeps that section's stage if the selected policy
-supports it. Review the selected stage before saving; a policy restricted to request stages uses
-an allowed request stage instead.
-
-Optional attachment conditions are under **Advanced · condition**. Use the built-in **Expression
-syntax** guidance: policy conditions support operators such as `==` over the documented request,
-response, auth and Flow environment values; they are not arbitrary JavaScript. A single supported
-stage appears as a fact; otherwise review the selected runtime stage. Invalid expressions remain
-visible with their error and must be corrected before saving.
-
 ## Create a protected order API
 
-This example protects `POST /adapter-demo/order-status` from the [JDBC tutorial](/plugins/jdbc).
-Use a Draft revision, create the following definitions, and attach them in the stated order.
-Before deployment, publish the API to the Product/Plan used by your test App.
+This walkthrough protects `POST /adapter-demo/order-status` from the [JDBC tutorial](/plugins/jdbc)
+in an editable Draft revision.
 
 ### 1. Require a Portal App key
 
-Save as `policies/app-key.yaml`:
+Save as `policies/app-key.yaml` (keep `allowQueryParam: false` so keys never appear in URLs):
 
 ```json
 {
@@ -145,20 +49,10 @@ Save as `policies/app-key.yaml`:
 }
 ```
 
-| Field | Why set it |
-|---|---|
-| `headerName` | Must match the consumer request header. |
-| `allowHeader` | Enables the preferred header credential. |
-| `allowQueryParam` | Keep false to avoid placing credentials in URLs. |
-| `realm` | Identifies the authentication challenge. |
-
-There is no static `apiKey` value in this policy. Portal issues the App key and the gateway performs
-App/subscription/entitlement integration. `enforceProductPlan` is accepted as a legacy value but does not control API-key authorization.
-An unavailable App-key validation dependency can return `503`; weakening the policy is not a fix.
-
 ### 2. Bound request size
 
-Save as `policies/request-size.yaml`:
+Save as `policies/request-size.yaml` (cannot exceed the gateway's global `GATEWAY_MAX_BODY_BYTES`
+ceiling):
 
 ```json
 {
@@ -169,13 +63,11 @@ Save as `policies/request-size.yaml`:
 }
 ```
 
-These are byte limits. `enforceContentLength:true` validates the supplied Content-Length when present. An absent header
-is not itself rejected by this option. Actual body-size checks still apply. The gateway also has its own
-body-size ceiling. A larger policy limit does not override the gateway ceiling.
-
 ### 3. Validate the JSON contract
 
-Save as `policies/order-input.yaml`:
+Save as `policies/order-input.yaml` (`mode: "request"` validates types, required fields, enums,
+array bounds, string length, and numeric ranges; enforce `additionalProperties` or custom business
+rules in your Flow):
 
 ```json
 {
@@ -185,8 +77,8 @@ Save as `policies/order-input.yaml`:
     "type": "object",
     "required": ["orderId", "status"],
     "properties": {
-      "orderId": {"type":"integer","minimum":1},
-      "status": {"type":"string","enum":["OPEN","SHIPPED","CANCELLED"]}
+      "orderId": {"type": "integer", "minimum": 1},
+      "status": {"type": "string", "enum": ["OPEN", "SHIPPED", "CANCELLED"]}
     }
   },
   "rejectOnFailure": true,
@@ -196,17 +88,11 @@ Save as `policies/order-input.yaml`:
 }
 ```
 
-`schema` is inline in this example, so no file-path resolution is required. A `schemaFile` must resolve
-within the bundle using the policy resource rules; validate its reference before deployment.
-`mode:"request"` validates a request body. This policy does not currently provide response-schema
-validation. The current validator supports structural types, required fields, enums, array item/count limits,
-string length, and numeric bounds. It does not enforce every JSON Schema keyword, including
-`additionalProperties`. Add explicit script checks when unexpected fields or unsupported keywords
-must be rejected; verify each intended restriction with a negative test. Keep business rules in the Flow.
-
 ### 4. Add a consumer rate limit
 
-Save as `policies/order-rate.yaml`:
+Save as `policies/order-rate.yaml` (token bucket allowing up to 60 requests / 60 s per verified
+`user`; share a counter across policies by reusing the same non-default `identifier` — see
+[which requests share a counter](/policies/limits-resilience#which-requests-share-a-counter)):
 
 ```json
 {
@@ -218,20 +104,7 @@ Save as `policies/order-rate.yaml`:
 }
 ```
 
-This is a token bucket: up to 60 tokens with continuous refill over 60 seconds. It permits a limited
-burst; it is not a strict evenly spaced one-request-per-second schedule. Use spike arrest when
-spacing is the goal. `user` uses trusted principal identity, so authenticate before this attachment.
-Header/query key strategies use request values and must not be mistaken for verified identity.
-
-Counter scope includes tenant, fleet, bundle, this policy and the selected key. Attaching this one
-definition to several APIs shares its budget; a different limit policy always has its own. Setting
-the same non-default `identifier` (here `orders-api`) on several limit policies in the bundle makes
-them share one counter; leave it as `default` for an independent counter. See
-[which requests share a counter](/policies/limits-resilience#which-requests-share-a-counter).
-
-### 5. Attach the definitions
-
-The API's attachment section is:
+### 5. Attach in execution order
 
 ```yaml
 policies:
@@ -245,147 +118,113 @@ policies:
     stage: proxy.request
 ```
 
-The order is intentional: authentication precedes identity-based limits; size and schema checks
-precede database work. The engine does not sort policies into categories automatically. Review
-inherited attachments as well as direct entries.
+The engine runs policies **in listed order** — always authenticate before identity-based rate
+limits, and bound size/schema before backend work.
 
-## Protect a specific backend call
+## Common policy recipes
 
-For a bundle target named `crm-target`, a circuit breaker definition can be:
+<Tabs>
+  <Tab title="Target circuit breaker">
+    Scope `traffic.circuitbreaker` to a specific bundle target alias at `target.request`:
 
-```json
-{
-  "type": "traffic.circuitbreaker",
-  "failureThreshold": 3,
-  "timeoutMs": 5000,
-  "recoveryTimeMs": 60000,
-  "fallbackResponse": {"statusCode":503,"body":{"error":"dependency unavailable"}}
-}
-```
+    ```json
+    {
+      "type": "traffic.circuitbreaker",
+      "failureThreshold": 3,
+      "timeoutMs": 5000,
+      "recoveryTimeMs": 60000,
+      "fallbackResponse": {"statusCode": 503, "body": {"error": "dependency unavailable"}}
+    }
+    ```
 
-Save it as `policies/crm-circuit.yaml` and attach at `target.request` with the matching alias:
+    ```yaml
+    policies:
+      - ref: policies/crm-circuit.yaml
+        stage: target.request
+        scope:
+          alias: crm-target
+    ```
+  </Tab>
+  <Tab title="Browser CORS">
+    Attach `cors` at **Proxy Request** before authentication (cannot combine `allowCredentials: true`
+    with wildcard `*`). Add an explicit `OPTIONS` route with a `405` local-response fallback so
+    valid preflights terminate at CORS without running business logic:
 
-```yaml
-policies:
-  - ref: policies/crm-circuit.yaml
-    stage: target.request
-    scope:
-      alias: crm-target
-```
+    ```json
+    {
+      "type": "cors",
+      "allowedOrigins": ["https://app.example.invalid"],
+      "allowedMethods": ["GET", "POST", "OPTIONS"],
+      "allowedHeaders": ["content-type", "x-api-key"],
+      "exposedHeaders": ["x-correlation-id"],
+      "allowCredentials": false,
+      "maxAge": 600
+    }
+    ```
+  </Tab>
+  <Tab title="Data masking">
+    Mask sensitive patterns in logs and traces (not retroactive for already-exported data; early
+    request rejections bypass `proxy.response`):
 
-It governs matching calls, not the entire API indiscriminately. A Flow that never calls that alias
-will not execute this target attachment. An open circuit returns the configured fallback. The policy
-is distinct from a script-level breaker or an adapter's internal breaker; review how they compose.
+    ```json
+    {
+      "type": "security.data-masking",
+      "rules": [{"name": "email", "pattern": "builtin:email", "replacement": "[EMAIL]"}],
+      "applyTo": ["request.body", "response.body"],
+      "maskInLogs": true,
+      "maskInTraces": true
+    }
+    ```
+  </Tab>
+</Tabs>
 
-## Configure CORS for a browser consumer
+## Verify behavior before release
 
-```json
-{
-  "type": "cors",
-  "allowedOrigins": ["https://app.example.invalid"],
-  "allowedMethods": ["GET", "POST", "OPTIONS"],
-  "allowedHeaders": ["content-type", "x-api-key"],
-  "exposedHeaders": ["x-correlation-id"],
-  "allowCredentials": false,
-  "maxAge": 600
-}
-```
+Direct Flow tests bypass API policies — always deploy to a test fleet and verify positive and
+negative cases against the gateway (inspecting [Request traces](/operations/traces)):
 
-Replace the origin with your browser application's actual origin. Select the supported request and
-response attachments so preflight validation and response headers are exercised. API Gateway matches the HTTP method before executing policies. Create an explicit **OPTIONS** API at the same path, select **Static response** with status 405 as a fallback, and attach CORS at **Proxy Request** before authentication. Valid preflights terminate at CORS; the fallback prevents non-preflight OPTIONS requests from running business logic. Keep App authentication on the actual operation. Credentials and
-wildcard origins cannot be combined. A browser CORS success does not establish API authentication
-or entitlement; test those separately.
+| Test case | Expected result |
+| --- | --- |
+| Entitled App key + valid JSON | `200` and expected backend effect |
+| Missing/invalid key | `401` before Flow/backend runs |
+| Valid key without Product access | `403` with no side effect |
+| Oversized payload | `413` before backend work |
+| Invalid JSON schema | `400` (`errorStatus`) |
+| Rate limit exceeded | `429` (test on an isolated temporary limit, not a shared prod budget) |
+| Non-matching target alias | Target policy absent from that call's trace |
 
-## Protect payloads in logs and traces
+## Details & Studio authoring notes
 
-```json
-{
-  "type": "security.data-masking",
-  "rules": [{"name":"email","pattern":"builtin:email","replacement":"[EMAIL]"}],
-  "applyTo": ["request.body", "response.body"],
-  "maskInLogs": true,
-  "maskInTraces": true
-}
-```
+<AccordionGroup>
+  <Accordion title="Studio policy picker, guided editors & backend auth">
+    - **Search by task or Apigee name:** In **Design → Bundles → [bundle] → Develop**, click **+**
+      on any PreFlow, conditional flow, or PostFlow lane. Search by task, Wasl type, or familiar
+      Apigee names (**AssignMessage**, **ExtractVariables**) — Studio filters to policies valid for
+      that stage.
+    - **Guided controls:** Header transform (**Set / Rename / Remove**), **Masking Rules** (built-in
+      or raw Java regex, ordered with Move up/down), and one-per-line string lists all toggle to a
+      **JSON** view without discarding unrepresented fields.
+    - **Target backend auth:** On a saved Target endpoint, **Backend authentication → Configure**
+      updates the fleet's shared Target Server binding immediately (requires admin; not a bundle
+      revision edit).
+    - **Conditions:** Set optional attachment conditions under **Advanced · condition** using
+      documented condition operators (not arbitrary JavaScript).
+  </Accordion>
 
-Use supported request/response stages for the bodies you intend to affect, then inspect synthetic
-matching and nonmatching values. Request-time protection can establish telemetry suppression for
-later events. A response-stage policy only runs on its supported response path; an early request
-rejection or unhandled execution failure can bypass normal `proxy.response` policies. Masking is not
-retroactive for already-exported data. See [tracing privacy](/operations/traces).
-
-## Reuse Policy Sets and inspect overrides
-
-Create Policy Sets for repeatable combinations such as authentication plus limits. The effective
-chain combines bundle defaults, API-selected sets, and direct API attachments. Matching references
-at the same normalized stage/scope deduplicate; later settings win while the first chain position
-is retained. Adding a different stage or scope creates another attachment identity.
-
-Nested sets must resolve without cycles. A set expresses reuse, not a mandatory tenant/fleet
-baseline or a production approval mechanism. Inspect the winning and inherited source in Studio
-before claiming a control applies.
-
-## Prove behavior before release
-
-| Test | What you should see |
-|---|---|
-| Valid entitled App key and valid body | Flow runs; database change or intended response exists. |
-| Missing/invalid key | `401` before the business operation. |
-| Valid key without access | Entitlement rejection, typically `403`, with no business side effect. |
-| Oversized request | Size rejection, normally `413`, before backend work. |
-| Missing field/wrong type/unsupported status | Schema rejection at its configured status. |
-| Isolated limit test | `429` after the configured capacity is consumed. |
-| Target alias does not match | Target policy absent from that call's trace. |
-| Dependency unavailable | Documented fail-closed/fallback behavior; never a fabricated business success. |
-| Early policy rejection | Confirm the response and privacy behavior without assuming response policies ran. |
-
-Use small temporary limits on an isolated test policy when exercising `429`. Do not load-test a
-shared production consumer budget. Redis-backed rate/quota state needs the documented clustering
-configuration; local fallback can change behavior during an outage. See
-[limits and resilience](/policies/limits-resilience) for deployment requirements.
-
-Preflight and deploy the tested revision, repeat the gateway requests, and compare the
-[trace stage and final response](/operations/traces). A direct Flow test bypasses API policies.
-
-## Inspect the installed catalog
-
-With an authenticated Studio session cookie jar:
-
-```bash
-STUDIO_URL='http://localhost:9090'
-STUDIO_COOKIE_JAR='<private-studio-cookie-file>'
-curl --fail-with-body -b "${STUDIO_COOKIE_JAR}" "${STUDIO_URL}/api/policies/catalog"
-```
-
-The catalog reports canonical types, configuration fields, template examples, stages, and
-requirements for that build. Defaults in a form are a starting point, not a completed provider,
-certificate, secret, schema, or backend configuration. Keep your installed version aligned with the
-[documentation compatibility guide](/reference/versioning).
+  <Accordion title="Assign Message & specialist policies">
+    - **`message.assign`:** Guided form for JSON replace/merge, size-limited XML/text payload
+      replacement, header set/remove (rejects reserved framing headers), relative target URL/method/
+      query edits on direct-proxy `target.request`, and response status. Header/URL/text-XML
+      features require `api.specialist-policies.v1`.
+    - **Specialist policies (16 types):** Compact JWT/JWS, HMAC, SAML, value caches, static
+      `message.log` (`PostClientFlow` only), RE2 regex, SOAP/XSLT, GraphQL, and quota refund.
+      Signing keys require exact Secret consumer grants; see
+      [specialist limits](/policies/catalog#specialist-policy-limits).
+    - **Inspect live catalog:** `curl --fail-with-body -b "$STUDIO_COOKIE_JAR" "$STUDIO_URL/api/policies/catalog"`.
+  </Accordion>
+</AccordionGroup>
 
 ## Next steps
 
-Use the [complete configuration reference](/policies/configuration-reference) for every field, then
-follow [policy lifecycle](/policies/lifecycle) and [fleet management](/operations/fleets) for release.
-
-## Endpoint segments and specialist policies
-
-API endpoints and direct-proxy target endpoints now offer PreFlow, shared conditional flows and PostFlow. Use **Add policy step** and a **New policy · *category*** type at a selected step; configuration stays inside the attachment dialog and creation saves the definition while the endpoint attachment remains a draft until flows are saved. Conditions select the first matching flow after PreFlow independently in each direction. Existing baseline attachments keep their order. PostClientFlow permits only `message.log`.
-
-The catalog includes sixteen specialist types for compact JWT/JWS, HMAC, SAML assertions, value caches, static logging, RE2 protection, SOAP/XSLT, GraphQL and quota refund. Read their [limits](/policies/catalog#specialist-policy-limits) and [field reference](/policies/configuration-reference). Signing keys are typed Secrets with exact declared consumer grants. Those grants bind the policy purpose, including issuer, audience, recipient, expiry, variables and generation/verification mode; changing that purpose or copying the revision requires a fresh reviewed grant. No Apigee XML import, process credential fallback or automatic identity assignment is added.
-
-## Assign Message: payload, headers and target URL
-
-`message.assign` has one guided form for payload, headers, target URL and response status. Payload
-operations can replace JSON, merge/edit JSON fields, or replace size-limited `application/xml`, `text/xml`
-and `text/plain` text. XML replacement does not parse or resolve external XML resources. Values are
-literals or whole authored variables; no credential or process fallback is introduced. Headers offer
-set/remove rows and reject reserved transport/framing names.
-
-Target URL options apply only to direct-proxy `target.request`: a relative path, supported HTTP method
-and query set/remove. They retain the configured backend origin and preserve untouched duplicate query
-parameters. Absolute/network paths and traversal are rejected before message mutation. Response status
-remains response-stage only. Header/URL and text/XML assignments derive `api.specialist-policies.v1`
-and require the existing rollout/reader checks; the original JSON-only assignment remains available
-on its existing supported paths.
-
-Saved Assign Message policies in sealed revisions use a compact read-only summary for payload, headers and relative target URL changes. Open Configuration JSON or the source strip for the complete saved definition. Use Edit as new revision to change it.
+Look up every field in the [Configuration reference](/policies/configuration-reference), then
+follow [Policy lifecycle](/policies/lifecycle) for release.

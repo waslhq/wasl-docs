@@ -1,257 +1,128 @@
 ---
 title: "Audit logs and incident response"
-description: "Use immutable audit rows and correlation IDs to contain, rotate, trace, and restore"
+description: "Contain incidents, inspect hash-chained audit logs, manage retention and legal holds, and archive or restore evidence."
 icon: "file"
 ---
 
-Privileged control-plane actions write tenant-scoped audit rows. Data-plane requests and Worker
-jobs carry correlation IDs that connect policy, target, provider, adapter, and retry events. These
-surfaces are evidence for an investigation; they are not a claim that every upstream system is
-observable or that Wasl retains data forever.
+Privileged control-plane actions write tenant-scoped, hash-chained audit rows. Data-plane requests
+and Worker jobs carry `X-Correlation-Id` values linking policy decisions, targets, AI providers,
+and retries. Together they form your investigation evidence trail.
 
-## Rotate, revoke, trace
+## Incident response workflow
 
-1. **Contain:** revoke the affected credential/subscription or use the supported MCP grant/entry
-   freeze controls. For other resources, use their supported disable/deployment controls. Keep the action scoped to the tenant and fleet.
-2. **Rotate:** issue a replacement credential or secret, update the vault reference, and deploy the
-   binding. Never paste the replacement into a ticket.
-3. **Trace:** collect the client correlation ID, tenant, App, plan snapshot, fleet, policy decision,
-   destination, and timestamps from the authenticated Studio trace view and structured logs.
-4. **Review:** compare audit rows for creation, grant, deploy, freeze, revoke, restore, and plugin
-   changes. Redact tokens, prompts, payloads, and certificate material before sharing.
-5. **Restore:** re-enable only after the owner confirms the new credential, plan/grant, egress
-   approval, and monitoring checks.
+<Steps>
+  <Step title="Contain">
+    Revoke the affected credential or subscription, or freeze the MCP grant/entry (scoped to the
+    affected tenant and fleet).
+  </Step>
+  <Step title="Rotate">
+    Issue a replacement credential or Secret, update the vault reference, and deploy the binding.
+    Never paste live secrets into incident tickets.
+  </Step>
+  <Step title="Trace">
+    Search `X-Correlation-Id` in **Analytics → Request traces** and your structured log store to
+    capture tenant, App, Plan snapshot, fleet, policy outcome, and timestamps.
+  </Step>
+  <Step title="Review audit logs">
+    Open **Security → Audit log** (or query `GET /api/audit-logs`) for the suspect window and
+    category/actor, or click **View audit history** on an App subscription (`APP_PRODUCT_REVOKED` /
+    `APP_PRODUCT_RESTORED`).
+  </Step>
+  <Step title="Restore deliberately">
+    Re-enable access only after the owner confirms the new credential, Plan/grant scope, egress
+    approval, and monitoring checks.
+  </Step>
+</Steps>
+
+## What Studio records
+
+Every Studio or Management API change records actor, tenant, timestamp, and resource IDs — **never**
+credentials, secret values, or certificate bodies:
+
+| Category | Recorded actions |
+| --- | --- |
+| **Deployment** | Bundle deploy, rollback, undeploy; release approval requests & decisions |
+| **Publishing** | Products, Plans, publications, Portals, developers, Apps, credential issue/revoke |
+| **AI Gateway** | Route create/update/deploy/rollback, rate cards, provider profiles, model approvals |
+| **Configuration** | Values, Secrets & grants, Target Servers, Identity Providers, secret providers, certs, alerts |
+| **Bundle** | Bundle create, delete, import, and listeners (deploy rows record revision + content digest) |
+| **Runtime, MCP, Event, Policy, RBAC, AI gov** | Fleets, runtimes, enrollment keys, MCP servers/agents/grants, Event endpoints, policies, users, emergency blocks |
+| **API write / Auth / Retention** | Other Studio writes (method, path, status — no body/query), sign-ins, legal holds & retention runs |
+
+### Download audit rows
+
+Tenant administrators can export up to **5,000** rows per request as NDJSON via
+`GET /api/audit-logs/export` (supports `category`, `eventType`, `actorUserId`, `targetUserId`,
+`subscriptionId`, `startTime`, `endTime` in UTC without suffix, plus `limit` and `offset`). Also
+available via the [Management API](/api-reference/management/tasks#reports-and-the-audit-log)
+`GET /auditLogs`.
 
 ## Keep evidence: retention and legal holds
 
-Evidence (the audit log, AI request audit, AI request provenance and the governed request ledger) is kept
-indefinitely unless the operator sets a retention for it (`WASL_EVIDENCE_*_RETENTION_DAYS`, see
-[Environment](/reference/environment)). A retention must be at least 185 days, the six months EU AI Act Article 19
-requires; a shorter one stops Studio. Studio deletes a calendar month once all of it is past the retention, so
-evidence is kept for its retention plus up to a month.
+Evidence tables (audit log, AI request audit, AI provenance, governed request ledger) are kept
+indefinitely unless configured via `WASL_EVIDENCE_*_RETENTION_DAYS` (minimum **185 days** for EU AI
+Act Art. 19 compliance; Studio deletes full calendar months past retention).
 
-**Security → Audit log → Retention and legal holds** shows each table's retention and the tenant's legal holds.
-A tenant administrator can place a hold on their tenant with a reason, and release it; a platform administrator can
-do so for any tenant and also sees each table's last retention run. While a tenant has an active hold, no retention,
-including [AI System retention policies](/governance/ai-systems#retain-records-deliberately), deletes any of its
-evidence. Placing and releasing a hold, and each retention run that deleted evidence, are recorded in the audit log
-under the **Retention** category.
+- Open **Security → Audit log → Retention and legal holds** to inspect retention windows and place
+  or release a tenant **legal hold** (recorded under category **Retention**).
+- An active legal hold blocks **all** automated deletion for that tenant, including
+  [AI System retention policies](/governance/ai-systems#retain-records-deliberately).
 
 ### Archive evidence before it is deleted
 
-Set `WASL_EVIDENCE_ARCHIVE_URL` on Studio whenever you set a retention, so deletion never removes the only copy. It
-names an S3 bucket (`s3://bucket/prefix`, or an S3-compatible service with `WASL_EVIDENCE_ARCHIVE_S3_ENDPOINT`;
-credentials come from the standard AWS sources, such as the environment, a profile or the instance role) or an
-absolute directory. Apply migration 191 before upgrading Studio.
-
-Before it deletes anything from a month, Studio writes the month's rows as a compressed JSON Lines file and then a
-manifest beside it, `<table>/<YYYY-MM>/<partition>-<id>.manifest.json`, which records the row count, the file's
-SHA-256, the columns and, for the audit log and AI request audit, where each tenant's hash chain enters and leaves
-the month. Studio never replaces an existing archive. The month is deleted only while it holds exactly the rows
-archived; if an archive fails or rows arrive later, nothing is deleted and the month is archived again at the next
-run. Protect the bucket or directory with object lock or write-once permissions. Without an archive URL, export a
-window with `scripts/evidence-export.sh` before it reaches the retention, if you need a copy beyond it.
+Set `WASL_EVIDENCE_ARCHIVE_URL` (`s3://bucket/prefix`, optional `WASL_EVIDENCE_ARCHIVE_S3_ENDPOINT`,
+or an absolute path; requires [migration 191](/operations/database/migrations#migration-191))
+whenever retention is enabled. Before deleting any month, Studio writes compressed JSONL plus a
+manifest (`<table>/<YYYY-MM>/<partition>-<id>.manifest.json`) with row count, SHA-256, and hash-chain
+boundaries, and deletes the month only if row counts match exactly. Protect the archive bucket with
+object lock / WORM permissions.
 
 ### Restore an archived month
 
-To read archived evidence in a database, copy the month's manifest and the file beside it from the archive (for
-example with `aws s3 cp`), point `POSTGRES_URL` at an investigation database or one restored from a backup, and run:
+Copy the archive file and manifest to an investigation or backup-restored database (never into a
+live Studio database running retention) and run:
 
 ```bash
 ./scripts/evidence-archive-restore.sh --manifest audit_log_1992_04-….manifest.json
 ```
 
-It first checks the file's size and SHA-256, the row count and, for the audit log and AI request audit, where each
-tenant's chain enters and leaves the month, all against the manifest; `--verify-only` stops there and writes nothing.
-It then restores the month in one transaction and runs the hash chain verifier, which passes when the restored rows
-close the gap their deletion left. It refuses a month that still holds rows. Never restore into the database of a
-Studio that runs retention: the month is past its retention there and would be archived and deleted again. Exit code
-`0` means intact and verified, `2` a failed check or a chain divergence.
+Use `--verify-only` to validate SHA-256, row count, and chain boundaries without writing. Exit `0`
+means intact; `2` indicates a failed check or chain divergence. Verify deletion gaps anytime with
+`scripts/verify-audit-chain.sh`.
 
-### Hash chains after deletion
+## Evidence sent through Studio
 
-Deleting evidence leaves gaps in the audit log's and AI request audit's per-tenant hash chains. Each deletion records
-where it cut a chain and why (retention, archive or an AI System retention policy), and the chain verifier
-(`scripts/verify-audit-chain.sh`) accepts a gap only there, counting it under **deletion gaps**. Rows removed any other
-way are still reported as a divergence, as are gaps left by deletions made before migration 191.
+Gateways have no database access. MCP, Event denial, AI request audit, AI provenance, and governed
+request ledger rows are written to each gateway's local evidence journal (`WASL_EVIDENCE_DIR`,
+default `data/evidence/<runtime-type>`, synced every `WASL_EVIDENCE_SYNC_MS` = `100 ms`; set `0`
+for per-request fsync) and forwarded to Studio, which deduplicates and appends them to the tenant's
+hash chain:
 
-## Control-plane evidence
-
-Tenant admins can use the Studio Security audit view, the tenant-scoped `GET /api/audit-logs`
-surface, or the [Management API](/api-reference/management/tasks#reports-and-the-audit-log)
-`GET /auditLogs` with a personal access token. Secret audit rows record the action and identity, never the secret value. Restrict export
-permissions, and place a [legal hold](#keep-evidence-retention-and-legal-holds) on a tenant whose evidence a case
-may need.
-
-### Download audit rows
-
-`GET /api/audit-logs/export` returns the audit log as newline-delimited JSON, one row per line, to a signed-in tenant
-administrator. It takes the same filters as `GET /api/audit-logs` (`category`, `eventType`, `actorUserId`,
-`targetUserId`, `startTime`, `endTime`) and returns at most 5,000 rows a request; use `limit` and `offset` for more.
-
-### What Studio records
-
-Every change made in Studio or through the Management API writes an audit row with the person or automation
-principal, the tenant and the time. Most changes have their own event, in these categories:
-
-| Category | Changes |
+| Situation | Gateway behavior |
 | --- | --- |
-| Deployment | bundle deploy, rollback and undeploy; release approval requests and decisions |
-| Publishing | Products, Plans, publications, Portals, developers, Apps, credential issue and revoke, access and subscription decisions |
-| AI Gateway | route create, update and delete; route deploy, promote, rollback and undeploy; rate cards; provider profiles; model approvals |
-| Configuration | Values and Secrets and their grants, target servers, identity providers and their credentials, secret providers, certificates, alert channels |
-| Bundle | bundle create, delete and import; listeners |
-| Runtime fleet, MCP, Event Gateway, Policy, RBAC, AI governance | fleets, runtimes and enrollment keys; MCP servers, agents and grants; Event clusters and endpoints; policies; users, access rules, automation principals and tokens; AI emergency blocks and oversight |
+| **Studio unreachable** | Buffers in the local folder and sends oldest-first on reconnect; nothing is dropped. |
+| **Folder full** (`WASL_EVIDENCE_JOURNAL_MAX_BYTES`, 1 GiB) | AI, Event, and MCP Gateways return `503` (`Retry-After: 30`) until Studio catches up; already-accepted AI calls write to fallback files replayed via `scripts/ai-audit-replay.sh`. |
+| **Unauthorized tenant evidence** | Studio refuses delivery; gateway quarantines it in `rejected/`. |
 
-Event details name what changed (IDs, fleet, revision, status), never a credential, secret value or certificate
-body. Any other successful change, such as saving a Flow, writes a row in category **API write** naming the method,
-path and result status; it does not include the request body or query string. Sign-in is recorded under
-**Auth**. A Flow or target edit inside a bundle revision is not recorded field by field: the deploy row records the
-revision and its content digest.
+## Details & spool monitoring
 
-New governed Event Gateway produce/consume rows carry the tenant from the resolved endpoint and
-are visible under category **Event Gateway**. Runtime writes are best-effort and do not use Studio's
-local recovery journal. Governance `off` bypasses those runtime audit events. Older Event rows
-with a missing tenant are not automatically backfilled; an operator must investigate using other
-retained evidence. Historical timestamps written using a non-UTC database session may be ambiguous;
-this change does not rewrite historical rows. Correlate them with the original deployment timezone.
-
-Denied, observed and failed produces are recorded one row per record. Allowed produces are recorded as one
-`EVENT_PRODUCE_ALLOWED` row per endpoint and governance mode each minute: `details.records` is the number of records
-the gateway accepted, and `windowStart`/`windowEnd` bound the minute. A record that was allowed shows in the audit
-log about a minute later; for one record, use its Kafka offset and the application's own event ID.
-
-An MCP tool call that delegates to an API writes one `MCP_TOOL_CALL` row; its `details.delegation` holds the
-delegated resource, method, correlation ID, actor chain (`actorChain`) and accountable principal. A separate
-`MCP_DELEGATION` row is written only for a delegation made outside a tool call.
-
-For Event acknowledgement timeouts, `EVENT_PRODUCE_FAILED` details contain
-`outcome: "unknown"`, `retrySafe: false` and reconciliation guidance. This records a failed wait,
-not confirmed broker rejection. The event may still arrive; reconcile application event IDs before retrying.
-
-## Audit delivery and recovery
-
-DB-backed Studio and MCP Gateway journal audit events on a private local persistent volume before database delivery.
-The existing per-tenant audit hash chain and a unique event receipt commit together; replay after a
-lost acknowledgement or process restart does not create another row while that receipt is retained.
-Recovered rows preserve actor, tenant, details and the original UTC occurrence time.
-MCP Gateway returns a tool call once its audit event is saved in the journal and writes the audit
-log entry a moment later, so a very recent tool call can be missing from the audit log for a short
-time. Set `MCP_AUDIT_DELIVERY=inline` to write the entry before the call returns.
-AI Gateway writes a request's audit, usage-ledger and provenance records a moment after the
-response (within about a quarter of a second by default), many at a time; daily limits are still
-decided before the request runs. A gateway that is killed can lose the records it had not yet
-written, and a record the database refuses is kept in the gateway's audit fallback files and
-replayed.
-Events that arrive together are saved to the journal as one file. Before downgrading Studio or MCP
-Gateway, wait for the journal to empty: an older release does not read a journal file that holds
-several events.
-
-Apply migration `107_control_audit_replay.sql` before Studio or MCP Gateway rollout, using the explicit
-[migration workflow](/operations/database). Chain-v1 is also required. Missing prerequisites leave
-new events pending in the journal. Normal pooled Studio and MCP Gateway automatically retry failed batches a limited number of times;
-DB-free development boot retains its no-op writers.
-
-Configure `STUDIO_AUDIT_SPOOL_DIR` on a persistent volume owned by the Studio account. The default is
-`$WASL_DATA_ROOT/control-audit-spool`, or `data/control-audit-spool`. Defaults retain at most 64 MiB,
-10,000 records and 256 KiB per event; replay attempts at most 100 candidates every ten seconds.
-Pending, quarantined and incomplete records count against capacity and are never evicted to make
-space. POSIX journal directories/files are owner-only. Protect the parent path, volume encryption
-and backups; checksums detect corruption but are not signatures.
-
-MCP Gateway uses its own `MCP_AUDIT_SPOOL_DIR` (default `$WASL_DATA_ROOT/mcp-audit-spool` or
-`data/mcp-audit-spool`) and `MCP_AUDIT_SPOOL_*` / `MCP_AUDIT_REPLAY_*` settings with the same bounds.
-Give each process its own persistent journal directory. Tool, approval, delegation and external catalog/drift events
-use this journal. MCP's internal `/control/metrics` exports the journal series; keep that port internal.
-
-On Studio `/metrics/audit`, monitor pending files, bytes, oldest age and quarantined files under
-`wasl_audit_spool_*`, plus `wasl_audit_database_failures_total`, `wasl_audit_spool_failures_total`,
-`wasl_audit_replayed_total`, `wasl_audit_database_only_total` and `wasl_audit_journal_dropped_total`.
-Studio also exposes the existing process-wide `wasl_audit_dropped_total` for best-effort writers. This audit-only scrape does not query the DB; the
-combined `/metrics` also includes audit signals but may wait for its runtime-inventory DB call. `wasl_audit_spool_readable=0` means backlog gauges are
-unavailable. Restrict metrics to the operator network and alert on any drop, unreadable or
-quarantined evidence, spool failures, backlog growth and nearing limits.
-
-Restore DB connectivity and confirm migration/chain prerequisites; observe the backlog decrease,
-then verify tenant-scoped rows and the existing audit chain. Invalid/checksum-failed records,
-permanent SQL data errors and incomplete `.tmp` files need controlled manual review. Do not delete
-or rewrite evidence to silence alerts. There is no repaired-record import command in this increment.
-
-Resolve pending/copy journal evidence before pruning corresponding DB receipts. If disk persistence
-fails, the journal service attempts a receipt/hash-chain-backed DB-only write; if both fail, the user action retains its current
-availability behavior and a drop is counted. A process can still die between an action and journal
-publication, and a lost volume requires backup recovery. This is recoverable delivery, not an atomic
-business-action/outbox or zero-loss guarantee. Network-filesystem locking, Windows ACLs, host/disk
-loss and external signed anchoring are untested.
-
-## Retrieve audit history
-
-1. Open **Security → Audit log** with admin access and confirm the tenant scope.
-2. Choose a narrow time range and relevant event category/type or actor. Start from the deployment,
-   credential, secret-reference, plugin, or RBAC change suspected to explain the incident.
-3. Compare target identifiers, actor, outcome, and time against the change record and request trace.
-4. Preserve only redacted evidence in restricted storage; widen the range only when needed.
-
-To follow one App's access to a Product, open the App in Studio and select **View audit history** beside the
-subscription, or enter its ID in the **Subscription ID** filter. `APP_PRODUCT_REVOKED` records a removal, including one
-a developer made in the Portal; `APP_PRODUCT_RESTORED` records an administrator restoring access.
-
-The API accepts filters including `category`, `eventType`, `actorUserId`, `targetUserId`, `subscriptionId`,
-`startTime`, `endTime`, and `limit` (capped). Its time filters use UTC wall-clock date-time strings
-without a suffix, such as `2026-10-03T09:00:00`. Response timestamps use ISO-8601 UTC with `Z`;
-Studio displays the instant in your browser's local timezone with a timezone label. Tenant
-admins are scoped to their tenant. Super admins can have cross-tenant access; explicitly constrain
-that scope when investigating one tenant. A consumer key does not authorize the audit API.
-
-Audit writes are best-effort so a user action can succeed even if its audit write fails. Missing
-rows do not prove an action did not happen, and this surface is not a guarantee of lossless compliance
-capture. Monitor the database/writer failure path and retain the change/request evidence required
-by your organization. Secret values are omitted from secret audit records; that protection does not
-sanitize every business payload in other telemetry.
-
-## Data-plane evidence
-
-Use the correlation ID returned by a gateway response or log line, then open **Analytics → Request traces**
-in an authenticated Studio session and search for it. Studio management APIs use the session cookie
-created by the documented login and tenant-selection flow; a generic bearer/operator token is not a
-substitute. The control port should be reachable only from an operator network. Payloads are
-truncated in the trace contract; configure masking/redaction policies before exporting evidence.
-
-Event Gateway audit always goes to Studio as evidence: a request waits for its audit event to be saved in the
-gateway's local evidence folder, and Studio adds it to the tenant's audit chain (see
-[evidence sent through Studio](#evidence-sent-through-studio)). Older Event binaries could leave an idle transaction holding an audit-chain lock during
-SSE reconnect; see [diagnosis](/gateways/event/operations#request-timeout-after-reconnect). Upgrading releases
-that connection-sharing failure mode but does not repair historical missing or divergent evidence.
-
-### Evidence sent through Studio
-
-Gateways have no database access, so they do not write audit evidence to the database themselves.
-MCP Gateway audit events, Event Gateway denial audit, AI request audit and AI provenance are written to a local
-evidence folder (`WASL_EVIDENCE_DIR`, default `data/evidence/<runtime type>`) before the request completes, and sent to
-Studio, which adds them to the tenant's audit chain once each, even when a delivery is resent. Governed AI provenance
-and the request ledger travel the same way.
-
-The folder is synced to disk every `WASL_EVIDENCE_SYNC_MS` (default 100 ms), not on every request. A gateway process
-that crashes or is stopped loses no evidence; a machine that loses power can lose at most that interval. Set it to `0`
-to make every request wait for its own disk sync; on ordinary disks that limits each gateway replica to a few hundred
-synced requests a second.
-
-| Situation | What happens |
-| --- | --- |
-| Studio unreachable | Evidence waits in the folder and is sent oldest first when Studio answers. Nothing is dropped. |
-| Folder full (`WASL_EVIDENCE_JOURNAL_MAX_BYTES`, default 1 GiB) | AI, Event and MCP Gateways answer `503` with `Retry-After: 30` until Studio has stored older evidence. AI requests that were already accepted write their audit row to the local AI audit fallback folder, which an operator replays with `scripts/ai-audit-replay.sh`. |
-| Evidence for a tenant the runtime does not serve | Studio refuses that delivery; it stays in the folder's `rejected/` directory for review. |
-
-## Failure modes
-
-- No audit row: verify tenant selection and admin scope, then inspect the control-plane database and
-  audit writer health without disabling authorization.
-- No trace: verify the correlation ID and tracing configuration; an upstream call may not emit a
-  Wasl event.
-- Evidence contains sensitive data: stop the export, rotate exposed credentials, and apply masking
-  or retention changes before reopening the case.
+<AccordionGroup>
+  <Accordion title="Studio & MCP audit spools, metrics, and delivery nuances">
+    - **Studio & MCP spools:** Configured via `STUDIO_AUDIT_SPOOL_DIR` / `MCP_AUDIT_SPOOL_DIR`
+      (64 MiB, 10,000 records, 256 KiB/event defaults; requires migration `107_control_audit_replay.sql`
+      and Chain-v1). Drain spools before downgrading. Set `MCP_AUDIT_DELIVERY=inline` to wait for
+      DB commit before MCP tool calls return.
+    - **Monitoring:** Scrape Studio `/metrics/audit` (no DB query) for `wasl_audit_spool_*`,
+      `wasl_audit_database_failures_total`, `wasl_audit_replayed_total`, and
+      `wasl_audit_journal_dropped_total`. Alert on any drop, quarantine, or unreadable spool.
+    - **Event & MCP specifics:** Allowed Event produces aggregate into one `EVENT_PRODUCE_ALLOWED`
+      row per endpoint/minute; broker ACK timeouts log `EVENT_PRODUCE_FAILED` with `outcome:
+      "unknown", retrySafe: false`. MCP tool calls delegating to an API write one `MCP_TOOL_CALL`
+      row carrying `details.delegation` and `actorChain`.
+  </Accordion>
+</AccordionGroup>
 
 ## Next steps
 
-Use [analytics and observability](/operations/analytics) for dashboards and sinks, and the
-[credential lifecycle](/security/credentials) page for a repeatable containment checklist.
+Monitor dashboards in [Analytics and observability](/operations/analytics) and review containment
+in [Credential lifecycle](/security/credentials).
