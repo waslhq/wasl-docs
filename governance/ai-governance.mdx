@@ -37,7 +37,7 @@ flowchart TB
 | **Provider profile** | An approved provider instance with provider type, base URL, region, credential reference, status, and governance mode. |
 | **AI route** | The runtime policy bundle: one or more provider references, routing/fallback, guardrails, PII handling, limits, retries, circuit breaking, cache, and cost controls. |
 | **Product** | The published set of routes visible to a portal audience. |
-| **Plan** | The consumer contract: allowed models, token quota, rate limit, and cost cap. Product publications define native model IDs and retained aliases; the Plan narrows consumer IDs and backing connections. |
+| **Plan** | The consumer contract: allowed models, token quota, rate limit, and cost cap. Product publications define native model IDs and shared names; the Plan narrows consumer IDs and backing connections. |
 | **Evaluation suite/run/review** | Evidence that a route revision and exact model profile met thresholds, with a metric set, dataset provenance, artifact digest, and independent approval. |
 
 ## Operator and consumer authority
@@ -168,13 +168,13 @@ approval, or coordination across replicas.
 ## Consumer model selection and routing
 
 Products publish explicit deployed provider-native model IDs. New Plan `allowedModelIds` narrows
-those IDs and optional retained aliases; `[]` allows all published IDs. Original model IDs preserve
+those IDs and optional shared names; `[]` allows all published IDs. Original model IDs preserve
 case and are sent in the OpenAI-compatible `model` field. Native selection limits routing and fallback
 to approved connections serving that same model. It never substitutes a differently priced model.
 Token quotas and cost caps remain shared by tenant + App + selected Plan across all App keys.
 Each actual connection attempt uses its own exact price match and budget reservation.
 
-Existing aliases and captured `allowedModelAliases` remain compatible. An old explicit alias allowlist
+Captured `allowedModelAliases` still apply. An old explicit alias allowlist
 cannot implicitly authorize newly published native IDs. Review and explicitly refresh terms to grant
 them. Publication remains live; captured Plan terms do not freeze route revisions or prices. See
 [model publication](/gateways/ai/models#choose-models-consumers-can-list-and-use).

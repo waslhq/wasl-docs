@@ -25,7 +25,7 @@ through the deployed route. See [provider testing](/governance/ai-providers#test
 ## Native operations (Preview)
 
 **Decisions** sends named predicate, choice or ordered-score questions to OpenAI’s
-`/v1/decisions` with `gpt-6-luna`, or to TypeSafe Jev’s `/v1/systemone` through a Preview adapter. Consumers send the provider-native ID published by the Product as `model`; existing aliases remain compatible. Answers are model judgments, not Wasl authorization grants.
+`/v1/decisions` with `gpt-6-luna`, or to TypeSafe Jev’s `/v1/systemone` through a Preview adapter. Consumers send the provider-native ID published by the Product as `model`, or a shared name. Answers are model judgments, not Wasl authorization grants.
 
 **Responses** sends `/v1/responses` payloads directly and preserves typed output items, reasoning,
 caller-executed function requests and native `response.*` SSE. These routes accept stateless
@@ -44,10 +44,11 @@ This configuration is under **Distribution → Products**, rather than the route
 **AI Routes** page has a **Model access** popover with **Configure model access in Products** as a shortcut.
 
 1. Open an **AI Gateway Product** and choose **Edit Product**. Under **Published AI models**, use **Add Model**
-   to add a deployed route on the intended fleet. Select its **Provider model IDs**, using the original,
+   to add a deployed route on the intended fleet. Select its provider model IDs, using the original,
    exact IDs configured in that deployed revision. Discovery and draft changes do not publish models.
-2. In **Consumer model access**, select the published IDs that the Plan permits. Empty selection allows
-   all IDs published by this Product. The saved selector is `allowedModelIds`; it does not publish other
+   To let the route choose the model, also enter a [**Shared name**](#publish-one-name-for-several-models).
+2. In **Consumer model access**, select the published IDs and shared names that the Plan permits. Empty selection allows
+   all of them published by this Product. The saved selector is `allowedModelIds`; it does not publish other
    provider models or grant access to another Product.
 3. **Backing provider models (advanced)** optionally restricts provider connections/profile models.
    These restrictions and route governance still apply in addition to consumer model access.
@@ -57,18 +58,21 @@ This configuration is under **Distribution → Products**, rather than the route
    `model` field to the endpoint matching its route operation. IDs are case-sensitive. Unknown and
    non-entitled models return the same `404 model_not_found`.
 
-A native ID pins routing to approved connections configured for **that same model**. Same-model
+A provider model ID pins routing to approved connections configured for **that same model**. Same-model
 connection failover is allowed; another model is not substituted through fallback, canary or shadow
 execution. If several Products publish the same route, the gateway picks a subscription that allows
 this model and applies that Plan's limits. The endpoint selects the operation. The same model can be published for both Chat and Responses; ambiguous mappings within one operation return `409`. Retained Responses-to-chat translation applies when no entitled native Responses route exists.
 A listed model is one the caller may use; it doesn't mean the provider is ready to serve it.
 
-### Existing aliases and subscription terms
+### Publish one name for several models
 
-Existing publications keep their alias and remain callable. The Product shows **Legacy alias** beside
-its native model selection; alias calls retain their configured routing/fallback behavior. New native
-publications do not invent a route-name alias. An alias is optional compatibility metadata, rather
-than a required identifier for a new integration.
+Enter a **Shared name**, such as `assistant`, beside the route's provider model IDs. A call to that name follows the
+route's **Model routing**: its weights, and failover from one model to another. Use it when a route connects different
+models, such as one on your premises and one in the cloud. A call to a provider model ID never moves to another model.
+
+A shared name is optional. It ignores upper and lower case, and two routes cannot publish the same name in one fleet.
+
+### Existing subscription terms
 
 Old captured `allowedModelAliases` restrictions continue to permit those aliases only; they do not
 implicitly grant newly published native IDs. New Plans use `allowedModelIds` (including an explicit
