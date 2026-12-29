@@ -58,14 +58,17 @@ uses reviewed manual USD prices; it does not synchronize vendor catalogs or reco
    physical model, operation, channel, region, tier, optional profile and inclusive input-context
    band. Enter a source/contract reference and explicit effective/expiry times.
 2. Enter input/output rates per million tokens. Cache reads and TTL-specific writes have separate
-   rates. Blank is unknown; `0` is a reviewed free rate. Strict OpenAI/Azure pricing requires cache
-   read plus 30-minute/12-hour write rates; Anthropic requires read plus 5-minute/1-hour writes;
-   Gemini/Vertex requires cache read. Embedding pricing uses input tokens.
+   rates, and `0` is a reviewed free rate. OpenAI and Azure prices need cache
+   read plus 30-minute/12-hour write rates; Anthropic needs read plus 5-minute/1-hour writes;
+   Gemini/Vertex needs cache read. Studio does not publish a price without them, because every call using it would be
+   refused. A price published earlier without them shows **Incomplete: calls refused**; create a successor with the
+   missing rates. Embedding pricing uses input tokens.
 3. Open the route's **Route budget** policy, enable cost tracking and choose **Metered model pricing**.
    Select a provider book or use an unambiguous exact match. Keep a finite maximum output bound;
-   the default is 4096 and a tighter request/provider bound wins. The release review reports
-   whether an active price version fully prices the route's default model; when an affected Plan
-   has a dollar cap, a missing or incomplete version blocks the release because the runtime would refuse every request.
+   the default is 4096 and a tighter request/provider bound wins. The release review checks
+   that an active price version fully prices each of the route's models. If none has one, the release is blocked because
+   every call would be refused; if only some lack one, the review names them. With **Missing pricing** set to allow
+   unpriced calls, the review warns that their cost is not recorded, and blocks only when an affected Plan has a dollar cap.
 4. Create a **budget** with provider and/or consumer limits, a calendar/rolling/lifetime window,
    trusted resource conditions and a Block or Alert-only action. Every matching budget applies.
    Optional grouping creates an independent cap for each combination (up to three dimensions).
@@ -169,6 +172,9 @@ subscription, Product/Plan, public alias, provider/profile and physical model. *
 attribution** binds these authenticated identities to fixed team, cost-center or feature labels.
 Request headers/body tags cannot override them; conflicting matching bindings deny the request.
 Threshold crossings appear in **Budget activity**; no email/webhook notification delivery is added.
+
+When a call fails over, the App is charged for the attempt that answered, at that model's price. A failed attempt whose
+usage is unknown is not charged to the App; its possible provider cost stays reserved against budgets.
 
 Missing/partial usage, an interrupted stream or an uncertain submitted attempt cannot refund
 unknown provider spend. Retained exposure may outlive the displayed period or diagnostic lease
