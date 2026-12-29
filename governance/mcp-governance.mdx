@@ -79,12 +79,13 @@ snapshot-first. Revoking the subscription removes access immediately; freezing a
 blocks discovery and calls while the operational record remains auditable.
 
 Subscription approval controls whether an App may subscribe. Per-call human approval is a
-separate gate for tools configured as approval-required. With approval configured,
+separate gate for tools configured as approval-required: choose them under **Tools that need approval** in an MCP
+Product, or in a consumer's direct grant. A change applies to existing subscriptions at once. With approval configured,
 the gateway asks Studio to create a request bound to the agent, server, tool, and exact arguments, then holds
 for up to `MCP_APPROVAL_HOLD_MS` (default 30,000 ms). An operator with write access opens
 **Navigation → Security → MCP governance → Approvals → Review**, checks the consumer, server, tool
 and redacted arguments, then selects **Approve once** or **Reject**. Approved calls consume
-approval once before dispatch. After a wait, the gateway rereads stop state without the ordinary
+approval once before dispatch; a call its Plan limit refuses does not use the approval. After a wait, the gateway rereads stop state without the ordinary
 five-second cache and rechecks current grants, policy access and the tool/egress definition before
 consuming approval and dispatching. Revocation or unavailable stop-state storage denies execution;
 a successful authoritative read may clear a stop. This point-in-time check does not cancel work
@@ -93,6 +94,11 @@ already dispatched.
 If the decision is still pending, the result has `_meta.status: "approval_pending"` and
 `_meta.waslApprovalId`; this is not a completed business operation even when `isError` is false.
 After approval, retry the same call and arguments. Changed arguments require a different approval.
+
+A rejected call returns `approval_denied`. Repeating the same call within 5 minutes of the decision is refused without
+asking an operator again; after that it creates a new request. To refuse a tool for good, block it in the Product or
+the grant.
+
 While the gateway cannot reach Studio, an approval-required tool is not run. For longer-running work,
 serve an API that starts the work and returns an identifier at once (for example a Flow that submits a
 Worker job), and another API that reports its status, rather than holding an HTTP call indefinitely.
