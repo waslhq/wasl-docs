@@ -20,7 +20,20 @@ tab; supported Worker recovery and drain operations remain separate.
 
 In the fleet's **Runtimes** tab, choose **Register runtime** and select the supported launch platform.
 The generated instructions provide the control-plane URL, runtime type, fleet placement, and a
-fresh enrollment token. Use the runtime image/package appropriate for your installed Wasl version.
+fresh enrollment token. If a deployment has no gateway to run on, the deployment panel offers **Start a
+gateway**, which opens the same steps and returns to the deployment when the gateway reports.
+
+The Docker command names the image of your Studio's own version. The image is private, so sign in to the
+registry with your entitlement first. To use a mirror, set `WASL_IMAGE_REGISTRY` on Studio.
+
+When Studio runs on your own machine, the Docker command also starts a Redis container, which gateways need,
+and reaches Studio at `host.docker.internal`. For any other Studio, replace `<REDIS-HOST>` with the
+Redis your gateways share. It must save to disk (`appendonly yes`).
+
+By default, a runtime calls only public `https://` addresses. To try Wasl with a backend on your own machine or
+network, choose **Allow http:// and local backends (development only)**. The choice appears for API Gateways and
+Workers when you open Studio at `localhost`. A backend on your machine is `http://host.docker.internal:<port>` for a
+gateway in a container, not `localhost`.
 
 The generated registration-snippet endpoint is:
 
@@ -41,8 +54,7 @@ Use the generated workflow rather than inventing a manual registration record an
 establishes runtime connectivity.
 
 For remote/container runtimes, the advertised control-plane URL must be reachable from that runtime.
-`localhost:9090` inside a container points to the container itself. Configure the control-plane
-public URL to an approved reachable address and use the deployment's authenticated TLS path.
+Set `WASL_CONTROL_PLANE_PUBLIC_URL` on Studio to an address the runtime can reach, and use the deployment's authenticated TLS path.
 
 Verify the new member appears with the expected runtime ID/type, version, and declared capabilities.
 Registration establishes identity and placement; readiness and workload application are separate checks.
