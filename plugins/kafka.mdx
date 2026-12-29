@@ -111,6 +111,35 @@ request. Then test an actual permitted publish: cluster discovery alone does not
 permissions. When Wasl runs on the host and Kafka runs in Docker, use the host-reachable advertised
 address. A container's `localhost` refers to that container.
 
+## Confluent Platform and Schema Registry
+
+<Note>
+These settings are in the Kafka connector **0.2.0** release candidate, which is not in Marketplace yet. The signed
+Marketplace version 0.1.0 sends and reads text and JSON, and takes its security settings through `properties`.
+</Note>
+
+Producer and consumer connections have fields for signing in to the broker and for Avro:
+
+| Setting | Purpose |
+|---|---|
+| **Security** (`securityProtocol`) | `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT` or `SASL_SSL` |
+| **Sign-in Mechanism** (`saslMechanism`) | `PLAIN` (default), `SCRAM-SHA-256` or `SCRAM-SHA-512` |
+| **Username**, **Password** | Used with a SASL option. The password is a Secret. |
+| **CA Certificate (PEM)** (`caCertificate`) | Only for a private certificate authority. Used for the broker and the Schema Registry. |
+| **Value Format** (`valueFormat`) | `json` (default) sends values as they are. `avro` converts between JSON in the Flow and the topic's schema. |
+| **Schema Registry URL**, **Username**, **Password** | Required URL for `avro`; the sign-in is optional. |
+
+With `avro`:
+
+- Sending uses the latest schema registered for `<topic>-value`. The Flow supplies ordinary JSON. A value that does not
+  fit is not sent, and the error names the field.
+- Reading uses the schema whose ID is in the message, and gives the Flow JSON.
+- Wasl never registers a schema. Its owner registers it first, so a Flow cannot change the contract.
+- Protobuf and JSON Schema subjects are not supported.
+
+Tested with Confluent Platform on one broker, using SASL/PLAIN without TLS and Avro. SCRAM and TLS on the broker were
+not tested with these fields.
+
 ## Publish a keyed JSON event
 
 Create a Flow(JS), paste this script, and attach it to `POST /adapter-demo/events`:
@@ -243,6 +272,8 @@ with those plugins. Editing a trigger needs an editable revision; removing it de
 | Host test works but runtime fails | Bootstrap and advertised listener addresses from the runtime's network. |
 | Consume returns no records | Topics, committed offsets, reset policy, competing group members, and poll duration. |
 | Capacity timeout or circuit open | Active clients, pool limits, breaker state, and broker health. |
+| A job says **Unreadable message** | The message is not Avro with a schema ID, or the Schema Registry does not have its schema. |
+| Avro messages wait and no jobs appear | The Schema Registry address and sign-in; the Worker log names the registry that did not answer. |
 | Duplicate events | Caller retries, uncertain publish outcomes, and consumer deduplication. |
 
 Inspect broker metadata and adapter duration in [traces](/operations/traces). Use redacted synthetic
