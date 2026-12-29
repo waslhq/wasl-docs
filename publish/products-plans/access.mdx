@@ -60,8 +60,9 @@ active plan to establish captured caps.
 Malformed captured terms return a sanitized `503` before dispatch; they never fall back to a less
 restrictive live plan. Request caps/windows must be valid integers with recognized units; windows
 are limited to 366 days. API-key and plan rate limits are counted atomically and shared across replicas, and so are managed
-API business quotas. Quota history is shared by the tenant and
-App across its managed API subscriptions and credentials; it is not per-plan billing. Every accepted managed
+API business quotas. A quota is counted for each App and
+Product. All the App's credentials share it, and calls to one Product never use up another Product's quota. Moving the
+App to another Plan of the same Product, or renewing its subscription, keeps the count. Every accepted managed
 API request is recorded, including on uncapped plans, so enabling a quota or refreshing terms cannot
 reset usage. A quota denial does not spend plan-rate capacity, and a plan-rate denial does not spend
 quota. The earlier credential-rate gate still counts authentication attempts independently.
@@ -78,7 +79,7 @@ must wait before that window accepts requests again. An accepted request through
 requests left; an
 uncapped Plan sends neither. A limiter policy that sets these headers keeps its own values. The quota counts accepted managed API requests, rather than AI/Event/MCP
 activity or unmanaged calls. An AI Plan's request limit and rate are reserved the same way and
-are equally exact across gateway replicas, but in their own count for the App: AI requests do not
+are equally exact across gateway replicas, but in their own count for the App and Product: AI requests do not
 use up the API quota, and API calls do not use up the AI request limit. Accepted AI requests count
 even if they later fail. Token and cost caps of AI Plans are separate. Upgrade all API replicas together, after the
 [consumer limit migrations](/operations/database/migrations#api-plan-admission-113); old versions do not
