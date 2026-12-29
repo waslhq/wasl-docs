@@ -59,10 +59,12 @@ flowchart TB
 
 ## Submit a job & minimal Flow
 
-<Tabs>
-  <Tab title="Submit via HTTP (POST /jobs)">
-    Send a Portal App API key in `Authorization: Bearer`:
+Send a Portal App API key in `Authorization: Bearer`. Expect `202` with `jobId` and `QUEUED`, then
+poll `GET /jobs/{jobId}` with the same credential. Add `scheduledAt` for delayed execution
+([accepted formats](/api-reference/worker/jobs#body)).
 
+<Tabs>
+  <Tab title="cURL">
     ```bash
     WASL_WORKER_URL="http://<tenant-slug>.<fleet-slug>.localhost:8093"
     WASL_WORKER_KEY="<portal-issued-app-key>"
@@ -72,9 +74,48 @@ flowchart TB
       -H 'Content-Type: application/json' \
       -d '{"target":{"bundleName":"worker-demo","flowName":"echo"},"payload":{"hello":"world"}}'
     ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const base = 'http://<tenant-slug>.<fleet-slug>.localhost:8093';
+    const headers = {
+      Authorization: `Bearer ${process.env.WASL_WORKER_KEY}`,
+      'Content-Type': 'application/json',
+    };
 
-    Expect `202` with `jobId` and `QUEUED`. Poll `GET /jobs/{jobId}` with the same credential. Add
-    `scheduledAt` for delayed execution (see [accepted formats](/api-reference/worker/jobs#body)).
+    const submit = await fetch(`${base}/jobs`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        target: { bundleName: 'worker-demo', flowName: 'echo' },
+        payload: { hello: 'world' },
+      }),
+    });
+    const { jobId } = await submit.json();
+
+    const status = await fetch(`${base}/jobs/${jobId}`, { headers });
+    console.log(await status.json());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    base = "http://<tenant-slug>.<fleet-slug>.localhost:8093"
+    headers = {"Authorization": f"Bearer {os.environ['WASL_WORKER_KEY']}"}
+
+    submit = requests.post(
+        f"{base}/jobs",
+        headers=headers,
+        json={"target": {"bundleName": "worker-demo", "flowName": "echo"}, "payload": {"hello": "world"}},
+        timeout=10,
+    )
+    submit.raise_for_status()
+    job_id = submit.json()["jobId"]
+
+    print(requests.get(f"{base}/jobs/{job_id}", headers=headers, timeout=10).json())
+    ```
   </Tab>
   <Tab title="Minimal Worker Flow">
     ```javascript
