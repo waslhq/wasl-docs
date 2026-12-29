@@ -192,10 +192,14 @@ On the Worker, a run that failed because a dependency was briefly unavailable is
 was an HTTP or connector call that answered 429, 502, 503 or 504, timed out, could not connect, or found its circuit
 open (or an AI step the AI Gateway could not serve in time), and no step had sent anything that may have written
 outside Wasl. Wasl counts as a possible write any HTTP request other than GET, HEAD or OPTIONS (an AI step's request
-is not), any connector operation other than a coded connector's `query` or a declarative connector's GET, and any
+is not) unless the step declares that the target deduplicates by its idempotency key, any connector operation other than a coded connector's `query` or a declarative connector's GET, and any
 called Flow. The retry waits the job's backoff and uses its attempts and the shared retry allowance. Every other
 failed run (business rejections, other upstream statuses, defects, AI Gateway refusals, and failures after a possible
 write) goes to the dead-letter queue at once.
+
+For a webhook, turn on the deduplication declaration on the HTTP step and use the event's own ID as the key. A partner
+outage longer than the step's attempts is then retried by the Worker job, and a replay from the dead-letter queue sends
+the same key, so the partner can ignore a copy it already has.
 
 ## Shared retry allowance
 

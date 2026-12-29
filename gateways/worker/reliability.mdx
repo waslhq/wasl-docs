@@ -12,7 +12,7 @@ the job enters DLQ; with cancellation, it finishes cancelled and retains the obs
 `blocks.retry` also propagates it immediately. The backend may already have committed the operation.
 Inspect `lastError` and reconcile the business operation before a reviewed DLQ replay.
 
-Sending an `Idempotency-Key` header does not enable retry. Explicit `job.retryable(...)` is appropriate
+In a Flow(JS), sending an `Idempotency-Key` header does not enable retry. Explicit `job.retryable(...)` is appropriate
 only when the upstream's stable business key, retained result and changed-payload conflict behavior
 have been verified. Keep that key stable across new jobs/replays, not just attempts of one job.
 This guard covers observed HTTP send failures; adapter writes and successful writes followed by
@@ -22,7 +22,8 @@ continues through expired-lease recovery, which can replay the write.
 ## Canvas runs that failed on an unavailable dependency
 
 A Canvas Flow's failed run is retried as a whole only when its failing step met a transient dependency failure (429,
-502, 503, 504, a timeout, a connection failure or an open circuit) and no earlier step sent a possible write. See
+502, 503, 504, a timeout, a connection failure or an open circuit) and no step sent a possible write. An HTTP write
+whose step declares that the target deduplicates by its key does not count, because a repeat carries the same key. See
 [step failure handling](/build/flow-canvas/control#shared-retry-allowance) for what counts as a write. Other failed
 runs are terminal and go to the DLQ; reconcile external writes before replaying them.
 
@@ -79,6 +80,13 @@ the tenant's Flow capacity is full it waits up to `LISTENER_ADMISSION_WAIT_MS` (
 for a slot; if none frees, the record is not acknowledged and is delivered again. A Flow that fails
 is logged and its record acknowledged, with no retry, DLQ or stored job. Use `async: true`
 when records must not be lost to Flow failures.
+
+### Messages that cannot be read
+
+When a Kafka connection reads Avro and a message is not Avro, or names a schema the Schema Registry does not have, its
+Worker job goes to the dead-letter queue as **Unreadable message** with the reason. The Flow does not run and later
+messages continue. When the Schema Registry does not answer, no message is acknowledged; the listener tries again until
+it does.
 
 ## JDBC business transactions and outbox dispatch
 

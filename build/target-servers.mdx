@@ -108,6 +108,32 @@ headers:
 - For dynamic conditional routing (such as SAP vs. Oracle), see
   [billing-system routing in Canvas](/build/flow-canvas/inputs#example-route-to-a-billing-system).
 
+## Sign outgoing requests
+
+When a partner must check that a webhook came from you unchanged, choose a **Request signature** under the
+Target Server's **Request options**. Enter the header name (default `X-Webhook-Signature`) and pick the Secret you
+share with the partner. Every request to that Target Server is then signed; the Flow never sees the Secret.
+
+| Request signature | Header value | What the signature covers |
+| --- | --- | --- |
+| **Sign the body** | `sha256=<hex>` | The exact body that was sent |
+| **Sign the time and body** | `t=<unix seconds>,v1=<hex>` | `<unix seconds>.<body>`, so the partner can refuse old copies |
+
+Both use HMAC-SHA256 with the Secret's text as the key. The partner computes the same value over the raw body, before
+parsing it, and compares the two in constant time:
+
+```javascript
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+function signedByWasl(rawBody, header, secret) {
+  const expected = Buffer.from('sha256=' + createHmac('sha256', secret).update(rawBody).digest('hex'));
+  const received = Buffer.from(header || '');
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+```
+
+In the Management API, the same setting is the target server's `signature`.
+
 ## Flow HTTP resolution
 
 Reference the bundle target name directly in Flow JS:
