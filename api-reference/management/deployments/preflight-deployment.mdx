@@ -14,6 +14,10 @@ deploy. Preflight for `rollback` needs the caller's rollback rule.
 POST https://{studioHost}/mgmt/v1/tenants/{tenant}/fleets/{fleet}/bundles/{bundle}/revisions/{revision}/deployment:preflight
 ```
 
+## Access
+
+Release access for the bundle and fleet. An automation principal needs a release rule for this action.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -81,6 +85,27 @@ A JSON object (optional).
 
 <ResponseField name="checks[].fixable" type="boolean" />
 
+<ResponseExample>
+
+```json
+{
+  "bundle": "orders-api",
+  "fleet": "prod",
+  "revision": 1,
+  "action": "deploy",
+  "ready": true,
+  "checks": [
+    {
+      "id": "<id>",
+      "label": "<label>",
+      "status": "ok"
+    }
+  ]
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -92,15 +117,42 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Release access for the bundle and fleet. An automation principal needs a release rule for this action.
-
 ## Example
 
-```bash
-curl -s -X POST "$WASL/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/revisions/3/deployment:preflight" \
-  -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H 'Content-Type: application/json' \
-  -d '{"action":"deploy"}'
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X POST "$WASL/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/revisions/3/deployment:preflight" \
+      -H "Authorization: Bearer ${WASL_TOKEN}" \
+      -H 'Content-Type: application/json' \
+      -d '{"action":"deploy"}'
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/revisions/3/deployment:preflight`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({"action":"deploy"}),
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    res = requests.post(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/fleets/prod/bundles/orders-api/revisions/3/deployment:preflight",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}"},
+        json={"action":"deploy"},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

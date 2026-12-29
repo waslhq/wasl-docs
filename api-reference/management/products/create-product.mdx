@@ -12,6 +12,10 @@ Needs tenant administrator access and Products authoring access.
 POST https://{studioHost}/mgmt/v1/tenants/{tenant}/products
 ```
 
+## Access
+
+Your role, as in Studio's **Distribution** screens. An automation principal needs a `publishing` rule.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -69,6 +73,19 @@ A JSON object.
 
 <ResponseField name="updatedAt" type="string (date-time)" />
 
+<ResponseExample>
+
+```json
+{
+  "productId": "<productId>",
+  "name": "orders.region",
+  "slug": "<slug>",
+  "status": "<status>"
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -82,16 +99,45 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Your role, as in Studio's **Distribution** screens. An automation principal needs a `publishing` rule.
-
 ## Example
 
-```bash
-curl -s -X POST "$WASL/mgmt/v1/tenants/acme/products" \
-  -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H "Idempotency-Key: $(uuidgen)" \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Orders","slug":"orders","productType":"rest"}'
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X POST "$WASL/mgmt/v1/tenants/acme/products" \
+      -H "Authorization: Bearer ${WASL_TOKEN}" \
+      -H "Idempotency-Key: $(uuidgen)" \
+      -H 'Content-Type: application/json' \
+      -d '{"name":"Orders","slug":"orders","productType":"rest"}'
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/products`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+        'Idempotency-Key': crypto.randomUUID(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({"name":"Orders","slug":"orders","productType":"rest"}),
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import uuid
+    import requests
+
+    res = requests.post(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/products",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}", "Idempotency-Key": str(uuid.uuid4())},
+        json={"name":"Orders","slug":"orders","productType":"rest"},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

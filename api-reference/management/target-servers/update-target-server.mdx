@@ -10,6 +10,10 @@ icon: "file-text"
 PUT https://{studioHost}/mgmt/v1/tenants/{tenant}/fleets/{fleet}/targetServers/{target}
 ```
 
+## Access
+
+Your role, as in **Operate → Configuration**. An automation principal needs a `configuration` rule for the fleet.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -67,6 +71,10 @@ A JSON object.
   `type` (`basic`, `bearer` or `api-key`) and its fields; credentials must be `{secret}` bindings.
 </ParamField>
 
+<ParamField body="signature" type="map">
+  Signs every request sent to this target: `type` (`hmac-sha256`), `headerName`, `format` (`body` sends `sha256=<hex>`; `timestamped` sends `t=<unix seconds>,v1=<hex>` over `<t>.<body>`) and `secret` as a `{secret}` binding.
+</ParamField>
+
 <ParamField body="generation" type="integer">
   Read-only; send it back as If-Match.
 </ParamField>
@@ -111,9 +119,23 @@ A JSON object.
   `type` (`basic`, `bearer` or `api-key`) and its fields; credentials must be `{secret}` bindings.
 </ResponseField>
 
+<ResponseField name="signature" type="map">
+  Signs every request sent to this target: `type` (`hmac-sha256`), `headerName`, `format` (`body` sends `sha256=<hex>`; `timestamped` sends `t=<unix seconds>,v1=<hex>` over `<t>.<body>`) and `secret` as a `{secret}` binding.
+</ResponseField>
+
 <ResponseField name="generation" type="integer">
   Read-only; send it back as If-Match.
 </ResponseField>
+
+<ResponseExample>
+
+```json
+{
+  "alias": "<alias>"
+}
+```
+
+</ResponseExample>
 
 ## Errors
 
@@ -129,16 +151,44 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `428` | `If-Match` is required for this write. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Your role, as in **Operate → Configuration**. An automation principal needs a `configuration` rule for the fleet.
-
 ## Example
 
-```bash
-curl -s -X PUT "$WASL/mgmt/v1/tenants/acme/fleets/prod/targetServers/orders-backend" \
-  -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H "If-Match: ${ETAG}" \
-  -H 'Content-Type: application/json' \
-  -d '{"alias":"<alias>"}'
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X PUT "$WASL/mgmt/v1/tenants/acme/fleets/prod/targetServers/orders-backend" \
+      -H "Authorization: Bearer ${WASL_TOKEN}" \
+      -H "If-Match: ${ETAG}" \
+      -H 'Content-Type: application/json' \
+      -d '{"alias":"<alias>"}'
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/fleets/prod/targetServers/orders-backend`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+        'If-Match': process.env.ETAG,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({"alias":"<alias>"}),
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    res = requests.put(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/fleets/prod/targetServers/orders-backend",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}", "If-Match": os.environ["ETAG"]},
+        json={"alias":"<alias>"},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

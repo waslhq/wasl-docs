@@ -18,6 +18,10 @@ can still be erased by its ID.
 POST https://{studioHost}/mgmt/v1/tenants/{tenant}/apps/{app}:eraseAnalytics
 ```
 
+## Access
+
+Action `erase`.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -76,6 +80,27 @@ already written by the [daily request log export](/operations/analytics#export-t
 never changed, so apply the erasure to them in your own store.
 </ResponseField>
 
+<ResponseExample>
+
+```json
+{
+  "erasureId": "550e8400-e29b-41d4-a716-446655440000",
+  "kind": "app",
+  "subject": "<subject>",
+  "appIds": [
+    "<value>"
+  ],
+  "requestedAt": "2026-12-01T09:00:00Z",
+  "completedAt": "2026-12-01T09:00:00Z",
+  "clickHouse": {
+    "state": "erased"
+  },
+  "postgres": {}
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -88,14 +113,40 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Action `erase`.
-
 ## Example
 
-```bash
-curl -s -X POST "$WASL/mgmt/v1/tenants/acme/apps/{app}:eraseAnalytics" \
-  -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H "Idempotency-Key: $(uuidgen)"
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X POST "$WASL/mgmt/v1/tenants/acme/apps/{app}:eraseAnalytics" \
+      -H "Authorization: Bearer ${WASL_TOKEN}" \
+      -H "Idempotency-Key: $(uuidgen)"
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/apps/{app}:eraseAnalytics`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+        'Idempotency-Key': crypto.randomUUID(),
+      },
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import uuid
+    import requests
+
+    res = requests.post(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/apps/{app}:eraseAnalytics",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}", "Idempotency-Key": str(uuid.uuid4())},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

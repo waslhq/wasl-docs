@@ -15,6 +15,10 @@ rule naming the bundle.
 POST https://{studioHost}/mgmt/v1/tenants/{tenant}/bundles/{bundle}/revisions
 ```
 
+## Access
+
+Authoring access to the bundle. An automation principal needs a **Bundle source** rule naming the bundle.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -81,6 +85,18 @@ A JSON object.
 
 <ResponseField name="updatedAt" type="string (date-time)" />
 
+<ResponseExample>
+
+```json
+{
+  "bundle": "orders-api",
+  "revision": 1,
+  "state": "draft"
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -95,17 +111,47 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `428` | `If-Match` is required for this write. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Authoring access to the bundle. An automation principal needs a **Bundle source** rule naming the bundle.
-
 ## Example
 
-```bash
-curl -s -X POST "$WASL/mgmt/v1/tenants/acme/bundles/orders-api/revisions" \
-  -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H "If-Match: ${ETAG}" \
-  -H "Idempotency-Key: $(uuidgen)" \
-  -H 'Content-Type: application/json' \
-  -d '{"sourceRevision":1}'
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X POST "$WASL/mgmt/v1/tenants/acme/bundles/orders-api/revisions" \
+      -H "Authorization: Bearer ${WASL_TOKEN}" \
+      -H "If-Match: ${ETAG}" \
+      -H "Idempotency-Key: $(uuidgen)" \
+      -H 'Content-Type: application/json' \
+      -d '{"sourceRevision":1}'
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/bundles/orders-api/revisions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+        'If-Match': process.env.ETAG,
+        'Idempotency-Key': crypto.randomUUID(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({"sourceRevision":1}),
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import uuid
+    import requests
+
+    res = requests.post(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/bundles/orders-api/revisions",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}", "If-Match": os.environ["ETAG"], "Idempotency-Key": str(uuid.uuid4())},
+        json={"sourceRevision":1},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

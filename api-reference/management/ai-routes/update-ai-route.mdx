@@ -14,6 +14,10 @@ unchanged until you deploy the new one.
 PUT https://{studioHost}/mgmt/v1/tenants/{tenant}/aiRoutes/{route}
 ```
 
+## Access
+
+Your role and AI route release access, as in Studio. An automation principal needs `ai-route` rules for the route and action.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -125,6 +129,17 @@ A JSON object.
 
 <ResponseField name="deployments[].rolledBackFrom" type="integer" />
 
+<ResponseExample>
+
+```json
+{
+  "id": "<id>",
+  "version": 1
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -139,16 +154,44 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `428` | `If-Match` is required for this write. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Your role and AI route release access, as in Studio. An automation principal needs `ai-route` rules for the route and action.
-
 ## Example
 
-```bash
-curl -s -X PUT "$WASL/mgmt/v1/tenants/acme/aiRoutes/support-chat" \
-  -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H "If-Match: ${ETAG}" \
-  -H 'Content-Type: application/json' \
-  -d '{"id":"<id>","name":"<name>"}'
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X PUT "$WASL/mgmt/v1/tenants/acme/aiRoutes/support-chat" \
+      -H "Authorization: Bearer ${WASL_TOKEN}" \
+      -H "If-Match: ${ETAG}" \
+      -H 'Content-Type: application/json' \
+      -d '{"id":"<id>","name":"orders.region","routeType":"<routeType>"}'
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/aiRoutes/support-chat`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+        'If-Match': process.env.ETAG,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({"id":"<id>","name":"orders.region","routeType":"<routeType>"}),
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    res = requests.put(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/aiRoutes/support-chat",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}", "If-Match": os.environ["ETAG"]},
+        json={"id":"<id>","name":"orders.region","routeType":"<routeType>"},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

@@ -12,6 +12,10 @@ The fleet stops serving the route.
 DELETE https://{studioHost}/mgmt/v1/tenants/{tenant}/fleets/{fleet}/aiRoutes/{route}/deployment
 ```
 
+## Access
+
+Your role and AI route release access, as in Studio. An automation principal needs `ai-route` rules for the route and action.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -39,6 +43,18 @@ the token's tenant; any other value answers 404.
   One of: `undeployed`.
 </ResponseField>
 
+<ResponseExample>
+
+```json
+{
+  "aiRoute": "<aiRoute>",
+  "fleet": "prod",
+  "status": "undeployed"
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -50,13 +66,37 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Your role and AI route release access, as in Studio. An automation principal needs `ai-route` rules for the route and action.
-
 ## Example
 
-```bash
-curl -s -X DELETE "$WASL/mgmt/v1/tenants/acme/fleets/prod/aiRoutes/support-chat/deployment" \
-  -H "Authorization: Bearer ${WASL_TOKEN}"
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X DELETE "$WASL/mgmt/v1/tenants/acme/fleets/prod/aiRoutes/support-chat/deployment" \
+      -H "Authorization: Bearer ${WASL_TOKEN}"
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/fleets/prod/aiRoutes/support-chat/deployment`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+      },
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    res = requests.delete(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/fleets/prod/aiRoutes/support-chat/deployment",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}"},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

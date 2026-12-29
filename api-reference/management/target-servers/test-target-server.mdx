@@ -10,6 +10,10 @@ icon: "play"
 POST https://{studioHost}/mgmt/v1/tenants/{tenant}/fleets/{fleet}/targetServers/{target}:test
 ```
 
+## Access
+
+Your role, as in **Operate → Configuration**. An automation principal needs a `configuration` rule for the fleet.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -29,6 +33,14 @@ the token's tenant; any other value answers 404.
 
 **200**: OK
 
+<ResponseExample>
+
+```json
+{}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -42,13 +54,37 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Your role, as in **Operate → Configuration**. An automation principal needs a `configuration` rule for the fleet.
-
 ## Example
 
-```bash
-curl -s -X POST "$WASL/mgmt/v1/tenants/acme/fleets/prod/targetServers/orders-backend:test" \
-  -H "Authorization: Bearer ${WASL_TOKEN}"
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X POST "$WASL/mgmt/v1/tenants/acme/fleets/prod/targetServers/orders-backend:test" \
+      -H "Authorization: Bearer ${WASL_TOKEN}"
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/fleets/prod/targetServers/orders-backend:test`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+      },
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    res = requests.post(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/fleets/prod/targetServers/orders-backend:test",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}"},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

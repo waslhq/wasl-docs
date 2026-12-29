@@ -47,6 +47,10 @@ test('an operation page carries its request, fields, errors, access and example'
   assert.match(page, /<ResponseField name="placements\[\]\.fleet" type="string">\n {2}One of: `a`, `b`\./);
   assert.match(page, /\| `404` \| Missing\. \|/);
   assert.match(page, /## Access\n\nAny role in the tenant/);
+  assert.match(page, /<ResponseExample>/);
+  assert.match(page, /<Tabs>/);
+  assert.match(page, /<Tab title="Node\.js">/);
+  assert.match(page, /<Tab title="Python">/);
   assert.match(page, /curl -s "\$WASL\/mgmt\/v1\/tenants\/acme\/bundles\/orders-api"/);
   assert.match(page, /Returns `\{bundle\}` with &#123;braces&#125; &lt;and&gt; tags\./);
 });
@@ -56,7 +60,7 @@ test('a write shows its body fields and a sample body from the required fields',
   assert.match(page, /<ParamField body="fleet" type="string" required \/>/);
   assert.match(page, /Minimum 1\./);
   assert.match(page, /-H "Idempotency-Key: \$\(uuidgen\)"/);
-  assert.match(page, /-d '\{"fleet":"<fleet>"\}'/);
+  assert.match(page, /-d '\{"fleet":"prod"\}'/);
 });
 
 test('an operation without a tag is refused', () => {

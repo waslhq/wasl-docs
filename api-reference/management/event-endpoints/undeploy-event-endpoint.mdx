@@ -13,6 +13,10 @@ the call answers 409. Needs an administrator.
 DELETE https://{studioHost}/mgmt/v1/tenants/{tenant}/fleets/{fleet}/eventEndpoints/{endpoint}/revisions/{revision}/deployment
 ```
 
+## Access
+
+Your role; changes need a tenant administrator. An automation principal needs `event-endpoint` rules for the endpoint and action.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -48,6 +52,19 @@ the token's tenant; any other value answers 404.
   One of: `active`, `undeployed`.
 </ResponseField>
 
+<ResponseExample>
+
+```json
+{
+  "endpointId": "<endpointId>",
+  "fleet": "prod",
+  "revision": 1,
+  "status": "active"
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -60,13 +77,37 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Your role; changes need a tenant administrator. An automation principal needs `event-endpoint` rules for the endpoint and action.
-
 ## Example
 
-```bash
-curl -s -X DELETE "$WASL/mgmt/v1/tenants/acme/fleets/prod/eventEndpoints/orders/revisions/3/deployment" \
-  -H "Authorization: Bearer ${WASL_TOKEN}"
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X DELETE "$WASL/mgmt/v1/tenants/acme/fleets/prod/eventEndpoints/orders/revisions/3/deployment" \
+      -H "Authorization: Bearer ${WASL_TOKEN}"
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/fleets/prod/eventEndpoints/orders/revisions/3/deployment`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+      },
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    res = requests.delete(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/fleets/prod/eventEndpoints/orders/revisions/3/deployment",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}"},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

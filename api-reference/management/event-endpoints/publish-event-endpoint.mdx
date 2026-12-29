@@ -13,6 +13,10 @@ Freezes the draft you reviewed as the next immutable revision. Send the draft's 
 POST https://{studioHost}/mgmt/v1/tenants/{tenant}/eventEndpoints/{endpoint}:publish
 ```
 
+## Access
+
+Your role; changes need a tenant administrator. An automation principal needs `event-endpoint` rules for the endpoint and action.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -50,6 +54,17 @@ the token's tenant; any other value answers 404.
   One of: `published`.
 </ResponseField>
 
+<ResponseExample>
+
+```json
+{
+  "endpointId": "<endpointId>",
+  "revision": 1
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -64,15 +79,42 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `428` | `If-Match` is required for this write. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Your role; changes need a tenant administrator. An automation principal needs `event-endpoint` rules for the endpoint and action.
-
 ## Example
 
-```bash
-curl -s -X POST "$WASL/mgmt/v1/tenants/acme/eventEndpoints/orders:publish" \
-  -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H "If-Match: ${ETAG}" \
-  -H "Idempotency-Key: $(uuidgen)"
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X POST "$WASL/mgmt/v1/tenants/acme/eventEndpoints/orders:publish" \
+      -H "Authorization: Bearer ${WASL_TOKEN}" \
+      -H "If-Match: ${ETAG}" \
+      -H "Idempotency-Key: $(uuidgen)"
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/eventEndpoints/orders:publish`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+        'If-Match': process.env.ETAG,
+        'Idempotency-Key': crypto.randomUUID(),
+      },
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import uuid
+    import requests
+
+    res = requests.post(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/eventEndpoints/orders:publish",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}", "If-Match": os.environ["ETAG"], "Idempotency-Key": str(uuid.uuid4())},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>
