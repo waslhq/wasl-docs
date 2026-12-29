@@ -1,212 +1,85 @@
 ---
 title: "Build, test, deploy, and operate"
-description: "Follow a complete integration lifecycle with a concrete result to verify at every stage"
+description: "End-to-end production readiness checklist from workspace setup through authoring, deployment, promotion, and incident recovery."
 icon: "list-check"
 ---
 
-Use this path to take your first integration from a new installation to a service that consumers
-can use and your team can operate. Follow the stages in order. Each stage has a check that tells
-you when to continue, a guide for the details, and a recovery path if it fails.
+Use this **end-to-end checklist** to take an integration from initial setup to production
+operation. *(New to Wasl? Complete the 20-minute [Your first governed API](/quickstart) first, then
+return here for production readiness.)*
 
-For an existing installation, begin at the first stage you have not completed. A successful Studio
-test, a deployed revision, and a consumer subscription are separate results; verify all three.
+```mermaid
+flowchart LR
+  Prep[1. Prepare\nworkspace] --> Build[2. Author &\ntest Draft]
+  Build --> Deploy[3. Preflight &\ndeploy]
+  Deploy --> Publish[4. Publish &\ncall live]
+  Publish --> Prod[5. Promote &\noperate]
+```
 
 ## Configure and verify directly
 
-Use the bundle explorer and resource actions directly. Studio no longer adds a resumable first-use
-wizard or a progress checklist to each workspace.
+Use Studio's bundle explorer and resource actions directly — saving a Draft, running a Studio test,
+deploying a revision, and granting consumer access are four separate checks:
 
-| Task | Studio control and check |
-| --- | --- |
-| Dependencies | Targets, Plugins and fleet configuration hold endpoints, connections and secrets. A saved alias is not a connectivity check. |
-| Authoring | Create or open the intended API/Flow in the bundle explorer. Use the Flow's linked API action when one is required. Save the selected Draft; use **Actions → Save as new revision** for a Sealed source. |
-| Testing | Open the resource's Test controls, choose the fleet and run deliberately. A Worker test job runs a saved revision; a Studio Canvas run uses the open draft. |
-| Deployment | Use **Deploy** in the bundle header, review preflight and release permissions, then verify placement and runtime state. |
-| Runtime proof | [Call the deployed API](/build/testing-debugging#call-the-deployed-api) with an App credential, or inspect a deployed-path Worker job. Confirm the serving revision, the final result and the trace. |
-
-Save or discard source, validation and sample edits before you run. A successful Studio run, a
-deployment and a consumer subscription are separate steps; each needs its own check. An old successful
-request doesn't show that the service is healthy now. Viewers can inspect permitted resources; creation, execution
-and deployment retain their role and release-scope checks.
-
-## 1. Prepare your workspace
-
-Follow [prerequisites](/getting-started/prerequisites) and [install and run](/getting-started/install).
-If a platform team already operates Wasl, obtain the Studio URL and an assigned tenant account
-instead of creating another installation. For a cluster deployment, use
-[Install on Kubernetes](/operations/kubernetes).
-
-Record these non-secret details before building:
-
-| Detail | Example or purpose |
-| --- | --- |
-| Installed version | Match features and connector support to your distribution |
-| Tenant slug | Selects your tenant on routed requests |
-| Development fleet slug | Selects placement and environment-specific connections |
-| Studio URL | Author, test, deploy, and investigate |
-| Gateway base URL | Send the real deployed request |
-| Portal URL | Onboard consumers and obtain App credentials |
-| Runtime type | API, AI, Event, Worker, or MCP for your workload |
-| Service owner | Owns changes, alerts, and recovery |
-
-Check [tenant roles](/security/tenant-rbac) if actions are unavailable. A consumer follows the
-[consumer onboarding guide](/publish/consumer-onboarding) and does not need an administrator login.
-
-**Check:** you can select your tenant, find the intended fleet and healthy runtime in
-**Management → Fleets & runtimes**, and distinguish Studio, Portal, and gateway URLs.
-If startup or readiness fails, use [fleet health](/operations/fleets) and
-[troubleshooting](/operations/troubleshooting) before proceeding.
-
-## 2. Choose what to build
-
-| Goal | Follow this complete tutorial | Main runtime |
+| Stage | Studio action | What proves it worked |
 | --- | --- | --- |
-| Forward an existing HTTP API | [Direct proxy and policies](/tutorials/direct-proxy) | API Gateway |
-| Build a JavaScript/database integration | [Flow JS integration](/tutorials/flow-js-integration) | API Gateway |
-| Learn the HTTP release lifecycle | [HTTP API](/tutorials/http-api) | API Gateway |
-| Route and govern model calls | [AI application](/tutorials/ai-application) | AI Gateway |
-| Offer governed tools to agents | [Served MCP tools](/tutorials/mcp-served) | MCP Gateway and backing capability |
-| Govern an external MCP server | [External MCP](/tutorials/mcp-external) | MCP Gateway |
-| Publish and consume a governed event feed | [Event endpoint](/tutorials/event-endpoint) | Event Gateway |
-| Process events asynchronously | [Event → Worker](/tutorials/event-worker) | Event Gateway and Worker |
+| **Dependencies** | Configure Target Servers, plugins, and fleet Secrets | Live connection/runtime test (saving an alias never tests connectivity) |
+| **Authoring** | Edit Draft API/Flow/policies (**Save as new revision** for Sealed) | All target, schema, and policy refs resolve |
+| **Testing** | Run Studio test (isolated, then **With API policies**) | Assertions pass on valid, invalid, and denied cases |
+| **Deployment** | Bundle header **Deploy** → review preflight → **Recheck** | Runtime reports **Applied** for the expected revision |
+| **Runtime proof** | [Call the deployed API](/build/testing-debugging#call-the-deployed-api) with an App key | Live response, expected revision, and [Request trace](/operations/traces) |
 
-Start with the [quickstart](/quickstart) for the smallest HTTP API. A2A is a
-[Preview surface](/gateways/a2a); review its limits before evaluating it.
+## End-to-end lifecycle checklist
 
-For a JavaScript integration, choose the dependency guide you need:
-
-- [Target servers](/build/target-servers) for HTTP backends.
-- [Kafka](/plugins/kafka) for publishing and Worker listeners.
-- [JDBC SQL](/plugins/jdbc) for database queries and updates.
-- [Redis](/plugins/redis) for key/value operations.
-- [Integration utilities](/build/integration-utilities) and [mapping resources](/build/mapping-resources) for transformation in JavaScript Flows; [field mapping](/build/mappings) in Canvas Flows.
-- [OpenAPI import](/build/openapi-import) for an existing API contract.
-- [Adapter catalog](/plugins/adapters) and [Marketplace](/plugins/marketplace) for other connectors and support limits.
-
-**Check:** you have chosen a tutorial, runtime, request contract, expected response/business result,
-and the required target/provider/broker/database. A Beta connector may not work with every variant of
-its backend; test it against yours.
-
-## 3. Develop an editable revision
-
-For an HTTP integration:
-
-1. In **Design → Bundles**, create a bundle and Flow.
-2. Define an API method/path and attach the Flow. For a pass-through backend, consider a
-   [direct proxy](/build/bundles-apis#direct-proxy-apis).
-3. Configure named target or adapter connections for your development fleet. Test connectivity.
-4. Add authentication, request validation, and appropriate limits using the
-   [policy model](/policies/model) and [catalog](/policies/catalog).
-5. Implement the business logic with [Flow bindings](/build/flow-js). Validate input, set timeouts on
-   remote calls, and write an explicit response.
-6. Save the editable revision. Put credentials in protected connection/secret settings, outside scripts.
-
-For AI, Event, or MCP, use the corresponding tutorial's artifact and governance workflow instead
-of assuming those surfaces use the HTTP bundle editor.
-
-**Check:** the saved artifact resolves all Flow, mapping, schema, target, adapter, and policy names.
-A draft save has not changed the deployed service. If you need to change a Sealed revision,
-use **Save as new revision** first; see [revision lifecycle](/policies/lifecycle).
-
-## 4. Test behavior and access
-
-Follow [test and debug](/build/testing-debugging). Begin with isolated transformations, then use
-**With API policies** to exercise the intended API chain. Select the same fleet and API you intend
-to deploy. Use synthetic inputs and a test App credential.
-
-Flow execution and Worker test submission require Developer or Admin access. A Viewer can
-see existing results but cannot run a new test. Follow source and trace shortcuts
-from a failed test; retain the local draft before reloading after a concurrent save conflict.
-
-At minimum, save these cases where they apply:
-
-| Case | Result to verify |
-| --- | --- |
-| Valid input | Intended status, response fields, and backend effect |
-| Missing/invalid input | Contract error without unwanted side effects |
-| Missing or invalid credential | Rejection before protected work |
-| Valid identity without entitlement | Access denial |
-| Empty array, zero, false, null | Deliberate handling |
-| Target/provider/broker unavailable | A prompt failure with a useful error |
-| Retried event or job | No duplicate business effect where idempotency is required |
-
-Save assertions, export sanitized test cases, and use the
-[command-line runner](/build/testing-debugging/sessions#replay-from-the-command-line) for repeatable checks.
-Restore or remove disposable test data after side-effect tests.
-
-**Check:** assertions pass, failures are explained, and you can find the relevant trace or log.
-A Flow-only test skips API policies, and neither Studio test mode goes through the public gateway
-address.
-
-## 5. Deploy to the development fleet
-
-Follow [deployments](/build/deployments): select the bundle, reviewed revision, destination fleet,
-and correct runtime type. Review the automatic preflight in **Deployment readiness**, resolve its
-reported issues and use **Recheck**, then deploy.
-Wait for the runtime to report the selected revision.
-
-For Worker listeners, deploy the revision to the Worker fleet before expecting it to consume.
-For AI, complete the route's release/governance checks in its tutorial. For served MCP, expose the
-backing deployed capability using the MCP workflow; there is no separate served-tool deployment.
-
-**Check:** deployment history and runtime status agree on the fleet and revision. A ready runtime
-isn't necessarily serving your API. If old behavior remains, check the hostname and selected fleet
-before repeating deployment or changing code.
-
-## 6. Publish and call as a consumer
-
-Follow [Products and Plans](/publish/products-plans) and
-[consumer onboarding](/publish/consumer-onboarding):
-
-1. Create a Product with the intended surface and narrow operation/model/tool selectors.
-2. Configure an active Plan and its access limits, then activate the Product.
-3. Create or select an App, assign/request the subscription, and complete any required approval.
-4. Issue the credential accepted by the surface's authentication policy.
-5. Call the gateway using its tenant/fleet URL and exact request shape from the
-   [gateway request reference](/api-reference/introduction).
-6. Repeat a missing-credential and excluded-operation test in the test environment.
-
-**Check:** the consumer's real request succeeds and unauthorized requests fail. For asynchronous
-work, verify the terminal job/business result as well as submission acceptance. For Event partial
-success, inspect each outcome before retrying to avoid duplicate publishing.
-Capture a correlation/job ID and inspect [traces](/operations/traces) and usage.
-
-## 7. Promote and prepare for production
-
-Promote the same reviewed revision to the next fleet. Check destination connections and secrets,
-preflight again, and repeat deployed consumer tests: production may reach different backends than
-development.
-
-Before opening traffic, follow [production safety](/operations/production),
-[security baseline](/operations/security), and [clustering](/operations/clustering) if adding replicas.
-Configure [log sinks](/operations/log-export), alerts, retention, and
-[backup/recovery](/operations/database). Assign an owner and record the previous known-good revision.
-
-**Check:** the destination serves the intended revision, the consumer can use it, logs reach their
-collector, alerts have an owner, and recovery has been rehearsed. Deployment preflight does not
-replace dependency, security, capacity, or recovery checks.
-
-## 8. Operate, change, and recover
-
-Follow the [operations runbook](/operations/runbook) for routine checks and incidents.
-For every released-source change, select that Sealed revision and use **Edit as new revision**,
-rerun saved tests, deploy to a test fleet,
-verify a consumer request, and promote deliberately.
-
-Roll back a failing integration through [deployment rollback](/build/deployments#promote-restore-or-roll-back).
-Rollback restores the serving revision; it does not undo database writes, published messages,
-or completed downstream actions. For data recovery, use a reviewed restore procedure.
-Use the [HTTP recovery exercise](/tutorials/http-api#rehearse-a-change-and-recovery) to practice
-diagnosis and rollback with a synthetic response before you need it during an incident.
-
-Retire a service by reviewing consumers, stopping schedules/listeners where applicable, removing
-publication/access, undeploying the relevant fleets, and verifying that fresh requests no longer
-reach it. Keep the revision, its history and any incident records you need.
-
-**Check:** your team can diagnose a fresh failure, restore service, rotate a credential, and recover
-state without relying on unpublished instructions.
+<Steps>
+  <Step title="Prepare your workspace & record non-secret details">
+    Complete [prerequisites](/getting-started/prerequisites) and [install](/getting-started/install)
+    (or obtain your organization's Studio, Gateway, and Portal URLs and tenant/fleet slugs). Confirm
+    your role in [Tenant RBAC](/security/tenant-rbac) and a healthy fleet member under **Management
+    → Fleets & runtimes**.
+  </Step>
+  <Step title="Pick your runtime and tutorial">
+    - **API Gateway:** [Direct proxy](/tutorials/direct-proxy), [Flow JS + JDBC](/tutorials/flow-js-integration), or [HTTP API](/tutorials/http-api)
+    - **AI Gateway:** [Connect an AI application](/tutorials/ai-application)
+    - **Event & Worker:** [Event endpoint](/tutorials/event-endpoint) and [Event → Worker](/tutorials/event-worker)
+    - **MCP Gateway:** [Served MCP tools](/tutorials/mcp-served) or [External MCP](/tutorials/mcp-external)
+  </Step>
+  <Step title="Develop an editable Draft revision">
+    Create your bundle, API/Flow ([direct proxy](/build/bundles-apis#direct-proxy-apis),
+    [Flow JS](/build/flow-js), or [Flow Canvas](/build/flow-canvas)), bind fleet
+    [Target Servers](/build/target-servers) and [Secrets](/security/secrets), and attach
+    [policies](/policies/model).
+  </Step>
+  <Step title="Test happy paths, rejections, and outages">
+    Follow [Test and debug](/build/testing-debugging): verify valid input, malformed input, missing/
+    unauthorized credentials, empty/null inputs, unavailable backends, and idempotent retries. Save
+    assertions for CI ([CLI runner](/build/testing-debugging/sessions#replay-from-the-command-line)).
+  </Step>
+  <Step title="Preflight and deploy to a non-production fleet">
+    Run preflight and deploy in [Deployments](/build/deployments), then confirm **Applied** status
+    and runtime heartbeat match the deployed revision.
+  </Step>
+  <Step title="Publish Product/Plan and verify as a consumer">
+    Create an active [Product and Plan](/publish/products-plans), subscribe a test App, issue its
+    credential, and send both an authorized call and an unauthorized call to the public gateway
+    hostname. Inspect the resulting [Request trace](/operations/traces).
+  </Step>
+  <Step title="Promote and harden for production">
+    Promote the **same Sealed revision** to production after verifying destination fleet bindings,
+    [production safety](/operations/production), [security baseline](/operations/security),
+    [clustering](/operations/clustering), [log export](/operations/log-export), and
+    [database backups](/operations/database).
+  </Step>
+  <Step title="Operate, roll back, and retire cleanly">
+    Follow the [Operations runbook](/operations/runbook) and rehearse
+    [deployment rollback](/build/deployments#promote-restore-or-roll-back) (see the
+    [HTTP recovery exercise](/tutorials/http-api#rehearse-a-change-and-recovery)). When retiring,
+    stop schedules/listeners, remove publication, undeploy all fleets, and verify routes return
+    `404`.
+  </Step>
+</Steps>
 
 ## Next steps
 
-Keep this page as your checklist while completing the [HTTP API tutorial](/tutorials/http-api),
-then use the [operations runbook](/operations/runbook) after the first release.
+Walk through a live release in the [HTTP API tutorial](/tutorials/http-api), or bookmark the
+[Operations runbook](/operations/runbook) for day-2 operations.
