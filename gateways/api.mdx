@@ -79,16 +79,57 @@ Clients can rely on consistent error envelopes and headers:
 
 ## Verify a running gateway
 
-```bash
-# Control probes (internal port 8190 — do not expose publicly)
-curl -s http://localhost:8190/health/live
-curl -s http://localhost:8190/health/ready
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    # Control probes (internal port 8190 — do not expose publicly)
+    curl -s http://localhost:8190/health/live
+    curl -s http://localhost:8190/health/ready
 
-# Public consumer traffic (tenant + fleet hostname on port 8090)
-APP_API_KEY="<app-api-key-secret>"
-curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/<api-path>" \
-  -H "x-api-key: ${APP_API_KEY}"
-```
+    # Public consumer traffic (tenant + fleet hostname on port 8090)
+    APP_API_KEY="<app-api-key-secret>"
+    curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/<api-path>" \
+      -H "x-api-key: ${APP_API_KEY}"
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch('http://<tenant-slug>.<fleet-slug>.localhost:8090/<api-path>', {
+      headers: { 'x-api-key': process.env.APP_API_KEY },
+    });
+
+    console.log(res.status, res.headers.get('x-correlation-id'));
+    console.log(await res.json());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    res = requests.get(
+        "http://<tenant-slug>.<fleet-slug>.localhost:8090/<api-path>",
+        headers={"x-api-key": os.environ["APP_API_KEY"]},
+        timeout=10,
+    )
+    print(res.status_code, res.headers.get("x-correlation-id"))
+    print(res.json())
+    ```
+  </Tab>
+  <Tab title="Java">
+    ```java
+    var client = HttpClient.newHttpClient();
+    var request = HttpRequest.newBuilder()
+        .uri(URI.create("http://<tenant-slug>.<fleet-slug>.localhost:8090/<api-path>"))
+        .header("x-api-key", System.getenv("APP_API_KEY"))
+        .GET()
+        .build();
+
+    var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+    System.out.println(response.statusCode() + " " + response.body());
+    ```
+  </Tab>
+</Tabs>
 
 <Note>
 Port `8190` is an internal control surface. Use `/health/live` and `/health/ready` for new probes

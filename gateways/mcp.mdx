@@ -52,53 +52,88 @@ To expose a Canvas or JavaScript Flow as an MCP tool, see
 ## Copy-paste stateless probes
 
 <Tabs>
-  <Tab title="List tools (tools/list)">
+  <Tab title="cURL">
     ```bash
     MCP_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8094"
     MCP_SERVER_SLUG="<server-slug>"
     MCP_TOKEN="<portal-issued-oauth-access-token>"
 
+    # 1. List tools visible to the bearer identity
     curl -sS -X POST "${MCP_BASE_URL}/mcp/${MCP_SERVER_SLUG}" \
       -H "Authorization: Bearer ${MCP_TOKEN}" \
       -H 'Content-Type: application/json' \
       -H 'MCP-Protocol-Version: 2026-07-28' \
       -H 'Mcp-Method: tools/list' \
-      -d '{
-        "jsonrpc": "2.0",
-        "id": "list-1",
-        "method": "tools/list",
-        "params": {
-          "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {}
-          }
-        }
-      }'
-    ```
-  </Tab>
-  <Tab title="Call a tool (tools/call)">
-    Replace `<tool-name>` with a tool returned by `tools/list`:
+      -d '{"jsonrpc":"2.0","id":"list-1","method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}'
 
-    ```bash
+    # 2. Call an allowed tool
     curl -sS -X POST "${MCP_BASE_URL}/mcp/${MCP_SERVER_SLUG}" \
       -H "Authorization: Bearer ${MCP_TOKEN}" \
       -H 'Content-Type: application/json' \
       -H 'MCP-Protocol-Version: 2026-07-28' \
       -H 'Mcp-Method: tools/call' \
       -H 'Mcp-Name: <tool-name>' \
-      -d '{
-        "jsonrpc": "2.0",
-        "id": "call-1",
-        "method": "tools/call",
-        "params": {
-          "name": "<tool-name>",
-          "arguments": {},
-          "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {}
-          }
+      -d '{"jsonrpc":"2.0","id":"call-1","method":"tools/call","params":{"name":"<tool-name>","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}'
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const url = 'http://<tenant-slug>.<fleet-slug>.localhost:8094/mcp/<server-slug>';
+    const meta = {
+      'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+      'io.modelcontextprotocol/clientCapabilities': {},
+    };
+
+    async function mcpCall(method, params, toolName) {
+      const headers = {
+        Authorization: `Bearer ${process.env.MCP_TOKEN}`,
+        'Content-Type': 'application/json',
+        'MCP-Protocol-Version': '2026-07-28',
+        'Mcp-Method': method,
+        ...(toolName ? { 'Mcp-Name': toolName } : {}),
+      };
+      const res = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ jsonrpc: '2.0', id: crypto.randomUUID(), method, params: { ...params, _meta: meta } }),
+      });
+      return res.json();
+    }
+
+    console.log(await mcpCall('tools/list', {}));
+    console.log(await mcpCall('tools/call', { name: '<tool-name>', arguments: {} }, '<tool-name>'));
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    url = "http://<tenant-slug>.<fleet-slug>.localhost:8094/mcp/<server-slug>"
+    meta = {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+    }
+
+    def mcp_call(method, params, tool_name=None):
+        headers = {
+            "Authorization": f"Bearer {os.environ['MCP_TOKEN']}",
+            "MCP-Protocol-Version": "2026-07-28",
+            "Mcp-Method": method,
         }
-      }'
+        if tool_name:
+            headers["Mcp-Name"] = tool_name
+        res = requests.post(
+            url,
+            headers=headers,
+            json={"jsonrpc": "2.0", "id": "1", "method": method, "params": {**params, "_meta": meta}},
+            timeout=15,
+        )
+        res.raise_for_status()
+        return res.json()
+
+    print(mcp_call("tools/list", {}))
+    print(mcp_call("tools/call", {"name": "<tool-name>", "arguments": {}}, "<tool-name>"))
     ```
   </Tab>
 </Tabs>
