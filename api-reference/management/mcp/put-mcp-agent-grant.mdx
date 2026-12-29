@@ -13,6 +13,10 @@ A Product App's tool access comes from its Plan, so it answers 409.
 PUT https://{studioHost}/mgmt/v1/tenants/{tenant}/mcpAgents/{agent}/grants/{server}
 ```
 
+## Access
+
+Your role, as in Studio. An automation principal needs an `mcp` rule.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -60,6 +64,17 @@ A JSON object.
 
 <ResponseField name="approvalRequired" type="array of string" />
 
+<ResponseExample>
+
+```json
+{
+  "server": "support-tools",
+  "mode": "ALLOWLIST"
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -73,15 +88,42 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Your role, as in Studio. An automation principal needs an `mcp` rule.
-
 ## Example
 
-```bash
-curl -s -X PUT "$WASL/mgmt/v1/tenants/acme/mcpAgents/triage-bot/grants/support-tools" \
-  -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H 'Content-Type: application/json' \
-  -d '{"allowed":["*"],"denied":["refunds"]}'
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X PUT "$WASL/mgmt/v1/tenants/acme/mcpAgents/triage-bot/grants/support-tools" \
+      -H "Authorization: Bearer ${WASL_TOKEN}" \
+      -H 'Content-Type: application/json' \
+      -d '{"allowed":["*"],"denied":["refunds"]}'
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/mcpAgents/triage-bot/grants/support-tools`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({"allowed":["*"],"denied":["refunds"]}),
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    res = requests.put(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/mcpAgents/triage-bot/grants/support-tools",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}"},
+        json={"allowed":["*"],"denied":["refunds"]},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

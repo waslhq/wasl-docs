@@ -10,6 +10,10 @@ icon: "upload"
 DELETE https://{studioHost}/mgmt/v1/tenants/{tenant}/mcpAgents/{agent}/grants/{server}
 ```
 
+## Access
+
+Your role, as in Studio. An automation principal needs an `mcp` rule.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -35,6 +39,18 @@ the token's tenant; any other value answers 404.
 
 <ResponseField name="server" type="string" />
 
+<ResponseExample>
+
+```json
+{
+  "removed": true,
+  "agentId": "<agentId>",
+  "server": "support-tools"
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -46,13 +62,37 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Your role, as in Studio. An automation principal needs an `mcp` rule.
-
 ## Example
 
-```bash
-curl -s -X DELETE "$WASL/mgmt/v1/tenants/acme/mcpAgents/triage-bot/grants/support-tools" \
-  -H "Authorization: Bearer ${WASL_TOKEN}"
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X DELETE "$WASL/mgmt/v1/tenants/acme/mcpAgents/triage-bot/grants/support-tools" \
+      -H "Authorization: Bearer ${WASL_TOKEN}"
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/mcpAgents/triage-bot/grants/support-tools`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+      },
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    res = requests.delete(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/mcpAgents/triage-bot/grants/support-tools",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}"},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

@@ -12,6 +12,10 @@ Send `If-Match` with the current `ETag` to replace; without it the call only cre
 PUT https://{studioHost}/mgmt/v1/tenants/{tenant}/fleets/{fleet}/values/{name}
 ```
 
+## Access
+
+Your role, as in **Operate → Configuration**. An automation principal needs a `configuration` rule for the fleet.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -99,6 +103,18 @@ A JSON object.
 
 <ResponseField name="updatedAt" type="string (date-time)" />
 
+<ResponseExample>
+
+```json
+{
+  "name": "orders.region",
+  "kind": "config",
+  "generation": 1
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -113,15 +129,42 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `412` | The `If-Match` token is stale. Read the revision or run preflight again. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Your role, as in **Operate → Configuration**. An automation principal needs a `configuration` rule for the fleet.
-
 ## Example
 
-```bash
-curl -s -X PUT "$WASL/mgmt/v1/tenants/acme/fleets/prod/values/orders.region" \
-  -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H 'Content-Type: application/json' \
-  -d '{"schema":{"type":"string"},"source":"managed","value":"eu-west-1"}'
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X PUT "$WASL/mgmt/v1/tenants/acme/fleets/prod/values/orders.region" \
+      -H "Authorization: Bearer ${WASL_TOKEN}" \
+      -H 'Content-Type: application/json' \
+      -d '{"schema":{"type":"string"},"source":"managed","value":"eu-west-1"}'
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/fleets/prod/values/orders.region`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({"schema":{"type":"string"},"source":"managed","value":"eu-west-1"}),
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    res = requests.put(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/fleets/prod/values/orders.region",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}"},
+        json={"schema":{"type":"string"},"source":"managed","value":"eu-west-1"},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

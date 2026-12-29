@@ -125,38 +125,119 @@ const field = (kind, row) => {
   return row.text ? [`${open}>`, `  ${row.text}`, `</${kind}>`].join('\n') : `${open} />`;
 };
 
-// A small request body built from the required fields, so the example shows the body's shape.
-export function sampleBody(schema, deref, depth = 0) {
+// A small request or response JSON built from a schema, with safe cycle protection.
+export function sampleBody(schema, deref, depth = 0, seen = new Set()) {
   const s = deref(schema);
   if (s.example !== undefined) return s.example;
   if (s.enum) return s.enum[0];
-  if (s.type === 'array') return depth < 2 ? [sampleBody(s.items, deref, depth + 1)] : [];
+  if (s.type === 'array') {
+    const ref = s.items?.$ref;
+    if (depth >= 2 || (ref && seen.has(ref))) return [];
+    const next = new Set(seen); if (ref) next.add(ref);
+    return [sampleBody(s.items, deref, depth + 1, next)];
+  }
   if (s.type === 'object' || s.properties) {
     const names = Object.keys(s.properties ?? {});
-    const chosen = (s.required ?? []).length ? s.required : names.slice(0, 2);
+    const chosen = (s.required ?? []).length ? s.required : names.slice(0, 3);
     return Object.fromEntries(chosen.filter(name => s.properties?.[name] && depth < 3)
-      .map(name => [name, s.properties[name] && deref(s.properties[name]).type === 'string' && !deref(s.properties[name]).enum
-        ? `<${name}>` : sampleBody(s.properties[name], deref, depth + 1)]));
+      .map(name => {
+        const raw = s.properties[name];
+        const prop = deref(raw);
+        if (prop.example !== undefined) return [name, prop.example];
+        if (prop.enum) return [name, prop.enum[0]];
+        if (prop.type === 'string') {
+          if (prop.format === 'date-time') return [name, '2026-12-01T09:00:00Z'];
+          if (prop.format === 'uuid') return [name, '550e8400-e29b-41d4-a716-446655440000'];
+          if (SAMPLES[name]) return [name, SAMPLES[name]];
+          return [name, `<${name}>`];
+        }
+        const ref = raw?.$ref;
+        if (ref && seen.has(ref)) return [name, {}];
+        const next = new Set(seen); if (ref) next.add(ref);
+        return [name, sampleBody(raw, deref, depth + 1, next)];
+      }));
   }
   if (s.type === 'integer' || s.type === 'number') return s.minimum ?? 1;
   if (s.type === 'boolean') return true;
+  if (s.format === 'date-time') return '2026-12-01T09:00:00Z';
+  if (s.format === 'uuid') return '550e8400-e29b-41d4-a716-446655440000';
   return '<value>';
 }
 
 function example(method, path, params, body, deref, operationId) {
   const url = path.replace(/\{(\w+)\}/g, (_, name) => SAMPLES[name] ?? `{${name}}`);
-  const lines = [`curl -s${method === 'GET' ? '' : ` -X ${method}`} "$WASL/mgmt/v1${url}"`,
+  const reqHeaders = params.filter(p => p.in === 'header' && p.required);
+  const hasIdem = params.some(p => p.name === 'Idempotency-Key');
+  const contentType = body ? (Object.keys(body.content ?? {})[0] ?? 'application/json') : null;
+  const sample = body && contentType === 'application/json'
+    ? (BODIES[operationId] ?? body.content?.[contentType]?.example ?? sampleBody(body.content?.[contentType]?.schema, deref))
+    : null;
+
+  // cURL
+  const curlLines = [`curl -s${method === 'GET' ? '' : ` -X ${method}`} "$WASL/mgmt/v1${url}"`,
     '  -H "Authorization: Bearer ${WASL_TOKEN}"'];
-  for (const p of params.filter(p => p.in === 'header' && p.required)) lines.push(`  -H "${p.name}: \${${p.name === 'If-Match' ? 'ETAG' : p.name.toUpperCase().replaceAll('-', '_')}}"`);
-  if (params.some(p => p.name === 'Idempotency-Key')) lines.push('  -H "Idempotency-Key: $(uuidgen)"');
+  for (const p of reqHeaders) curlLines.push(`  -H "${p.name}: \${${p.name === 'If-Match' ? 'ETAG' : p.name.toUpperCase().replaceAll('-', '_')}}"`);
+  if (hasIdem) curlLines.push('  -H "Idempotency-Key: $(uuidgen)"');
   if (body) {
-    const type = Object.keys(body.content ?? {})[0] ?? 'application/json';
-    lines.push(`  -H 'Content-Type: ${type}'`);
-    const sample = BODIES[operationId] ?? body.content?.[type]?.example ?? sampleBody(body.content?.[type]?.schema, deref);
-    if (type === 'application/json') lines.push(`  -d '${JSON.stringify(sample)}'`);
-    else lines.push('  --data-binary @bundle.zip');
+    curlLines.push(`  -H 'Content-Type: ${contentType}'`);
+    if (contentType === 'application/json') curlLines.push(`  -d '${JSON.stringify(sample)}'`);
+    else curlLines.push('  --data-binary @bundle.zip');
   }
-  return ['```bash', lines.join(' \\\n'), '```'].join('\n');
+
+  // Node.js
+  const nodeHeaders = ['Authorization: `Bearer ${process.env.WASL_TOKEN}`'];
+  for (const p of reqHeaders) nodeHeaders.push(`'${p.name}': process.env.${p.name === 'If-Match' ? 'ETAG' : p.name.toUpperCase().replaceAll('-', '_')}`);
+  if (hasIdem) nodeHeaders.push(`'Idempotency-Key': crypto.randomUUID()`);
+  if (body) nodeHeaders.push(`'Content-Type': '${contentType}'`);
+  const nodeLines = [
+    ...(body && contentType !== 'application/json' ? ["import { readFileSync } from 'node:fs';", ''] : []),
+    `const res = await fetch(\`\${process.env.WASL_URL}/mgmt/v1${url}\`, {`,
+    ...(method === 'GET' ? [] : [`  method: '${method}',`]),
+    `  headers: {`,
+    ...nodeHeaders.map(h => `    ${h},`),
+    `  },`,
+    ...(body ? [contentType === 'application/json'
+      ? `  body: JSON.stringify(${JSON.stringify(sample)}),`
+      : `  body: readFileSync('bundle.zip'),`] : []),
+    `});`,
+    `console.log(res.status, await res.text());`
+  ];
+
+  // Python
+  const pyHeaders = ['"Authorization": f"Bearer {os.environ[\'WASL_TOKEN\']}"'];
+  for (const p of reqHeaders) pyHeaders.push(`"${p.name}": os.environ["${p.name === 'If-Match' ? 'ETAG' : p.name.toUpperCase().replaceAll('-', '_')}"]`);
+  if (hasIdem) pyHeaders.push('"Idempotency-Key": str(uuid.uuid4())');
+  if (body && contentType !== 'application/json') pyHeaders.push(`"Content-Type": "${contentType}"`);
+  const pyLines = [
+    'import os',
+    ...(hasIdem ? ['import uuid'] : []),
+    'import requests',
+    '',
+    `res = requests.${method.toLowerCase()}(`,
+    `    f"{os.environ['WASL_URL']}/mgmt/v1${url}",`,
+    `    headers={${pyHeaders.join(', ')}},`,
+    ...(body ? [contentType === 'application/json'
+      ? `    json=${JSON.stringify(sample).replace(/\btrue\b/g, 'True').replace(/\bfalse\b/g, 'False').replace(/\bnull\b/g, 'None')},`
+      : `    data=open("bundle.zip", "rb"),`] : []),
+    `    timeout=15,`,
+    `)`,
+    `print(res.status_code, res.text)`
+  ];
+
+  const indent = (block, lang) => ['    ```' + lang, ...block.map(l => (l ? `    ${l}` : '')), '    ```'].join('\n');
+  return [
+    '<Tabs>',
+    '  <Tab title="cURL">',
+    indent(curlLines.join(' \\\n').split('\n'), 'bash'),
+    '  </Tab>',
+    '  <Tab title="Node.js">',
+    indent(nodeLines, 'javascript'),
+    '  </Tab>',
+    '  <Tab title="Python">',
+    indent(pyLines, 'python'),
+    '  </Tab>',
+    '</Tabs>'
+  ].join('\n');
 }
 
 export function operations(spec) {
@@ -177,6 +258,8 @@ export function renderOperation(spec, {path, method, op, shared}, icon = ICONS[0
     `icon: "${icon}"`, '---', ''];
   if (op.description) out.push(mdx(op.description), '');
   out.push('## HTTP request', '', '```http', `${method} https://{studioHost}/mgmt/v1${path}`, '```', '');
+  const action = op['x-wasl-action'];
+  if (action) out.push('## Access', '', ACCESS[action] ?? `Action \`${action}\`.`, '');
   for (const [where, title] of [['path', 'Path parameters'], ['query', 'Query parameters'], ['header', 'Headers']]) {
     const group = params.filter(p => p.in === where);
     if (!group.length) continue;
@@ -211,6 +294,10 @@ export function renderOperation(spec, {path, method, op, shared}, icon = ICONS[0
     const rows = type ? fields(response.content[type].schema, deref) : [];
     if (type && !rows.length && type !== 'application/json') out.push(`The body is \`${type}\`.`, '');
     for (const row of rows) out.push(field('ResponseField', row), '');
+    if (type === 'application/json' && response.content[type]?.schema) {
+      const ex = response.content[type].example ?? sampleBody(response.content[type].schema, deref);
+      out.push('<ResponseExample>', '', '```json', JSON.stringify(ex, null, 2), '```', '', '</ResponseExample>', '');
+    }
   }
   const errors = responses.filter(([code]) => !/^2/.test(code));
   if (errors.length) {
@@ -218,8 +305,6 @@ export function renderOperation(spec, {path, method, op, shared}, icon = ICONS[0
       '| Status | When |', '| --- | --- |',
       ...errors.map(([code, raw]) => `| ${code === 'default' ? 'Other' : `\`${code}\``} | ${mdx(deref(raw).description).replaceAll('\n', ' ')} |`), '');
   }
-  const action = op['x-wasl-action'];
-  if (action) out.push('## Access', '', ACCESS[action] ?? `Action \`${action}\`.`, '');
   out.push('## Example', '', example(method, path, params, op.requestBody ? body : null, deref, op.operationId), '');
   return out.join('\n');
 }
@@ -269,6 +354,8 @@ async function main() {
     await mkdir(dirname(join(root, `${route}.mdx`)), {recursive: true});
     await writeFile(join(root, `${route}.mdx`), content);
   }
+  await mkdir(join(root, 'examples'), {recursive: true});
+  await writeFile(join(root, 'examples/management-v1.openapi.json'), `${JSON.stringify(spec, null, 2)}\n`);
 
   const docsPath = join(root, 'docs.json');
   const docs = JSON.parse(await readFile(docsPath, 'utf8'));

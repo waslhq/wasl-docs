@@ -13,6 +13,10 @@ Apps are agents already and are managed through Apps and Plans.
 POST https://{studioHost}/mgmt/v1/tenants/{tenant}/mcpAgents
 ```
 
+## Access
+
+Your role, as in Studio. An automation principal needs an `mcp` rule.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -84,6 +88,16 @@ A JSON object.
 
 <ResponseField name="subscriptions" type="array of map" />
 
+<ResponseExample>
+
+```json
+{
+  "agentId": "<agentId>"
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -97,16 +111,45 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Your role, as in Studio. An automation principal needs an `mcp` rule.
-
 ## Example
 
-```bash
-curl -s -X POST "$WASL/mgmt/v1/tenants/acme/mcpAgents" \
-  -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H "Idempotency-Key: $(uuidgen)" \
-  -H 'Content-Type: application/json' \
-  -d '{"agentId":"<agentId>"}'
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X POST "$WASL/mgmt/v1/tenants/acme/mcpAgents" \
+      -H "Authorization: Bearer ${WASL_TOKEN}" \
+      -H "Idempotency-Key: $(uuidgen)" \
+      -H 'Content-Type: application/json' \
+      -d '{"agentId":"<agentId>"}'
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/mcpAgents`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+        'Idempotency-Key': crypto.randomUUID(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({"agentId":"<agentId>"}),
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import uuid
+    import requests
+
+    res = requests.post(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/mcpAgents",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}", "Idempotency-Key": str(uuid.uuid4())},
+        json={"agentId":"<agentId>"},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

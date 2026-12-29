@@ -12,6 +12,10 @@ One entry per fleet where a revision of this bundle is deployed.
 GET https://{studioHost}/mgmt/v1/tenants/{tenant}/bundles/{bundle}/deployments
 ```
 
+## Access
+
+Any role in the tenant. An automation principal sees only the bundles and fleets its rules name.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -75,6 +79,23 @@ the token's tenant; any other value answers 404.
   The release approval consumed
 </ResponseField>
 
+<ResponseExample>
+
+```json
+{
+  "deployments": [
+    {
+      "bundle": "orders-api",
+      "fleet": "prod",
+      "revision": 1,
+      "status": "active"
+    }
+  ]
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -86,13 +107,36 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `404` | The tenant, bundle, revision, fleet or deployment does not exist for this caller. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Any role in the tenant. An automation principal sees only the bundles and fleets its rules name.
-
 ## Example
 
-```bash
-curl -s "$WASL/mgmt/v1/tenants/acme/bundles/orders-api/deployments" \
-  -H "Authorization: Bearer ${WASL_TOKEN}"
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s "$WASL/mgmt/v1/tenants/acme/bundles/orders-api/deployments" \
+      -H "Authorization: Bearer ${WASL_TOKEN}"
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/bundles/orders-api/deployments`, {
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+      },
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    res = requests.get(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/bundles/orders-api/deployments",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}"},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

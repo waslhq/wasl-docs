@@ -13,6 +13,10 @@ for that revision and send the `ETag` in `If-Match`.
 POST https://{studioHost}/mgmt/v1/tenants/{tenant}/fleets/{fleet}/aiRoutes/{route}/deployment:rollback
 ```
 
+## Access
+
+Your role and AI route release access, as in Studio. An automation principal needs `ai-route` rules for the route and action.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -66,6 +70,19 @@ A JSON object.
   One of: `active`.
 </ResponseField>
 
+<ResponseExample>
+
+```json
+{
+  "aiRoute": "<aiRoute>",
+  "fleet": "prod",
+  "revision": 1,
+  "status": "active"
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -80,17 +97,47 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `428` | `If-Match` is required for this write. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Your role and AI route release access, as in Studio. An automation principal needs `ai-route` rules for the route and action.
-
 ## Example
 
-```bash
-curl -s -X POST "$WASL/mgmt/v1/tenants/acme/fleets/prod/aiRoutes/support-chat/deployment:rollback" \
-  -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H "If-Match: ${ETAG}" \
-  -H "Idempotency-Key: $(uuidgen)" \
-  -H 'Content-Type: application/json' \
-  -d '{"revision":1}'
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X POST "$WASL/mgmt/v1/tenants/acme/fleets/prod/aiRoutes/support-chat/deployment:rollback" \
+      -H "Authorization: Bearer ${WASL_TOKEN}" \
+      -H "If-Match: ${ETAG}" \
+      -H "Idempotency-Key: $(uuidgen)" \
+      -H 'Content-Type: application/json' \
+      -d '{"revision":1}'
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/fleets/prod/aiRoutes/support-chat/deployment:rollback`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+        'If-Match': process.env.ETAG,
+        'Idempotency-Key': crypto.randomUUID(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({"revision":1}),
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import uuid
+    import requests
+
+    res = requests.post(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/fleets/prod/aiRoutes/support-chat/deployment:rollback",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}", "If-Match": os.environ["ETAG"], "Idempotency-Key": str(uuid.uuid4())},
+        json={"revision":1},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

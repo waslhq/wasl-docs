@@ -13,6 +13,10 @@ an Event Gateway fleet. Needs an administrator.
 POST https://{studioHost}/mgmt/v1/tenants/{tenant}/eventEndpoints
 ```
 
+## Access
+
+Your role; changes need a tenant administrator. An automation principal needs `event-endpoint` rules for the endpoint and action.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -113,6 +117,17 @@ A JSON object.
 
 <ResponseField name="updatedBy" type="string" />
 
+<ResponseExample>
+
+```json
+{
+  "endpointId": "<endpointId>",
+  "status": "draft"
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -126,16 +141,45 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Your role; changes need a tenant administrator. An automation principal needs `event-endpoint` rules for the endpoint and action.
-
 ## Example
 
-```bash
-curl -s -X POST "$WASL/mgmt/v1/tenants/acme/eventEndpoints" \
-  -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H "Idempotency-Key: $(uuidgen)" \
-  -H 'Content-Type: application/json' \
-  -d '{"endpointId":"<endpointId>","sourceId":"<sourceId>"}'
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X POST "$WASL/mgmt/v1/tenants/acme/eventEndpoints" \
+      -H "Authorization: Bearer ${WASL_TOKEN}" \
+      -H "Idempotency-Key: $(uuidgen)" \
+      -H 'Content-Type: application/json' \
+      -d '{"endpointId":"<endpointId>","sourceId":"<sourceId>","contractId":"<value>"}'
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/eventEndpoints`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+        'Idempotency-Key': crypto.randomUUID(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({"endpointId":"<endpointId>","sourceId":"<sourceId>","contractId":"<value>"}),
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import uuid
+    import requests
+
+    res = requests.post(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/eventEndpoints",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}", "Idempotency-Key": str(uuid.uuid4())},
+        json={"endpointId":"<endpointId>","sourceId":"<sourceId>","contractId":"<value>"},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>

@@ -14,6 +14,10 @@ requests, and automation principals can never decide any.
 POST https://{studioHost}/mgmt/v1/tenants/{tenant}/bundles/{bundle}/releaseApprovals
 ```
 
+## Access
+
+Release access for the bundle. Automation principals can request approvals but never decide them.
+
 ## Path parameters
 
 <ParamField path="tenant" type="string" required>
@@ -83,6 +87,21 @@ A JSON object.
 
 <ResponseField name="consumedAt" type="string (date-time)" />
 
+<ResponseExample>
+
+```json
+{
+  "approvalId": "550e8400-e29b-41d4-a716-446655440000",
+  "bundle": "orders-api",
+  "fleet": "prod",
+  "revision": 1,
+  "action": "deploy",
+  "status": "pending"
+}
+```
+
+</ResponseExample>
+
 ## Errors
 
 Errors are [problem details](/api-reference/management/overview#errors) with a stable `code`.
@@ -96,15 +115,42 @@ Errors are [problem details](/api-reference/management/overview#errors) with a s
 | `409` | The fleet's current state differs from the expected revisions, or a concurrent change won. |
 | Other | Any other error, including 429 (with `Retry-After`) and 503 when admission storage is unavailable. |
 
-## Access
-
-Release access for the bundle. Automation principals can request approvals but never decide them.
-
 ## Example
 
-```bash
-curl -s -X POST "$WASL/mgmt/v1/tenants/acme/bundles/orders-api/releaseApprovals" \
-  -H "Authorization: Bearer ${WASL_TOKEN}" \
-  -H 'Content-Type: application/json' \
-  -d '{"fleet":"<fleet>","revision":1,"action":"deploy"}'
-```
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -s -X POST "$WASL/mgmt/v1/tenants/acme/bundles/orders-api/releaseApprovals" \
+      -H "Authorization: Bearer ${WASL_TOKEN}" \
+      -H 'Content-Type: application/json' \
+      -d '{"fleet":"prod","revision":1,"action":"deploy"}'
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch(`${process.env.WASL_URL}/mgmt/v1/tenants/acme/bundles/orders-api/releaseApprovals`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.WASL_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({"fleet":"prod","revision":1,"action":"deploy"}),
+    });
+    console.log(res.status, await res.text());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os
+    import requests
+
+    res = requests.post(
+        f"{os.environ['WASL_URL']}/mgmt/v1/tenants/acme/bundles/orders-api/releaseApprovals",
+        headers={"Authorization": f"Bearer {os.environ['WASL_TOKEN']}"},
+        json={"fleet":"prod","revision":1,"action":"deploy"},
+        timeout=15,
+    )
+    print(res.status_code, res.text)
+    ```
+  </Tab>
+</Tabs>
