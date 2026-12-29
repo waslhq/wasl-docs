@@ -1,34 +1,13 @@
 ---
 title: "Worker schedules, retries, and recovery"
-description: "Create fleet-deployed schedules and handle overlap, cancellation, and dead-letter replay."
+description: "Create and deploy cron schedules for Worker Flows, configure overlap policies, handle retries, and replay dead-lettered jobs."
 icon: "calendar-days"
 ---
 
-Schedules create durable Worker jobs. New schedules start paused in both editors. Creating a schedule in Studio does not deploy it to a fleet.
-Use a Developer or Admin session and a registered Worker attached to the intended fleet.
-
-Canvas Worker Flows offer **Triggers → Schedule trigger**. Save pending source/contract/sample
-edits first. This opens a new schedule directly in **Properties**, with the current bundle, Flow
-and revision selected. New Canvas schedules start paused. Select an existing Schedule card to edit
-its display name, frequency, timezone, automatic runs, payload and overlap inline. **Save schedule**
-is separate from **Save flow**. Use the schedule inventory for fleet deployment and run history.
-The editor retains existing placement and explicit or fleet-deployed revision targets. Saved changes
-to an already deployed schedule apply to its next occurrences. Unsaved edits block task navigation
-until saved/discarded; closing/leaving prompts before discarding them. They are not Flow source recovery.
-
-Both Canvas Properties and the Worker schedule form offer **Basic** and **Advanced** frequency.
-Basic supports a specific time, hour/minute repetition, weekday or month-day selection and months.
-Advanced keeps custom cron and aliases intact; switching modes does not rewrite them. Unsupported
-Basic patterns remain Advanced until explicitly replaced. See [inline Schedule Properties](/build/flow-canvas/inputs#edit-a-schedule-trigger-inline).
-
-Schedule creation and editing use the common right-side form with Identity, Flow, Timing and
-Payload and overlap sections. Fields stay visible and the body scrolls while Cancel/Save remain
-reachable. Cancel or navigation asks before discarding changes; failed saves retain the draft.
-**Open Flow** preserves the selected target/revision, fleet and return context. After saving, reload the schedule list and
-open the schedule to verify its Flow, timing, timezone and paused/enabled state. Saving an undeployed
-paused schedule does not start jobs. Deployment and manual execution remain separate actions.
-
-## Create and deploy a schedule
+**Worker schedules** trigger durable Worker jobs on a recurring cron or interval. New schedules
+always start **paused**, and saving a schedule is separate from deploying it to a Worker fleet.
+*(You can also create/edit a schedule inline from Canvas via **Triggers → Schedule trigger**; see
+[inline Schedule Properties](/build/flow-canvas/inputs#edit-a-schedule-trigger-inline).)*
 
 <figure>
   <a href="/images/studio/worker-schedule.jpg" aria-label="Open screenshot at full size: Reopened Worker schedule with a consistent right-side form and revision-pinned Flow">
@@ -37,180 +16,100 @@ paused schedule does not start jobs. Deployment and manual execution remain sepa
   <figcaption>This saved synthetic schedule reopens with its Bundle, revision and Flow. It remains paused and undeployed. Open Flow preserves the selected revision and supplies a return link. Scroll to review timing, Automatic runs, payload and overlap; Cancel and Save remain reachable. Saving, deployment and execution are separate actions. Select the image to view it at full size.</figcaption>
 </figure>
 
-1. Create a bundle with a short, idempotent Flow. Test it with a synthetic payload.
-2. Deploy the required bundle revision to the Worker fleet.
-3. Open **Design → Worker schedules** and create a schedule with a stable ID, display name,
-   bundle/Flow target, Basic frequency or Advanced cron expression, timezone, overlap policy, and JSON payload.
-4. Expand **Payload and overlap** to set those options. Use **Preview next executions** to check
-   timing. Enable **Automatic runs** when the deployed schedule should fire automatically, then save.
-5. Choose **Deploy**, select the intended Worker fleet, and confirm the Worker is configured
-   with the fleet identity shown by Studio.
-6. Confirm the schedule is enabled and has a next-fire time. Inspect the resulting job after it fires.
+## Create and deploy a schedule
 
-For a first demonstration, use `*/5 * * * *`, timezone `UTC`, overlap **Skip**, and
-`{"demoId":"docs-schedule-1"}`. Expect one job at the next five-minute boundary, not immediately
-on save. Use **Run now** when you deliberately want an immediate test and confirm its result separately.
-A deployed, disabled schedule can still be run manually; disabled state pauses automatic occurrences.
-Leave Target Revision blank to test job creation against the fleet deployment. The
-[JDBC Worker tutorial](/tutorials/worker-jdbc) uses this verification path.
+<Steps>
+  <Step title="Deploy an idempotent Worker Flow">
+    Author a short, idempotent Flow and deploy its bundle revision to your Worker fleet.
+  </Step>
+  <Step title="Create the schedule">
+    Open **Design → Worker schedules**, set a stable ID, display name, bundle/Flow target (leave
+    **Target Revision** blank to follow the fleet's active deployment), **Basic** frequency or
+    **Advanced** 5-field cron, IANA timezone (e.g. `UTC`, `Asia/Riyadh`), overlap policy, and JSON
+    payload.
+  </Step>
+  <Step title="Preview, enable, and deploy">
+    Check **Preview next executions**, enable **Automatic runs**, save, then click **Deploy** and
+    select the target Worker fleet.
+  </Step>
+  <Step title="Verify execution">
+    Use **Run now** for an immediate manual check (works even on a paused deployed schedule), or
+    wait past the next-fire boundary and inspect **View job history** (last 20 retained jobs).
+  </Step>
+</Steps>
 
-Open a schedule by its name to edit it, or to inspect read-only **Schedule details** as a viewer.
-The selected schedule is reflected in the page link so it can reopen directly, including from
-WASL Assistant. Closing its details returns to the schedule list. **Ask assistant** opens read-only
-help for the saved schedule when there are no unsaved changes; it does not save or deploy it.
-The row actions contain **View job history**, **Deploy**/**Redeploy**, **Run now** after placement,
-and **Delete**. **Last run: Unavailable** means the retained-job lookup failed; it does not mean
-no job ran. Refresh and inspect the recorded job before submitting another manual run. When retained
-history is empty but the scheduler recorded an automatic occurrence, Last run shows that timestamp
-and its automatic job link, with a history-unavailable note. Otherwise it says **No retained jobs**.
-A retained Last run can include **Run now** and does not mean the schedule ran on its own.
+## Cron, timezone & overlap policies
 
-**View job history** reads the most recent 20 retained jobs for that schedule. Open a job ID to
-inspect its result, recovery state and trace. Loading, failed and empty reads remain distinct; a
-failed read offers Retry. Older jobs can have expired under retention. Leaving the fleet closes
-this history so a delayed response cannot populate the next scope. The scoped schedule list omits
-the redundant Fleet column. **Schedules** and **Monitor jobs** carry fleet scope between design
-and Worker monitoring.
+Cron uses 5 fields (`minute hour day-of-month month day-of-week`, no seconds; Sunday is `0` or `7`;
+standard aliases `@hourly`, `@daily`, `@weekly` supported). Use an IANA timezone — never a fixed
+offset for DST regions.
 
-The schedule form offers searchable timezones and formats previews in the selected zone.
-Reopened overlap choices retain their friendly label and explanation. For a placed schedule,
-**Save changes** explains the affected fleet and summarizes changed settings; future occurrences
-use those changes immediately. Existing jobs and completed side effects remain unchanged.
-Studio sends the version that was opened and refuses a stale save. A conflict retains your draft;
-**Reopen latest** replaces it with the current saved configuration for review. Canvas inline schedule
-editing uses the same version check. An automatic fire timestamp alone does not invalidate the saved configuration token. Creating a new ID cannot overwrite an existing schedule.
-
-## Verify automatic execution and recovery
-
-**Run now** verifies a manual schedule job. It does not mean that cron fired. To verify automatic
-execution, use an isolated schedule, leave **Target Revision** blank, deploy it to the Worker fleet,
-and wait past the next-fire time. Confirm the recorded job has `source: schedule`, the expected
-`sourceRef` schedule ID, fleet, revision that ran and expected result. Check the schedule's
-last automatic job as well as the job inventory; previewing a time or seeing a deployed row is insufficient.
-
-A failure to create the job, such as an unavailable bundle target, shows **Job creation delayed** under **Next fire**, a short reason and **Retry from** time. No job has been created for that failed occurrence. The original due occurrence is retained, and the scheduler waits 60 seconds before trying again; another failure starts another 60-second delay. This lets other
-due work progress instead of repeatedly filling the batch with the same invalid targets. The retry
-time is eligibility, not a promised start time or a tenant fairness guarantee. A successful retry creates one job for the retained occurrence, then computes the next cron time from the current scheduler time;
-it does not backfill every occurrence missed while job creation was failing.
-
-Repair the target or invalid schedule, then refresh and verify the created job. Saving configuration
-or changing fleet placement clears the delay; a successful automatic fire or overlap skip also
-clears it. A stale failure result cannot overwrite a newer edit, placement or successful fire.
-The schedule API exposes `admissionFailureCode` (`target_unavailable`, `invalid_schedule` or
-`admission_failed`) and `admissionRetryAt` when this state is present. **Run now** remains a separate
-manual submission and does not show that the schedule recovered on its own.
-
-For a controlled failure test, use a read-only synthetic dependency. Pause automatic runs after the
-failed occurrence so additional jobs do not accumulate, then inspect its terminal state and trace.
-Repair the dependency before **Replay**. Verify the replacement job succeeds with the original
-payload and revision, and that the original dead letter retains its replacement link. Replay repeats
-the whole Flow; it neither advances cron nor repairs an external side effect. A fresh **Run now**
-can separately verify the current schedule configuration after repair.
-
-## Basic frequency and Advanced cron
-
-In **Basic**, choose **Run at a specific time**, **Repeat by the hour**, or **Repeat by the minute**.
-Choose every day, specific weekdays or one day of the month, then every month or selected months.
-Supported repetition intervals divide the clock hour/day evenly. Other intervals and complex cron
-remain available in **Advanced**. Month days absent from a selected month are skipped. A restricted
-day of month together with a restricted weekday uses cron OR semantics and stays Advanced.
-
-The configured timezone applies to both modes. Preview dates around timezone transitions. Switching
-modes does not rewrite a saved expression; **Replace with a basic schedule** is an explicit draft change.
-
-## Cron and timezone
-
-Cron has five fields: `minute hour day-of-month month day-of-week`. There is no seconds field.
-
-| Expression | Meaning in the selected timezone |
-| --- | --- |
-| `*/5 * * * *` | Every five minutes. |
-| `0 9 * * 1-5` | Weekdays at 09:00. |
-| `30 2 1 * *` | First day of each month at 02:30. |
-| `@hourly`, `@daily`, `@weekly` | Standard hourly/daily/weekly aliases. |
-
-Numeric values, `*`, ranges, comma-separated lists, and steps are supported. Sunday is 0 or 7.
-When both day-of-month and day-of-week are restricted, matching uses OR. Use an IANA timezone
-such as `Asia/Riyadh`; the default is UTC. Do not substitute a guessed fixed offset for a region
-that uses daylight saving. Preview dates around timezone transitions before enabling a schedule.
-The scheduler advances from the current time after a due occurrence; do not assume it will replay
-every missed tick after downtime. Reconcile missed business periods using explicit idempotent jobs.
-
-## Overlap policy
-
-| Choice | Behavior | Use |
+| Overlap policy | Behavior when a prior job is still running | When to use |
 | --- | --- | --- |
-| Skip | Do not enqueue when a prior occurrence is still active. | Avoid overlapping reports or maintenance. |
-| Queue | Enqueue occurrences even while prior work remains active. | Each occurrence represents required work; monitor backlog. |
-| Cancel prior | Request cancellation of the prior job and enqueue the new occurrence. | Superseding work with cooperative cancellation. |
+| **Skip** | Drops the new occurrence | Periodic syncs or reports that shouldn't overlap |
+| **Queue** | Enqueues anyway | Every tick is required work (monitor backlog) |
+| **Cancel prior** | Requests cooperative cancel of prior job and enqueues new one | Superseding work (check `job.isCancelRequested()` in Flow) |
 
-Cancel prior does not guarantee the old job has stopped before the replacement starts. Check
-`job.isCancelRequested()` between short operations and use backend idempotency/ownership controls.
-Queue can create a growing backlog when execution takes longer than the interval.
+## Retry & cancellation in Flow JS
 
-## Retry behavior
-
-A job attempt and a schedule occurrence are different. Retryable failures retry the same job with
-its retry budget/backoff; terminal failures go directly to the DLQ. In Worker Flow code:
+Classify permanent validation failures with `job.terminal(...)` (goes straight to DLQ) and
+transient failures with `job.retryable(...)`:
 
 ```javascript
 if (!input || typeof input.demoId !== 'string') {
   job.terminal('demoId is required');
 }
 if (job.isCancelRequested()) {
-  // Return before starting additional business work.
   response.json({stopped: true});
 } else {
   response.json({demoId: input.demoId, jobId: job.id, attempt: job.attempt});
 }
 ```
 
-Use `job.retryable('safe reason')` for a known transient failure. Do not retry permanent validation
-errors or indiscriminately wrap every write in both Flow retries and Worker retries. Record a
-business idempotency key that remains stable across attempts and replays.
+- Inline and whole-Flow retries share the
+  [retry allowance](/gateways/worker/reliability#shared-retries-and-idempotency-keys).
+- Unknown write outcomes stop automatic retries and require **Review and replay** with a
+  reconciliation reference. Cancelled jobs cannot be replayed from DLQ.
 
-Inline and whole-Flow retries share the [retry allowance](/gateways/worker/reliability#shared-retries-and-idempotency-keys).
-An unknown write outcome is terminal to automatic Worker recovery. For persisted unknown writes,
-use **Review and replay**, record a non-secret upstream reconciliation reference, and verify that
-replay is safe; Wasl records the operator assertion without validating its truth. Ordinary replay
-does not bypass this requirement. Keyed public jobs remain scoped to the admitting App/credential.
+## Verify automatic execution and recovery
 
-## Cancel and inspect
+**Run now** tests manual submission — it does not prove cron fired. To verify automatic execution,
+deploy an isolated schedule with **Target Revision** blank and wait past its next-fire time;
+confirm the created job shows `source: schedule` and `sourceRef` matching the schedule ID.
 
-Use Studio job inspection or authenticated `GET /jobs/{jobId}` on the Worker consumer endpoint.
-`POST /jobs/{jobId}/cancel` requests cancellation. Poll to a terminal state rather than treating
-HTTP acceptance as completion. An acknowledged cancellation cannot be undone by a concurrently
-failing attempt scheduling a retry. Running work cooperates; cancellation cannot reverse a backend
-side effect. An observed typed unknown write remains visible on a cancelled job. Reconcile the
-downstream record before deciding on replacement work; cancelled jobs are not eligible for DLQ replay.
+- **Job creation delayed:** If an occurrence cannot enqueue (e.g. `target_unavailable`,
+  `invalid_schedule`, `admission_failed`), Studio shows **Job creation delayed** and retries that
+  single due occurrence every **60 seconds** without backfilling every missed tick. Fixing the
+  target or saving the schedule clears the delay.
 
 ## Recover a dead-lettered job
 
-1. In **Management → Worker operations → DLQ**, use the job row's **Inspect error** action. Read its safe error metadata, attempt history, target revision, and downstream effects.
-2. Fix the credential, deployment, backend, or input problem. Verify the fix using an isolated case.
-3. Confirm replay is safe for its business idempotency key; arrange compensation if required.
-4. Call `POST /jobs/{jobId}/replay` using the authorized consumer path or the corresponding Studio action.
-5. Track the returned replay job to completion and verify exactly the intended backend effect.
+<Steps>
+  <Step title="Inspect the error">
+    Open **Management → Worker operations → DLQ → Inspect error** to review failure metadata,
+    attempts, revision, and downstream impact.
+  </Step>
+  <Step title="Fix root cause and confirm idempotency">
+    Fix the backend, credential, or payload issue, and verify whether the original attempt already
+    wrote externally.
+  </Step>
+  <Step title="Replay or submit a fresh job">
+    Click **Replay** (or `POST /jobs/{jobId}/replay`) to re-run with the **original payload and
+    revision**. If you fixed Flow code or payload, deploy the new revision and submit a fresh job
+    (or **Run now**) instead.
+  </Step>
+</Steps>
 
-Replay keeps the original payload and exact revision that ran. If you fixed Flow code, deploy
-the corrected revision and create a fresh job; for a schedule, leave **Target Revision** blank and
-use a fresh **Run now** to resolve the current deployment. A pinned schedule still targets its
-specified revision. Corrected payloads also require a new submission or updated schedule payload,
-rather than replaying the old job.
+<Accordion title="Pause, retire & troubleshoot schedules">
+  - **Pause & retire:** Disable **Automatic runs** before maintenance or deletion. Deleting a
+    schedule never cancels active jobs.
+  - **Schedule didn't run:** Check enabled state, cron/timezone preview, fleet placement, Worker
+    heartbeat, bundle deployment, and overlap suppression.
+  - **Stale save conflicts:** Studio versions schedule edits; on conflict, click **Reopen latest**
+    to review current settings before re-saving.
+</Accordion>
 
-Replay is for a dead-lettered job. Invalid state or a repeated replay can return a conflict;
-do not loop replay requests. Worker DLQ, broker dead-letter queues, and log-export dead letters
-have different recovery paths. See the [Worker API](/api-reference/worker/jobs).
+## Next steps
 
-## Pause and retire
-
-Disable the schedule before maintenance or deletion and confirm no further occurrences are enqueued.
-Existing jobs need their own cancellation/drain decision. Deleting a schedule does not cancel its
-active jobs. Retire the bundle deployment and test credentials only after jobs are accounted for.
-
-## Diagnose a schedule that does not run
-
-Check enabled state, cron/timezone and next-fire preview, fleet deployment, registered Worker fleet
-identity, active bundle target, overlap suppression, and Worker health in that order. For a backlog,
-compare arrival rate with completed jobs and inspect backend latency, leases, retries, and DLQ counts.
-Continue with the [operations runbook](/operations/runbook).
+Read the [Worker jobs API reference](/api-reference/worker/jobs) or the
+[Operations runbook](/operations/runbook).

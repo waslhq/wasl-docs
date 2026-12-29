@@ -1,80 +1,49 @@
 ---
 title: "Proxy behavior and transport trust"
-description: "How the API Gateway forwards proxied requests, checks upstream health, streams responses and decides which client addresses and certificates to trust."
+description: "HTTP forwarding rules, caller credential forwarding, response streaming, client-IP and mTLS proxy trust, and WebSocket/gRPC limits."
 icon: "route"
 ---
 
 ## HTTP proxy behavior
 
-Direct proxy retains repeated upstream response field lines, including separate Set-Cookie
-headers. Unchanged fields keep their original values through response policies; removed/replaced
-fields deliver only the policy result. Header-only policies preserve untouched binary bytes.
-Repeated ordinary request fields use comma separators; repeated Cookie fields use semicolons.
-Transport fields and all fields nominated by Connection are removed on both proxy legs.
-The Wasl App key the gateway validated is never forwarded: the `x-api-key` header and the `apikey`
-query parameter are removed before the upstream call. Other caller headers follow **Propagate Headers**
-and **Strip Headers**, except caller credentials (below).
+- **Header preservation:** Repeated upstream response headers (including multiple `Set-Cookie`
+  lines) are preserved; repeated ordinary request headers join with commas and `Cookie` with
+  semicolons. Hop-by-hop transport headers and headers listed in `Connection` are stripped on both
+  legs.
+- **App key stripping:** Validated Wasl App keys (`x-api-key` header and `apikey` query param) are
+  never forwarded upstream. Other headers follow **Propagate Headers** and **Strip Headers**.
+- **No-body & passthrough semantics:** `HEAD` and `204`/`205`/`304` return no body; `Range`, gzip
+  bytes, and terminal redirect `Location` pass through unchanged.
+- **Error mapping & single-send:** Upstream deadlines before stream handoff (or during buffering)
+  return **`504`**; other incomplete transport errors or oversized buffered responses return
+  **`502`**; missing/disabled fleet Target Servers return **`503`** (`TARGET_NOT_CONFIGURED`).
+  Direct proxy sends once with no automatic retry loop — reconcile uncertain writes before retrying.
 
 ## Caller credentials
 
-`Authorization`, `Proxy-Authorization` and `Cookie` authenticate the caller to Wasl or carry a browser session, so the
-proxy never forwards them to the backend by default, whatever **Propagate Headers** says. When a backend must see one
-(for example, it validates the caller's own bearer token), tick it under **Forward caller credentials** on the API or,
-for native Proxy endpoints, on the target endpoint:
+`Authorization`, `Proxy-Authorization`, and `Cookie` are **never** forwarded to backends by default.
+To forward one explicitly (for example, when a backend verifies the caller's own bearer token),
+enable it under **Forward caller credentials**:
 
 ```yaml
-# Legacy API file (apis/*.yaml)
-directProxy:
-  target: orders-backend
-  forwardCredentials: [authorization]
-
 # Native target endpoint (targets/*.yaml)
 connection:
   server: orders-backend
   forwardCredentials: [authorization]
+
+# Legacy API file (apis/*.yaml)
+directProxy:
+  target: orders-backend
+  forwardCredentials: [authorization]
 ```
 
-Only those three names are accepted. Credentials the backend needs from Wasl itself belong in target headers or target
-authentication, never in forwarded caller headers.
-
-Explicit HEAD APIs and 204/205/304 responses return no body. HEAD/304 retain the upstream declared
-representation length without consuming the response byte budget; missing Content-Type stays
-missing for these no-body responses. Range metadata, gzip bytes and terminal redirect Location
-pass through. The gateway does not generate ranges or transparently recompress content.
-We also test two Gateway replicas behind TLS Nginx with shared Redis limits, streaming, failover
-and graceful drain. Repeat that test on your production ingress. Duplicate singleton
-authentication headers and every HTTP/2/trailer combination are not yet tested.
-
-Direct-proxy upstream deadlines before stream handoff, or while buffering a response body, return
-**504 Gateway Timeout**. Other incomplete transport responses, oversized buffered content and
-caller interruption retain **502**. Complete upstream error responses keep their status/body and
-Retry-After unless a response policy changes them. Once stream delivery begins, a failure aborts
-delivery rather than replacing an emitted status.
-
-Direct proxy makes one application send and adds no retry/failover loop. A timeout or lost response
-cannot prove that an upstream write stopped or was undone. A stable Idempotency-Key passes through,
-but only the upstream's actual deduplication contract can make a retry safe. Reconcile uncertain
-writes before replaying them. Local HTTP/1.1 POST tests cover timeout/disconnect with one upstream
-execution; other JDK/HTTP/2 recovery paths and custom clients are not tested. Update clients and alerts
-that previously expected all direct-proxy transport failures to be 502.
-
-## Upstream pool health
-
-Fleet [target pools](/build/target-servers#weighted-upstream-pools) provide weighted routing and
-passive health for direct proxy and Flow HTTP. Optional [active health checks](/build/target-servers#active-health-checks)
-probe enabled members on safe HEAD/GET endpoints using saved TLS and egress rules, and restore
-paused members without a customer request. Checks start on first target use, stop after five
-minutes of inactivity and are cancelled during gateway shutdown. Health results are kept per
-gateway process, with a size limit; background work has four concurrent requests and no queue. A failed business
-request is returned once without automatic peer replay. Test it in your production topology.
+Only those three header names are accepted. Backend credentials owned by Wasl belong in Target
+Server authentication or outbound policies, never in forwarded caller headers.
 
 ## Direct-proxy response streaming (Preview)
 
-For native proxies, see [Stream a response from a Bundle](/build/bundles-apis/advanced#stream-a-response-from-a-bundle).
-
-In **Create/Update API → Direct proxy**, choose **Response delivery → Stream · Preview** for SSE
-or binary downloads. Buffered responses remain the default; requests still use the existing body
-buffer and request-size limit. The Overview shows delivery mode and budgets.
+Choose **Response delivery → Stream · Preview** on a direct proxy for SSE or large binary downloads
+(for native bundles, see [Stream a response from a Bundle](/build/bundles-apis/advanced#stream-a-response-from-a-bundle)):
 
 ```yaml
 directProxy:
@@ -85,88 +54,60 @@ directProxy:
   maxResponseBytes: 67108864
 ```
 
-The target is an existing bundle target/fleet target server. If the fleet serving the call has no
-active target server for it (missing or disabled), the call returns **503** with
-`detailsCode: TARGET_NOT_CONFIGURED`, as a Flow's `http.*` call does; the response does not name the
-target, but the request's trace does: a failed target event names the bundle target, or the target server
-and fleet. Total timeout includes upstream headers
-and relay. Idle timeout is 100–600000 ms (default 30000); maximum response bytes is 1–2147483647.
-An omitted/null byte budget uses `WASL_GATEWAY_MAX_RESPONSE_BYTES` (16 MiB by default). Set a larger
-finite budget explicitly for large downloads. `GATEWAY_MAX_RESPONSE_STREAMS` bounds active/pending
-streams per process (default 128, valid 1–10000); saturation returns 503 before an upstream call.
+| Setting | Default / Range | Behavior |
+| --- | --- | --- |
+| `idleTimeoutMs` | `30000` (`100–600000` ms) | Aborts idle stream when upstream stalls |
+| `maxResponseBytes` | `WASL_GATEWAY_MAX_RESPONSE_BYTES` (16 MiB) | Set explicitly up to 2 GiB for large downloads |
+| `GATEWAY_MAX_RESPONSE_STREAMS` | `128` (`1–10000`) | Active/pending streams per process (`503` when full) |
 
-Supported request-stage authentication, rate/quota, CORS/IP, request validation/security,
-header transform and AI guardrail policies still run. This initial profile rejects every response
-or post-client attachment, masking/cache/callout/custom/concurrency/circuit policies and HTTP
-operation contracts before calling the upstream, including conditional attachments. If a policy file is
-missing, the request is refused. Use buffered mode when complete response inspection or mutation is required.
-
-Use a streaming HTTP client such as `curl -N` against the deployed API with its normal credential;
-a buffered Studio Flow test doesn't exercise streamed delivery. Declared oversized responses return
-502 before forwarding. A byte/time/transport failure after delivery starts aborts the response;
-received bytes cannot be recalled, and a 200 header alone doesn't mean the response completed. There is no
-retry after emission. Stream bodies are not accumulated/captured in target traces; completion
-records report outcome and bytes accepted by the writer.
-
-If the client closes or resets its connection, or cancels its HTTP/2 stream, while the gateway is still
-waiting for the upstream response (or, in buffered mode, its body), the gateway cancels the upstream
-call and closes its connection. Analytics record **499** with `detailsCode: CLIENT_CLOSED`; it does not
-count against the target's circuit breaker. Behind a load balancer this needs the balancer to close its
-connection to the gateway; over TLS terminated by the gateway itself an HTTP/1.1 close is not detected
-while waiting. Once a streamed response has started, transport-detected disconnects close the upstream;
-an HTTP/1.1 client close while the upstream is idle may only become visible on the next write, and the
-idle deadline bounds cleanup in that case.
-Immediate passive detection, production ingress/drain/replica sizing, request upload streaming,
-WebSocket proxying and gRPC streaming are not part of this Preview.
-
-Create a revision, deploy it to an `api-gateway` fleet, publish it through a Product and Plan, and
-call it with the App credential. Deployment is a database operation; it does not copy files into a
-running gateway.
+- **Policy limits:** Supported request-stage policies run; response/post-client attachments,
+  masking, cache, circuit breaker, concurrency, and HTTP contracts are rejected before upstream
+  dispatch. Use buffered mode when response inspection or mutation is required.
+- **Disconnects (`499`):** If a caller closes/cancels before completion, the gateway cancels the
+  upstream call and records `499 CLIENT_CLOSED` (not counted against circuit breakers). Test live
+  streaming with `curl -N`; Studio Flow tests run buffered.
 
 ## Client-address trust
 
-IP policies, IP rate/quota keys and request telemetry use the runtime-verified client address.
-`GATEWAY_TRUSTED_PROXY_CIDRS` defaults to empty: the socket peer is the client and forwarding
-headers cannot grant access or renew a rate bucket. Configure only your ingress/LB literal IPs or
-IPv4/IPv6 CIDRs. The edge must safely append or replace `X-Forwarded-For`.
+IP policies, IP rate/quota keys, and telemetry use the runtime-verified client address:
 
-For a trusted peer, WASL walks XFF right-to-left through trusted proxies to the first untrusted hop.
-Malformed/empty chains or more than 64 addresses from a trusted peer return HTTP 400 before
-execution. Headers from untrusted peers are ignored. `Forwarded` and `X-Real-IP` do not select
-client identity or rewrite request authority. Preserve the intended Host header at the edge.
-An IP policy's `trustProxyHeaders: false` uses the socket peer; true uses the verified client.
+- `GATEWAY_TRUSTED_PROXY_CIDRS` defaults to **empty** — the socket peer is trusted and raw
+  forwarding headers (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`) are ignored.
+- When the socket peer matches `GATEWAY_TRUSTED_PROXY_CIDRS`, Wasl walks `X-Forwarded-For`
+  right-to-left to the first untrusted hop (malformed chains or > 64 entries return `400`).
+- On an IP policy, `trustProxyHeaders: false` always uses the socket peer; `true` uses the verified
+  client address.
 
 ## Certificate transport trust
 
-Native mTLS takes the verified client certificate from the peer TLS session and retains it in
-immutable runtime context for HTTP and WebSocket Flow events. For edge termination, certificate
-headers require both policy `trustProxyHeader: true` and a socket peer in
-`GATEWAY_TRUSTED_CERT_PROXY_CIDRS` (empty by default). Source-IP forwarding trust and XFF never
-authorize certificate headers. The edge must validate client TLS and replace inbound copies.
-Read [mTLS and certificates](/security/mtls-certificates), including how certificate revocation is (and isn't) checked.
+- **Native mTLS:** Verified peer client certificates enter immutable runtime context for HTTP and
+  WebSocket Flow events.
+- **Edge-terminated mTLS:** Forwarded certificate headers require **both** policy
+  `trustProxyHeader: true` **and** a socket peer matching `GATEWAY_TRUSTED_CERT_PROXY_CIDRS`
+  (separate from `GATEWAY_TRUSTED_PROXY_CIDRS`). See [mTLS and certificates](/security/mtls-certificates).
 
-## WebSocket and unary framing limits
+## Details & protocol limits
 
-Registered GET APIs can serve governed WebSocket Flow events when `WEBSOCKET_ENABLED=true`.
-The gateway resolves tenant/fleet and credentials, checks the route and request policies before
-HTTP 101, and binds that connection context for every connected, message and close event.
-Denied upgrades never execute a Flow or proxy. Portal App keys are revalidated before every event;
-route policies and entitlements can deny subsequent execution too. Basic credentials are rechecked
-by their policy.
-Use [Flow JS WebSocket events](/build/flow-js/reliability#websocket-flow-events) to author the handler.
-This is a Flow event adapter; transparent upstream WebSocket proxying is outside this surface.
+<AccordionGroup>
+  <Accordion title="Upstream pool health">
+    Fleet [target pools](/build/target-servers#weighted-upstream-pools) provide weighted routing and
+    passive health, plus optional [active health checks](/build/target-servers#active-health-checks)
+    (started on first target use, max 4 concurrent probes/process, retired after 5 min idle). Pool
+    health is process-local and never auto-replays failed requests.
+  </Accordion>
 
-`WS_MAX_FRAME_SIZE` caps frames and aggregate inbound/outbound messages (65536 bytes by default).
-Oversized input closes with 1009 before message execution; policy denial closes with 1008 and
-server failures with 1011. Sends are serialized with at most 64 queued responses; a slow consumer
-that exhausts the bound closes with 1013. `WS_IDLE_TIMEOUT_SEC` defaults to 60. Disabled support
-returns HTTP 501 before authorization or business work. Other gateway runtimes refuse upgrades
-because they do not install the API Flow authorizer. Sessions are local to one process.
+  <Accordion title="WebSocket & unary gRPC framing limits">
+    - **WebSockets (`WEBSOCKET_ENABLED=true`):** Serves governed WebSocket Flow events on registered
+      `GET` APIs (not transparent upstream WebSocket proxying). Revalidates Portal App keys on every
+      event; `WS_MAX_FRAME_SIZE` defaults to 64 KiB (`1009` oversized, `1008` policy denial, `1013`
+      slow consumer > 64 queued sends, `WS_IDLE_TIMEOUT_SEC=60`). See
+      [WebSocket Flow events](/build/flow-js/reliability#websocket-flow-events).
+    - **gRPC unary framing:** Validates one uncompressed length-prefixed HTTP/2 message (compressed
+      returns gRPC status `12 UNIMPLEMENTED`) and emits `grpc-status`/`grpc-message` trailers. Does
+      not include protobuf codecs, transcoding, or streaming.
+  </Accordion>
+</AccordionGroup>
 
-The gRPC adapter validates one uncompressed length-prefixed message over HTTP/2. Unsigned lengths
-must equal the received payload exactly; incomplete, trailing and multiple frames are rejected
-before dispatch. Oversized bodies are rejected too, and compressed messages with gRPC status 12 (`UNIMPLEMENTED`).
-A response carries `grpc-status` and `grpc-message` in HTTP/2 trailers, 0 unless the Flow sets
-the `grpc-status` response header. This qualifies input framing and response status, not protobuf codecs,
-transcoding or client/server/bidirectional streaming. Ordinary Flow JS text conversion is not a
-protobuf codec. Review the supported release surface before selecting it for gRPC service traffic.
+## Next steps
+
+Return to the [API Gateway overview](/gateways/api) or configure [Target Servers](/build/target-servers).

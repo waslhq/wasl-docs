@@ -1,121 +1,67 @@
 ---
 title: "Configure AI routes in Studio"
-description: "Inspect and edit an AI route in Studio, and who may release it."
+description: "Attach AI policies, configure weighted provider routing, test streaming and guardrails, and manage release permissions."
 icon: "route"
 ---
 
-## Inspect and edit a route in Studio
+Open **Design → AI routes** to manage routes per fleet. Each route opens on **Develop** (showing
+its Request, Response, and Provider target diagram), with **Providers** for model connections and
+**Overview** for connection examples, deployment status, and test history.
 
-In the **AI routes** inventory, the fleet selector beside Search defines deployment context. Its
-adjacent runtime-health status is separate from each route’s Enabled/Disabled state and deployed
-revision. The Deployment column describes the selected fleet. The inventory shows one route count;
-provider profile identity remains visible. Use **Create route** to start a route.
+## Author policies and provider routing
 
-Routes open on **Develop**. The explorer lists named policies, the endpoint and provider targets.
-The diagram shows the actual request/response placements and the provider controls. Use **Providers**
-to edit route settings and model connections; **Overview** contains connection examples, deployment
-context, runtime health and consumer test results. Policy and model-routing links open the shared
-configuration drawer.
+<Steps>
+  <Step title="Add provider connections">
+    Under **Providers** (or **+** on Provider targets), pick an approved provider profile and model
+    (or click **New provider profile** to create, approve, and return without losing your route).
+    Studio tests provider connections using `WASL_AI_*` egress rules (HTTPS only, no redirects,
+    no cloud metadata).
+  </Step>
+  <Step title="Configure routing & fallback">
+    Choose a default model, fallback order, or **Weighted Round Robin** weights (e.g. `7` and `3`
+    interleave 70/30; unweighted providers act as fallbacks). Update weights before removing a
+    weighted provider. To split traffic across distinct models,
+    [publish a shared name](/gateways/ai/models#publish-one-name-for-several-models).
+  </Step>
+  <Step title="Attach AI policies">
+    Click **+** on Request, Response, or Provider targets to add policies in the gateway's fixed
+    execution order. Shared request/response controls (such as semantic cache **Lookup** / **Store**)
+    share one configuration; **Verify App** cannot be detached here.
+  </Step>
+  <Step title="Configure streaming & release">
+    Below the flow, click **Streaming → Configure** to pick pre-only, post-stream audit, or
+    buffering. Click **Manage deployment → Review release**, resolve any blockers, and deploy.
+  </Step>
+</Steps>
 
-Click **+** on Request, Response or Provider targets, choose a compatible policy, then configure it
-in the right-side drawer. Set the policy name and settings and click **Save** once. That save creates
-the named definition and its supported attachments together. Names are validated before saving;
-unchanged policies do not create a new revision. Closing a changed policy or model editor, or leaving
-the route, asks whether to discard the draft. Browser reloads also warn about unsaved changes.
-An existing disabled definition can be
-selected again. Policies currently run in the gateway's fixed order; arbitrary reordering and
-conditional AI policy flows are not available in this workspace.
+## Key policy behaviors
 
-Controls used in both directions share one configuration. For example, a semantic cache is displayed
-as **Lookup** on Request and **Store** on Response. Saving either edits the same cache. Buffered
-cache hits preserve the OpenAI chat envelope, model, choices, finish reasons and public token usage;
-cache and accounting details stay in the gateway's request records. Older text-only cache entries are refetched. Turning a
-control off retains its settings and removes its active placements. Authentication strategy can be
-changed here; the Verify App policy cannot be detached through this editor. Product/App access
-is enforced separately. Message limits measure the serialized request, including
-messages, tools and streaming options; the output character limit applies to the response.
+| Policy / Control | Default & behavior |
+| --- | --- |
+| **Content protection** | New policies default to **Enforce** (choose **Report** for log-only; older unset policies stay **Report**). Checks built-in rules plus **Custom Blocked Patterns**; turn off **Block Prompt Injection** to check custom phrases only. |
+| **PII detection** | Select specific types under **Personal data to check** (emails, phones, cards, national IDs, IBANs) or leave empty to check all. |
+| **Quotas vs. Route budgets** | Consumer token/cost quotas live on **Distribution → Products → Plan limits** (inherited). A **Route budget** sets supplementary provider spend limits and cannot raise Plan caps. |
+| **Message limits** | Request limits measure the full serialized payload (messages, tools, streaming options); output character limits apply to the response. |
 
-A new **Content protection** policy starts in **Enforce** mode, so it blocks matched prompts as soon
-as it is deployed; choose **Report** to only record findings. An existing policy saved without a mode
-keeps **Report**, which is what the gateway applies to it. Phrases you enter in **Custom Blocked Patterns**
-are checked as well as the built-in ones. Turn **Block Prompt Injection** off to check only your own phrases. When you add a provider target, the
-**Connection ID** follows the selected provider profile until you type your own.
+## Revisions, deletion & testing
 
-A route that has served requests cannot be deleted: its request records are kept, and
-Studio says so instead of deleting. Undeploy it from every fleet; an undeployed route serves no
-traffic and can stay in the route list.
-
-**Product & Plan token quotas** are inherited controls. Configure them under **Distribution → Products →
-Plan limits**; they are deliberately absent from the attach-policy picker. Existing additional route
-quotas are retained for compatibility; each counts only that route's requests, tokens and cost. A **Route budget** policy controls supplementary provider
-pricing/spend and cannot replace or raise Product/Plan quotas or other applicable budgets.
-
-The header distinguishes source and deployed revisions, for example **Deployed v2 · v3 not deployed**.
-**Test**, **Deploy** / **Manage deployment**, and **More route actions → Refresh** retain their existing
-behavior. Provider selection for editing does not change the default. Model routing saves default,
-fallback order and its policy settings together; cancelling retains the saved choices.
-
-With the **Weighted Round Robin** strategy, give each provider a weight: 7 and 3 send 7 of every 10 requests to the
-first, mixed with the other 3 rather than 7 in a row. 70 and 30 do the same. A provider without a weight gets requests only as a fallback; with no weights at all, requests are split evenly.
-A weight for a connection the route does not have is refused, so change the weights before you remove a weighted
-provider. To split requests between different models, [publish a shared name](/gateways/ai/models#publish-one-name-for-several-models).
-
-The **PII** policy checks the types you choose under **Personal data to check**: email addresses, phone numbers,
-payment cards, national IDs and IBANs. Leave it empty to check them all. A name Wasl does not know is refused when the
-route is saved; a route saved with one earlier checks every type.
-
-Saving models, policies or route settings creates a new source revision. Existing fleet deployments
-stay pinned until an explicit reviewed release. Studio sends the editor’s source version and rejects
-stale saves with `409`; refresh and review before applying your edits again. Check **Source vN**
-against the deployed revision. Editing does not preserve evaluation proof for a different revision.
-
-Route configuration remains editable if its analytics request is slow or fails. Metrics and fleet
-inventory load separately; an unavailable test history is not treated as missing or passing proof.
-Model editors open while provider profiles load, retain their fields after load errors and offer
-**Retry profiles**. Select the provider and model first; **Connection settings** contains the
-connection ID and timeout, while discovery and test details are shown separately.
-Model connections use the same right-side drawer as policies. When no approved active profile is
-available, the drawer shows **Manage approved providers** instead of empty configuration fields.
-The provider inventory's **Back to route** action returns to the originating route. Failed saves
-retain the model draft and display an inline error. Creating a provider profile still needs
-approval and a stored credential. To add a provider while connecting a route, choose
-**New provider profile** under **Provider profile**: the AI providers page opens with the create form,
-and after you create the profile it offers **Approve** and **Back to route**, where the new profile is
-listed. Test results (policy findings and the provider or deployed-route result) scroll into view when
-a run finishes. Studio sends the provider test from the control plane through the same egress rules as
-the AI Gateway (`WASL_AI_*` egress settings): `https` only, loopback and private endpoints only when
-allowed, cloud metadata never, and redirects are not followed.
-
-Route settings keep basic fields and **Output delivery** visible. Expand **Governance and evaluation**
-for the AI-system binding and model profile key; it opens for existing values or binding warnings.
-**Consumer endpoint** and **Delivery behavior** contain the protocol and enforcement explanations.
-
-If route settings fail to save, the editor retains the entered values and displays the error
-beside them. Correct the issue and retry; closing or reloading discards the unsaved dialog values.
-
-**Manage deployment** keeps **Review release** in the footer. Choose the fleet, release action and
-revision, then review the current checks before confirming. Changing the selection invalidates
-the displayed review. **Review again** retries the checks; blockers keep the release action disabled.
-**Remove deployment** contains the separate undeploy action.
-
-Develop shows **Streaming** below the flow. Use **Configure** to choose
-pre-only, post-stream audit or buffering before release; attaching a policy alone does not imply
-preventive output blocking. Verify the released revision through a deployed consumer request.
-
-The consumer tester blocks unavailable fleets and clears the one-time App key after each request.
-Under **Response checks & reusable case**, add expected HTTP/JSON checks or load/download one
-synthetic case. Cases exclude keys, fleet placement, responses and runtime proof; nothing is saved
-automatically. Checks are separate from readiness and protocol success. Streaming tests do not
-create readiness proof. Decisions questions use a focused Apply/Cancel editor.
+- **Source vs. deployed:** Saving models, policies, or settings creates a new source revision
+  (**Deployed v2 · v3 not deployed**); live fleets stay pinned until deployed. Stale concurrent
+  edits return `409`.
+- **Retiring routes:** A route that has served requests cannot be deleted (to preserve audit
+  history) — **undeploy** it from every fleet instead.
+- **Consumer testing:** The route tester clears one-time App keys after each call and supports
+  reusable **Response checks** (keys and responses are never persisted).
 
 ## Operator release permissions
 
-An administrator can restrict route editing, evaluation review and fleet release actions through
-[Users → Release access](/security/tenant-rbac/release-access#ai-route-release-access-preview). Deploy,
-promotion, rollback and emergency undeploy are separate permissions. Bundle scope rules do not
-apply to AI routes. Release preflight and submission read current permissions, alongside the
-existing provider and evaluation gates. Product/Plan model access remains a separate authority.
+Administrators can restrict AI route editing, evaluation review, deploy, promotion, rollback, and
+emergency undeploy via
+[Users → Release access](/security/tenant-rbac/release-access#ai-route-release-access-preview)
+(separate from bundle release scopes). The same permissions apply to scripts calling the
+[Management API](/api-reference/management/tasks#ai-routes) with a personal access token.
 
-The same review and release are available to scripts through the
-[Management API](/api-reference/management/tasks#ai-routes) with a personal access token, under the
-same permissions.
+## Next steps
+
+Review [Models and provider support](/gateways/ai/models) or
+[Run the AI Gateway](/gateways/ai/operations).
