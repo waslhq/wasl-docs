@@ -184,9 +184,9 @@ a JavaScript Flow that does not catch it, in the gateway's [error shape](/api-re
 The response does not name the step. The execution trace, Studio's run activity and a Worker job's error do. A check
 or result-check rejection keeps its own code and status.
 
-Canvas is not a durable workflow checkpoint or compensation engine. Worker can run the Flow as a
-durable job, but restarting that job starts the Flow again; completed external actions are not
-rolled back. See [Worker operations](/gateways/worker).
+Canvas does not save its place between steps. Worker can run the Flow as a durable job, but restarting that job
+starts the Flow again, and completed external actions are not rolled back by themselves. To undo them, draw the undo
+calls yourself, as described next. See [Worker operations](/gateways/worker).
 
 On the Worker, a run that failed because a dependency was briefly unavailable is retried as a whole: the failed step
 was an HTTP or connector call that answered 429, 502, 503 or 504, timed out, could not connect, or found its circuit
@@ -200,6 +200,38 @@ write) goes to the dead-letter queue at once.
 For a webhook, turn on the deduplication declaration on the HTTP step and use the event's own ID as the key. A partner
 outage longer than the step's attempts is then retried by the Worker job, and a replay from the dead-letter queue sends
 the same key, so the partner can ignore a copy it already has.
+
+### Undo earlier steps when a later one fails
+
+An order that reserves stock, takes a payment and then activates a service needs its first two steps undone when the
+third cannot be done. In a Worker Flow:
+
+1. On every step, the first one included, turn on **Configure failure handling**, declare that the target deduplicates
+   by key, and use the order's ID as the key. A write without the key stops the job from being retried. On each step
+   after the first, also turn on **Run an error handler**.
+2. In that step's handler, call the undo operation of every step that came before it, last step first: refund the
+   payment, then release the stock. Give the undo calls their own key, such as `'undo-' + input.orderId`, and more
+   than one attempt.
+3. End the handler with a **Check** whose custom condition is `false`. Without it the handled failure counts as
+   success; with it the job goes to the dead-letter queue under the Check's rejection code.
+4. Turn on **Retry the Worker job first**. An outage then retries the job and undoes nothing. The handler runs when the
+   service refuses the request, or when the outage lasts past the job's last attempt or its retry allowance.
+
+**Retry the Worker job first** has no effect outside a Worker job, in a parallel branch, in a called Flow, or in a loop
+that continues after a failed item: there the handler or fallback runs at once. It also does not apply after a step that may
+have written without a deduplication key, because running the Flow again would not be safe.
+
+Check these points before you rely on it:
+
+- The undo calls are ordinary steps. If one fails, the undo calls after it do not run, and the job goes to the
+  dead-letter queue for a person to finish.
+- Replaying the job from the dead-letter queue runs the Flow from the start with the same keys. The services must act on the
+  order's current state, so that an order that was undone can be done again. A service that only returns its saved answer
+  for a known key would do nothing.
+- If the failed step timed out, its service may have done the work. Add its undo call to the handler as well when that
+  matters.
+- A run that ends at the Check is recorded as **Rejected**, so the Flow's failure alerts do not count it. Watch the
+  dead-letter queue for these orders.
 
 ## Shared retry allowance
 
