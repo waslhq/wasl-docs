@@ -52,11 +52,12 @@ Jev (Decisions-only) are in Preview.
 ## Make a chat completion call
 
 <Tabs>
-  <Tab title="Buffered request">
+  <Tab title="cURL">
     ```bash
     AI_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8092/v1"
     AI_KEY="<app-credential>"
 
+    # Buffered chat completion (add "stream": true for OpenAI SSE chunks)
     curl -s "${AI_BASE_URL}/chat/completions" \
       -H "Authorization: Bearer ${AI_KEY}" \
       -H 'Content-Type: application/json' \
@@ -66,24 +67,63 @@ Jev (Decisions-only) are in Preview.
       }'
     ```
   </Tab>
-  <Tab title="Streaming (SSE)">
-    Set `"stream": true` or send `Accept: text/event-stream` to receive OpenAI
-    `chat.completion.chunk` SSE frames:
+  <Tab title="Node.js (OpenAI SDK)">
+    ```javascript
+    import OpenAI from 'openai';
 
-    ```bash
-    curl -N "${AI_BASE_URL}/chat/completions" \
-      -H "Authorization: Bearer ${AI_KEY}" \
-      -H 'Content-Type: application/json' \
-      -d '{
-        "model": "<plan-allowed-model>",
-        "stream": true,
-        "messages": [{"role": "user", "content": "Say hello in one sentence."}]
-      }'
+    const client = new OpenAI({
+      baseURL: 'http://<tenant-slug>.<fleet-slug>.localhost:8092/v1',
+      apiKey: process.env.WASL_AI_KEY,
+    });
+
+    const completion = await client.chat.completions.create({
+      model: '<plan-allowed-model>',
+      messages: [{ role: 'user', content: 'Say hello in one sentence.' }],
+    });
+
+    console.log(completion.choices[0].message.content);
+    ```
+  </Tab>
+  <Tab title="Python (OpenAI SDK)">
+    ```python
+    import os
+    from openai import OpenAI
+
+    client = OpenAI(
+        base_url="http://<tenant-slug>.<fleet-slug>.localhost:8092/v1",
+        api_key=os.environ["WASL_AI_KEY"],
+    )
+
+    completion = client.chat.completions.create(
+        model="<plan-allowed-model>",
+        messages=[{"role": "user", "content": "Say hello in one sentence."}],
+    )
+
+    print(completion.choices[0].message.content)
+    ```
+  </Tab>
+  <Tab title="Java">
+    ```java
+    var client = HttpClient.newHttpClient();
+    var body = """
+        {"model":"<plan-allowed-model>","messages":[{"role":"user","content":"Say hello in one sentence."}]}
+        """;
+
+    var request = HttpRequest.newBuilder()
+        .uri(URI.create("http://<tenant-slug>.<fleet-slug>.localhost:8092/v1/chat/completions"))
+        .header("Authorization", "Bearer " + System.getenv("WASL_AI_KEY"))
+        .header("Content-Type", "application/json")
+        .POST(HttpRequest.BodyPublishers.ofString(body))
+        .build();
+
+    var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+    System.out.println(response.body());
     ```
   </Tab>
 </Tabs>
 
-Provider-native shapes are translated server-side. Response metadata (correlation ID, route,
+Set `"stream": true` (or `Accept: text/event-stream`) for OpenAI `chat.completion.chunk` SSE frames.
+Provider-native shapes are translated server-side, and response metadata (correlation ID, route,
 provider, fallback, and cost) is returned in `X-WASL-*` headers.
 
 ## Costs, allowances, and budgets
