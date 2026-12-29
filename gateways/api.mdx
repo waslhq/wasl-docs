@@ -1,10 +1,20 @@
 ---
 title: "API Gateway"
-description: "Serve HTTP APIs on port 8090 through policies and the Flow, proxy or mock that implements them."
+description: "Serve HTTP APIs on port 8090 through policies and the Flow, proxy, or mock that implements them."
 icon: "code"
 ---
 
-The API Gateway serves your HTTP APIs on port `8090`. Each request runs pre-flow policies, then the Flow, proxy or mock that implements the API, then post-flow policies. Use it for direct proxies, contract mocks, transformations, adapter calls and composed backend requests.
+The **API Gateway** serves your HTTP APIs on port `8090`. Every request resolves the tenant and
+fleet, runs pre-flow policies, executes the API's Flow, proxy, or mock, and returns the response
+through post-flow policies.
+
+```mermaid
+flowchart LR
+  Req[HTTP request\nport 8090] --> Match[Resolve tenant,\nfleet & route]
+  Match --> Pre[PreFlow\npolicies]
+  Pre --> Exec[Flow / Proxy /\nMock]
+  Exec --> Post[PostFlow\npolicies]
+```
 
 ## In this section
 
@@ -14,100 +24,101 @@ The API Gateway serves your HTTP APIs on port `8090`. Each request runs pre-flow
   </Card>
 </CardGroup>
 
-## Request path
-
-1. Resolve tenant and fleet from the hostname or configured resolver.
-2. Match the request to an API in a deployed bundle revision.
-3. Run pre-flow policies.
-4. Execute Flow(JS) with the request, response, target, adapter, and policy bindings.
-5. Run post-flow policies and return the response.
-
-## Consumer plan limits
-
-Managed consumer APIs enforce captured plan terms before execution. Business quotas and plan-rate
-caps are counted atomically across replicas.
-For managed consumer access, a tenant named by Basic, OAuth, JWT or mTLS credentials never replaces the
-tenant that owns the API route for App/subscription/publication checks, captured counters or usage attribution. A conflicting
-tenant returns `403` before Flow/backend dispatch, including cached responses and policies with
-`enforceProductPlan: false`. An absent claim still uses the route owner for managed entitlement
-lookup; a foreign App cannot supply another tenant's grants. Disabling product-plan enforcement
-continues to skip that lookup; it does not let an authenticated tenant claim select a foreign tenant.
-If external OAuth introspection is unavailable or returns a malformed answer, the gateway returns
-`503` without details; an inactive or expired token, or a contradictory issuer or validity, returns `401`.
-
-Quota history is counted per tenant and App for managed API requests, including uncapped plans; credential
-changes and plan refresh do not reset it. Requests that were accepted and then failed still count. This is not per-plan billing
-or the quota contract of other product gateways. See [products and plans](/publish/products-plans).
-
-### Rejection responses clients can rely on
-
-- A missing, invalid or revoked API key returns the same `401` JSON error envelope, so a caller cannot
-  tell which keys exist. A `401` carries `WWW-Authenticate` (a policy's own value wins; otherwise
-  `Bearer realm="API"`).
-- A rate-limited `429` carries `Retry-After` (seconds) and, when the limiter reports its window,
-  `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (epoch seconds). Headers a
-  policy sets explicitly are kept. Back off until `Retry-After` rather than retrying immediately.
-
-## Minimal Flow
-
-```javascript
-const body = Object.keys(request.body || {}).length ? request.body : input || {};
-
-response.status = 200;
-response.setHeader('content-type', 'application/json; charset=utf-8');
-response.json({
-  method: request.method,
-  path: request.path,
-  query: request.queryParams,
-  body
-});
-```
-
-Outbound calls use the three-level target model:
-
-```javascript
-const profile = http.getJson('crm-target', {
-  path: `/customers/${request.pathParams.id}`,
-  query: {include: 'orders'},
-  headers: {'x-correlation-id': flow.correlationId}
-});
-
-response.json({profile});
-```
-
-The Flow references a bundle target; the fleet supplies the target server URL and credentials. This
-keeps code unchanged as a revision moves between fleets.
-
 ## Choose an API style
 
-| Style | Use |
+| Style | When to use it |
 | --- | --- |
-| Flow API | Mapping, orchestration, adapters, targets, or custom responses |
-| Direct proxy | Zero-code pass-through to an HTTP backend |
-| Mock API | Stable contract before the backend exists |
-| Policy-wrapped API | Authentication, rate limits, validation, CORS, cache, or threat controls |
+| **Flow API** | Custom mapping, orchestration, adapters, named targets, or composed responses |
+| **Direct proxy** | Zero-code pass-through to an HTTP backend |
+| **Mock API** | Stable contract before the backend exists |
+| **Policy-wrapped API** | Authentication, rate limits, validation, CORS, caching, or threat protection |
 
-An explicit API `executionMode` (or nested `execution.mode`) selects the behavior. A saved mock
-response does not override explicit Flow mode. For older definitions without a mode, an enabled
-mock response selects mock; otherwise the runtime selects Flow. Clearing an old mock body is not
-required to switch to explicit Flow mode.
+## Minimal Flow examples
 
-## Verify
+<Tabs>
+  <Tab title="Echo response">
+    ```javascript
+    const body = Object.keys(request.body || {}).length ? request.body : input || {};
+
+    response.status = 200;
+    response.setHeader('content-type', 'application/json; charset=utf-8');
+    response.json({
+      method: request.method,
+      path: request.path,
+      query: request.queryParams,
+      body
+    });
+    ```
+  </Tab>
+  <Tab title="Call a named target">
+    Outbound calls use the three-level target model (Flow → bundle target → fleet Target Server) so
+    the same revision promotes across fleets without code changes:
+
+    ```javascript
+    const profile = http.getJson('crm-target', {
+      path: `/customers/${request.pathParams.id}`,
+      query: {include: 'orders'},
+      headers: {'x-correlation-id': flow.correlationId}
+    });
+
+    response.json({profile});
+    ```
+  </Tab>
+</Tabs>
+
+## Standard rejection responses
+
+Clients can rely on consistent error envelopes and headers:
+
+| Status | Meaning | Headers & client guidance |
+| --- | --- | --- |
+| `401` | Missing, invalid, or revoked credential | Identical JSON envelope so callers cannot enumerate keys; includes `WWW-Authenticate` (policy value or `Bearer realm="API"`). |
+| `403` | Entitlement or tenant mismatch | Returned before Flow/backend dispatch if the credential's tenant conflicts with the route owner. |
+| `429` | Rate limit or Plan cap exceeded | Includes `Retry-After` (seconds) and, when available, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` (epoch seconds). Back off until `Retry-After`. |
+| `503` | External OAuth introspection unavailable | Returned without upstream details when introspection fails or returns a malformed response. |
+
+## Verify a running gateway
 
 ```bash
+# Control probes (internal port 8190 — do not expose publicly)
 curl -s http://localhost:8190/health/live
 curl -s http://localhost:8190/health/ready
 
+# Public consumer traffic (tenant + fleet hostname on port 8090)
 APP_API_KEY="<app-api-key-secret>"
 curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/<api-path>" \
   -H "x-api-key: ${APP_API_KEY}"
 ```
 
-Port `8190` is an internal control surface. `/control/health` remains a compatibility alias for
-readiness; new probes should use `/health/live` and `/health/ready`. Consumer traffic belongs on
-the tenant/fleet hostname and must carry the App credential required by its Product and Plan.
+<Note>
+Port `8190` is an internal control surface. Use `/health/live` and `/health/ready` for new probes
+(`/control/health` remains a compatibility alias for readiness).
+</Note>
+
+## Details & edge cases
+
+<AccordionGroup>
+  <Accordion title="Consumer Plan limits & tenant isolation">
+    Managed consumer APIs enforce captured Plan terms before execution, counting quotas and
+    plan-rate caps atomically across replicas.
+
+    - **Tenant isolation:** A tenant claim in Basic, OAuth, JWT, or mTLS credentials never replaces
+      the tenant that owns the API route for App, subscription, or usage checks — a conflicting
+      tenant returns `403` before Flow/backend dispatch (even on cached responses or with
+      `enforceProductPlan: false`).
+    - **Quota counting:** Quota history is counted per tenant and App (including uncapped plans);
+      credential rotation and plan refresh do not reset counters, and accepted requests that later
+      fail still count. See [Products and Plans](/publish/products-plans).
+  </Accordion>
+
+  <Accordion title="Execution mode selection (legacy APIs)">
+    An explicit `executionMode` (or nested `execution.mode`) selects Flow, proxy, or mock behavior.
+    A saved mock response does not override explicit Flow mode. For older definitions without an
+    explicit mode, an enabled mock response selects mock; otherwise the runtime runs Flow.
+  </Accordion>
+</AccordionGroup>
 
 ## Next steps
 
-Follow [First governed request](/getting-started/first-request) for a complete local API path or
-read [Flow bindings in the platform model](/concepts/platform-model).
+Follow [First governed request](/getting-started/first-request) for a complete local walkthrough, or
+review the [Platform model](/concepts/platform-model).

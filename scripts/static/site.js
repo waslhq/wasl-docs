@@ -125,3 +125,45 @@ if (filter) {
     empty.hidden = !term || matches > 0;
   });
 }
+
+// Accessible tabs with keyboard navigation and same-title syncing across a page.
+function activateTab(group, index, focus = false) {
+  const triggers = [...group.querySelectorAll(':scope > .tab-list > [role="tab"]')];
+  const panels = [...group.querySelectorAll(':scope > .tab-panels > [role="tabpanel"]')];
+  triggers.forEach((trigger, i) => {
+    const active = i === index;
+    trigger.setAttribute('aria-selected', String(active));
+    trigger.tabIndex = active ? 0 : -1;
+    if (panels[i]) panels[i].hidden = !active;
+  });
+  if (focus && triggers[index]) triggers[index].focus();
+}
+
+for (const group of document.querySelectorAll('[data-tabs]')) {
+  const triggers = [...group.querySelectorAll(':scope > .tab-list > [role="tab"]')];
+  triggers.forEach((trigger, index) => {
+    trigger.addEventListener('click', () => {
+      activateTab(group, index);
+      const label = trigger.dataset.tabTitle;
+      if (!label) return;
+      for (const other of document.querySelectorAll('[data-tabs]')) {
+        if (other === group) continue;
+        const match = [...other.querySelectorAll(':scope > .tab-list > [role="tab"]')]
+          .findIndex(item => item.dataset.tabTitle === label);
+        if (match >= 0) activateTab(other, match);
+      }
+    });
+    trigger.addEventListener('keydown', event => {
+      const last = triggers.length - 1;
+      let next = null;
+      if (event.key === 'ArrowRight') next = index === last ? 0 : index + 1;
+      else if (event.key === 'ArrowLeft') next = index === 0 ? last : index - 1;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = last;
+      if (next !== null) {
+        event.preventDefault();
+        activateTab(group, next, true);
+      }
+    });
+  });
+}

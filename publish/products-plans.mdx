@@ -1,37 +1,29 @@
 ---
 title: "Products, Plans, Apps, and subscriptions"
-description: "Publication contract: selectors, snapshots, approval, and credential lifecycle"
+description: "Package APIs, AI routes, events, or MCP tools into Products and Plans, then issue App credentials to consumers."
 icon: "boxes"
 ---
 
-Publication is a contract between an operator and a consumer. A Product groups one or more
-surfaces; a Plan selects the allowed operations/models/tools and sets rate, quota, or cost caps; an
-App is the consumer identity that subscribes and receives a credential.
+Publication is the access contract between you and your consumers. You group deployed surfaces into
+a **Product**, define quotas and rules on a **Plan**, and grant an **App** a **Subscription** and
+**Credential** to call them.
 
-For REST request quotas, a blank **Quota Limit** or `0` means no plan request cap. The Portal
-labels an explicit zero request limit **Unlimited (no plan request cap)**. Other policy limits,
-subscription checks, and published plan terms still apply.
-
-When a reference opens a Product, **Continue testing** returns to that interface with the selected
-owned App. App access or credential management retains the reference through the Product return.
-Choosing an App does not activate a subscription. Reopening revalidates ownership and access;
-request values and credential secrets are not stored in the navigation context.
-
-Studio Product detail separates **Configuration**, **Default plan limits** and **Published scope**.
-Configuration retains both the technical name and optional display name. Published API scope lists
-bundle, path, method, operation and fleet; published AI provider model IDs are plain values. Use **Edit product**
-to choose deployed provider models; an optional shared name follows the route's model routing. Read-only scope tables do not offer removal controls. For API/Event request
-limits, a saved blank or zero displays **Unlimited**; it does not disable other policies or access
-checks. Editing the Product still stores the authored value and preserves existing App snapshots.
+```mermaid
+flowchart LR
+  Product[Product\ngroups surfaces] --> Plan[Plan\nlimits & approval]
+  Plan --> Sub[Subscription\ncaptures Plan snapshot]
+  Sub --> App[App\nconsumer identity]
+  App --> Cred[Credential\nAPI key / OAuth / cert]
+```
 
 ## In this section
 
 <CardGroup cols={2}>
   <Card title="Access, terms and scopes" icon="shield" href="/publish/products-plans/access">
-    Path and method access, Plan terms and OAuth scopes.
+    Path and method selectors, Plan terms, and OAuth scopes.
   </Card>
   <Card title="AI caps and usage reporting" icon="chart-line" href="/publish/products-plans/ai-usage">
-    Metered AI Plan caps and consumption reports.
+    Metered AI Plan token/cost caps and consumption reports.
   </Card>
 </CardGroup>
 
@@ -39,21 +31,14 @@ checks. Editing the Product still stores the authored value and preserves existi
 
 | Object | Operator meaning | Consumer meaning |
 | --- | --- | --- |
-| Product | Published collection of routes, APIs, events, or MCP entries | A catalog item to subscribe to |
-| Plan | Versioned selectors, limits, and approval rules | The exact capabilities and caps granted |
-| Plan snapshot | Plan limits and selectors captured on subscription | Stable entitlement input for the subscription; a later plan edit does not silently rewrite it |
-| App | Tenant-scoped consumer identity | Owns credentials; usage is counted per App |
-| Subscription | App-to-Product/Plan link and approval state | Access status (`pending`, `active`, `rejected`, or `revoked` for flows that support reauthorization) |
-| Credential | Key, OAuth client, or certificate binding | Secret used at runtime; shown/issued under lifecycle rules |
+| **Product** | Published collection of APIs, AI routes, events, or MCP tools | Catalog item to discover and subscribe to |
+| **Plan** | Versioned selectors, rate/quota/cost limits, and approval rules | Exact capabilities and limits granted |
+| **Plan snapshot** | Immutable copy of Plan terms captured when subscribed | Stable entitlement — later Plan edits don't silently rewrite active Apps |
+| **App** | Tenant-scoped consumer identity | Owns credentials; usage is metered per App |
+| **Subscription** | App-to-Product/Plan link and status (`pending`, `active`, `rejected`, `revoked`) | Whether the App currently has access |
+| **Credential** | API key, OAuth client, or certificate binding | Secret sent on runtime requests |
 
-In Portal, open **Resources → Products** to find Products. Product details show **Included resources** and plans in the main column, with the access
-panel for an App beside them (below on smaller screens). Open
-**Limits and scope** for the published terms, including complete windows and tool/model selectors.
-Absent or empty terms do not establish unrestricted authorization. With several Apps, choose the App explicitly; your only App is selected for you.
-An owned App supplied in a link is retained (the panel is headed **Access for** that App), and the selected App survives reopening through the URL.
-Review the resulting access status before testing. Selection alone creates no subscription.
-
-## Studio publication workflow
+## Publish a Product and grant App access
 
 <figure>
   <a href="/images/studio/product-create.jpg" aria-label="Open screenshot at full size: Create Product identity form with fleet, access, status and subscription approval settings">
@@ -62,95 +47,126 @@ Review the resulting access status before testing. Selection alone creates no su
   <figcaption>Define product identity and access first. Subscription approval decides whether the App gets access; it does not approve each individual API call. Select the image to view it at full size.</figcaption>
 </figure>
 
-1. Open **Distribution → Products** and choose **Create Product**. Select REST, AI Gateway, Event Gateway,
-   or MCP Gateway, then set the name, visibility, fleet scope, and description.
-2. Add API operations, AI routes/model profiles, Event endpoints, or MCP server/tool selectors.
-3. Configure **Default plan limits** in the Product editor. For REST, enter **Quota Limit**,
-   **Request Every**, and **Unit**, rather than treating placeholders as defaults. Saving the Product
-   creates or updates its Default Plan. AI and MCP Products expose additional surface-specific
-   token, cost, model or tool controls. Configure **Subscription approval required** if appropriate.
-   For per-second API traffic limits, attach a rate policy to the API. For REST, **Billable requests**
-   says which admitted requests count as billable usage: responses below 500 (the default), successful
-   responses (below 400) or every admitted request. A request that a policy refuses before the target
-   is called, for example because consent is missing, uses up the Plan's limits but is billable only
-   with every admitted request. Requests the Plan's limits refused, and calls
-   from the Developer Portal's API tester, are never billable. Each change to a Plan's limits or billing rule raises its **revision**; a subscription
-   keeps the revision it was granted under, and hourly usage records it (see
-   [Billable usage by hour](/operations/analytics#billable-usage-by-hour)). Plans also have `active`,
-   `draft`, or `disabled` lifecycle states; use an active Plan for a new subscription.
-4. Set Product Status to **Active** only after reviewing the selected publications and plan. The
-   portal catalog uses the product's visibility and status; there is no separate "publish snapshot"
-   button in Studio. The saved Product's page lists every active Portal under **Portals** with
-   **Exposed** or **Hidden**; use **Expose** or **Hide** there. A private Product cannot be exposed
-   until its access changes. Event Products keep their own setup panel. Developers see the Product's
-   **Display name** in Portal. When the default Plan requires approval, **Access requests** on the same
-   page lists every pending App request for this Product, whichever queue it is in (a named Portal's
-   Product requests or the shared queue for requests made without a named Portal), with **Approve**
-   and **Reject**.
-5. Create or select an App under **Distribution → Apps**, then assign the Product and verify its **plan**
-   selector shows **Default** or the intended active Plan.
-   Studio-created subscriptions are active; Portal requests can remain pending until an operator
-   approves or rejects them in Product Requests. Unassigned shared-Portal requests are reviewed
-   under **Distribution → Portals → Shared portal product requests** by an administrator in the same tenant.
-6. Issue the credential mode that the target policy accepts (`x-api-key` for the normal API-key
-   path, or an OAuth client when the policy is configured for it).
-7. Verify with the surface's tenant/fleet hostname and inspect audit and usage records.
+<Steps>
+  <Step title="Create the Product">
+    Open **Distribution → Products → Create Product**. Choose the surface type (**REST**, **AI
+    Gateway**, **Event Gateway**, or **MCP Gateway**), set the name, display name, visibility, and
+    fleet scope, and add the deployed API operations, AI routes/models, Event endpoints, or MCP
+    server/tool selectors.
+  </Step>
+  <Step title="Configure Default Plan limits">
+    Set quota, token, cost, or tool limits in **Default plan limits** and decide whether
+    **Subscription approval required** should be enabled (see [Plan limits by
+    surface](#plan-limits-by-surface)).
+  </Step>
+  <Step title="Activate and expose to Portals">
+    Review the published scope, then set Product status to **Active**. On the saved Product page
+    under **Portals**, click **Expose** for each Portal that should list it (private Products cannot
+    be exposed until visibility changes).
+  </Step>
+  <Step title="Subscribe an App and issue a credential">
+    Open **Distribution → Apps**, create or select an App, assign the Product and active Plan, and
+    issue the credential your policy expects (`x-api-key` or OAuth client).
 
-The Product fleet selector offers matching runtime fleets from the active tenant and shared
-platform fleets. Because the Product stores a fleet slug, a tenant-owned fleet takes precedence over
-a shared fleet with the same slug. Other tenants' fleets are not offered, including for a super-admin.
+    Studio-created subscriptions are active immediately. Portal-requested subscriptions stay
+    `pending` until an operator approves them under the Product's **Access requests** or
+    **Distribution → Portals**.
+  </Step>
+  <Step title="Verify a live call">
+    Call the deployed tenant/fleet hostname with the issued credential, then confirm the call
+    appears in analytics and audit logs.
+  </Step>
+</Steps>
+
+### Plan limits by surface
+
+<Tabs>
+  <Tab title="REST APIs">
+    - **Quota:** Enter **Quota Limit**, **Request Every**, and **Unit**. Leaving Quota Limit blank
+      or `0` means **Unlimited** (no plan request cap); other policies and subscription checks still
+      apply. For per-second bursts, attach a rate-limit policy to the API.
+    - **Billable requests:** Choose which admitted requests count as billable usage — responses below
+      `500` (default), responses below `400`, or every admitted request. Plan-rejected calls and
+      Portal tester calls are never billable. See
+      [Billable usage by hour](/operations/analytics#billable-usage-by-hour).
+  </Tab>
+  <Tab title="AI Gateway">
+    - Configure token, cost, and allowed provider model controls on the Default Plan. Empty token
+      and cost fields mean **Unlimited**.
+    - Use **Edit product** to pick deployed provider models. If a route lacks a **Verify App**
+      policy or another route in the same fleet already publishes that model ID, Studio names the
+      blocking route before saving.
+  </Tab>
+  <Tab title="Event & MCP">
+    - **Event Gateway:** Select published Event endpoints and request quotas (blank/`0` =
+      **Unlimited**). Event Products use their own setup panel.
+    - **MCP Gateway:** Select the MCP server and the specific tools allowed by the Plan. Revoked MCP
+      subscriptions can be reauthorized from Studio.
+  </Tab>
+</Tabs>
+
+## Plan snapshots & updates
 
 <Note>
-  Changing a product or plan does not silently rewrite an existing subscription's captured
-  `plan_snapshot`. For a new entitlement, update the active plan, then reassign/re-authorize the
-  subscription as appropriate and verify the resulting snapshot. For active API and AI subscriptions,
-  open **Distribution → Apps → Edit app**, select **Use current plan terms on save** for the intended
-  subscription, then save. Other App edits retain captured terms. Keep a draft or disabled status
-  while reviewing a change. The Product's limits section repeats this, and saving changed limits
-  reminds you that existing Apps keep theirs.
+Editing a Product or Plan increments the Plan **revision** (`active`, `draft`, or `disabled`), but
+**never silently rewrites** an existing App's captured `plan_snapshot`.
 </Note>
 
-Empty token and cost limit fields mean **Unlimited**. When a save is refused, Studio shows the reason
-and the next step. Publishing an AI route without a **Verify App** policy links to that route. A
-provider model ID that another route already publishes in the same fleet names that route and its
-Product. If the first save of a new Product is refused, the Product is kept. Fix the cause and save
-again on the same page, or open the Product from the route later: editing it then reselects that
-route. Products opened from an AI route, event endpoint or MCP server offer **Create AI product** (or
-the matching type) directly instead of the type menu.
+To apply updated Plan terms to an active API or AI subscription:
+1. Save the updated Plan terms on the Product.
+2. Open **Distribution → Apps → Edit app**.
+3. Check **Use current plan terms on save** for the target subscription, then save.
 
-## Approval and lifecycle
+## Approval and credential lifecycle
 
-Subscription approval controls whether an App may subscribe. It is not synchronous human approval of
-every request. Portal requests move from `pending` to `approved`/`active` or `rejected`; an active
-subscription can later be `revoked` by lifecycle operations. Studio exposes reauthorization for a
-revoked MCP subscription; it is not a general "restore" or "freeze" control for every product type.
-Revoke credentials separately when a secret is compromised, then investigate the audit record.
+- **Approval:** Subscription approval controls whether an App may subscribe — it is not
+  per-request human approval. Portal requests move from `pending` to `active` or `rejected`; active
+  subscriptions can later be `revoked`.
+- **Rotation:** Issue a replacement credential, update the consumer, verify a request, then revoke
+  the old credential.
+- **Compromise:** Revoke the credential immediately, then trace its activity in audit logs. Never
+  commit credentials to source bundles or docs.
 
-## Credential lifecycle
+## Details & edge cases
 
-Credentials are secret values, not identifiers. Store them outside docs and source bundles. Rotate
-by issuing a replacement, updating the consumer, verifying a request, then revoking the old value.
-For compromised credentials, revoke first and investigate with the correlation/audit path.
+<AccordionGroup>
+  <Accordion title="Fleet resolution & Studio detail sections">
+    - **Fleet precedence:** The Product fleet selector offers matching tenant fleets and shared
+      platform fleets (never other tenants' fleets, even for super-admins). If both exist with the
+      same slug, the tenant-owned fleet wins.
+    - **Product detail layout:** Studio separates **Configuration** (technical name + display name),
+      **Default plan limits**, and **Published scope**. If an initial save is refused, Studio keeps
+      your draft so you can fix the issue and save again.
+    - **Context shortcuts:** Opening Product creation from an AI route, Event endpoint, or MCP
+      server opens that specific Product type directly.
+  </Accordion>
 
-## Failure modes
+  <Accordion title="Developer Portal experience">
+    In the Developer Portal, consumers browse **Resources → Products**, inspect **Included
+    resources** and **Limits and scope**, and select an App in the access panel (a single owned App
+    is selected automatically; selecting an App does not create a subscription). **Continue
+    testing** returns to the API reference with the chosen App without persisting secrets in the URL.
+  </Accordion>
+
+  <Accordion title="Product authoring permissions">
+    [Users → Authoring access](/security/tenant-rbac/authoring-access#resource-authoring-access) can
+    restrict an administrator's edits to selected Products or deny Product authoring (covering
+    metadata, publications, Default Plan, and Portal exposure). Selecting a Product does not grant a
+    developer Product administration; reads and App subscriptions still follow the user's role.
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
 
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
-| App authenticates but gets `403` | Subscription inactive or Plan selector excludes operation | Check active snapshot and subscription status. |
-| Model/tool not visible | Plan selector filters catalog | Compare route/server catalog with Plan snapshot. |
-| Credential issuance unavailable | Approval rule or App status | Resolve operator approval and App lifecycle before retrying. |
-| Old limits still apply | Consumer remains on prior snapshot | Publish/re-approve a new snapshot intentionally. |
-| Revoked credential still works | Request reached another tenant/fleet or cache delay | Check the host, runtime state, and the revocation in the audit log; do not assume how caches behave. |
+| App authenticates but gets `403` | Subscription inactive or Plan selector excludes operation | Check subscription status and active Plan snapshot. |
+| Model or tool not visible | Plan selector filters catalog | Compare route/server catalog with Plan snapshot. |
+| Cannot issue credential | Approval pending or App disabled | Approve the subscription and verify App status. |
+| Old limits still apply | Subscription still uses prior snapshot | Re-save App with **Use current plan terms on save**. |
+| Revoked credential still works | Request hit another tenant/fleet or cache delay | Verify hostname, runtime state, and revocation audit log. |
 
 ## Next steps
 
-Use [entitlement resolution](/publish/entitlements) to debug the authorization chain, then [Portal](/publish/portal)
-for consumer-facing onboarding.
-
-## Product authoring permissions
-
-[Users → Authoring access](/security/tenant-rbac/authoring-access#resource-authoring-access) can restrict an
-administrator’s changes to selected Products or deny Product authoring. This covers metadata,
-resource publications, the Default Plan and Portal exposure. Product creation requires tenant-role
-access; selecting a Product does not grant a developer Product administration. Reads and App
-subscriptions/credentials still follow the developer's role.
+Debug authorization chains in [Entitlement resolution](/publish/entitlements), then configure
+consumer self-service in [Developer Portal](/publish/portal).

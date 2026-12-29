@@ -1,62 +1,68 @@
 ---
 title: "Flow JS development guide"
-description: "Read requests, validate input, transform data, call targets and adapters, reuse scripts, handle failures, and test a deployed integration."
+description: "Validate requests, call targets and adapters, reuse scripts, handle errors cleanly, and deploy JavaScript Flows."
 icon: "code"
 ---
 
-Flow(JS) executes JavaScript with Wasl's bindings over GraalJS. An API invokes its selected Flow
-synchronously; a Worker executes a Flow as an asynchronous job. A script can validate and transform
-input, call a named target, execute an adapter operation, and write the result.
+**Flow(JS)** runs sandboxed JavaScript over GraalJS. **API Gateway** invokes a Flow synchronously
+for each HTTP request; **Worker** runs it asynchronously as a durable job. Scripts here are Flow
+bodies pasted into Studio — not standalone Node.js programs.
 
-Start with the [first HTTP API tutorial](/tutorials/http-api), or use the complete
-[adapter recipes](/build/flow-js-adapters) for JDBC, Kafka, and Redis. The scripts on this page are
-Flow script bodies to paste into Studio; they are not standalone Node.js programs.
+Start with the [first HTTP API tutorial](/tutorials/http-api), or jump to
+[adapter recipes](/build/flow-js-adapters) for JDBC, Kafka, and Redis.
 
 ## In this section
 
 <CardGroup cols={2}>
   <Card title="The Flow workspace" icon="terminal" href="/build/flow-js/workspace">
-    The editor, unsaved-edit recovery, settings and testing.
+    Editor features, unsaved-edit recovery, settings, and testing.
   </Card>
   <Card title="Retries, failures and events" icon="rotate" href="/build/flow-js/reliability">
-    Retries, circuit breakers, failure modes and WebSocket events.
+    Retries, circuit breakers, failure modes, and WebSocket events.
   </Card>
 </CardGroup>
-
-## Development workflow
-
-1. Open **Design → Bundles**, select a Draft revision, and create or open a Flow(JS).
-2. Paste a script body and save it. Store reusable code in the bundle's `resources/scripts/`.
-3. Attach the Flow to an API's method/path. Configure logical bundle targets and fleet plugin
-   connections before calling a backend.
-4. Run a direct Flow test for input/output logic, then an API test for attached policies.
-5. Preflight and deploy the selected revision to a test fleet.
-6. Give a test App access through a Product/Plan, invoke the deployed gateway URL, and inspect traces.
-
-A Sealed revision stays read-only after undeployment. To change its script, type in the editor and
-choose **Save as new revision**: Studio copies the revision and saves the edit there. For other
-assets, use **Edit as new revision** first. Viewers can select and inspect JavaScript source, including a Draft, but cannot edit
-or save it. Creating/importing scripts requires developer or administrator access to an editable
-Draft; deleting helper resources additionally requires administrator access. Saving a script
-does not deploy it. See [revision lifecycle](/build/deployments).
 
 ## Execution model
 
 ```mermaid
 flowchart TB
-  Request[HTTP request or Worker job input] --> Bind[Request and Flow bindings]
+  Request[HTTP request or Worker job input] --> Bind[Request & Flow bindings]
   Bind --> Script[Flow script]
-  Script --> Transform[In-process transformation]
+  Script --> Transform[In-process transform]
   Script --> Target[Named HTTP target]
   Script --> Adapter[Named plugin connection]
-  Transform --> Result[Explicit response or job result]
+  Transform --> Result[Response or job result]
   Target --> Script
   Adapter --> Script
   Script --> Result
 ```
 
-API policies surround the Flow and its matching backend calls. Worker retry/queue behavior belongs
-to the Worker lifecycle. A direct Flow test does not execute an API's inbound policy chain.
+## Development workflow
+
+<Steps>
+  <Step title="Create or open a Flow(JS) in a Draft revision">
+    Open **Design → Bundles → [bundle]**, select a **Draft** revision, and create or open a
+    JavaScript Flow. Store shared helper code in `resources/scripts/`.
+  </Step>
+  <Step title="Attach to an API and configure targets">
+    Expose the Flow behind a proxy endpoint, and bind any logical targets or plugin connections in
+    your test fleet.
+  </Step>
+  <Step title="Test logic, then policies">
+    Run a direct Flow test to verify input/output logic, then test through the API path to verify
+    inbound and outbound policies.
+  </Step>
+  <Step title="Deploy and verify with a real App">
+    Preflight and deploy the revision to a test fleet, grant a test App access via a Product/Plan,
+    call the gateway URL, and inspect **Analytics → Request traces**.
+  </Step>
+</Steps>
+
+<Note>
+Sealed revisions stay read-only even after undeployment. To edit a sealed script, type in the editor
+and choose **Save as new revision** (or **Edit as new revision** for other assets). Saving a script
+never deploys it; see [Deployments and revisions](/build/deployments).
+</Note>
 
 ## Binding reference
 
@@ -67,42 +73,28 @@ to the Worker lifecycle. A direct Flow test does not execute an API's inbound po
   <figcaption>Open Bindings beside the entry source to review examples. Copying an example does not run or change the Flow; source editing requires an editable revision and authoring role. Select the image to view it at full size.</figcaption>
 </figure>
 
-| Binding | Read or call | Purpose |
-|---|---|---|
-| `input` | Parsed initial input | Incoming HTTP/job input. Use the current `request.body` after request transformations. |
-| `request` | `body`, `content`, `method`, `path`, `query` | Parsed body, raw content, and HTTP metadata. |
-| `request` | `queryParams`, `pathParams`, `headers` | Current request values. Header names are case-insensitive through helpers and the header view. |
-| `request` | `getHeader`, `setHeader`, `getQueryParam`, `setQueryParam`, `getPathParam`, `setPathParam`, `json` | Read/update request state deliberately. |
-| `response` | `status`, `content`, `headers` | HTTP/result status, raw response content, and headers. |
-| `response` | `json(value)`, `setHeader`, `getHeader`, `setStatus`, `setContent` | Serialize JSON or explicitly set response state. |
-| `http` | `request`, `get`, `post`, `getJson`, `postJson`, `expectSuccess` | Named target calls and response handling. |
-| `adapters` | `invoke`, `query`, `queryJson`, `update`, `updateCount` | Installed plugin operations; see the [complete result reference](/build/flow-js-adapters#helper-and-result-reference). |
-| `flow` | `name`, `version`, `trigger`, `flowId`, `correlationId` | Execution metadata. |
-| `flow` | `config.get`, `require`, `map`, `utils` | Non-sensitive fleet Values, reusable modules, named mappings, and integration helpers. Secrets are not readable from scripts. |
-| `context` | `getVariable(name)`, `setVariable(name, value)` | Request-scoped policy/Flow variables. |
-| `blocks` | `retry`, `circuitBreaker`, `auth` | Script-level wrappers with the limits described below. |
-| `console` | `log`, `info`, `warn`, `error` | Redacted diagnostic messages. |
+| Binding | Members | Purpose |
+| --- | --- | --- |
+| `input` | Parsed initial input | Incoming HTTP/job payload (use `request.body` after request policy transforms). |
+| `request` | `body`, `content`, `method`, `path`, `query`, `queryParams`, `pathParams`, `headers`, `getHeader`, `setHeader`, `getQueryParam`, `setQueryParam`, `getPathParam`, `setPathParam`, `json` | Read or update HTTP request state (headers are case-insensitive). |
+| `response` | `status`, `content`, `headers`, `json(v)`, `setHeader`, `getHeader`, `setStatus`, `setContent` | Set status, headers, JSON (`application/json; charset=utf-8`), or raw `response.content`. |
+| `http` | `request`, `get`, `post`, `getJson`, `postJson`, `expectSuccess` | Call named HTTP targets. |
+| `adapters` | `invoke`, `query`, `queryJson`, `update`, `updateCount` | Call installed plugin connections ([result reference](/build/flow-js-adapters#helper-and-result-reference)). |
+| `flow` | `name`, `version`, `trigger`, `flowId`, `correlationId`, `config.get`, `require`, `map`, `utils` | Metadata, non-secret fleet Values, bundle modules, mappings, and [utilities](/build/integration-utilities). Secrets are never readable in JS. |
+| `context` | `getVariable(name)`, `setVariable(name, value)` | Request-scoped variables shared with policies. |
+| `blocks` | `retry`, `circuitBreaker`, `auth` | Script-level resilience helpers. |
+| `console` | `log`, `info`, `warn`, `error` | Redacted diagnostic logging. |
 
-Flow uses a controlled runtime, rather than a Node.js process. Use the provided bindings for I/O.
-`flow.require` loads bundle-local scripts; it does not install npm packages. Do not assume `process`,
-filesystem access, timers, or arbitrary host Java classes are available to a script.
-
-### Parsed body versus raw content
-
-Use `request.body` for an expected JSON object and `request.content` when a text payload is the
-intended contract. Validate body shape before reading properties. `input` represents the initial
-input and can differ from a body changed by a request policy or your script.
-
-`response.json(value)` serializes the value and sets `application/json; charset=utf-8`.
-`response.content`/`setContent` set raw content; choose its content type explicitly.
-Use `response.content`, rather than an assumed `response.body` property.
+<Tip>
+Flow(JS) runs in a sandboxed runtime, not Node.js: `process`, timers, filesystem access, npm
+packages, and arbitrary Java classes are unavailable. Use `response.content` (not `response.body`)
+for raw text responses.
+</Tip>
 
 ## Validate input and return a useful response
 
-Use the immediately invoked function shown below when a script needs an early `return`. It works
-with context pooling enabled or disabled; a bare top-level `return` is not valid JavaScript.
-
-Attach this script to a demonstration `POST /flow-demo/greeting` API:
+Wrap scripts in an IIFE (`(() => { ... })()`) when you need early `return` statements — bare
+top-level `return` is invalid JavaScript. Attach this example to `POST /flow-demo/greeting`:
 
 ```javascript
 (() => {
@@ -120,9 +112,8 @@ Attach this script to a demonstration `POST /flow-demo/greeting` API:
 })();
 ```
 
-Input `{"name":"Ada"}` returns a greeting and the current correlation ID. Empty input or
-`{"name":42}` returns `400` before any backend call. Test both cases. JSON-schema policy validation
-can reject bad input before the Flow runs, while script checks enforce business rules.
+Test both `{"name":"Ada"}` (expect `200`) and invalid input like `{"name":42}` (expect `400` before
+any backend call).
 
 ## Read query, path, and header values
 
@@ -140,14 +131,13 @@ can reject bad input before the Flow runs, while script checks enforce business 
 })();
 ```
 
-Path parameters depend on the API's configured path pattern. Query values start as request strings;
-convert and bound them explicitly. Treat supplied IDs, headers, and filters as untrusted. Use verified
-App identity and entitlements for authorization instead of trusting a caller's tenant/user header.
+Convert and bound query strings explicitly, and rely on verified App identity — never caller-supplied
+tenant/user headers — for authorization.
 
 ## Call a named HTTP target
 
-Configure `crm-target` using [target servers](/build/target-servers). This example expects an API
-that supplies a customer ID in the query string:
+Configure `crm-target` in [Target Servers](/build/target-servers) so endpoints and credentials stay
+outside Flow source:
 
 ```javascript
 (() => {
@@ -176,78 +166,49 @@ that supplies a customer ID in the query string:
 })();
 ```
 
-`http.get/post/request` returns an envelope containing status, headers, and parsed-or-text body.
-Inspect status explicitly when the business contract distinguishes errors such as `404`.
-`http.getJson/postJson` returns only the decoded JSON body and checks HTTP success by default;
-responses with status 400 or higher throw. A lower status is not a guarantee of business success. `http.expectSuccess(envelope)` provides that status check explicitly.
-Network/TLS/egress failures can throw before any response envelope exists.
+- `http.get` / `post` / `request` return an envelope (`status`, `headers`, `body`) so you can handle
+  expected codes like `404` explicitly.
+- `http.getJson` / `postJson` decode JSON and throw on status ≥ `400` (`http.expectSuccess(envelope)`
+  performs the same check explicitly).
 
-In a bundle that uses Proxy and Target endpoints, the name passed to `http.*` is a Target endpoint.
-A Flow can call one only when it uses a Target Server and has no policy steps, conditional flows or
-fault rules, so that nothing attached to the target is skipped. A Target endpoint with a full URL,
-a Flow, or attached steps is refused with a message naming the reason. Use the Flow's **Outbound
-call policies** for anything that must run around the call. In a bundle with a Flow, **Add target
-endpoint** starts on **Target Server** and can create the Target Server in a fleet
-([Target Servers](/build/target-servers#native-targetendpoint-connection)).
+<Note>
+In native bundles, `http.*` can call a Target endpoint **only** when it uses a **Target Server** and
+has no attached policy steps, conditional flows, or fault rules. Configure outbound policies in the
+Flow's **Settings → Outbound call policies**. See
+[Target Servers](/build/target-servers#native-targetendpoint-connection).
+</Note>
 
-A request whose `Content-Type` is `application/json` (or another `+json` type) and whose body does not parse as
-JSON returns **400** with `code: INVALID_JSON` before any Flow step runs, for JavaScript and Canvas Flows alike; the
-run log records it as rejected. A body that parses but has the wrong fields reaches the Flow: declare a contract or
-validate it, as above, to answer `400` or `422`. If the Flow does not check a value and a
-[`flow.utils`](/build/integration-utilities) function refuses it (a date that does not parse, malformed CSV), the
-uncaught error returns **422** with `detailsCode: INPUT_INVALID` (or `INPUT_LIMIT_EXCEEDED` when the value passes a
-utility limit) and a message naming the function, such as
-`A value in the request could not be processed by flow.utils.date.parse. Check the request data.` The value itself is
-not echoed. The run log records the run as rejected, and a Worker job does not retry it. The same applies when the
-refused value came from a backend rather than the request; catch the error to answer differently.
+### Uncaught runtime error codes
 
-An uncaught outbound HTTP send failure at the API Gateway returns **502**; an upstream request or
-buffered-body timeout returns **504**. An upstream error status that `http.getJson`, `http.postJson` or
-`http.expectSuccess` throws and the Flow does not catch returns **502** with `detailsCode: UPSTREAM_STATUS` and
-the message `Upstream service returned HTTP <status>`; the upstream body is not passed on. Catch the error to
-answer differently. Public errors omit backend details and include
-`correlationId` plus `detailsCode: UPSTREAM_UNAVAILABLE`, `UPSTREAM_TIMEOUT` or `UPSTREAM_STATUS`. Any other
-uncaught Flow error returns **500** with `detailsCode: EXECUTION_FAILED` and the message `Internal server error`. Use the correlation
-ID to find the cause in traces. A call to a target whose fleet target server is missing or disabled in
-the executing fleet returns **503** with `detailsCode: TARGET_NOT_CONFIGURED`, as a direct proxy does;
-the response does not name the target; the request's trace and Studio tests name it. A failed HTTP write keeps its 502/504 status but uses
-`EXTERNAL_WRITE_OUTCOME_UNKNOWN` and advises reconciliation before retrying; the status does not
-prove that the write was not applied.
+When your Flow does not catch an error, API Gateway returns a sanitized JSON response with
+`correlationId` and `detailsCode` (never leaking backend internals):
 
-An uncaught connector call (`adapters.query`, `adapters.update`, `adapters.invoke` or a Canvas
-connector step) that fails at its backend uses the same statuses: **504** `UPSTREAM_TIMEOUT` for a
-timeout, **503** `UPSTREAM_UNAVAILABLE` when the call is refused for capacity (open circuit, backend
-rate limit or exhausted pool), **502** `UPSTREAM_UNAVAILABLE` when the backend fails, rejects the
-connection or credentials, or cannot be reached, and **502** `EXTERNAL_WRITE_OUTCOME_UNKNOWN` when a
-write may have been applied. Invalid connector arguments, invalid SQL, missing connector
-configuration and integration-policy rejections are Flow or setup defects and keep the generic
-**500**. If your Flow catches the error and throws its own, the response is **500**.
+| HTTP status | `detailsCode` | When it happens |
+| --- | --- | --- |
+| `400` | `INVALID_JSON` | Request with `application/json` (or `+json`) has an unparseable JSON body (rejected before Flow runs). |
+| `422` | `INPUT_INVALID` / `INPUT_LIMIT_EXCEEDED` | Uncaught [`flow.utils`](/build/integration-utilities) parse/limit failure (not retried by Worker). |
+| `499` | `FLOW_CLIENT_CLOSED` | Caller disconnected before completion; gateway cancels in-flight backend calls. |
+| `500` | `EXECUTION_FAILED` | Any other uncaught script fault, Flow-thrown error, or invalid connector argument/SQL. |
+| `502` | `UPSTREAM_UNAVAILABLE` / `UPSTREAM_STATUS` | Uncaught HTTP/connector send failure, or uncaught ≥ `400` from `getJson`/`postJson`/`expectSuccess`. |
+| `502` / `504` | `EXTERNAL_WRITE_OUTCOME_UNKNOWN` | Failed HTTP or connector write where the remote mutation may have succeeded — reconcile before retrying. |
+| `503` | `TARGET_NOT_CONFIGURED` / `UPSTREAM_UNAVAILABLE` | Target Server missing/disabled in this fleet, or connector rejected for capacity (open circuit, pool exhausted). |
+| `504` | `UPSTREAM_TIMEOUT` / `FLOW_TIMEOUT` | Upstream timed out, or Flow hit `FLOW_EXECUTION_TIMEOUT_MS` (default 30 s). |
 
-When the caller goes away first (it closes or resets the connection, or cancels its HTTP/2 stream), the
-API Gateway stops the Flow, including a backend call it is waiting on, and frees its execution slot. A
-request whose caller left while it waited for a slot never starts. Analytics and traces record **499**
-with `detailsCode: FLOW_CLIENT_CLOSED`; the caller receives nothing. Writes completed before that point
-are not undone. Behind a load balancer this happens only if it closes its connection to the gateway when
-the caller leaves. Over TLS terminated by the gateway itself, an HTTP/1.1 disconnect is not detected and
-the Flow runs to completion. A direct proxy cancels its upstream call in the same way, recorded as **499**
-`CLIENT_CLOSED`.
-
-These mappings cover outbound HTTP and connector failures. A Flow stopped by its execution ceiling
-(`FLOW_EXECUTION_TIMEOUT_MS`, default 30 seconds) returns **504** with `detailsCode: FLOW_TIMEOUT`,
-the same code Canvas uses for its deadline. Writes the Flow completed before the deadline are not
-undone; check them before retrying. Pre-send configuration/egress rejection, local I/O and ordinary
-script faults keep their existing handling. A caught
-error remains under your Flow's control. Completed backend responses retain the method semantics
-above. Unhandled failures bypass normal response policies; API-policy Studio tests retain
-sanitized source diagnostics when available.
-
-The bundle owns the logical target name; the selected fleet supplies its target server and
-credentials. Configure timeouts and TLS there. Keeping endpoints outside source allows the same
-revision to move between fleets.
+<Accordion title="Error handling & disconnect edge cases">
+  - **Client disconnects (`499`):** Direct proxies record `CLIENT_CLOSED`. Completed writes before
+    disconnect or `FLOW_TIMEOUT` are not rolled back. Behind a load balancer, cancellation triggers
+    only if the LB closes its upstream connection; over gateway-terminated TLS, HTTP/1.1
+    disconnects are not detected.
+  - **Response policies:** Unhandled failures bypass normal response policies; catch errors in your
+    Flow to map them to custom responses.
+  - **Diagnostics:** Target names are omitted from public `503 TARGET_NOT_CONFIGURED` responses and
+    recorded in traces and Studio tests instead.
+</Accordion>
 
 ## Call adapters
 
-For a database read:
+Example JDBC query (see [JDBC walkthrough](/plugins/jdbc), [Kafka](/plugins/kafka#publish-a-keyed-json-event),
+[Redis](/plugins/redis), and [combined recipes](/build/flow-js-adapters)):
 
 ```javascript
 const rows = adapters.queryJson('wasl-jdbc', {
@@ -258,14 +219,9 @@ const rows = adapters.queryJson('wasl-jdbc', {
 response.json({count: rows.length, orders: rows});
 ```
 
-The complete [JDBC walkthrough](/plugins/jdbc) supplies the connection and table. For a Kafka
-publish, use [the keyed event recipe](/plugins/kafka#publish-a-keyed-json-event); for Redis,
-use [JSON storage and retrieval](/plugins/redis). [Combined recipes](/build/flow-js-adapters) show
-cache-aside and database-to-event workflows, their outputs, and how they fail.
-
 ## Reuse bundle-local modules
 
-Create `resources/scripts/order-validation.js` with:
+Create `resources/scripts/order-validation.js`:
 
 ```javascript
 exports.requireOrderId = function(value) {
@@ -275,7 +231,7 @@ exports.requireOrderId = function(value) {
 };
 ```
 
-Then call it from a Flow in the same revision:
+Require it from any Flow in the same revision:
 
 ```javascript
 const validation = flow.require('order-validation.js');
@@ -283,30 +239,19 @@ const orderId = validation.requireOrderId(request.queryParams.orderId);
 response.json({orderId});
 ```
 
-Use exports for shared functions, keep initialization free of backend side effects, and avoid
-cross-request mutable state. Module files travel with the revision. This module throws on invalid
-input; catch and map that business error deliberately if your API contract requires a `400`.
-Do not map every exception to a successful response.
+Keep modules stateless and side-effect-free at load time. Use `flow.map(name, input)` for reusable
+[mapping resources](/build/mapping-resources) and [`flow.utils`](/build/integration-utilities) for
+exact decimals, dates, CSV/XML, and encoding.
 
-For reusable field transformation, use `flow.map(name, input)` with supported mapping assets or
-Flow Canvas mapping. For exact decimals, dates, collections, CSV/XML, and encoding, use
-[flow.utils](/build/integration-utilities).
+## Choosing Flow JS, Canvas, or Modules
+
+| Approach | Best for |
+| --- | --- |
+| **Flow JS** (this guide) | Full JavaScript control using `request`, `response`, `http`, and `adapters`. |
+| **[Flow Canvas](/build/flow-canvas)** | Visual orchestration, branching, connectors, and field mapping. |
+| **[Flow modules](/build/flow-modules)** | Clean `(input, ctx)` exported functions returning JSON directly. |
 
 ## Next steps
 
-Build a [complete adapter integration](/build/flow-js-adapters), configure [policies](/policies/configuration),
-and deploy with the [fleet readiness workflow](/operations/fleets).
-
-## Choose Canvas or a module
-
-The examples on this page use the ordinary Flow JS script bindings, including `response`.
-[Flow Canvas](/build/flow-canvas) saves a plan and generates its executable script; Studio no
-longer creates new Canvas Flows, but existing ones keep working.
-[Module-based Flow entries](/build/flow-modules) instead call a named `(input, ctx)` export and
-return its JSON result. These are explicit implementation choices; an existing script is not
-automatically converted. Visual field mapping belongs to [Canvas tasks](/build/mappings), while
-`flow.map` continues to execute [existing mapping resources](/build/mapping-resources).
-
-## Look up a method
-
-Use the [Flow binding reference](/reference/flow/overview) for method signatures, result shapes, failure behavior, and differences between ordinary scripts, modules, Canvas, and Worker jobs.
+Look up every method signature in the [Flow binding reference](/reference/flow/overview), build
+[adapter recipes](/build/flow-js-adapters), or attach [policies](/policies/configuration).

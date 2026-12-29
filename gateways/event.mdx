@@ -1,18 +1,25 @@
 ---
 title: "Event Gateway"
-description: "Produce to and consume from Kafka-compatible brokers over HTTP, SSE and long-poll on port 8091."
+description: "Produce to and consume from Kafka-compatible brokers over HTTP, SSE, and long-poll on port 8091."
 icon: "webhook"
 ---
 
-The Event Gateway lets consumers produce to and consume from Kafka-compatible brokers over HTTP, SSE and long-poll. It runs on port `8091`, with control APIs on `8191`.
+The **Event Gateway** exposes Kafka-compatible topics over governed HTTP, Server-Sent Events (SSE),
+and long-poll on port `8091` (internal control port `8191`). For a complete end-to-end walkthrough,
+follow [Configure and consume an Event endpoint](/tutorials/event-endpoint).
 
-For a complete walkthrough from administrator to consumer, follow [Configure and consume an Event endpoint](/tutorials/event-endpoint). It includes the contract and policy JSON, approval handoff, runnable calls, expected results and cleanup.
+```mermaid
+flowchart LR
+  Client[Producer / Consumer\nport 8091] --> Policy[App key, Plan &\ncontract validation]
+  Policy --> Kafka[Kafka-compatible\nbroker]
+  Policy -. optional fan-out .-> Worker[Worker async job]
+```
 
 ## In this section
 
 <CardGroup cols={2}>
   <Card title="Publish and deploy endpoint revisions" icon="rocket" href="/gateways/event/releases">
-    Endpoint revisions, publishing and fleet deployment.
+    Endpoint revisions, publishing, and fleet deployment.
   </Card>
   <Card title="Connect to Kafka securely" icon="lock" href="/gateways/event/kafka">
     Secure broker connectivity and credential rotation.
@@ -21,17 +28,17 @@ For a complete walkthrough from administrator to consumer, follow [Configure and
     What contracts and governance enforce, and their limits.
   </Card>
   <Card title="Run the Event Gateway" icon="server" href="/gateways/event/operations">
-    Replicas, backpressure, reconnects and metrics.
+    Replicas, backpressure, reconnects, and metrics.
   </Card>
   <Card title="Proxies and failover" icon="route" href="/gateways/event/proxies">
-    Load-balancer failover, multiple proxies and reloads.
+    Load-balancer failover, multiple proxies, and reloads.
   </Card>
   <Card title="Clients and Studio checks" icon="code" href="/gateways/event/clients">
     Generated clients and repeatable Studio checks.
   </Card>
 </CardGroup>
 
-## Configure the path
+## Configure an endpoint and Kafka topic
 
 <figure>
   <a href="/images/studio/events-workbench.jpg" aria-label="Open screenshot at full size: Events endpoint inventory with Topics and sources and App subscriptions tabs">
@@ -40,118 +47,102 @@ For a complete walkthrough from administrator to consumer, follow [Configure and
   <figcaption>Use Endpoints, Topics & sources and App subscriptions to manage the event path. This synthetic endpoint has completed setup, but its runtime status is unavailable: finishing setup doesn't mean a runtime is serving it. Select the image to view it at full size.</figcaption>
 </figure>
 
-1. Register and test a Kafka-compatible cluster in Studio.
-2. Discover a topic, open **Topics & sources**, and choose **Activate source**.
-3. Create an event contract and endpoint with produce/consume policies.
-4. Publish the endpoint, then deploy it to an `event-gateway` fleet.
-5. Publish access through an Event Product and Plan; subscribe an App.
+<Steps>
+  <Step title="Connect a Kafka cluster and activate a topic">
+    Register and test your Kafka-compatible cluster in Studio, open **Topics & sources**, and click
+    **Activate source** on the target topic. (You can also click **Manage topics** inside **Create
+    Endpoint** — **Continue endpoint** returns to your in-memory draft.)
+  </Step>
+  <Step title="Create the endpoint and attach policies">
+    Create an endpoint bound to one literal topic name (for example `orders.v1`; templated names
+    like `{tenantId}.orders` are rejected). In **Develop**, click **+** on the **Publish** or
+    **Consume** path to add Record limits, Validate payload, or Redact fields.
+  </Step>
+  <Step title="Publish and deploy to an Event Gateway fleet">
+    Publish the endpoint and deploy it to an `event-gateway` fleet. A published endpoint with no
+    fleet deployment serves nowhere.
+  </Step>
+  <Step title="Grant App access through an Event Product">
+    Create an Event Product and Plan, subscribe an App, and approve its **Event subscription** so
+    the consumer receives both an App API key and an Event subscription ID.
+  </Step>
+</Steps>
 
-The filter icon inside endpoint Search contains Status; topic Search contains Cluster and Status.
-Applied filters have a count and **Reset filters**. The **About** icon beside the inventory count
-explains the selected setup step without adding another panel.
-
-Saved endpoints use the compact Bundle-style title, tabs and action toolbar. Placement and App
-readiness remain visible below the toolbar. **Configuration → Edit configuration** groups the form
-into Endpoint, Connection and Processing; Allowed operations uses a dropdown. The right-side tasks
-share one form surface, outlined controls, consistent spacing and a fixed action footer.
-
-Saved endpoints open on **Develop**, with a policy explorer and separate **Publish** and **Consume**
-paths. Use **+** to choose Record limits, Validate payload or Redact fields, configure it in the
-right-side form, then save once. Click a policy name to edit it; a shared publish/consume policy has
-one configuration. Detaching limits or redaction retains their settings for reattachment. Validation
-from a bound contract is shown automatically; disabling it writes an explicit schema override.
-
-**Configuration → Edit configuration** manages the topic, contract, governance mode and optional
-Worker handoff. **App access** retains Product/App access, placement, runtime snapshots and past
-test results. Former `section=flow` bookmarks retain App access. Creation, connection, contract,
-subscription and deployment tasks use the same right-side form layout. Form fields remain visible;
-credential-dependent fields appear only when applicable. Changed configuration asks before discard.
-
-Existing additional static-key checks appear in the Publish path and open **Policy source**;
-managed App authorization remains separate. Use **Policy source** for advanced native JSON. Guided edits preserve unrelated settings. Invalid
-changed limit, schema, redaction or static-key fields are rejected before persistence. Numeric legacy
-integer strings remain supported; zero record limits block all records rather than mean unlimited.
-
-Topic browsing stays in **Topics & sources**. **Edit configuration → Manage topics** preserves the
-endpoint draft while configuring a source. Unchanged Worker handoffs can be saved while their runtime
-is offline; this keeps the binding but doesn't check that the Worker is ready. A new or changed handoff still
-needs a valid target and eligible fleet. **Open Flow** carries the handoff revision/fleet and a return
-link. **Use endpoint** supplies fleet-specific client examples; actual delivery needs live validation.
-
-A published endpoint with no fleet deployment serves nowhere. The hostname selects the tenant and
-fleet:
-
+Public endpoint base URL:
 ```text
 http://<tenant-slug>.<fleet-slug>.localhost:8091/events/<endpoint-id>
 ```
 
-## Configure an endpoint and Kafka topic
+## Produce and consume records
 
-**Create Endpoint** is available to an administrator even before active Kafka topics exist.
-The editor shows **Kafka topic**, loading/error feedback and **Manage topics**. If no topic is
-available, connect a cluster and discover/activate its topic from that workspace. **Continue endpoint**
-returns to the same unsaved endpoint fields. A failed topic read offers **Retry topics**; it is not
-reported as an empty catalog. Saving remains disabled until the required topic fields are valid.
-An endpoint uses one literal topic name, such as `orders.v1`; the Management API refuses a template such as
-`{tenantId}.orders`.
+<Tabs>
+  <Tab title="Produce (HTTP)">
+    Send the JSON record value directly as the HTTP body (no `{key, value}` wrapper; `eventId` is
+    application data, not gateway deduplication). Use `/records:batch` with an array or
+    `{"records": [...]}` for batch produce — see [produce responses](/api-reference/event/produce).
 
-The suspended editor is kept only in memory in the current Event workbench. Reloading or leaving
-that workbench does not store the draft. Cancel offers confirmation for changed fields; tenant/account/permission changes clear
-it. Managing topics does not create or publish an endpoint automatically.
+    ```bash
+    EVENT_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8091"
+    EVENT_KEY="<app-api-key-secret>"
 
-## Produce
+    curl -s -X POST "${EVENT_BASE_URL}/events/<endpoint-id>/records" \
+      -H "x-api-key: ${EVENT_KEY}" \
+      -H 'Content-Type: application/json' \
+      -d '{"eventId":"demo-001","orderId":"order-123","status":"created"}'
+    ```
+  </Tab>
+  <Tab title="Consume (SSE)">
+    Find your approved **Event subscription ID** in Portal (**Connect to this endpoint → Approved
+    Event subscription**) or Studio (**Event Gateway → App subscriptions**). Connect before
+    producing your first test record — a fresh group starts at `latest` when no offset is committed.
 
-The Event Gateway uses the App API key in `x-api-key` for the HTTP produce path:
+    ```bash
+    curl -N "${EVENT_BASE_URL}/events/<endpoint-id>/stream?subscriptionId=<subscription-id>" \
+      -H "x-api-key: ${EVENT_KEY}"
+    ```
+  </Tab>
+  <Tab title="Consume (Long-poll)">
+    Poll `/events/<endpoint-id>/subscriptions/<subscription-id>/records` with `x-api-key`, then
+    commit offsets via the matching `/commit` endpoint. See
+    [consume reference](/api-reference/event/consume).
+  </Tab>
+</Tabs>
 
-```bash
-EVENT_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8091"
-EVENT_KEY="<app-api-key-secret>"
+<Note>
+Always call the tenant/fleet hostname (`<tenant-slug>.<fleet-slug>.localhost:8091`) — omit the fleet
+segment only when targeting the tenant's default fleet. A Product ID is not interchangeable with an
+Event subscription ID.
+</Note>
 
-curl -s -X POST "${EVENT_BASE_URL}/events/<endpoint-id>/records" \
-  -H "x-api-key: ${EVENT_KEY}" \
-  -H 'Content-Type: application/json' \
-  -d '{"eventId":"demo-001","orderId":"order-123","status":"created"}'
-```
+## Details & Studio workbench notes
 
-The whole HTTP body is the Kafka record value, validated against the bound contract. There is no
-special `{key,value}` envelope or client-selected Kafka key/partition. The `eventId` field is
-application data, not gateway deduplication. Batch produce accepts an array of event values or
-`{"records":[...]}` at `/events/<endpoint-id>/records:batch`; inspect each outcome before retrying.
-See [produce responses and errors](/api-reference/event/produce).
+<AccordionGroup>
+  <Accordion title="Endpoint tabs, Policy source, and Worker handoff">
+    - **Develop & Configuration:** **Configuration → Edit configuration** manages the topic,
+      contract, governance mode, and optional Worker handoff. **App access** shows Product/App
+      entitlements, placement, and test history.
+    - **Policies:** Detaching limits or redaction retains their settings for reattachment; setting a
+      record limit to `0` blocks all records (not unlimited). Use **Policy source** for advanced
+      native JSON or existing static-key checks.
+    - **Worker handoff:** Saving an unchanged Worker handoff succeeds even if the Worker runtime is
+      offline; a new or changed handoff requires a valid target and eligible fleet. **Open Flow**
+      opens the target Flow with a return link.
+    - **In-memory drafts:** Suspended **Create Endpoint** drafts live only in memory while you
+      manage topics and clear on reload or tenant switch.
+  </Accordion>
+</AccordionGroup>
 
-## Consume
+## Troubleshooting
 
-SSE uses the **Event subscription ID** for the authenticated App and endpoint. After Product
-approval, sign in to Portal, open the Event endpoint's **Connect to this endpoint** panel and select
-**Approved Event subscription**. Only your owned Apps' approved subscriptions for that endpoint
-appear. Studio operators can also inspect **Event Gateway → App subscriptions**. A Product ID or
-Portal Product-subscription ID is not interchangeable.
-Connect before sending your first example event: a fresh group starts at latest when no offset
-has been committed.
-
-SSE uses a subscription ID:
-
-```bash
-curl -N "${EVENT_BASE_URL}/events/<endpoint-id>/stream?subscriptionId=<subscription-id>" \
-  -H "x-api-key: ${EVENT_KEY}"
-```
-
-`EVENT_BASE_URL` uses the tenant/fleet hostname that selects placement. Omit the fleet segment only
-when the tenant's default fleet is the intended target; `localhost:8091` is not a substitute for a
-routed tenant in this guide.
-
-Long-poll uses `/events/<endpoint-id>/subscriptions/<subscription-id>/records`; commit offsets through the matching
-`/commit` endpoint. The subscription is an App entitlement, not an unauthenticated topic handle.
-
-## Troubleshoot
-
-- `404`: confirm the endpoint exists, is published, and is deployed to the requested fleet.
-- `400` validation error: compare the whole body with the supported event contract checks.
-- `409`: the endpoint is not published. Archive removes placement; republish needs explicit redeployment.
-- Unauthorized: confirm the App is subscribed to the Event Product and the key is valid.
-- Empty stream: check broker health, topic records, and subscription offsets.
+| Symptom | Check |
+| --- | --- |
+| `404` | Endpoint exists, is published, and is deployed to the requested fleet. |
+| `400` validation error | Request body matches the bound event contract schema. |
+| `409` | Endpoint is not published (archiving removes placement; republishing requires redeployment). |
+| `401` / `403` | App is subscribed to the Event Product and `x-api-key` is active. |
+| Empty SSE stream | Broker health, topic records, and whether the consumer connected before new records arrived. |
 
 ## Next steps
 
-Follow the [complete Event tutorial](/tutorials/event-endpoint), then read [fleets and tenancy](/concepts/fleets-tenancy) for endpoint placement and
-[Worker](/gateways/worker) for async fan-out after a successful produce.
+Walk through [Configure and consume an Event endpoint](/tutorials/event-endpoint), review
+[fleets and tenancy](/concepts/fleets-tenancy), or add async fan-out with [Worker](/gateways/worker).

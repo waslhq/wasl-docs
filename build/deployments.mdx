@@ -1,39 +1,28 @@
 ---
 title: "Deployments and revisions"
-description: "Edit numbered drafts, copy sealed source, review preflight, and verify deployments, promotion, rollback and undeployment."
+description: "Edit Draft revisions, seal on deploy, run preflight checks, promote across fleets, and roll back safely."
 icon: "rocket"
 ---
 
-A bundle revision is one numbered version of a bundle's APIs, Flows, resources, targets, policies
-and triggers. Editing source and choosing which revision a fleet serves are separate actions.
-This guide covers bundle revisions; [AI routes](/tutorials/ai-application) have their own workflow.
+A **bundle revision** is a numbered snapshot of your APIs, Flows, resources, targets, policies, and
+triggers. Saving source and deploying a revision to a fleet are completely separate actions.
+*(For AI routes, see [Connect an AI application](/tutorials/ai-application).)*
+
+```mermaid
+flowchart LR
+  Draft[Draft revision\neditable] --> Preflight[Preflight\nreadiness checks]
+  Preflight --> Seal[Deploy to fleet\nseals revision]
+  Seal --> Promote[Promote same revision\nto next fleet]
+  Seal --> Rollback[Roll back or\nUndeploy]
+```
 
 ## In this section
 
 <CardGroup cols={2}>
   <Card title="Automate deployments" icon="terminal" href="/build/deployments/automation">
-    The management API and the repository deployment client.
+    Deploy and upload revisions via the Management API and CI/CD client.
   </Card>
 </CardGroup>
-
-## Target connection promotion
-
-Native TargetEndpoints can contain a full URL or name a Target Server with an optional path. A literal
-URL stays unchanged when promoting the same revision. Named servers resolve only in the destination
-tenant/fleet; configure that binding before deployment. Missing or disabled bindings block preflight.
-Studio deployment does not offer binding auto-copy. Requests with `autoCopyMissingTargetServers: true`
-are rejected with `TARGET_COPY_NOT_SUPPORTED` rather than changing shared backend configuration.
-
-Revisions that use URL targets need API Gateways that support them (`api.target-url.v1`). Upgrade every
-API Gateway in the fleet before deploying one. Existing revisions and server bindings are preserved; promotion creates no
-backend records. [Connection configuration](/build/target-servers#native-targetendpoint-connection).
-
-## Canvas HTTP field compatibility
-
-Before deploying a Canvas plan that uses query/header field builders, upgrade Studio and every
-API Gateway or Worker that will execute it to a build supporting internal plan version 3.
-Older runtimes reject that version. Preserve a compatible earlier revision for rollback; do not
-manually downgrade the plan version while retaining the fields. See [HTTP request authoring](/build/flow-canvas/connectors#build-an-http-request).
 
 ## Select the revision before editing
 
@@ -44,192 +33,138 @@ manually downgrade the plan version while retaining the fields. See [HTTP reques
   <figcaption>The selected Draft revision 4 is separate from revision 3 deployed to the Default fleet. Use the revision selector to inspect source and Actions for revision operations; authoring and deployment require the appropriate permissions. Select the image to view it at full size.</figcaption>
 </figure>
 
-Open **Design → Bundles** and choose the bundle. The **Overview** tab lists its details, a
-**Deployments** table (status, revision and fleet, with **Roll back** and **Undeploy**) and a
-**Revisions** table (state, description, deployed fleets and last modified, with **Open**). In the
-**Develop** tab, use the toolbar's revision selector to switch revisions; it shows the Draft/Sealed
-state and when the revision was updated. Open **Actions** for **Compare revisions** or **Save as new
-revision**. Studio remembers the selected revision for this tenant and bundle in the browser.
+Open **Design → Bundles → [bundle]**. **Overview** shows active **Deployments** (with **Roll back**
+and **Undeploy**) and all **Revisions**. In **Develop**, use the toolbar revision selector to switch
+revisions, and **Actions** for **Compare revisions** or **Save as new revision**.
 
-| Source state | Editing | Deployment |
-|---|---|---|
-| Draft | Save in place, even if a newer draft exists | Preflight and deploy when ready |
-| Sealed, deployed | Inspect, or copy with **Edit as new revision** | Promote or restore the same source |
-| Sealed, undeployed | Inspect, or copy with **Edit as new revision** | Redeploy the same source if appropriate |
-
-Undeployed describes fleet placement, not editability. A revision that was sealed remains read only
-when no fleets serve it. Preparing a copy does not require stopping the deployed API.
-
-Beside the revision selector, a writer sees **Draft** for an editable revision; a sealed revision,
-or any revision for a viewer, shows **Read only**, and pending edits show **Unsaved changes**. This
-describes the selected source and current role. Deployment and consumer access require their own checks.
+| Revision state | Editing | Deployment |
+| --- | --- | --- |
+| **Draft** | Save in place (even if newer drafts exist) | Preflight and deploy when ready |
+| **Sealed, deployed** | Read-only — copy with **Edit as new revision** | Promote to another fleet or roll back |
+| **Sealed, undeployed** | Read-only — undeploying never unlocks source | Redeploy as-is or copy to a new Draft |
 
 ## Save in place or create a new revision
 
-1. Select a Draft and edit its API, Flow/Canvas, resource, policy or target.
-2. Save. The revision number stays the same; it does not allocate a new number for every change.
-3. Test the saved source with synthetic input and record the selected number.
-4. To make a separate revision, save or discard all pending editor changes, then choose
-   **Actions → Save as new revision**. Studio copies the selected saved source and selects the new Draft.
-   For a Sealed revision, Develop offers **Edit as new revision**, which does the same copy.
-5. Check its copy origin before continuing.
-
-If an API save reports that the revision changed in another editor, the entered values remain
-in the dialog. Copy them before closing it, reload the selected revision, and compare the current
-source. If the revision is now Sealed, use **Edit as new revision**, then recreate or
-apply the API edits in that new Draft and save them separately. Reopen the API after reloading
-to confirm persistence. Creating the revision alone does not save the unsaved API form. Do not
-expect a stale-edit rejection to automatically open a combined revision-and-API save dialog.
-
-If Studio instead reports an immutable revision and opens **Save Changes**, **Create Revision**
-copies the selected source and then saves the pending API creation or update. Wait for the combined
-success message and reopen the API after reloading to confirm persistence. These are two operations:
-a copied revision can exist even when the API save fails. In that case, the dialog names the created
-revision and retains the pending changes. **Retry API save** retries only the API against that same
-draft and original edit snapshot; it does not create another revision. **Discard pending API changes**
-closes recovery without saving the pending API. If the draft changed in another editor, compare its
-current source before applying your edits again. Pending dialog changes do not survive a browser reload.
-
-For example, if revision 2 is Sealed and revision 4 is Draft, selecting 2 and copying creates the
-next Draft from 2's assets. Selecting Draft 4 and saving changes updates 4. Studio does not redirect
-an explicit selection to whichever revision is newest. Unsaved browser edits are not included in a copy.
-
-## Delete an asset
-
-Select a Draft and use the required developer/admin access. Remove or replace references, save,
-then delete. A Flow referenced by an API or policy, or a resource with a known authored reference,
-can be blocked from deletion. Review the references reported by the error. Dynamically constructed
-resource names still need your own review.
-
-Deleting an API or asset from a Draft does not remove it from an already deployed Sealed revision.
-Deploy the changed revision to change live behavior. If deletion shows a read-only warning after
-undeployment, use **Edit as new revision** and delete from the copy.
-
-## Handle concurrent edits
-
-Studio includes the selected revision and a content token with source writes. A change by another
-editor or browser tab can invalidate the token, including a change to another asset in that revision.
-Creating a newer revision alone does not invalidate an unchanged older Draft.
-
-| Result | Recovery |
-|---|---|
-| `409` stale edit | Preserve unsaved work, reload the selected revision, compare current content, then reapply and save. Do not repeatedly resend the stale request. |
-| `428` missing edit context | Automation must read a fresh source token before mutation; use Studio if your client does not implement this contract. |
-| Read-only revision | Copy the selected Sealed source with **Edit as new revision**. |
-
-The resource editor retains local unsaved content when a stale save is rejected. Preserve the work
-you need before choosing reload or discard. The API edit dialog also keeps its fields after a stale
-save and explains how to copy, reload and compare. Copy them before closing or reloading;
-unsaved dialog fields are not automatically restored after navigation. If a save fails, nothing
-was stored.
-
-## Check release permission
-
-Bundle releases require developer/admin access plus any configured [release scopes](/security/tenant-rbac/release-access#bundle-release-access-preview).
-Deploy/promotion, rollback and undeploy are separate actions. A deploy rule for a test fleet does
-not authorize production or rollback. Preflight also checks permission; its default action is
-`deploy`. A scope change does not stop already deployed traffic or undo source changes.
-
-Ask the selected tenant's administrator to review **Users → Release access** if a release returns
-`403 RELEASE_SCOPE_DENIED`. Database failure returns `503 RELEASE_SCOPES_UNAVAILABLE`; restore
-storage rather than bypassing authorization. Existing policy governance checks still apply.
+<Steps>
+  <Step title="Edit and save in a Draft">
+    Select a Draft revision, edit your APIs, Flows, resources, policies, or targets, and save. The
+    revision number stays the same until you create a new revision.
+  </Step>
+  <Step title="Create a new revision when branching or editing Sealed source">
+    Save or discard pending edits, then choose **Actions → Save as new revision** (or **Edit as new
+    revision** on a Sealed revision). Studio copies the **selected** saved revision — not
+    necessarily the newest one.
+  </Step>
+  <Step title="Remove references before deleting assets">
+    In a Draft, remove API/policy references to a Flow or resource before deleting it. Deleting from
+    a Draft never affects an already deployed Sealed revision until you deploy the update.
+  </Step>
+</Steps>
 
 ## Preflight and deploy
 
-Open **Design → Bundles**, select the bundle and revision, then choose **Deploy** in the bundle header.
-**Management → Deployments** is the inventory and history view; open a bundle from there to make
-a deployment change.
+<Steps>
+  <Step title="Open the Deploy dialog">
+    In **Design → Bundles → [bundle]**, select your revision and click **Deploy** in the header
+    (**Management → Deployments** is the fleet-wide inventory and history view).
+  </Step>
+  <Step title="Review Deployment readiness (preflight)">
+    Pick the destination API Gateway or Worker fleet. Studio automatically runs preflight checks for
+    targets, adapter bindings, resources, policies, path rewrites, and runtime compatibility. Fix
+    any blockers and click **Recheck**.
+  </Step>
+  <Step title="Deploy and watch rollout status">
+    Click **Deploy**. The first deployment attempt **seals** the revision. Gateways poll Studio's
+    configuration feed and typically report **Applied** within about a second (Studio sends no
+    inbound reload push).
+  </Step>
+  <Step title="Verify with a live request">
+    Wait for **Applied** across fleet replicas, then send a real request (or Worker job) to confirm
+    runtime behavior and consumer access.
+  </Step>
+</Steps>
 
-1. Select the saved bundle revision and intended API Gateway or Worker fleet.
-2. Review **Deployment readiness**: Studio runs preflight automatically when you select the
-   revision and fleet. Use **Recheck** after correcting dependencies. Review blocking checks and
-   warnings. Attention checks show a short explanation; **View details** contains exact diagnostics,
-   operator settings and dependency details. Passed checks are grouped under a collapsed summary.
-   The selected revision's description, author and creation time appear under **Revision**, and the
-   fleet's runtime type under **Fleet**. The action footer remains available while the
-   dialog body scrolls. Check targets, adapter bindings,
-   scripts/resources, policies and runtime compatibility. Verify external dependencies from the
-   runtime's network when preflight cannot establish their readiness.
-3. Deploy the reviewed revision. Studio sends the reviewed source token and observed fleet placement;
-   if either changed, refresh and run preflight again.
-4. Check deployment status and runtime heartbeat, then invoke a fresh deployed API request or Worker
-   job. A passing design-time test does not establish runtime activation or consumer entitlement.
-
-Direct-proxy preflight validates Path Rewrite placeholders against the API path and reports invalid
-rewrites as blockers. Egress findings are advisory: Studio cannot prove the runtime's environment,
-DNS answers or network reachability. Check the intended runtime and make a real request after deployment.
-
-The first deployment attempt seals the source after validation, before placement is published.
-A later deployment failure can leave a Sealed revision without an active fleet. Copy it if you need
-to change source; its state does not establish that a runtime applied it.
-
-The deployment dialog refreshes rollout status while it is open. The applied count rises only as each
-runtime reports that it serves the revision; a successful request does not mean every fleet member
-has applied it yet.
-
-When the runtime confirms **Applied**, that is the primary result. Studio sends no reload request
-to any gateway: gateways learn of the deployment from the configuration they poll from Studio and
-apply it within about a second. The dialog says so, and the rollout shows when they serve it.
-
-A successful management response accepts the requested placement. Verify that the runtime has
-applied it and test actual behavior; acceptance alone does not guarantee immediate activation or
-zero downtime. For Worker, Applied confirms that the verified revision passed script/policy
-checks and its Flow definitions loaded; job execution and enabled source health require separate
-checks. Failed Worker replacements do not automatically select the previous revision for new
-jobs. Use rollback and verify its current applied receipt. See [fleets and health](/operations/fleets).
+<Note>
+Egress findings in preflight are advisory because Studio cannot test each runtime's private network
+or DNS. For Worker deployments, **Applied** confirms script/policy loading; verify job execution and
+trigger health separately.
+</Note>
 
 ## Promote, restore or roll back
 
-**Promote** by deploying the same Sealed revision to the next fleet after its own preflight. Review
-the destination's target, secret and adapter bindings; source can stay identical while backends differ.
+<Tabs>
+  <Tab title="Promote">
+    Deploy the **same Sealed revision** to the next fleet (e.g. `staging` → `prod`). Ensure the
+    destination fleet already has matching Target Servers, Secrets, and adapter bindings — Studio
+    never auto-copies Target Servers (`autoCopyMissingTargetServers: true` is rejected with
+    `TARGET_COPY_NOT_SUPPORTED`).
+  </Tab>
+  <Tab title="Roll back">
+    In **Overview → Deployments**, click **Roll back** on the fleet row. Studio preflights the
+    previous distinct revision in that fleet's history and shows the from/to numbers before
+    confirming. Rollback never alters your editing Draft. To restore an older revision, deploy that
+    revision number explicitly.
+  </Tab>
+  <Tab title="Undeploy">
+    Select the revision and fleets to undeploy. Live traffic stops on those fleets while source and
+    history remain intact. Undeploying never unlocks Sealed source — copy to a new Draft to edit.
+  </Tab>
+</Tabs>
 
-**Rollback** selects the previous distinct revision in that fleet's deployment history. In the
-bundle's **Overview → Deployments** table, choose **Roll back** on the fleet's row. Studio preflights
-the previous revision and shows **Roll back deployment** with the from/to numbers. Resolve any
-blocking check before confirming **Roll back**, then verify a fresh request. The action is disabled
-without a previous deployment or write permission. If you want another known-good
-number, deploy that revision explicitly. Rollback does not change your selected editing Draft or
-modify either revision's source. If another release changed the observed placement, a stale
-rollback is rejected. Refresh the fleet history and review the new from/to numbers before retrying.
+## Handle concurrent edits
 
-## Undeploy
+Studio attaches an edit token to every source write so parallel edits never silently overwrite each
+other:
 
-Select the revision and fleets to undeploy. This removes those placements, while other fleets can
-continue serving their revisions. Source and history remain. Check the intended hostname stops
-routing the operation and review consumer publication dependencies.
+| Response | What to do |
+| --- | --- |
+| `409` stale edit | Copy any unsaved fields from the open dialog, reload the revision, compare changes, and reapply. |
+| `428` missing edit context | Automation must fetch a fresh source token before writing. |
+| Read-only / immutable | Use **Edit as new revision** (or **Create Revision** in the Save Changes prompt, then **Retry API save** if only the API write failed). |
 
-Undeployment never unlocks Sealed source. Create a Draft copy to attach policies, delete routes or
-change resources after undeployment.
+## Details & compatibility
 
-## Deployment failures
+<AccordionGroup>
+  <Accordion title="Release permissions (Release access)">
+    Deploy/promote, rollback, and undeploy are separate permissions governed by role plus optional
+    [Users → Release access](/security/tenant-rbac/release-access#bundle-release-access-preview)
+    rules. Preflight checks the `deploy` action by default. Missing permission returns `403
+    RELEASE_SCOPE_DENIED`; storage errors return `503 RELEASE_SCOPES_UNAVAILABLE`.
+  </Accordion>
+
+  <Accordion title="Runtime compatibility (URL targets & Canvas plan v3)">
+    - **Literal URL targets:** Require API Gateways supporting `api.target-url.v1`; upgrade every
+      gateway in the fleet before deploying. See
+      [Target Servers](/build/target-servers#native-targetendpoint-connection).
+    - **Canvas HTTP field builders:** Require Studio, API Gateways, and Workers supporting internal
+      plan version 3. Keep a compatible earlier revision for rollback; do not hand-downgrade plan
+      versions. See [HTTP request authoring](/build/flow-canvas/connectors#build-an-http-request).
+  </Accordion>
+
+  <Accordion title="Shared Policy Set deployment (administrators)">
+    In **Design → Policy Sets**, administrators deploy independent versions via **Deploy → fleet →
+    version → Review deployment → Deploy** (selecting an older version rolls back; **Undeploy** is
+    blocked while active calls or hooks depend on it).
+
+    Dynamic calls require `api.policy-set-deployments.db.v1`; fleet hooks require
+    `api.fleet-hooks.db.v1`; pinned imports retain `api.shared-policies.v1`. See
+    [Policy Sets and hooks](/policies/shared-policies) and
+    [Platform upgrades](/operations/deployment-upgrades/platform).
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
 
 | Symptom | Action |
-|---|---|
-| Preflight rejects | Repair the selected Draft or the destination fleet binding, then review again. |
-| Source changed after review | Save intended changes, rerun preflight and deploy the newly reviewed content. |
-| Deploy accepted but old behavior remains | Inspect activation status and heartbeat; compare the serving revision with the one you deployed. |
-| Promote calls a different backend | Compare the destination fleet's target binding. |
-| Rollback unavailable | No previous distinct deployment is available; deploy a reviewed number explicitly. |
-| Undeploy leaves an API reachable | Check the request hostname and every remaining active fleet placement. |
+| --- | --- |
+| Preflight rejects | Fix the flagged Draft asset or destination fleet binding, then click **Recheck**. |
+| Source changed after review | Save intended edits, re-run preflight, and deploy the newly reviewed revision. |
+| Deploy accepted but old behavior persists | Check rollout **Applied** status and runtime heartbeat in **Overview → Deployments**. |
+| Promoted revision hits wrong backend | Compare Target Server bindings in the destination fleet. |
+| Rollback disabled | No prior distinct revision exists in history; deploy a known-good revision explicitly. |
+| API still reachable after undeploy | Verify request hostname and remaining active fleet placements. |
 
 ## Next steps
 
-Use [testing and debugging](/build/testing-debugging) to test the revision, then complete the
-[HTTP API tutorial](/tutorials/http-api) and [consumer publication](/publish/products-plans).
-
-## Shared Policy Set deployment
-
-In **Design → Policy Sets**, administrators choose **Deploy → fleet → version → Review deployment →
-Deploy**. Selecting an older version rolls back; **Undeploy** is rejected while active calls or deployed
-hooks depend on the set. Publication alone does not change execution. Named calls follow the fleet
-version, while earlier pinned imports keep their own versions and travel with Bundle artifacts.
-
-Dynamic calls/deployed hooks require `api.policy-set-deployments.db.v1`; hooks additionally require
-`api.fleet-hooks.db.v1`, while pinned imports retain `api.shared-policies.v1`; see
-[upgrades](/operations/deployment-upgrades/platform) for the required migrations and runtime versions. A review
-applies to the selected version and the fleet's current configuration; a stale review, an API Gateway that does
-not support these features, or an incompatible consumer stops the deployment before anything changes.
-Bundle release scopes do not grant independent shared deployment, which is administrator-only.
-Gateways without a database, and streaming responses, cannot call a shared set dynamically, and replicas
-may take a short time to pick up a new version.
-See [Policy Sets and hooks](/policies/shared-policies) for runtime consistency and operational limits.
+Verify revisions with [Testing and debugging](/build/testing-debugging), then publish access in
+[Products, Plans, Apps, and subscriptions](/publish/products-plans).

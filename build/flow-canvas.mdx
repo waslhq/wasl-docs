@@ -1,18 +1,18 @@
 ---
 title: "Flow Canvas"
-description: "Create, edit, test, and deploy Canvas Flows with connectors, mapping, conditions, loops, parallel reads, and error handling."
+description: "Build, test, and deploy visual integration Flows with connectors, field mapping, branching, loops, and error handling."
 icon: "diagram-project"
 ---
 
-Flow Canvas is the visual way to build a Flow in a bundle's **Flows** workspace. When you create a
-Flow, choose **Canvas** or **JavaScript** (the default). The choice is permanent: a Flow can't be
-converted between the two editors. A Canvas Flow saves a plan that the runtime compiles to
-JavaScript. API Gateway runs it for each request, and Worker runs it as a job.
+**Flow Canvas** is the visual editor for building Flows inside a bundle's **Flows** workspace. When
+you create a Flow, choose **Canvas** or **JavaScript** (the default) — this choice is permanent and
+cannot be converted later. Canvas compiles your visual plan to JavaScript so **API Gateway** runs it
+per request and **Worker** runs it as a durable job.
 
 <Info>
-Canvas is generally available. The Tier 1 SaaS connectors it calls (Salesforce, Microsoft Graph,
-ServiceNow, Slack, HubSpot, Stripe, Jira and Confluence, Google Sheets and Drive, and the OAuth REST
-template) are in **Preview**. Visual field mapping is part of Canvas tasks; existing
+Flow Canvas is generally available. Tier 1 SaaS connectors (Salesforce, Microsoft Graph, ServiceNow,
+Slack, HubSpot, Stripe, Jira and Confluence, Google Sheets and Drive, and the OAuth REST template)
+are in **Preview**. Visual field mapping is built into Canvas; existing
 [mapping resources](/build/mapping-resources) continue to run.
 </Info>
 
@@ -20,240 +20,128 @@ template) are in **Preview**. Visual field mapping is part of Canvas tasks; exis
 
 <CardGroup cols={2}>
   <Card title="Triggers, inputs and values" icon="sliders" href="/build/flow-canvas/inputs">
-    Entry triggers, Configuration values, variables and schemas.
+    Entry triggers, Configuration values, variables, and schemas.
   </Card>
   <Card title="HTTP requests and connectors" icon="plug" href="/build/flow-canvas/connectors">
-    HTTP requests, saved connections and JDBC SQL tests.
+    HTTP requests, saved connections, and JDBC SQL tests.
   </Card>
   <Card title="Conditions, loops and recovery" icon="code-branch" href="/build/flow-canvas/control">
-    Conditions, loops, parallel reads, utility steps, retries and circuit breakers.
+    Conditions, loops, parallel reads, utility steps, retries, and circuit breakers.
   </Card>
   <Card title="Test and release a Canvas Flow" icon="rocket" href="/build/flow-canvas/release">
-    Test, inspect, release and retest a correction.
+    Test, inspect traces, deploy, and retest a fix.
   </Card>
 </CardGroup>
 
-## Work with a Canvas Flow
+## Create and test a Canvas Flow
+
+<Steps>
+  <Step title="Create the Flow">
+    Open **Design → Bundles → [bundle]** in an editable **Draft** revision. Beside **Flows**, select
+    **+**, enter a name, and pick **Editor: Canvas**. Start from a blank **Input → Result** graph or
+    pick a [template](#start-from-a-template).
+  </Step>
+  <Step title="Add tasks and connect backends">
+    Use **Steps / Connectors** in the toolbar to add tasks before **Result** (HTTP requests,
+    connectors, data mappings, conditions, loops, or checks). Point connector and HTTP tasks to a
+    named Target Server or connection that exists in your target fleet.
+  </Step>
+  <Step title="Map outputs and Result">
+    Give each task a clear output variable name, then map **Result** to the response payload callers
+    should receive.
+  </Step>
+  <Step title="Test in Studio or on a Worker fleet">
+    Open **Test ▾** beside **Save flow**, choose a fleet, provide a synthetic payload, and click
+    **Run** (or **Save and run** when you have unsaved edits).
+
+    - In an **API Gateway** bundle, use **Studio test** (and **Mock calls** if backends aren't ready).
+    - In a **Worker** bundle, switch between **Studio test** and **Job on a Worker fleet** to run a
+      real durable job and draw the recorded execution path on the canvas.
+  </Step>
+  <Step title="Attach a trigger and deploy">
+    Adding a Flow does not create an entry point automatically. Use **Triggers** to attach an **API
+    trigger** (API Gateway) or a **Schedule**, **Connector**, **Message**, or **Event endpoint**
+    trigger (Worker), then run [preflight and deployment](/build/deployments).
+  </Step>
+</Steps>
 
 <Note>
-To create a Canvas Flow, choose **+** beside **Flows**, enter a name and pick **Editor:
-Canvas**; the API editor's **Create starter flow** offers the same choice. The choice is
-one-way: a Canvas Flow cannot be converted to or from JavaScript later. A new Canvas Flow starts from
-**Input → Result** with one sample input, or from a template (below). A Canvas Flow has its own workspace without tabs: the graph,
-with **Test** and Flow settings opening beside it as drawers on the right.
+Sealed revisions are read-only even after undeployment. Select the revision badge in the Flow header
+and choose **Edit as new revision** before making changes. Viewers see **Read only** and can inspect
+plans without editing or running them.
 </Note>
-
-Under **Flows**, a Canvas Flow shows a diagram icon and a JavaScript Flow a code icon; hovering names
-the kind. A Canvas Flow has no script entry under it. Its header reads **Canvas Flow**; a JavaScript
-Flow's reads **JavaScript Flow**.
 
 ### Start from a template
 
-With **Canvas** chosen, **Start from** offers a working example for common integrations. Each is an ordinary
-Canvas Flow whose steps open in their forms; its description says what to set up first.
+When creating a Canvas Flow, **Start from** offers working starter Flows for common integrations:
 
-| Template | Bundle | Steps |
-|---|---|---|
-| CRM to database sync | Worker | Salesforce changed accounts → upsert each into a JDBC table → summary to Kafka |
-| Order webhook | API Gateway | Check a Stripe event (pair with the HMAC policy's Stripe preset) → customer from an HTTP target → Kafka |
-| SOAP service as JSON | API Gateway | Check the account ID → SOAP call → JSON bill with a numeric amount. A missing bill returns `404`, any other billing failure `502` |
-| Ticket triage | Worker | New ServiceNow incidents → classify with an AI Gateway route → Jira issue for bugs, Slack otherwise |
-| Batch file import | Worker | Read a CSV from object storage → insert each row through JDBC, listing failed rows |
-| Employee onboarding | API Gateway | Create the Microsoft 365 account → add a Google Sheets row → welcome in Slack |
+| Template | Bundle | What it does |
+| --- | --- | --- |
+| **CRM to database sync** | Worker | Salesforce changed accounts → upsert into JDBC → summary to Kafka |
+| **Order webhook** | API Gateway | Verify Stripe event (pair with HMAC Stripe preset) → HTTP customer lookup → Kafka |
+| **SOAP service as JSON** | API Gateway | Validate account ID → SOAP call → JSON bill (`404` missing, `502` upstream error) |
+| **Ticket triage** | Worker | New ServiceNow incidents → classify with AI Gateway route → Jira issue or Slack alert |
+| **Batch file import** | Worker | Read CSV from object storage → insert rows via JDBC, listing failures |
+| **Employee onboarding** | API Gateway | Create Microsoft 365 account → append Google Sheets row → welcome in Slack |
 
-Templates name connections `default` and use placeholders such as a Slack channel ID, a Jira project key or a
-spreadsheet ID: replace them, and add the trigger, targets and connections the description lists, before deploying.
+Templates use `default` connection names and placeholder IDs (Slack channels, Jira keys, spreadsheet
+IDs) — replace them and configure the required triggers/targets before deploying.
 
-A Canvas Flow opens expanded: the Flow workspace fills the browser window, with **Variables** on the
-left of the graph and **Properties** on the right; with nothing selected, Properties shows **No step
-selected**. The Flow header names the revision and its state (for example **Revision 2 · Draft** or
-**Revision 1 · Deployed on prod-eu**); select it to switch revision or, on a sealed revision, **Edit as
-new revision**. **Deploy** beside it opens the bundle's deployment dialog, with the same checks as the
-bundle header; save or discard changes first.
+## Walkthrough: normalize a customer payload
 
-Beside **Save flow** are **Test ▾** and the settings gear. Each opens a drawer over the right
-of the workspace while the graph and Variables stay in view; one is open at a time, and × closes it
-and returns to Properties:
-
-- **Test ▾** chooses where the run happens: **Studio test** (in an API Gateway bundle, **API request
-  (Studio test)**) runs the saved revision in Studio with the selected fleet's configuration; in a
-  Worker bundle, **Job on a Worker fleet** submits a durable job instead. In a Worker bundle the Test
-  drawer switches between **Studio test** and **Worker fleet**. When the Flow has a connector or
-  message trigger, **Input of the last triggered run** loads the input a recent triggered run kept
-  (failed runs keep it by default). Drag the Test drawer's left edge (or focus it and use the arrow
-  keys) to resize it.
-- The settings gear holds Outbound call policies, Modules and Used by. The Flow's inputs and outputs
-  are edited in **Variables**.
-
-Locating a step from **Logs and calls** selects it on the canvas and keeps the results in view.
-**Exit expanded editor** at the right of the Flow header (or Alt+Shift+Z) returns to the bundle's
-explorer, revision and deployment controls, and **Expand editor** expands it again; Esc does not
-exit, because the Canvas uses it for its own menus. These view controls do not change step positions
-or deploy the Flow.
-
-1. Open **Design → Bundles**, select a bundle, and select an editable Draft revision.
-2. Open an existing Canvas Flow from the bundle's **Flows**.
-3. A Canvas Flow starts from **Add trigger** and **Result**. Adding a Canvas Flow does not automatically create
-   an API, schedule, or event listener. Existing API, schedule and connector trigger bindings appear as trigger
-   cards.
-4. Add a task before Result using **Steps / Connectors**. Give connector tasks a named target or connector connection
-   that exists in the fleet where you will test and deploy.
-5. Set task outputs and map Result to the value you want the caller to receive.
-6. Choose **Test ▾ → Studio test**, choose a fleet, enter a synthetic request and select **Run**. With unsaved
-   Canvas changes and no problems, the button reads **Save and run**: it saves the Flow, then runs
-   it. While problems remain, the panel says how many to fix first; each missing setting counts once
-   and names the field as Properties does (for example **Connection is required**). Use **Mock calls** to answer the
-   Flow's HTTP calls before a backend exists. In a Worker bundle, **Test ▾ → Job on a Worker fleet**
-   submits a Worker job; when it finishes, its recorded run is drawn on the canvas.
-7. Use **Triggers → API trigger** in an API Gateway bundle, or **Schedule trigger**, **Connector trigger**
-   (new or changed records, events a service sends, or new files in object storage, from a connector; see
-   [Declare a polling trigger](/plugins/declarative#attach-a-trigger-to-a-worker-flow)) or **Message trigger**
-   (a Kafka topic, MQTT topic, RabbitMQ queue or SQS queue, see
-   [Start a Flow from Canvas](/plugins/kafka#start-a-flow-from-canvas)) in a Worker bundle, to
-   configure the entry point. Event endpoints whose Worker fan-out runs this Flow appear under
-   **Triggers** too; fan-out is configured on the endpoint, which **Triggers → Event endpoint** opens. Run
-   [preflight and deployment](/build/deployments), then verify through that actual entry point.
-
-An undeployed **Sealed** revision is still immutable. Create an editable revision before changing
-its tasks; undeploying does not unlock source. Viewers inspect the plan and the results they are allowed to see
-without editing or executing it. The bundle header shows **Read only** for that role.
-See [bundle revisions](/build/bundles-apis).
-
-## Read and name a plan
-
-Select a step or branch and use the pencil (**Rename step** or **Rename branch**) in Properties. Use a business-purpose name such as
-“Normalize customer” or “High-value orders.” Rename opens and focuses the name field; it changes
-only the display name. Step/branch IDs, result variable names and references stay the same.
-Add a **Note** under **General** in a step's Properties to record why the step exists, its owner or a ticket (up to 500
-characters, stored as the step's `note`). A step with a note shows a note mark on its card, and the note appears in the
-card's tooltip. Notes never run and do not change what the Flow does.
-Read-only revisions keep the descriptions and navigation but do not offer Rename. For a sealed
-Data mapping or Result step choose **View mapping**; for a JavaScript step choose **View JavaScript**.
-The task editor stays read-only. Custom expressions open in its JavaScript view.
-
-The step outline includes nested branches and loop bodies, with a second line describing each
-step. **Find a step** searches names, IDs, configured targets/connectors and visible summaries.
-For example, search `Uppercase` to find a mapping that uses that transformation. Focus a result
-and use **Up/Down** to select the previous/next visible result, or **Home/End** for the first/last.
-**Enter** or **Space** selects a focused result. Selection does not change execution order.
-
-Branch summaries describe supported comparisons with field names and grouped **AND/OR** clauses.
-The default branch says **Otherwise · no case matched**. Expressions outside these supported forms
-are labeled **Custom**; the label does not evaluate or rewrite the condition. Select the branch to
-inspect its condition. Data mapping and Result summaries in the step outline show the mapped-field count, first two
-**destination ← source/transformation** pairs and a remaining-field count. Graph cards show a task
-icon, business name and short task-type caption. Hover for the full summary, or select the task
-for its configuration in Properties. Branches and joins use compact junctions; select a named
-branch arrow to configure its condition. Ordinary connections open their destination step; focus
-a connection and press Enter or Space for keyboard navigation. Rounded routes and arrowheads show
-direction. Routes beside the selected node are emphasized; recorded execution success/failure
-colors take precedence. These interactions do not change execution order.
-
-The dedicated mapping and JDBC SQL workspaces keep **Variables** available on the left, using
-the same desktop divider and variable popups. **Back to canvas** restores the existing graph
-view. Mapping outputs use clickable field chips with Apply/Cancel. Custom values in mapping,
-connector operation fields, HTTP headers/query parameters and SQL parameter bindings use the
-same focused value popup; Cancel preserves the current value. Literal values stay editable
-inline. Connector optional settings stay collapsed until opened. **Save flow** persists the
-applied fields, mappings and SQL as before; **Discard** beside it reloads the saved Flow. **Undo**
-reverses one action at a time, including any plan upgrade the action needed (for example adding a
-Condition), so undoing back to where you started leaves nothing unsaved.
-
-Studio refuses to save a Flow while an expression has a JavaScript syntax error. **Problems** names the step and field and
-shows where the error starts; select the problem to open the step. An expression must be one expression: no statements,
-no closing `;` and no trailing `//` comment.
-
-## Navigate the canvas
-
-A Canvas has one toolbar: **Definition**, **Triggers**, **Steps / Connectors**, undo and redo,
-**Variables**, then the save status, **Test ▾**, the settings gear and **Save flow**.
-**Definition** opens the read-only definition in a drawer over the canvas, with **Import** and
-**Export**. As the workspace narrows, for example with the Test drawer open, labels collapse to
-icons that keep their names as tooltips. A recovery draft or save failure shows its guidance in a
-full-width row above the toolbar.
-
-The bundle header identifies the selected revision; expanded Canvas also shows its revision. The Canvas header shows **Saved to server** status. Routine edits keep **Unsaved
-changes** inline, so editing Properties or Variables does not resize or move the graph. Open
-**Unsaved change details** beside the status for recovery-copy information and **Download draft**;
-this opens over the workspace. Save failures, recovery conflicts and unavailable recovery storage
-still show their full guidance. Successful saves use the header status without an extra success
-banner. Deployment is a separate action.
-
-Canvas starts with Variables and Properties open. With nothing selected, Properties shows **No step
-selected**; selecting a step shows its configuration, and clicking empty canvas clears the selection
-when no protected edit is pending. Use **Variables** and **Properties** in the Canvas toolbar to show
-or hide their panels.
-Their desktop default widths are **320px** and **400px**, with room for variable names and
-configuration fields. Existing browser size preferences are retained. The
-chevron in each panel header collapses it and returns keyboard focus to its toolbar toggle.
-When both panels are open beside the graph, narrower side-by-side windows collapse Variables to
-leave room for the graph; its toolbar toggle reopens it. Returning to a wide window restores the explicitly opened
-panels and retained divider sizes. Resizing preserves the graph center and zoom, including
-when the mapping/code editor temporarily hides it. At narrower widths, Properties appears below the graph. Drag the dividers to resize Variables
-or Properties. Focus a divider and use arrow keys, Home or End for keyboard resizing.
-The bottom divider at narrow widths uses Up/Down. Sizes stay in this browser; **Reset panel sizes** in the canvas navigation controls restores defaults without changing the Flow.
-
-The graph opens at **100%**, with the entry point centered near the top. Long flows continue
-below the visible area so task names, icons and arrows stay readable; pan or use the **Steps**
-outline to navigate. Outline and variable-usage navigation, and **Focus step**, center the
-selected node at the current zoom. **Start** returns to the entry at 100%. The graph
-controls also provide zoom out/in and **Fit view**. The zoom
-percentage opens presets from **50%** to **150%** and **Fit all steps**; it updates as the graph
-zooms. Escape closes the menu and returns focus to its percentage control. Below 60% zoom, as
-after **Fit view** on a long Flow, each card shows only its step name, enlarged so it stays
-readable; full cards return from 60%. **Toggle minimap** shows a compact overview that supports
-dragging to pan and scrolling to zoom. It appears on its own while the Flow does not fit the
-canvas at the current zoom and hides when it does, until you toggle it yourself; use the **Steps**
-outline when you prefer keyboard navigation. These controls also work on
-read-only revisions and do not change the executable plan or deploy it.
+This example builds a small Canvas Flow that trims a customer's name, uppercases the country code,
+and returns normalized JSON.
 
 <figure>
-  <a href="/images/studio/canvas-default-view.jpg" aria-label="Open screenshot at full size: Canvas default view at 100% with Variables and Properties">
-    <img src="/images/studio/canvas-default-view.jpg" alt="Canvas default view at 100% with Variables and Properties" width="1432" height="735" />
+  <a href="/images/studio/flow-canvas.jpg" aria-label="Open screenshot at full size: Canvas draft with variable counts and REST request properties">
+    <img src="/images/studio/flow-canvas.jpg" alt="Canvas draft with variable counts and REST request properties" width="1432" height="735" />
   </a>
-  <figcaption>The entry point opens at a readable scale. Use Fit view for a whole-flow overview.</figcaption>
+  <figcaption>Synthetic order Flow in an editable Draft, showing a selected REST task, variable counts and HTTP request Properties with named request fields. Saving source is separate from deployment. Canvas keeps its documented limits. Select the image to view it at full size.</figcaption>
 </figure>
 
-## Find variable usages
+<Steps>
+  <Step title="Add a Data mapping step">
+    In an editable Canvas Draft, open **Steps / Connectors**, add **Data mapping** before
+    **Result**, and open its mapping editor.
+  </Step>
+  <Step title="Map three fields">
+    Add the following mappings (if no input schema is defined yet, choose **Custom expression…** for
+    the source):
 
-Each variable row has a count button. Open it to list the steps and fields that directly reference
-that variable, then select a location to open its step. Counts update with edits and distinguish
-same-named results inside separate branches. Repeated references within one expression count as
-one location. Parent object/array counts include references to children.
+    | Destination field | Source expression | Transformation |
+    | --- | --- | --- |
+    | `externalId` | `input.customerId` | Copy value |
+    | `displayName` | `input.name` | Trim whitespace |
+    | `countryCode` | `input.country` | Uppercase |
+  </Step>
+  <Step title="Name the task output">
+    Return to the canvas. In **Properties → Task output**, click the variable chip, set **Name** to
+    `customer`, and click **Apply**.
+  </Step>
+  <Step title="Wire Result and run a test">
+    Select **Result** and set **Return value** to **Variable → customer · JSON** (`state.customer`).
+    Save the Flow, open **Test ▾**, set method to `POST`, and run with:
 
-These are static plan locations, not execution counts. Shared module internals, aliases and dynamic
-property names are not fully tracked. **About usage counts** explains the limits and reports
-incomplete analysis. Open the information control beside variable search to read it. Empty
-variable groups start collapsed. A zero count does not mean a variable is unused.
+    ```json
+    {"customerId": "C-42", "name": " Sara ", "country": "sa"}
+    ```
 
-## Use the keyboard
+    Expect HTTP `200` with `{"externalId": "C-42", "displayName": "Sara", "countryCode": "SA"}`.
+  </Step>
+</Steps>
 
-Tab reaches the selected tab in **Canvas navigation**. Use Left/Right to
-switch tabs, or Home/End to choose the first/last. In **Steps**, search and use Up/Down to select
-nested steps without dragging the graph. Opening a mapping or JavaScript task focuses its heading;
-**Back to canvas** returns focus to the opening control. Tab and Shift+Tab move through its fields.
-The task's **Field mapping / JavaScript** tabs use the same arrow-key navigation.
-
-After **Restore draft** or **Discard recovery copy**, focus stays on the Flow save status so you
-can review the outcome before continuing. These actions do not save or deploy source.
+<Tip>
+Visual mapping defaults missing/null strings to `""` and does not automatically reject an absent
+`customerId`. Add a **Check** step (for example **is present** on `input.customerId`, or
+`typeof input.customerId === 'string' && input.customerId.trim().length > 0`) to enforce required
+fields. For expression preview context, wrap inputs as `{"input": {...}, "state": {}}`; see the
+[typed mapping guide](/build/mappings#choose-fields-with-type-and-sample-guidance).
+</Tip>
 
 ## A complete first plan
 
-This YAML definition illustrates a Canvas Flow that normalizes a customer. The Canvas
-**Definition** drawer is read-only. Build the plan with the visual controls below, or import a bundle
-archive through the bundle workflow. Do not paste a Flow definition into a JavaScript task.
-
-**Definition** displays YAML in two views. **Readable**, the default, shows each mapping the
-Canvas edits as fields (stored as a JavaScript object) as those fields, with each value as its source and
-function chain, for example `input.lines → Map array to field (quantity) → Sum array (decimal)`, under a
-`# Mapping fields; stored as a JavaScript object` comment. Code that is not a field mapping stays as
-written. **Stored source** shows the exact YAML that Save, Import and Export use. **Export** always
-downloads the stored source as `<flow>.flow.yaml`; **Import** accepts
-a single `.yaml`, `.yml` or legacy `.json` Flow file under 2 MB. Import updates the local draft;
-review it and use **Save flow** to persist. Existing JSON imports remain supported. Duplicate keys,
-custom tags, aliases and non-finite numbers are rejected. Test inputs, response samples, JavaScript
-expressions and browser recovery copies keep their existing formats. Opening Definition does not
-rename or rewrite saved source.
+Canvas stores the Flow above as a YAML plan. Open **Definition** in the toolbar to inspect the
+read-only YAML or **Import / Export** `.flow.yaml` files.
 
 <figure>
   <a href="/images/studio/canvas-definition-yaml.jpg" aria-label="Open screenshot at full size: Read-only Canvas Flow definition rendered as YAML">
@@ -285,54 +173,80 @@ plan:
       status: 200
 ```
 
-Test with `{"customerId":"C-42","name":" Sara ","country":"sa"}`. Expect
-`{"externalId":"C-42","displayName":"Sara","countryCode":"SA"}`. Add a Check before mapping
-if your contract requires a non-empty name or customer ID.
-
-## Build that customer mapping visually
+## Workspace layout & editing tips
 
 <figure>
-  <a href="/images/studio/flow-canvas.jpg" aria-label="Open screenshot at full size: Canvas draft with variable counts and REST request properties">
-    <img src="/images/studio/flow-canvas.jpg" alt="Canvas draft with variable counts and REST request properties" width="1432" height="735" />
+  <a href="/images/studio/canvas-default-view.jpg" aria-label="Open screenshot at full size: Canvas default view at 100% with Variables and Properties">
+    <img src="/images/studio/canvas-default-view.jpg" alt="Canvas default view at 100% with Variables and Properties" width="1432" height="735" />
   </a>
-  <figcaption>Synthetic order Flow in an editable Draft, showing a selected REST task, variable counts and HTTP request Properties with named request fields. Saving source is separate from deployment. Canvas keeps its documented limits. Select the image to view it at full size.</figcaption>
+  <figcaption>The entry point opens at a readable scale. Use Fit view for a whole-flow overview.</figcaption>
 </figure>
 
-1. Open an existing Canvas Flow in an editable Draft. Use **Steps / Connectors** to add **Data mapping** before Result,
-   and open its mapping editor.
-2. Add three fields. When the value picker has no input fields because no input contract is defined,
-   choose **Custom expression…** and enter the expressions below.
+Canvas opens expanded with **Variables** on the left, the graph in the center, and **Properties** on
+the right. **Test ▾** and the settings gear (**Outbound call policies**, **Modules**, **Used by**)
+open as drawers on the right without hiding the graph.
 
-| Destination field | Source expression | Transformation |
-| --- | --- | --- |
-| `externalId` | `input.customerId` | Copy value |
-| `displayName` | `input.name` | Trim whitespace |
-| `countryCode` | `input.country` | Uppercase |
+- **Name steps clearly:** Click the pencil icon in Properties to give steps and branches
+  business-purpose names (step IDs and variable references stay unchanged). Add a **Note** under
+  **General** (up to 500 characters) to document ownership or tickets.
+- **Find steps quickly:** Use **Find a step** in the step outline to search by name, ID, target, or
+  transformation (for example `Uppercase`).
+- **Fix problems before saving:** Studio blocks saving while a JavaScript expression has a syntax
+  error. Expressions must be a single expression (no statements, trailing `;`, or trailing `//`
+  comments). Select any item in **Problems** to jump straight to that field.
+- **Undo & Discard:** **Undo** reverses one action at a time (including plan upgrades); **Discard**
+  reloads the last saved Flow.
 
-3. Return to Canvas. In the mapping task's properties, expand **Task output**, click its variable chip, and set **Name**
-   to `customer`, then choose **Apply**.
-4. Select **Result** and set **Return value** to **Variable → customer · JSON**. It references
-   `state.customer`; otherwise Result can still return the original input.
-5. Save the Flow. In the run panel, choose a fleet, set the method to `POST`, paste the normal
-   synthetic payload shown above into **Body → JSON** (or fill the **Form** fields), and select **Run**. Expect status `200` and the three
-   normalized fields.
-6. Choose **Exit expanded editor** in the Flow header before using bundle-level deployment or
-   revision controls. **Expand editor** expands the Flow again.
+## Details & keyboard shortcuts
 
-For expression-based mapping preview, provide context such as
-`{"input":{"customerId":"C-42","name":" Sara ","country":"sa"},"state":{}}`, rather than a bare
-customer object. Preview evaluates supported visual mapping; it does not run a JDBC or HTTP connector.
-Source choices show declared types, producing steps and sample values. Each mapping row summarizes
-its source, transformation and destination, with inline feedback for missing samples, explicit nulls,
-type mismatches and incomplete expressions. Expected output types come from the task output schema
-or the Result contract; these hints do not replace runtime validation. See the
-[typed mapping guide](/build/mappings#choose-fields-with-type-and-sample-guidance) for sample context
-and where JavaScript is needed.
+<AccordionGroup>
+  <Accordion title="Canvas panels, zoom, minimap, and expanded mode">
+    - **Expanded mode:** Use **Exit expanded editor** (`Alt+Shift+Z`) in the Flow header to return
+      to the bundle explorer (`Esc` is reserved for Canvas menus).
+    - **Panels:** **Variables** (320 px default) and **Properties** (400 px default) can be toggled
+      from the toolbar or resized by dragging their dividers (or arrow keys/`Home`/`End` when
+      focused). **Reset panel sizes** restores defaults.
+    - **Zoom & minimap:** The graph opens at **100%** centered on the entry point. Below **60%**
+      zoom, cards show only enlarged step names for readability. **Toggle minimap** appears
+      automatically when a Flow overflows the viewport.
+    - **Recovery drafts:** Routine edits show **Unsaved changes** inline; open **Unsaved change
+      details** to inspect or download a browser recovery copy.
+  </Accordion>
 
-The canonical expression also defaults a null/absent name or country to an empty string. An absent
-customer ID is not automatically rejected: add an explicit **Check** such as
-`typeof input.customerId === 'string' && input.customerId.trim().length > 0` with a safe rejection
-code if the contract requires it. For a field that only has to be sent, choose **is present** in the Check's
-comparison (`input.customerId != null`); **is missing** is the opposite. Both treat a field the request left out the
-same as one sent as `null`. A new Check starts as **Flow input is present**. Test the actual visual transformations' missing/null behavior;
-an authoring schema or the normal preview alone does not validate input.
+  <Accordion title="Variable usage counts & static analysis">
+    Each row in **Variables** shows a count of direct references across steps and branches. Click
+    the count to jump to any location.
+
+    These are static plan locations, not runtime execution counts: shared module internals, aliases,
+    and dynamic property names are not fully tracked, so a `0` count does not guarantee a variable
+    is unused. Select **About usage counts** beside variable search for details.
+  </Accordion>
+
+  <Accordion title="YAML Definition views, Import, and Export">
+    - **Readable view** (default) displays visual mappings as field chains
+      (`input.lines → Map array to field (quantity) → Sum array (decimal)`).
+    - **Stored source** displays the exact YAML used by **Save**, **Import**, and **Export**.
+    - **Export** downloads `<flow>.flow.yaml`. **Import** accepts a single `.yaml`, `.yml`, or
+      legacy `.json` file under **2 MB** (rejecting duplicate keys, custom tags, aliases, and
+      non-finite numbers) and loads it into your local draft until you click **Save flow**.
+  </Accordion>
+
+  <Accordion title="Trigger bindings & keyboard navigation">
+    - **Worker triggers:** Configure **Schedule**, **Connector** (see
+      [Declare a polling trigger](/plugins/declarative#attach-a-trigger-to-a-worker-flow)),
+      **Message** (Kafka, MQTT, RabbitMQ, SQS — see
+      [Start a Flow from Canvas](/plugins/kafka#start-a-flow-from-canvas)), or **Event endpoint**
+      fan-out from **Triggers**. When a Flow has a trigger, **Input of the last triggered run** in
+      the Test drawer loads a recent triggered payload.
+    - **Keyboard navigation:** Use `Tab` to reach **Canvas navigation**, `Left`/`Right`/`Home`/`End`
+      to switch tabs, `Up`/`Down` in **Steps** to select nested steps, and `Enter`/`Space` on
+      focused connections or search results.
+    - **Read-only inspection:** On sealed revisions, choose **View mapping** or **View JavaScript**
+      to inspect steps safely without editing.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+Continue with [Triggers, inputs and values](/build/flow-canvas/inputs) or
+[HTTP requests and connectors](/build/flow-canvas/connectors).

@@ -1,97 +1,36 @@
 ---
 title: "Request traces and correlation IDs"
-description: "Find a request by correlation ID, record a debug capture, inspect captured bodies, and understand missing, empty, redacted and truncated payloads."
+description: "Find any request by correlation ID, record a debug capture for full payloads and steps, and inspect policy or adapter execution."
 icon: "route"
 ---
 
-Correlation IDs connect a gateway request to policy evaluation, Flow execution, targets, adapters,
-provider attempts and asynchronous Worker work. Keep the ID with the tenant, fleet and serving
-revision; an external system may not propagate it.
-
-## Keep the test or job context
-
-From a Worker job, **Open trace** shows the Flow, saved revision, fleet and current job
-status after Studio verifies that the job matches the selected tenant and correlation.
-**Open Worker job** returns to its details and recovery actions. If the job cannot be loaded or
-does not match, Studio explains that limitation and does not show its context as if it were recorded.
-
-From Canvas’s direct test, the trace shows the launch Flow, revision and fleet as navigation
-context. Inspect recorded events to see what ran: direct Studio testing does not submit
-a durable Worker job. Searching a different correlation clears this launch context.
+Every gateway response returns an `X-Correlation-Id` header that links policy checks, Flow
+execution, outbound targets, adapters, AI provider attempts, and async Worker jobs.
 
 ## What a trace contains
 
-Every request an API, AI, Event or MCP Gateway serves is recorded once in the
-[analytics store](/operations/analytics), with its method, route, status, outcome, timing, App and fleet, and is kept
-`WASL_ANALYTICS_EVENT_RETENTION_DAYS` (30 days by default). A trace lists the requests recorded under its correlation
-ID, up to 50, from every replica. Bodies, headers and the policy, Flow and target steps of a request are recorded only
-while a [debug capture](#record-a-debug-capture) covers it. Every gateway request is in the trace when the analytics
-store is configured (`WASL_CLICKHOUSE_URL` on Studio). Without it a trace shows requests a debug capture recorded,
-Studio's own test runs and Worker events; find any other request in your
-[log store](/operations/log-export) by its correlation ID, which every response returns in `x-correlation-id`.
+| Mode | What is recorded | Retention & requirements |
+| --- | --- | --- |
+| **Always-on request metadata** | Method, route, status, outcome, timing, App, and fleet (up to 50 requests per correlation ID across replicas) | Kept `WASL_ANALYTICS_EVENT_RETENTION_DAYS` (**30 days** default) when ClickHouse (`WASL_CLICKHOUSE_URL`) is configured; otherwise search your [log store](/operations/log-export). |
+| **Debug capture** | Request/response headers & bodies (up to 10,000 chars), plus up to 200 policy, Flow, and target steps (payloads up to 2,000 chars) | Kept `WASL_ANALYTICS_CAPTURE_RETENTION_HOURS` (**24 hours** default, 1–168) in Studio's PostgreSQL — does **not** require ClickHouse. |
+| **Worker & Flow runs** | Live in-memory Worker correlation events, plus durable job/run records | Open the Worker job or [Analytics → Integrations](/operations/analytics) for durable step history. |
 
-A trace also asks every live Worker of the tenant for the events it still holds in memory under the correlation ID,
-so Worker steps appear only while that Worker process keeps them. Worker jobs and API Flow runs keep their own durable
-records: open the job, or the run under [Analytics → Integrations](/operations/analytics), for its steps and calls.
+## Find a request
 
-## Record a debug capture
-
-For a native buffered HTTP API, open **Analytics → Request traces → Start capture** with a role that can change the
-API (developer or administrator). Choose the deployed Bundle, fleet and revision, the public path and method
-(**All** supported), and optionally:
-
-- **App**: record only requests admitted for that App ID.
-- **Record**: all requests, or only responses with status 400 or above, or 500 or above.
-
-Then choose the duration (5, 10, 15 or 30 minutes; 10 by default) and the requests per reader (1–200; 50 by default).
-Only requests that match the App and condition count towards the limit, so waiting for a rare failure does not use it
-up. Send matching traffic, select **Refresh**, then open a recorded request in the trace viewer.
-
-A capture records the request (method, path without its query, headers, body), the response (status, headers, body)
-and the steps the gateway recorded for it. Credential headers (`Authorization`, cookies, API keys and any header whose
-name suggests a token, secret, password, signature or session) and query strings are never recorded. Bodies are cut at
-10,000 characters and step payloads at 2,000; at most 200 steps are kept and the rest are counted. The route's
-privacy rules apply before anything is recorded. Recorded requests are kept
-`WASL_ANALYTICS_CAPTURE_RETENTION_HOURS` on Studio (24 hours by default, 1–168) in Studio's PostgreSQL database and
-then deleted. Captures do not need the analytics store.
-
-Captures need [migrations 187 and 196](/operations/database/migrations#migration-196), readers that receive
-capture settings with Studio's configuration, and an upgraded, recently reporting reader on every serving runtime.
-Each capture freezes 1–32 reader processes; a restarted or new reader needs a new capture. Limits are 4 active
-captures per tenant and 64 in all. The runtime refreshes capture settings asynchronously within about a second, so
-initial traffic may warm the settings without being recorded. Stale or unavailable settings skip recording without
-affecting business requests. **Stop** applies to new requests after the next refresh; in-flight requests can finish.
-Reader counts arrive with heartbeats and show what each reader accepted. The 20 most recent captures from the last 30
-days are listed.
-
-Captures cover native buffered request, policy and target events. Early router errors, streamed bodies, Flow JS and
-Worker execution and asynchronous completion after the response are outside them. Recording is best effort: a missing
-step does not mean it did not run.
-
-Public `x-debug-session` and `x-enable-trace` boolean headers cannot enable recording. Deliberate local development may
-set `WASL_TRACING_ALLOW_DEBUG_HEADERS=true` and restart; production always ignores that opt-in. Per-API tracing was
-removed in [migration 187](/operations/database/migrations#migration-187): use a debug capture instead.
-
-A Studio Flow test captures its own design-time trace. It does not traverse the deployed Gateway and
-cannot prove the final deployed API exchange or a consumer's access.
-
-## Find the request
-
-1. Send synthetic input through the deployed API using its required App credential.
-2. Capture `X-Correlation-Id` from the response, or the ID from a structured log.
-3. In an authenticated Studio session, open **Analytics → Request traces** and search for it. **Analytics → Request
-   log** also finds it by correlation ID, over every gateway, for as long as the log keeps requests.
-4. Check tenant, fleet, revision, policy order, destination, terminal status and retry attempts.
-   For Worker work, follow the child job ID and its retry/DLQ history when available.
-
-Studio uses the session established by login and tenant selection. A data-plane App key or bearer
-credential does not replace that management session. Protect access to traces.
-
-From an API Flow test, **Trace → Open full trace** carries a return link to the bundle.
-**Return to workspace** returns to the request for further diagnosis. Viewers may inspect
-permitted traces but cannot execute a new Flow test; ask a developer or administrator to run a fresh test when required.
-
-## Read the trace workspace
+<Steps>
+  <Step title="Capture the correlation ID">
+    Copy `X-Correlation-Id` from the API response header or your structured log store.
+  </Step>
+  <Step title="Search in Studio">
+    In an authenticated Studio session, open **Analytics → Request traces** (or **Analytics →
+    Request log**) and search by correlation ID.
+  </Step>
+  <Step title="Filter and inspect steps">
+    Use the phase filter or **Errors only** to isolate failures, then click any timeline node or
+    **Execution Log** row (**Details**) to inspect policy results, SQL, AI usage, or captured
+    bodies.
+  </Step>
+</Steps>
 
 <figure>
   <a href="/images/studio/trace-visual-timeline.jpg" aria-label="Open screenshot at full size: Trace timeline showing MCP dispatch and API key rejection">
@@ -100,30 +39,35 @@ permitted traces but cannot execute a new Flow test; ask a developer or administ
   <figcaption>This retained synthetic trace connects MCP dispatch to an API request rejected by auth.apikey. Red outlines identify failed events. Select a node to see what it recorded; event durations can overlap. Select the image to view it at full size.</figcaption>
 </figure>
 
-The summary shows the correlation and OTel trace IDs, observed runtimes, final outcome,
-request elapsed time and recorded step count. Use the OTel copy action or configured Jaeger/Tempo
-link to continue an investigation in your telemetry backend.
+## Record a debug capture
 
-An unambiguous terminal API Gateway 4xx response is labeled **HTTP status · REJECTED**, with the
-actual status number. The brief asks you to compare it with the intended request contract; it does
-not assume the rejection was expected. Rejection/error events stay visible, including preceding
-technical failures, and **Errors only** continues to include them.
+Normal traffic never stores request/response bodies or step payloads. Start a **debug capture** on
+a native buffered HTTP API when you need full step-by-step payloads:
 
-The investigation brief otherwise highlights the earliest recorded failure. A successful terminal response
-or Worker completion can instead report recovery after earlier failed attempts. Worker cancellation
-and lease loss retain their own outcomes. No runtime events means **No data**; governed records without a runtime timeline are labeled **Audit records only**.
+<Steps>
+  <Step title="Start a capture">
+    With a developer or administrator role, open **Analytics → Request traces → Start capture**.
+    Choose the deployed Bundle, fleet, revision, path, and method (**All** supported).
+  </Step>
+  <Step title="Filter and bound the capture">
+    Optionally filter by **App** and condition (**All requests**, **≥ 400**, or **≥ 500**). Set
+    duration (5–30 min; default **10 min**) and requests per reader (1–200; default **50**). Only
+    matching requests count toward the limit.
+  </Step>
+  <Step title="Send traffic and inspect">
+    Send matching requests (allow ~1 s for runtimes to pull the capture setting), click **Refresh**,
+    and open any captured request in the trace viewer. Click **Stop** early when done.
+  </Step>
+</Steps>
 
-The **Execution timeline** retains the visual request/response diagram. Select a node to open
-the same Event Details inspector used by the log. For keyboard inspection, focus an Execution Log
-row and press Enter/Space, or use its **Details** button. The **API response** exchange
-contains the captured final response; **Request completed** is the final metrics event.
+<Note>
+Credential headers (`Authorization`, cookies, API keys, token/secret/password/signature/session
+headers) and query strings are **never** recorded, and route privacy rules always win. Public
+`x-debug-session` / `x-enable-trace` headers are ignored in production (local dev opt-in requires
+`WASL_TRACING_ALLOW_DEBUG_HEADERS=true`).
+</Note>
 
-- Use the phase selector and **Errors only** to filter both the timeline and Execution Log. **Reset filters** restores all steps. The trace URL keeps these filters through reloads and shared links.
-- In the Execution Log, original step numbers remain stable when filtering and duration bars retain the full trace's scale.
-- Log bars compare recorded per-event durations; they do not indicate start times or inferred parent/child relationships. Nested spans can overlap. Use the summary duration for request elapsed time.
-- Missing durations show a dash. Missing event results say **recorded**. Empty filters show a reset hint; missing runtime events never produce invented steps.
-
-## Read the Execution Log
+## Read the Execution Log & Event Details
 
 <figure>
   <a href="/images/studio/trace-execution-log.jpg" aria-label="Open screenshot at full size: Execution Log showing API 401 rejection and MCP HTTP 200 transport completion">
@@ -132,53 +76,14 @@ contains the captured final response; **Request completed** is the final metrics
   <figcaption>The log preserves recorded order and UTC timestamps. Here the API rejects the request with HTTP 401 while MCP transport completes with HTTP 200; transport completion does not establish a successful tool result. Open Details to inspect each event. Select the image to view it at full size.</figcaption>
 </figure>
 
-The **Execution Log** below the timeline lists recorded events in execution order. Each row shows
-its original step number, UTC timestamp, event name, runtime/phase, result, applicable HTTP status
-and duration. A dash means the timestamp or duration was not recorded; **recorded** means no
-outcome was stored for that event.
-
-1. Use **Search execution log** to find a step by name, identifier, runtime, phase, result, status or error text. This search works within the page's current phase/error filters. Step numbers stay unchanged, so a JDBC call at step **03** remains **03** when it is the only match.
-2. Expand a row to inspect what it captured inline. Use **Fields** or **JSON**, search a payload field such as `rowCount`, and copy the captured body or selected event. Privacy, missing-body and truncation notices also apply in this view.
-3. Select **Details** to open the full Event Details dialog. Canvas revision links, policy results, AI usage, SQL and diagnostics appear when recorded.
-4. Use **Clear search** to restore log rows and **Collapse all** to close inline inspectors. Expanding or navigating events does not execute them again.
-
-Log search covers event metadata. Search inside an expanded row to inspect captured request,
-response and diagnostic values. Duration bars compare per-event durations in this trace;
-nested spans may overlap, so do not add row durations to calculate request elapsed time.
-
-## Inspect the final API response
-
-Select **API response** (`HTTP_RESPONSE`, phase `proxy.response`) for the final route response body
-and the request body available to the handler. Mock APIs and early route-policy responses can have
-this event without a Flow or target event. `REQUEST_SUCCESS` and `REQUEST_ERROR` are payload-free
-metrics events; inspect exchange events for bodies instead.
-
-Open **Event Details** from an event or the causal-event action. The centered dialog presents a structured
-log inspector with the recorded outcome, runtime, duration, full timestamp and trace ID.
-
-- **Fields** organizes request/response bodies, headers, policy results, SQL, AI usage and Canvas source links into expandable sections. Expand **Event metadata** for identifiers and **Context** for diagnostic fields.
-- **Find a field or value** filters the Fields view and opens matching nested objects and arrays. For example, search `rowCount` to find the recorded JDBC result count, or a header name to inspect its captured value. Clear the search to restore the sections.
-- **JSON** shows the full selected event, including both the request and response events of a grouped adapter call.
-- **Copy body** copies a captured request or response; **Copy event JSON** copies the selected event. Copy controls report success or failure.
-- **Previous** and **Next** move through recorded events and reset the field search. They do not rerun execution.
-- Failure and privacy notices remain visible above the details. The dialog fits narrow screens and closes with the close button or Escape.
-
-Search uses what was already captured for this event. It cannot recover an omitted body or
-reveal a payload suppressed by privacy rules.
-
-A failed direct-proxy send records one target error linked to its outbound request. Its category
-identifies timeout, connection, DNS, TLS, interruption, oversized response or transport IO. The
-error event omits exception text, URL, headers and body; it does not invent an upstream HTTP status.
-The gateway response can separately be 504 for a deadline or 502 for another incomplete transport
-failure. These diagnostics are best-effort and do not prove rollback of an upstream write.
-
-For direct-proxy response streaming, the API header event is marked `streaming`, not completed
-success. Response bodies are not captured. The target completion records `streamOutcome` and bytes
-accepted by the writer; a delivered 200 header alone does not mean the stream completed. Idle/total/byte
-budget and transport failures remain failed completion outcomes.
-Expiry completion telemetry uses a size-limited worker queue and can be dropped when the exporter is saturated; it is best-effort, not a durable audit record.
-
-Review content before copying it into a ticket or exporting it.
+- **Execution Log:** Lists events in execution order with stable step numbers (even while
+  filtered), UTC timestamps, phase, outcome, status, and duration. Use **Search execution log** to
+  filter metadata, or expand a row (**Fields** / **JSON**) to search captured payload values like
+  `rowCount`.
+- **Final API response:** Select **API response** (`HTTP_RESPONSE`, `proxy.response`) for captured
+  request/response bodies (`REQUEST_SUCCESS` / `REQUEST_ERROR` are payload-free metrics events).
+- **Adapter calls:** Each request/response pair appears as one expandable step (e.g., `wasl-jdbc ·
+  query`). Pool gauges and plugin metrics are excluded from the execution timeline.
 
 <figure>
   <a href="/images/studio/trace-event-fields.jpg" aria-label="Open screenshot at full size: Event Details showing auth.apikey rejection and uncaptured request body">
@@ -189,75 +94,69 @@ Review content before copying it into a ticket or exporting it.
 
 ## Inspect policy execution
 
-Open a policy event in Event Details or the inline Test trace. **Ran** means the policy was
-invoked; inspect its result and failure code to determine the outcome. **Skipped** records a
-condition or applicability decision. **Not reached** records a policy in the chain that did not run because an earlier one stopped the request. Missing stages, target calls and older events remain unknown; an attachment
-diagram does not establish execution.
+| Recorded status | Meaning |
+| --- | --- |
+| **Ran** | Policy executed; inspect its result and failure code. |
+| **Skipped** | Condition or applicability rule evaluated false. |
+| **Not reached** | An earlier policy in the chain terminated the request. |
+| **Not run** | Policy source failed to load (distinct from a policy rejection). |
 
-Each entry shows the policy reference, effective attachment source, stage, occurrence ID,
-condition outcome, elapsed time and, for outbound calls, target-call ID when recorded. Repeated
-calls stay distinguishable. A source-load failure is **Not run**, separately from a policy failure.
-
-Change summaries collect only broad affected fields, such as `request.headers` or `response.body`.
-They never store before/after values or a full payload diff. A request outside a debug capture, or privacy,
-can prevent collection; error-only capture cannot reconstruct a missing before-image. The inspector
-shows disabled or truncated summaries explicitly. Policy configuration values are not included.
-
-**Inspect executed source · revision N** fetches the recorded tenant/bundle/revision policy file
-and compares its SHA-256 with the bytes loaded for that execution. Only a matching source is shown
-as verified, with a link to that revision. Missing or changed drafts, events without a source hash,
-and another tenant never silently open current source as if it were the code that ran. The authoring link
-opens that revision's current workspace; it does not freeze later draft edits. This verification
-covers the policy file, not its external resources, fleet bindings or backend state.
-
-## Inspect an adapter call
-
-Each linked adapter request/response pair appears as one expandable step, such as
-**wasl-jdbc · query**, in the full trace and the inline test trace. Open it to inspect the
-request, response, captured SQL, elapsed duration, and outcome. Payload privacy and truncation
-rules still apply.
-
-Pool active/idle counts, pool limits, circuit gauges, and plugin timing metrics are telemetry;
-they do not represent additional SQL executions. Use plugin analytics for call counts and
-latency. They are excluded from the execution timeline, including in historical traces from
-older builds that labeled them as adapter events.
-
-Repeated calls to the same adapter remain separate steps. Request and response events are paired by their event identifiers, so parallel calls or retries are not collapsed merely
-because the adapter name matches. A missing or ambiguous response remains visible as a separate event; Studio does not assume the call succeeded.
+- **Source verification:** Click **Inspect executed source · revision N** to verify the policy
+  file's SHA-256 against the exact bytes loaded for that execution.
+- **Change summaries:** Record broad affected fields (e.g. `request.headers`, `response.body`),
+  never before/after payload diffs or policy config values.
 
 ## Sample exported traces
 
-`OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG` choose which requests' spans go to your OpenTelemetry collector.
-Blank keeps every one. For example, `parentbased_traceidratio` with `0.1` keeps about one in ten. Set the same
-values on every runtime, so each keeps or drops the same traces. Sampling does not change Studio's analytics, request
-records or debug captures.
+Set `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG` (for example `parentbased_traceidratio` and
+`0.1` for ~10%) identically on every runtime to control OpenTelemetry export volume. Blank exports
+100%. Sampling does **not** affect Studio analytics, the request log, or debug captures.
 
 ## Understand payload states
 
 | Display | Meaning | Next action |
-|---|---|---|
-| Empty body | The body was captured as empty, common on GET requests | Inspect the response and status. |
-| No captured body | That event did not record a body | Select the API response, Flow or target event; make a fresh captured request if necessary. |
-| Redacted payload | Route/integration privacy suppresses bodies; unresolved privacy also suppresses them | Use status and non-sensitive metadata while retaining the privacy rule. |
-| Truncation notice | A captured body exceeded 10,000 characters | Treat the displayed body as a prefix, not the full exchange. |
+| --- | --- | --- |
+| **Empty body** | Body was captured as empty (typical on `GET`) | Inspect status and headers. |
+| **No captured body** | Event did not record a body | Check **API response** or run a fresh debug capture. |
+| **Redacted payload** | Route/integration privacy suppressed bodies | Rely on status and non-sensitive metadata. |
+| **Truncation notice** | Body exceeded 10,000 characters | Treat displayed body as a prefix. |
 
-A debug capture does not override privacy policy. Each captured body is limited to 10,000
-characters. Old traces cannot recover payloads that were never captured. Authentication failures
-before route resolution retain their existing payload-free behavior.
+## Details & capture limits
+
+<AccordionGroup>
+  <Accordion title="Debug capture limits & prerequisites">
+    - Requires [migrations 187 and 196](/operations/database/migrations#migration-196) and upgraded
+      gateways polling Studio's configuration feed (per-API tracing was removed in
+      [migration 187](/operations/database/migrations#migration-187)).
+    - **Quotas:** Max **4** active captures per tenant, **64** cluster-wide, freezing **1–32**
+      reader processes per capture (restarted or newly scaled replicas require a new capture). The
+      20 most recent captures from the last 30 days are listed.
+    - **Scope:** Covers native buffered request, policy, and target events. Early router errors,
+      streamed bodies, Flow JS/Worker internals, and post-response async work are outside captures.
+  </Accordion>
+
+  <Accordion title="Direct-proxy errors, streaming, and navigation context">
+    - **Direct-proxy errors:** Records a sanitized failure category (timeout, DNS, TLS, connection,
+      oversized, IO) without leaking exception text, URLs, or headers.
+    - **Streaming:** Marks the header event `streaming` without capturing bodies; target completion
+      records `streamOutcome` and bytes written (best-effort telemetry).
+    - **Launch context:** Opening a trace from a Worker job or Canvas test preserves a return link
+      (**Open Worker job** / **Return to workspace**); searching a new correlation ID clears it.
+  </Accordion>
+</AccordionGroup>
 
 ## Diagnose missing events
 
 | Symptom | Check |
-|---|---|
-| Trace missing | Correct ID, selected tenant, retention and the analytics store's state (Analytics → Request log shows it). Without the analytics store, search your log store by correlation ID. |
-| Request found but no steps or bodies | Expected unless a debug capture covered it. Start a capture for the API, App and condition, then send the request again. |
-| Captured but no body | Fresh request, correct event, route privacy, truncation and early rejection. |
-| Mock response lacks Flow events | Expected when no Flow ran; inspect **API response**. |
-| Child event missing | Context not propagated to an external system, or a timeout before recording. |
-| Duplicate events | Retries/replay and attempt number; this alone does not mean the business action happened twice. |
-| Studio test trace disappeared | Design-time traces are transient; rerun the saved test. |
+| --- | --- |
+| Trace missing | Verify correlation ID, tenant, retention window, and ClickHouse status (without ClickHouse, search your log store). |
+| Request found, no steps/bodies | Expected outside a debug capture — start a capture and resend the request. |
+| Captured, still no body | Check route privacy rules, early auth rejection, streaming, or truncation. |
+| Mock lacks Flow events | Expected — inspect **API response**. |
+| Duplicate events | Check retry/replay attempt numbers (does not prove duplicate business writes). |
+| Studio test trace gone | Design-time traces are transient — rerun the saved test. |
 
 ## Next steps
 
-Pair traces with [logs and Loki viewing](/operations/logs-alerts), then use
-[testing and debugging](/build/testing-debugging) to reproduce the failing step.
+Pair traces with [Logs and alerts](/operations/logs-alerts), or reproduce failing steps in
+[Testing and debugging](/build/testing-debugging).

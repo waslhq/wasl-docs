@@ -1,77 +1,50 @@
 ---
 title: "Manage fleets and runtime placement"
-description: "Create a fleet, enroll runtimes, configure dependencies, deploy and verify workloads, promote safely, and retire placement."
+description: "Create fleets, enroll runtimes, verify rollout health, promote workloads, and drain or retire capacity safely."
 icon: "boxes"
 ---
 
-The **Management → Fleets & runtimes** table shows each fleet's scope, runtime type, health, and
-healthy-to-active member count. Use the filter icon inside Search to filter by health or by
-platform or tenant scope. The runtime-type selector stays beside Search. Hover over a fleet name
-to see its routing slug. Hover over the **Health** status to see the last heartbeat. Open a fleet for its
-deployment and member details. **Refresh** updates the snapshot.
+A **fleet** is Wasl's unified placement and configuration scope. It groups runtime replicas of one
+type (`api-gateway`, `ai-gateway`, `event-gateway`, `worker`, or `mcp-gateway`), their deployed
+revisions, and their fleet-scoped Target Servers, Values, Secrets, and identity providers.
 
-A fleet is a named placement and configuration scope. It groups runtime membership, deployments,
-backend connections, and operational settings. Choose names such as `sandbox-api` or `prod-eu-api`
-that express your workload and ownership. Names such as `dev`, `staging`, and `prod` have no special
-runtime behavior; `tierLabel` is descriptive metadata.
+```mermaid
+flowchart LR
+  Fleet[Fleet\nslug + runtimeType] --> Members[Enrolled Runtimes\nheartbeat & applied state]
+  Fleet --> Config[Fleet Config\nTargets · Secrets · Providers]
+  Fleet --> Deploys[Deployments\nBundles · AI routes · Events]
+```
 
-Open a fleet name for its overview, then use **Runtimes**, **Applied state** and **Activity** to see what its status is based on. The overview uses flat sections for attention, placement,
-recent activity and configuration context. Status colors, stale/missing reports and the distinction
-between management-agent health and Worker queue heartbeats remain visible. Saving a Gateway/Worker
-URL is configuration; it does not verify a governed consumer request.
+Open **Management → Fleets & runtimes** to view every fleet's scope, runtime type, health, and
+member counts. Click a fleet for its **Overview**, **Runtimes**, **Applied state**, and
+**Activity**.
 
 ## In this section
 
 <CardGroup cols={2}>
   <Card title="Register and revoke runtimes" icon="server" href="/operations/fleets/runtimes">
-    Runtime registration and enrollment revocation.
+    Runtime registration tokens, enrollment, and credential revocation.
   </Card>
   <Card title="Fleet dependencies and placements" icon="sliders" href="/operations/fleets/configuration">
-    Dependencies, AI placements and policy hooks.
+    Target/secret dependencies, AI placements, and fleet policy hooks.
   </Card>
 </CardGroup>
 
-## What a registered gateway serves
-
-An API, AI or Event Gateway that has registered with Studio serves only the fleets it is an active
-member of.
-A request addressed to another fleet receives the same `404` as an unknown API, even if that
-fleet's revision is present on the gateway's disk after a promotion. Joining a fleet starts serving
-its deployments and leaving withdraws its routes on the gateway's next reconcile, which can take
-up to about a minute. A registered gateway that has never received its membership serves no fleet
-until Studio provides it.
-
-A gateway that never registered (a single node or a development instance) serves every fleet
-addressed to it. Upgrade Studio before the gateways: a newer gateway talking to an older Studio
-logs a warning and keeps serving every fleet until Studio is upgraded.
-
-AI and Event Gateways find a deployment from the fleet named in the request: the
-`<tenant>.<fleet>` hostname or the `X-Fleet` header, otherwise the fleet `default`. A registered
-AI or Event Gateway answers `404` when that fleet is outside its membership, so address a gateway
-that belongs only to a named fleet by that fleet. MCP servers are not addressed by fleet, and a
-Worker runs only the jobs of its configured fleet. Keep routing each fleet hostname only to that
-fleet's hosts at your ingress as well.
-
 ## Plan the fleet
 
-A fleet record declares one runtime type. Its members must match that type. Use separate placements
-for API, AI, Event, Worker, and MCP workloads when you operate those runtime types.
+Names like `dev`, `staging`, or `prod-eu-api` carry no special runtime behavior — `tierLabel` is
+descriptive UI metadata only. Use `api-gateway` (not legacy `gateway`); A2A is Preview and not a
+standard fleet type.
 
 | Decision | Example | Why it matters |
-|---|---|---|
-| Tenant | Your active Studio tenant | Visibility, credentials, and write authorization. |
-| Fleet slug | `sandbox-api` | Routing/deployment/configuration name. |
-| Runtime type | `api-gateway` | Determines which runtime processes can join. |
-| Capabilities | `flow-sync` | Required capability declarations for the workloads you plan to place. |
-| Capacity | Two API replicas | Backends and shared limits must support the combined load. |
-| Ownership | Platform operations team | Who responds to stale/offline nodes and failed rollout. |
-| Dependencies | JDBC, Kafka, target server, secret/provider records | Each must resolve from the executing runtime's network and identity. |
+| --- | --- | --- |
+| **Fleet slug** | `sandbox-api` | Used in routing hostnames, deploy requests, and configuration bindings. |
+| **Runtime type** | `api-gateway` | Only matching runtime processes can join this fleet. |
+| **Capabilities** | `flow-sync` | Required capability declarations for placed workloads. |
+| **Capacity** | 2+ replicas | Backends and shared Redis limits must support combined traffic. |
+| **Dependencies** | Target Servers, Secrets, adapters | Must be reachable from each runtime's network and identity. |
 
-The canonical API type is `api-gateway`; `gateway` is not accepted. A2A is Preview and is not one of
-the five standard fleet runtime types in the current fleet management API. Check
-[supported surfaces](/reference/surfaces) before choosing deployment topology.
-
-## Create a fleet in Studio
+## Create a fleet and enroll runtimes
 
 <figure>
   <a href="/images/studio/fleet-create.jpg" aria-label="Open screenshot at full size: Create fleet identity wizard with routing slug and runtime type choices">
@@ -80,147 +53,125 @@ the five standard fleet runtime types in the current fleet management API. Check
   <figcaption>Choose a routing slug and runtime type. Fleet creation and runtime registration are separate steps; verify heartbeat health before using the fleet. Select the image to view it at full size.</figcaption>
 </figure>
 
-1. Select the intended tenant and open **Management → Fleets & runtimes**, then **Create fleet**.
-2. In the drawer that opens on the right, enter the slug, runtime type, display name and optional description.
-3. API, AI and Event fleets include a **Connection** step for the required public gateway URL.
-   Worker and MCP fleets go directly to **Review**; configure their consumer-test URLs in the
-   saved fleet when needed. Fields that the create contract does not persist are omitted.
-4. Review the tenant scope and create the fleet. Reload the saved detail page to verify it.
-5. Use **Register runtime** for the separate enrollment drawer. Issuing a token and running
-   the generated command are separate actions; creating a fleet does not enroll runtime capacity.
+<Tabs>
+  <Tab title="Studio UI">
+    <Steps>
+      <Step title="Open Create fleet">
+        Select your tenant, open **Management → Fleets & runtimes**, and click **Create fleet**.
+      </Step>
+      <Step title="Set slug, runtime type, and URL">
+        Enter the routing slug, runtime type, and display name. API, AI, and Event fleets include a
+        **Connection** step for the public gateway URL; Worker and MCP fleets go straight to
+        **Review**.
+      </Step>
+      <Step title="Enroll runtime capacity">
+        Creating a fleet does not start or enroll runtimes. Open the saved fleet and click
+        **Register runtime** to issue an enrollment token and run the generated join command.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Management API">
+    Use `fleetId` in fleet-management URLs and `fleetSlug` in deployment bodies and hostnames (keep
+    Studio session cookie jars private — consumer `x-api-key` credentials cannot manage fleets):
 
+    ```bash
+    STUDIO_URL='http://localhost:9090'
+    STUDIO_COOKIE_JAR='<private-studio-cookie-file>'
 
-Tenant administrators manage their authorized tenant placements. Platform-shared placement is an
-explicit super-admin choice. A shared runtime/fleet does not make tenant credentials or data public.
-A platform-shared runtime serves what is deployed to every fleet it belongs to, so one API Gateway
-can serve several tenants; a runtime registered for one tenant serves only that tenant's
-deployments, even in a fleet shared with other tenants.
+    curl --fail-with-body -b "${STUDIO_COOKIE_JAR}" "${STUDIO_URL}/api/fleets" \
+      -H 'content-type: application/json' \
+      --data '{"fleetSlug":"sandbox-api","runtimeType":"api-gateway","displayName":"Sandbox API","tierLabel":"development","requiredCapabilities":["flow-sync"]}'
 
-## Fleet ID and slug are different
+    FLEET_ID='<returned-fleet-id>'
+    curl --fail-with-body -b "${STUDIO_COOKIE_JAR}" "${STUDIO_URL}/api/fleets/${FLEET_ID}"
+    curl --fail-with-body -b "${STUDIO_COOKIE_JAR}" "${STUDIO_URL}/api/fleets/${FLEET_ID}/members"
+    ```
+  </Tab>
+</Tabs>
 
-Use the returned `fleetId` in fleet-management resource URLs. Use `fleetSlug` in deployment bodies,
-routed hostnames, and named configuration. Do not assemble a fleet ID from a guessed prefix.
-Two tenants can use the same slug while their management IDs and access differ.
+## Verify health and rollout state
 
-With an authenticated Studio administrator cookie jar, create and inspect a test fleet:
-
-```bash
-STUDIO_URL='http://localhost:9090'
-STUDIO_COOKIE_JAR='<private-studio-cookie-file>'
-curl --fail-with-body -b "${STUDIO_COOKIE_JAR}" "${STUDIO_URL}/api/fleets" \
-  -H 'content-type: application/json' \
-  --data '{"fleetSlug":"sandbox-api","runtimeType":"api-gateway","displayName":"Sandbox API","tierLabel":"development","requiredCapabilities":["flow-sync"]}'
-```
-
-The response contains a `fleet` object. Copy its `fleetId` locally for the following calls:
-
-```bash
-FLEET_ID='<returned-fleet-id>'
-curl --fail-with-body -b "${STUDIO_COOKIE_JAR}" "${STUDIO_URL}/api/fleets/${FLEET_ID}"
-curl --fail-with-body -b "${STUDIO_COOKIE_JAR}" "${STUDIO_URL}/api/fleets/${FLEET_ID}/members"
-```
-
-Keep cookie files private. Management sessions differ from consumer App keys; `x-api-key` is not a
-replacement for an authorized Studio management session.
-
-## Deploy and verify a revision
-
-Before deploying, verify the fleet has compatible active runtimes, reachable backends, secrets,
-identity providers, and sufficient capacity. Run revision preflight, deploy, and inspect each runtime's
-observed state. A deployment request is the desired state; the member must still apply it successfully.
+| Signal | What it confirms | What it does NOT confirm |
+| --- | --- | --- |
+| **Registered member** | Identity and membership exist | Process is running or serving latest revision |
+| **Recent heartbeat** | Runtime recently contacted Studio | Downstream backends or entitlements work |
+| **Liveness (`/health/live`)** | Process is alive | Config or deployments are loaded |
+| **Readiness (`/health/ready`)** | Startup checks pass & API deployments applied | Business logic works for every route |
+| **Applied status** | Runtime reports serving the target revision | End-to-end consumer call succeeds |
+| **Live consumer call** | Full ingress → auth → backend path works | Every replica/fleet variant works |
 
 ```bash
-curl --fail-with-body -b "${STUDIO_COOKIE_JAR}" \
-  "${STUDIO_URL}/api/fleets/${FLEET_ID}/deployments"
-curl --fail-with-body -b "${STUDIO_COOKIE_JAR}" \
-  "${STUDIO_URL}/api/fleets/${FLEET_ID}/activity?limit=50"
-```
+# Health probes (API:8090, Event:8091, AI:8092, Worker:8093, MCP:8094; keep 8190-8194 private)
+curl --fail-with-body 'http://<runtime-host>:8090/health/live'
+curl --fail-with-body 'http://<runtime-host>:8090/health/ready'
 
-Use [deployment automation](/build/deployments) for the preflight/deploy/rollback/undeploy request
-bodies. Those operations use bundle name, revision number, and fleet slug. Do not copy revision files
-by hand as a substitute for a deployment operation.
-
-Run a consumer request through your configured ingress. In local hostname routing:
-
-```bash
+# Live consumer verification
 APP_API_KEY='<portal-issued-app-key>'
 curl --fail-with-body \
   'http://<tenant-slug>.sandbox-api.localhost:8090/adapter-demo/orders?status=OPEN' \
   -H "x-api-key: ${APP_API_KEY}"
 ```
 
-For production, substitute your approved HTTPS edge URL. Confirm the revision, tenant, fleet,
-App entitlement, and backend result in the trace. A healthy process can still return `404` for an
-absent deployment or `403` for an unentitled consumer.
+## Drain and retire a member or fleet
 
-## Understand health and rollout state
+<Steps>
+  <Step title="Remove from ingress and drain">
+    Take the member out of your load balancer/ingress, mark fleet membership draining where
+    supported, and wait for in-flight requests or jobs to finish.
+  </Step>
+  <Step title="Remove membership and revoke credentials">
+    Remove membership only after replacement replicas are healthy and **Applied**, then revoke the
+    retired runtime credential.
+  </Step>
+  <Step title="Undeploy workloads before deleting a fleet">
+    Undeploy active workloads and retire scoped dependencies first. Deleting an in-use fleet returns
+    `409`.
+  </Step>
+</Steps>
 
-| Signal | What it means | What it does not mean |
-|---|---|---|
-| Registered member | Identity and membership exist | Process is alive or serving the correct artifact. |
-| Recent heartbeat | Control plane recently heard from the runtime | Every backend is usable or every request is entitled. |
-| Liveness | Process can answer its liveness probe | Configuration/deployment readiness. |
-| Readiness | Startup checks pass and (API Gateway) the fleet's deployments were applied | Correct business response for every API. |
-| Applied deployment status | Runtime reports its observed artifact/state | End-to-end consumer success. |
-| Successful gateway call | Actual request path works for that test | Every replica/fleet/backend variant works. |
+<Warning>
+Deleting a fleet permanently deletes its configuration history (including retained Target Server,
+Value, and Secret versions) and cannot be undone from Studio.
+</Warning>
 
-Use the matching runtime's public health port through your deployment's health probes:
+## Details & operational playbooks
 
-```bash
-curl --fail-with-body 'http://<runtime-host>:8090/health/live'
-curl --fail-with-body 'http://<runtime-host>:8090/health/ready'
-```
+<AccordionGroup>
+  <Accordion title="What a registered gateway serves & tenant isolation">
+    - Registered API, AI, and Event Gateways serve **only** fleets they are active members of;
+      requests for other fleets return `404` even if the revision exists on disk. Membership changes
+      apply on the next reconcile (~1 minute).
+    - AI and Event Gateways select the fleet from `<tenant>.<fleet>` hostname or `X-Fleet` header
+      (defaulting to `default`). MCP is not fleet-addressed; Worker runs only its configured fleet's
+      jobs.
+    - A tenant-registered runtime serves only that tenant's deployments even in a shared fleet;
+      platform-shared runtimes (super-admin) can serve multiple tenants without sharing credentials
+      or data. Upgrade Studio before upgrading gateways.
+  </Accordion>
 
-API/AI/Event/Worker/MCP public ports are 8090/8092/8091/8093/8094 respectively. Keep internal control
-ports 8190–8194 private. Fleet stale/offline displays depend on heartbeat age, rather than merely an
-operator's stored label. Compare timestamps, applied status, and logs before restarting a member.
-
-## Promote, scale, and recover
-
-**Promotion:** prepare the destination fleet's profiles and secret/provider dependencies, then deploy
-the same tested revision there. Source edits create a new revision; fleet endpoint differences belong
-in fleet configuration. Repeat the real consumer test after promotion.
-
-**Scaling:** register another matching runtime, verify the needed plugin/artifact/secret access, and
-wait for the intended deployment to be applied before adding traffic. Configure shared rate/quota
-state before treating multiple replicas as one shared limit. Plugin pools are per instance/process;
-calculate backend capacity across all replicas.
-
-**Recovery:** compare desired deployment with per-runtime observed state. Correct missing artifact,
-configuration, credentials, or connectivity, then verify reconciliation and gateway requests. Roll
-back using a known-good revision when the application change is the cause. Rolling back a bundle
-alone does not restore a changed database schema, plugin version, or fleet connection configuration.
-
-## Drain and retire
-
-1. Remove the member from ingress/load balancing using your orchestrator's drain procedure.
-2. Mark its fleet membership draining where supported, and verify no new workload is routed there.
-3. Wait for existing requests/jobs according to the runtime's operating procedure.
-4. Remove membership only after replacement capacity and deployment state are healthy.
-5. Revoke a runtime credential when retiring the identity or responding to compromise.
-6. Undeploy workloads and retire scoped dependencies before deleting an unused fleet.
-
-Membership state alone does not guarantee the external load balancer stopped traffic or the process
-finished in-flight work. Removing membership does not stop the process. Deleting a fleet that is in
-use is normally refused with `409`; forced deletion can remove dependent deployment/configuration
-state. Review those dependencies explicitly rather than treating deletion as a routine rollback.
-Deleting a fleet also deletes its configuration history, including the retained versions of target
-servers, Values and Secrets that were deleted earlier; it cannot be recovered from Studio afterwards.
+  <Accordion title="Promote, scale, and recover">
+    - **Promote:** Prepare destination Target Servers, Secrets, and adapters first, then deploy the
+      same Sealed revision and repeat a live consumer test.
+    - **Scale:** Enroll an additional matching runtime, verify plugin/secret access and **Applied**
+      state before sending traffic, and ensure Redis is configured for shared rate/quota limits.
+    - **Recover:** Compare desired vs. per-runtime observed state in **Applied state** and
+      **Activity**. Roll back to a known-good revision for bundle regressions (note: bundle rollback
+      does not revert database schemas, plugin versions, or fleet config).
+  </Accordion>
+</AccordionGroup>
 
 ## Troubleshooting
 
 | Symptom | Inspect first |
-|---|---|
-| Registration fails | Token expiry/consumption, runtime type, fleet binding, and reachable control-plane URL. |
-| Member rejected | Fleet/runtime type and tenant scope. |
-| Registered but stale/offline | Runtime process, credential validity, heartbeat connectivity and timestamps. |
-| Deployment pending/failed | Per-runtime artifact application, capabilities, plugin/secret availability, and error details. |
-| Wrong fleet serves requests | Hostname/ingress preservation, selected fleet slug, default placement and entitlement. |
-| Studio connection test passes, runtime fails | Separate network, secret environment, installed driver/plugin and fleet config. |
-| Configuration unavailable to Flow | Logical Value name/type/state and the trusted execution fleet; `flow.config.get` does not read Secrets. |
-| Fleet deletion returns 409 | Existing memberships and deployments; plan retirement first. With code `FLEET_HAS_DEPENDENT_RECORDS`, apply the [fleet deletion database migration](/operations/database/migrations#migration-145). |
+| --- | --- |
+| Registration fails | Token expiry/reuse, runtime type, fleet binding, control-plane URL. |
+| Registered but stale/offline | Runtime process, credential validity, heartbeat connectivity. |
+| Deployment pending/failed | Per-runtime **Applied state**, capabilities, plugin/secret availability. |
+| Wrong fleet serves requests | Ingress hostname preservation, fleet slug, default placement. |
+| Studio test passes, runtime fails | Runtime network/egress, installed driver/plugin, fleet config. |
+| Fleet deletion returns `409` | Active memberships/deployments; for `FLEET_HAS_DEPENDENT_RECORDS`, apply [migration 145](/operations/database/migrations#migration-145). |
 
 ## Next steps
 
-Use [deployment lifecycle](/build/deployments), [adapter connection guides](/plugins/adapters),
-[clustering](/operations/clustering), and [runtime upgrade procedures](/operations/deployment-upgrades).
+Continue with [Deployments and revisions](/build/deployments),
+[Clustering](/operations/clustering), or [Runtime upgrades](/operations/deployment-upgrades).

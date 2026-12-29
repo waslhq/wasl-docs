@@ -1,115 +1,96 @@
 ---
 title: "Target servers and fleet bindings"
-description: "Target servers keep backend endpoints and TLS material out of Flow source; a bundle target is a logical name and a fleet target server is the environment-specific endpoint and TLS binding that resolves it at runtime"
+description: "Keep backend origins, TLS certificates, and upstream pools out of bundle source using fleet-scoped Target Servers."
 icon: "server"
 ---
 
-Target servers keep backend endpoints and TLS material out of Flow source. A bundle target is a
-logical name; a fleet target server is the environment-specific endpoint and TLS binding that resolves
-it at runtime.
+**Target Servers** separate logical backend names in your bundle from environment-specific URLs,
+credentials, TLS certificates, and upstream pools in each fleet. That lets you promote the exact
+same sealed revision from `dev` to `staging` to `prod` without editing Flow or proxy source.
 
-Bundle target inspection remains available on a Sealed revision and to viewers.
-The connection panel says **Inspect Target Endpoint**, shows saved configuration as readable facts and offers no save action. It waits for initialization before showing saved values. Fleet endpoints retain their enabled/disabled state and missing-binding guidance. To change
-the bundle target, use an
-editable Draft with developer or administrator access. **Inspect fleet bindings** opens
-the existing fleet context; its own permissions still apply.
+```mermaid
+flowchart LR
+  Code[API / Flow\ncalls crm-target] --> Bundle[Bundle Target\nlogical name + base path]
+  Bundle --> Fleet[Fleet Target Server\norigin + TLS + pool]
+  Fleet --> Backend[Upstream backend]
+```
 
-Manage shared backends under **Management → Fleets & runtimes → [fleet] → Target Servers**.
-A fleet is Wasl's environment and deployment scope. Create a named server directly here;
-there is no prerequisite Design catalog step. The same name can have a different origin in each fleet.
-To see where a server name is used, choose **Where used** in its actions menu. A side panel lists
-the bundle revisions that reference the name (select one to open that revision) and the fleets that
-configure it, without leaving the fleet. **Usage across fleets** on the Target Servers tab, or
-**Open in Targets** in that panel, opens the tenant **Targets** page with every name; **Fleet
-targets** returns to the tab. That page has no main navigation entry. Selecting a name there opens a
-side panel with its bundle references and fleet endpoints: **Test** or **Edit binding** an endpoint,
-choose a fleet under **Configure another fleet**, or **Edit metadata**. **Delete target** appears only
-once no bundle revision references the name and no fleet configures it.
+## Two layers
 
-**Add Target Server** opens the standard right-side drawer. Enter a **Target Server name** and
-**Server URL**, review enablement and HTTPS certificate settings, then choose **Add** once.
-The name field also suggests existing reusable names. Studio registers a new name when needed and
-saves the selected fleet's binding. These are separate backend writes: if the fleet save fails,
-the registered name remains available and **Add** retries the binding without duplicating the name.
+| Layer | Owned by | Contains | Changes when |
+| --- | --- | --- | --- |
+| **Bundle target** | Developer | Logical name (e.g. `crm-target`), base path, method, headers, timeout | Integration contract changes |
+| **Fleet Target Server** | Fleet operator | Origin (`https://host:port`), optional pool, TLS/mTLS refs, enablement | Environment or backend host changes |
 
-Reopen a saved server to edit its **Connection**. **Request options** contains the retained timeout,
-authentication, headers and upstream pool settings. New connections use their safe defaults.
-For native API endpoint authentication, prefer a policy on the Target request flow.
-**Open Certificates** opens **Security → Certificates**, with return context for the selected fleet.
-Cancel, close and navigation away from a dirty editor ask before discarding changes.
+## Create and bind a Target Server
 
-Configuration Values and Secrets remain under **Management → Configuration** with an explicit fleet.
-A successful configuration save does not check runtime reachability; verify a deployed request.
+<Steps>
+  <Step title="Add the Target Server to a fleet">
+    Open **Management → Fleets & runtimes → [fleet] → Target Servers** and click **Add Target
+    Server**. Enter a stable name and **Server URL** (origin only, such as
+    `https://crm.example.com`), review enablement and HTTPS certificate settings, and click **Add**.
+  </Step>
+  <Step title="Configure optional timeouts, auth, or pools">
+    Reopen the server and expand **Request options** to set timeouts, host authentication, custom
+    headers, or weighted upstream pools.
+  </Step>
+  <Step title="Reference the server from your bundle">
+    In your bundle's **Develop → Target endpoints → +**, choose **Use Target Server**, pick the
+    name, and add an optional base path.
+  </Step>
+  <Step title="Replicate the name in each target fleet">
+    Create the same Target Server name in every destination fleet before promoting a revision, then
+    deploy and verify a live request.
+  </Step>
+</Steps>
+
+<Warning>
+Create a Target Server binding in each destination fleet before promotion. Deploy never copies
+backend settings from another fleet, and missing/disabled bindings block preflight.
+</Warning>
 
 ## Native TargetEndpoint connection
 
-For a first proxy, **Create proxy endpoint → Backend → URL** creates its Proxy and TargetEndpoint
-together. To add a separate endpoint in an editable API Gateway Bundle, open
-**Develop → Target endpoints → +**. The **Add target endpoint** drawer asks for a
-**Target endpoint name** and the backend:
+When adding a Target endpoint under **Develop → Target endpoints → +**, choose between a fleet
+Target Server and a literal HTTP URL:
 
-- **HTTP target**, the default in a bundle with no Flow: a full HTTP/HTTPS URL, including its path and
-  optional non-secret query. Use it for an API proxy; a Flow can't call a target with a full URL.
-- **Target Server**, the default when the bundle has a Flow or you add the target for a name a Flow
-  calls: select a reusable Target Server and an optional **Path**. If the backend has none yet, choose
-  **create a Target Server**, enter the backend's **Backend URL** (its origin, such as
-  `https://crm.example.com`), choose the **Fleet** whose configuration holds it and, optionally, a
-  **Target Server name** (the target endpoint name by default). **Add** saves the Target Server in that
-  fleet and the target endpoint in the Bundle. Add the server to other fleets under
-  **Management → Fleets & runtimes → [fleet] → Target Servers** before deploying there.
+<Tabs>
+  <Tab title="Target Server (promotable)">
+    Default when a bundle contains a Flow. Select an existing reusable Target Server (or choose
+    **create a Target Server** inline to register one in a fleet without leaving the bundle) plus an
+    optional path:
 
-**Use HTTP URL** and **Use Target Server** switch between the two. Only creating a Target Server writes
-shared configuration; selecting an existing one or entering a URL saves the Bundle only.
+    ```yaml
+    name: orders
+    connection:
+      server: orders-backend
+      path: /v1
+    ```
 
-Select a saved endpoint and open **Connection** to edit its **HTTP URL** or **Target Server** plus
-path. **Save** closes the connection drawer and keeps that Target workspace and flow segment open.
-Existing transport settings and policies remain intact; Cancel discards connection changes.
+    Use **Configure server** to jump to **Management → Fleets & runtimes → [fleet] → Target
+    Servers** (with **Back to Bundle** returning to your exact revision and endpoint).
+  </Tab>
+  <Tab title="Literal HTTP URL">
+    Default in a proxy-only bundle. Enter a full HTTP/HTTPS URL (no userinfo or fragments; cannot be
+    combined with `connection.path`):
 
-For a shared backend, **Configure server** opens its fleet configuration. Choose the fleet when
-more than one is available. **Back to Bundle** (or **Back to Flow** when you came from a Flow) is available in the server drawer and fleet header; it returns to the same revision, resource and Target endpoint. Unsaved server edits require confirmation before leaving. Save connection changes before configuring the shared server; shared configuration keeps
-its own permissions. Shared server selectors show a display name and alias only when they differ.
-Endpoint timeout and other retained transport options remain in source.
+    ```yaml
+    name: orders
+    connection:
+      url: https://orders.example.com/v1?version=2
+    ```
 
-```yaml
-name: orders
-connection:
-  url: https://orders.example.com/v1?version=2
-```
-
-Alternatively use `connection: {server: orders-backend, path: /v1}`. Exactly one destination is
-allowed. A URL includes its own path; do not combine it with `connection.path`. URLs reject userinfo
-and fragments. Use allowed Secrets in outbound authentication policies rather than URL credentials.
-Tagged Configuration/Secret values and URL templates are not supported in this URL field.
-
-Request suffixes append to the URL path without decoding/re-encoding it. The configured query comes
-first, followed by forwarded caller query parameters, preserving duplicates. Target request policies
-can change that composed path/query, headers, method and payload while retaining the selected origin.
-Target request/response flows and fault handling run in either connection mode.
-
-A literal URL stays the same across fleets. Choose a Target Server to promote unchanged source to
-fleet-specific backends. Target Servers belong to tenant/fleet configuration, not individual replicas
-or incoming hostnames. Missing or disabled destination bindings block preflight. Deploy never copies
-another fleet's backend settings.
-
-URL deployment requires current eligible API Gateway readers advertising `api.target-url.v1`.
-Existing server-based revisions need no source rewrite. Flow JS and Worker HTTP calls retain their
-named-server bundle targets; native TargetEndpoints cannot be called through Flow JS to bypass policies.
-TLS/mTLS customization and backend pools remain on Target Servers. Literal HTTPS uses normal verified
-server TLS and the existing guarded egress path; no automatic redirect or credential fallback is added.
+    - Stays identical across all fleets; requires API Gateways advertising `api.target-url.v1`.
+    - Flows cannot call literal-URL TargetEndpoints — use a Target Server instead.
+    - Caller suffixes append to the URL path; configured query params come before caller query params.
+  </Tab>
+</Tabs>
 
 ## Typed fleet connection
 
-Fleet endpoint, authentication, headers and timeout use [typed bindings](/security/secrets).
-Password/API-key fields accept logical Secrets only. Allow `target:<alias>` in the executing fleet;
-Basic/Bearer/API-key formatting happens inside the host, after guest request policies. Guest Flow
-code cannot read the credential or redirect a secret-bearing request to another origin. TLS
-certificates retain their dedicated store and rotation lifecycle.
-
-The endpoint binding resolves to an **origin** such as `https://billing.example.com:8443`.
-Do not include a path or query in this field. Put the base path in the bundle target's request
-defaults and the operation path/query on the REST call. Configuration references retain this same
-origin constraint when their values resolve at execution time. For a conditional SAP/Oracle
-example, see [billing-system routing in Canvas](/build/flow-canvas/inputs#example-route-to-a-billing-system).
+Fleet endpoints, authentication, headers, and timeouts use [typed bindings](/security/secrets).
+Secrets are resolved and attached by the host runtime **after** guest policies — JavaScript and
+Canvas Flows can never read raw secret values.
 
 ```yaml
 endpoint: {config: orders.baseUrl}
@@ -121,9 +102,15 @@ headers:
   X-Integration: {value: orders}
 ```
 
+- Always bind `endpoint` to an **origin only** (`https://billing.example.com:8443`), with no path or
+  query. Put the base path on the bundle target and operation paths on the call.
+- Grant `target:<alias>` permission for any referenced Secret in the executing fleet.
+- For dynamic conditional routing (such as SAP vs. Oracle), see
+  [billing-system routing in Canvas](/build/flow-canvas/inputs#example-route-to-a-billing-system).
+
 ## Flow HTTP resolution
 
-Keep using the bundle target name in Flow JS:
+Reference the bundle target name directly in Flow JS:
 
 ```javascript
 const region = flow.config.get('orders.region');
@@ -134,60 +121,27 @@ const reply = http.get('orders-target', {
 response.json(reply.body);
 ```
 
-The chain is **Flow/Canvas → bundle target → fleet target server → resolved connection → upstream**.
-For example, `targets/orders-target.yaml` names `targetServer: orders-backend` and an optional
-base path. The executing tenant/fleet selects the `orders-backend` binding. That binding's typed
-endpoint, authentication, headers and timeout resolve named Values/Secrets, then the host formats
-and attaches permitted credentials before dispatch. No raw credential enters JavaScript or Canvas
-variables. A missing binding or required permission fails instead of borrowing a different fleet.
-
-Request path/query/body remain per-call business data. The bundle target, fleet timeout and any
-per-call timeout constrain the request together; a call can shorten the effective timeout but
-cannot increase its configured ceiling. A new credential/config generation is checked on the next
-outbound attempt; it does not rewrite the bundle target name or grant access automatically.
-
-## Two layers
-
-| Layer | Owned by | Contains | Changes when |
-| --- | --- | --- | --- |
-| Bundle target | Tenant author | Logical name such as `crm-target`, base path, method, headers and timeout | The integration contract changes |
-| Fleet target server | Fleet operator | host/port, optional pool, TLS references and enablement | The environment or backend changes |
-
-This is why a single immutable API revision can move from a test fleet to a production fleet without
-editing JavaScript. The target name must exist in the bundle and its fleet binding must be present.
-
-## Studio workflow
-
-1. Open **Management → Fleets & runtimes → [fleet] → Target Servers** and choose **Add Target Server**.
-2. Enter a stable name and bind **Server URL** to an origin Value or Configuration reference.
-3. For HTTPS, configure trust anchors and a client certificate when required, then choose **Add**.
-4. Reopen the server's **Request options** to configure a timeout, existing host authentication or an upstream pool when needed.
-5. In an API Bundle, add a Target endpoint, then use **Connection → Target Server** to reference that name and a path.
-6. For Flow JS/Worker, add the existing named-server bundle target and call it from Flow source.
-7. Configure the same name in every destination fleet, deploy, and verify a runtime request.
-
-The tenant **Targets** page (**Usage across fleets**) also offers **Test** for a saved binding. Probe results
-are transient and describe Studio's reachability, not serving-runtime readiness.
-
-The Studio probe sends HEAD with saved TLS settings and applies egress checks to every enabled
-member. Pool checks share an eight-second network budget and report each endpoint. A reachable
-HTTP response, including a rejection, does not establish API health or downstream permissions.
-Deployment preflight checks binding availability; runtime requests establish actual connectivity.
+At runtime, Wasl resolves **Flow → bundle target → fleet Target Server → typed Values/Secrets →
+upstream**. Effective timeouts take the shortest ceiling across bundle target, fleet server, and
+per-call timeout.
 
 ## Weighted upstream pools
 
-A fleet binding can opt into **passive health** and smooth weighted round-robin. The existing
-host/port is the primary member; `pool.additionalEndpoints` adds 1–15 members. Every member shares
-that binding's protocol, TLS references, bundle base path and request headers. Use equivalent
-backend instances and verify their authorization and write semantics.
+A fleet Target Server can load-balance across **1–15** `pool.additionalEndpoints` using smooth
+weighted round-robin and passive failure tracking:
 
 ```json
 {
-  "alias": "crm-api", "endpoint": {"value":"https://crm-a.example.com"},
-  "timeoutMs": {"value":15000}, "authentication": {"type":"none"},
+  "alias": "crm-api",
+  "endpoint": {"value": "https://crm-a.example.com"},
+  "timeoutMs": {"value": 15000},
+  "authentication": {"type": "none"},
   "enabled": true,
   "pool": {
-    "primaryWeight": 3, "primaryEnabled": true, "failureThreshold": 3, "cooldownMs": 30000,
+    "primaryWeight": 3,
+    "primaryEnabled": true,
+    "failureThreshold": 3,
+    "cooldownMs": 30000,
     "additionalEndpoints": [
       {"host": "crm-b.example.com", "port": 443, "weight": 1, "enabled": true}
     ]
@@ -195,121 +149,84 @@ backend instances and verify their authorization and write semantics.
 }
 ```
 
-Weights are integers 1–100. With healthy members and sufficient requests, weights 3:1 distribute
-about three primary requests for each additional request. Failures before pause are 1–10 (default
-3); pause is 1000–300000 milliseconds (default 30000). Connection/I/O failures and raw upstream
-502/503/504 responses consume the passive failure threshold. Other statuses, including 429/500,
-do not. Buffered calls observe the complete transport; streamed calls observe response headers.
-
-The request that encounters failure returns that failure. The pool does not retry it on another
-member. Later requests skip the paused member. With active checks off, after the pause one real request tests recovery;
-a successful transport response outside 502/503/504 restores it. If every member is paused or
-unavailable, direct proxy returns 503 and Flow HTTP throws through its existing error contract.
-
-Health and scheduling are local to each Gateway or Worker process and isolated by tenant, fleet
-and alias. Redis does not share these observations. Restart, pool membership/settings changes or eviction
-from the registry (at most 4096 pools) reset observations. Upgrade all participating runtimes before
-enabling pools; older runtimes only understand the primary endpoint. Shared health is not included.
-
-Saved endpoint changes, whole-binding disablement, and member removal/disablement affect new
-calls without a bundle reload, including calls from an existing Flow binding. Already selected or
-submitted calls finish normally. To drain the primary member individually, turn off **Primary enabled** (`pool.primaryEnabled: false`); whole-binding `enabled: false`
-stops new calls to all members. No operation cancels or replays an in-flight write.
+- **Weights:** `1–100` (e.g., `3:1` sends ~3× traffic to primary).
+- **Passive health:** Connection/I/O failures and raw `502`/`503`/`504` count toward
+  `failureThreshold` (`1–10`, default `3`), pausing the member for `cooldownMs` (`1000–300000`,
+  default `30000`). Failed requests are **not** automatically replayed on another member.
+- **Draining:** Set `pool.primaryEnabled: false` to drain the primary without stopping additional
+  members; set `enabled: false` to stop all members.
 
 ## Active health checks
 
-In the fleet binding editor, enable **Active health checks** under **Upstream pool** and configure
-an upstream-owned health endpoint. The saved `pool.healthCheck` object is optional:
+Enable **Active health checks** under **Upstream pool** to probe a read-only endpoint (`HEAD` or
+`GET`) on each member:
 
 ```json
 {
-  "path": "/ready", "method": "HEAD", "expectedStatus": 200,
-  "intervalMs": 10000, "timeoutMs": 2000,
-  "healthyThreshold": 2, "unhealthyThreshold": 3
+  "path": "/ready",
+  "method": "HEAD",
+  "expectedStatus": 200,
+  "intervalMs": 10000,
+  "timeoutMs": 2000,
+  "healthyThreshold": 2,
+  "unhealthyThreshold": 3
 }
 ```
 
-Only `HEAD` and `GET` are accepted. Use a read-only endpoint on each member's own origin. Paths
-must start with `/` and cannot contain an authority, query, fragment, control characters or dot
-segments. Expected status is an exact 200–299 value (default 200); redirects and other statuses
-are unhealthy. No redirects are followed, even with insecure development egress enabled. Probes
-send no caller/API-key/application headers or body, use saved TLS/mTLS references, validate egress
-and reread the binding and certificate source before each request. Use mTLS if the health endpoint
-requires client authentication; token/header authentication and response-body assertions are unsupported.
-GET bodies are closed after headers; health checks the exact response status, not its content.
-Probes do not run bundle/API/Flow target-stage policies or caller authorization. They use only
-the saved binding, process egress rules, configured TLS and validated health settings.
-
-Intervals are 1000–300000 ms, timeouts 100–10000 ms, and timeout must not exceed interval.
-Healthy/unhealthy thresholds are consecutive observations from 1–10 (defaults 2 and 3).
-New/reset pools start eligible. Failed probes exclude a member after its unhealthy threshold;
-successful probes restore active or passively paused members after the healthy threshold. With
-active checks enabled, production requests do not test paused members after cooldown. Business
-failures still return once without pool-level replay. An already submitted business call is allowed
-to finish; its late success cannot override a newer unhealthy observation.
-
-API Gateway and Worker start checks on the first target use, not at deployment/startup. Each
-process runs at most four simultaneous health requests with no queued probe work and no
-member/cycle overlap. Members are checked sequentially per pool. The interval is a delay after a
-completed cycle; slow members or saturation can delay checks. An inactive pool is retired after
-five minutes without target use; later use starts fresh observations. Restart, eviction and active
-pool TLS-reference changes also reset observations. Binding deletion/disablement, member edits
-and shutdown stop obsolete work; an already dispatched request can still reach its endpoint.
-A missing or invalid certificate makes business calls fail even before a probe marks it unhealthy.
-
-Studio **Test** remains a separate reachability check. Studio Flow tests use local passive selection
-and do not start background probes. Studio does not show aggregate data-plane health. Health is
-process-local; two replicas can have different observations. Validate every deployed runtime's
-network/egress permissions, health endpoint and recovery behavior before enabling this option.
-Local tests do not cover production capacity or DNS/connect pinning.
+Probes require an exact `200–299` status (no redirects followed), send no caller headers or body,
+use the binding's TLS/mTLS and egress rules, and restore paused members once `healthyThreshold`
+consecutive probes succeed.
 
 ## TLS and egress
 
-TLS normally terminates at the edge for public ingress. Native target TLS and mTLS require the
-configured keystore/truststore or certificate references. Private/loopback targets are rejected by
-the egress guard unless the applicable process allow flag and any configured host allowlist permit
-them. Keep production exceptions narrow and reviewed; process flags are shared across tenants.
+- **HTTPS certificates:** Configure `tls` (`trustStoreRefs`, `clientCertificateRef`,
+  `hostnameVerificationEnabled`, `allowInsecure`) under **Security → Certificates** (**Open
+  Certificates**). Material is reread on each resolution and rotates target pools without a bundle
+  redeploy; see [mTLS and certificate rotation](/security/mtls-certificates).
+- **Egress guard:** Shipped target clients and Studio probes connect directly (ignoring ambient JVM
+  proxies) and block private/loopback addresses unless explicitly permitted by process flags and
+  fleet allowlists. Redirects are never auto-followed. See [Outbound egress](/security/egress).
 
-Configured trust/client material requires HTTPS. A missing, deleted or invalid reference blocks
-Flow HTTP with a safe TLS configuration error and direct proxy with 502. The Studio connection
-check reports `TLS_CONFIGURATION_FAILED` for material errors; it reports `TLS_FAILED` for a peer
-handshake failure. The configuration field is `tls`, with `trustStoreRefs`, `clientCertificateRef`,
-`hostnameVerificationEnabled` and `allowInsecure`.
+## Details & operational limits
 
-Material is reread at each resolution. Rotation replaces the target's HTTP client pool without a bundle
-redeploy; submitted calls drain normally. Verify each runtime's actual file/DB source and follow
-[certificate rotation and its limits](/security/mtls-certificates). Keep certificate and hostname
-validation enabled; development opt-outs require `WASL_GATEWAY_ALLOW_INSECURE_TLS`.
+<AccordionGroup>
+  <Accordion title="Pool & active health-check runtime limits">
+    - **Process-local state:** Pool health and scheduling are isolated per Gateway/Worker process
+      (not shared in Redis) and reset on restart, member edits, or eviction (max 4,096 pools).
+      Upgrade all runtimes before enabling pools.
+    - **Probe execution:** Checks start on first target use (not boot), run at most 4 concurrent
+      probes per process sequentially per pool, and retire after 5 minutes of inactivity.
+      Intervals: `1000–300000 ms`; timeouts: `100–10000 ms` (must not exceed interval); thresholds:
+      `1–10`.
+    - **Studio tests:** Studio **Test** (HEAD probe, 8 s pool budget) checks Studio's reachability
+      only, not data-plane readiness; Studio Flow tests use passive selection without background
+      probes.
+  </Accordion>
 
-When the gateway egress guard is enabled, shipped target clients and Studio probes connect
-directly and ignore ambient JVM proxies. Redirects remain terminal; credentials and bodies are
-not replayed to the location. Provide direct reachability before upgrading a proxy-dependent
-installation and review the [egress scope and DNS limits](/security/egress).
-
-## Fleet promotion
-
-<Warning>
-Create a target server binding in each fleet before promotion. Use the same logical target name and
-different fleet URL/secret reference. Never copy a development target file into production or point
-production at a development database by accident.
-</Warning>
-
-JavaScript Flow tests refresh bundle target definitions before each run, so you can add a target
-while keeping the Flow editor open. If Studio cannot verify the definitions, restore your session
-or connection and retry; do not create duplicate targets to work around a lookup failure.
+  <Accordion title="Where used, inspection, and deletion">
+    - **Where used:** Open a server's actions menu and select **Where used** (or **Usage across
+      fleets**) to view every referencing bundle revision and fleet binding. **Delete target**
+      unlocks only when zero revisions and zero fleets reference the name.
+    - **Read-only inspection:** Viewers and sealed revisions open **Inspect Target Endpoint** with
+      saved configuration in read-only mode.
+    - **Live refresh in Flow tests:** JavaScript Flow tests refresh bundle target definitions before
+      each run so you can add a target without leaving the Flow editor.
+  </Accordion>
+</AccordionGroup>
 
 ## Failure modes
 
 | Symptom | Cause | Action |
 | --- | --- | --- |
-| `target not found in bundle` | Flow logical name differs | Compare Flow name and bundle target. |
-| `target server not found in fleet` | No binding for selected fleet | Correct the fleet binding and retest the selected deployment; create a new revision if bundle references changed. |
-| Health `401` | Upstream credential wrong/expired | Rotate the secret reference and retest; do not expose value. |
-| `TLS_CONFIGURATION_FAILED` | Configured material missing, invalid, expired, or attached to HTTP | Restore valid tenant certificates and use HTTPS; retest. |
-| TLS handshake failure | Trust/hostname/certificate mismatch | Verify truststore/cert refs and upstream hostname. |
-| Private address rejected | SSRF/egress guard | Use an approved edge address or reviewed allowlist exception. |
-| Works in one fleet only | Layering drift | Compare fleet bindings, not Flow source. |
+| `target not found in bundle` | Flow logical name differs | Match the Flow call name to the bundle target name. |
+| `target server not found in fleet` | Missing binding in target fleet | Add the Target Server to that fleet and retest. |
+| Health `401` | Upstream credential invalid/expired | Rotate the referenced Secret and retest. |
+| `TLS_CONFIGURATION_FAILED` | Missing/invalid cert or attached to HTTP | Restore valid tenant certificates and use HTTPS. |
+| TLS handshake failure (`TLS_FAILED`) | Trust, hostname, or client-cert mismatch | Verify truststore/cert refs and upstream hostname. |
+| Private address rejected | SSRF/egress guard | Use an approved edge address or reviewed allowlist. |
+| Works in one fleet only | Fleet binding drift | Compare Target Server bindings across fleets. |
 
 ## Next steps
 
-Use [Flow(JS)](/build/flow-js) to call a target and [deployments](/build/deployments) to move the revision safely.
+Call your target from [Flow(JS)](/build/flow-js), then promote the revision with
+[Deployments and revisions](/build/deployments).

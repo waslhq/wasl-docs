@@ -1,18 +1,21 @@
 ---
 title: "Database migrations, backup, and restore"
-description: "Initialize, upgrade, verify, and rehearse recovery of WASL state."
+description: "Initialize and migrate PostgreSQL and ClickHouse, separate evidence storage, back up, rehearse DR, and configure HA failover."
 icon: "database"
 ---
 
-PostgreSQL holds tenants, deployment intent, credentials, durable jobs, and audit and analytics records.
-Schema migration is an explicit step; application startup never changes the schema. Instead, Studio, the
-Portal and every runtime that uses PostgreSQL check the database when they start and **refuse to start**
-if a migration their release needs is missing, naming the missing migration numbers. Migrate first, then
-start the new release.
+PostgreSQL stores tenants, deployment intent, credentials, durable Worker jobs, and analytics/audit
+records. Schema migrations are always explicit — Studio, Portal, and Worker check schema versions
+at startup and **refuse to start** if a required migration is missing. *(API, AI, Event, and MCP
+Gateways never connect to PostgreSQL.)*
 
-The Helm chart runs the migrations for you before every install and upgrade (see
-[Kubernetes](#kubernetes)). Otherwise run the commands below from the WASL application repository for
-the version being deployed, or run the same tool from any WASL image of that version.
+```mermaid
+flowchart LR
+  Migrate[migrate.sh apply\nor Helm migrate Job] --> Main[(Main PostgreSQL\nconfig · metrics · billing)]
+  Migrate --> Jobs[(Optional Jobs DB\nWorker tables)]
+  Migrate --> Evidence[(Optional Evidence DB\naudit · AI ledger)]
+  Migrate --> CH[(Optional ClickHouse\nRequest log)]
+```
 
 ## In this section
 
@@ -24,314 +27,195 @@ the version being deployed, or run the same tool from any WASL image of that ver
 
 ## Fresh installation
 
-Provision an empty database and role, then run the migration tool. On an empty database it installs the
-whole schema in one transaction and opens the [configuration cutover](/security/secrets#upgrade-existing-configuration), so gateways can serve
-without a separate initialization step:
+Provision an empty database and role, then run the migration tool (which installs the full schema in
+one transaction and opens the [configuration cutover](/security/secrets#upgrade-existing-configuration)):
 
-```bash
-export POSTGRES_URL=jdbc:postgresql://db.example.com:5432/wasl POSTGRES_USER=wasl POSTGRES_PASSWORD=...
-./scripts/migrate.sh apply
-```
+<Tabs>
+  <Tab title="Migration CLI (Recommended)">
+    ```bash
+    export POSTGRES_URL=jdbc:postgresql://db.example.com:5432/wasl
+    export POSTGRES_USER=wasl POSTGRES_PASSWORD=...
+    ./scripts/migrate.sh apply
+    ```
+  </Tab>
+  <Tab title="From Docker image">
+    ```bash
+    docker run --rm -e POSTGRES_URL -e POSTGRES_USER -e POSTGRES_PASSWORD \
+      wasl/studio:<version> \
+      java -cp 'app.jar:lib/*' com.wasl.integration.core.db.MigrationCli apply
+    ```
+  </Tab>
+  <Tab title="psql">
+    ```bash
+    psql -X -v ON_ERROR_STOP=1 -f db/scripts/CONSOLIDATED_WASL_FULL_SCHEMA.sql
+    psql -X -v ON_ERROR_STOP=1 -f db/scripts/VERIFY_SCHEMA.sql
+    ```
 
-Application connection configuration uses the same `POSTGRES_URL`, `POSTGRES_USER`, and
-`POSTGRES_PASSWORD`; `POSTGRES_URL` is a JDBC URL, not a `psql` connection string.
+    A `psql` install leaves the configuration cutover closed — run the
+    [fresh-install `initialize` step](/security/secrets#upgrade-existing-configuration) before
+    starting gateways.
+  </Tab>
+</Tabs>
 
-You can also install with psql (configure `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE`); the next
-`apply` records what it created. A psql install leaves the configuration cutover closed: open it with the
-[fresh-install `initialize` step](/security/secrets#upgrade-existing-configuration) before starting gateways.
-
-```bash
-psql -X -v ON_ERROR_STOP=1 -f db/scripts/CONSOLIDATED_WASL_FULL_SCHEMA.sql
-psql -X -v ON_ERROR_STOP=1 -f db/scripts/VERIFY_SCHEMA.sql
-```
-
-`VERIFY_SCHEMA.sql` is the schema-completeness check.
+<Note>
+On Kubernetes, the Helm chart runs `<release>-wasl-migrate` automatically before every install and
+upgrade (`kubectl logs job/<release>-wasl-migrate`). Set `migrations.enabled: false` only if you
+manage migrations yourself.
+</Note>
 
 ## Upgrade an existing installation
 
-1. Read the release's schema and compatibility changes. Confirm the running version and target version.
-2. Create a verified backup and rehearse its restore before touching production.
-3. Configure the migration runner's `POSTGRES_*` environment for the intended database.
-4. Inspect status and SQL, then apply the reviewed changes:
+<Steps>
+  <Step title="Back up and review">
+    Review the target release's [migration notes](/operations/database/migrations) and take a
+    verified backup before touching production.
+  </Step>
+  <Step title="Check status, dry-run, and apply">
+    ```bash
+    ./scripts/migrate.sh status
+    ./scripts/migrate.sh dryrun
+    ./scripts/migrate.sh apply
+    ```
 
-```bash
-./scripts/migrate.sh status
-./scripts/migrate.sh dryrun
-./scripts/migrate.sh apply
-```
-
-5. Run `VERIFY_SCHEMA.sql`, check migration history, then roll out the new release and perform
-   a governed request against each affected surface. A component started before the migrations refuses
-   to start and names what is missing.
-
-`apply` is safe to repeat, and runs started at the same time take turns:
-
-- Migrations the database already has (for example, a fragment you applied by hand with `psql`) are
-  recorded in the history without running again.
-- The remaining pinned `NNN_*.sql` fragments run in order, each in its own transaction, with their
-  filenames and checksums recorded in `schema_migrations`. A fragment that changed after it was applied
-  stops the run.
-- It ends by checking that the database has everything the release needs.
-
-A database first installed from an earlier release's consolidated schema has the tables of migrations 116 and 117
-without their records, so its first `apply` runs those two; they only add what is missing.
-
-Never edit an already-applied fragment. Rollback is available only for fragments with the corresponding
-reviewed `.down.sql`; restoring application binaries does not automatically undo schema or data changes.
-
-To migrate without a checkout, run the tool from any WASL image of the target version; each image carries
-its release's migrations:
-
-```bash
-docker run --rm -e POSTGRES_URL -e POSTGRES_USER -e POSTGRES_PASSWORD wasl/studio:<version> \
-  java -cp 'app.jar:lib/*' com.wasl.integration.core.db.MigrationCli apply
-```
+    `apply` is idempotent, serializes concurrent runs, verifies checksums in `schema_migrations`,
+    and stops if an already-applied fragment changed.
+  </Step>
+  <Step title="Verify and roll out">
+    Run `VERIFY_SCHEMA.sql`, deploy the new Wasl release, and verify a live governed request.
+    *(Never edit an applied fragment; rollback requires a reviewed `.down.sql`.)*
+  </Step>
+</Steps>
 
 ## Analytics store (ClickHouse)
 
-Studio can keep its request log in ClickHouse, which only Studio uses: gateways, the Worker and the Portal never
-connect to it, and billing, alerts, debug captures and the Portal's usage stay in PostgreSQL. Wasl supports ClickHouse
-26.3. It is optional: PostgreSQL and Redis are all an installation needs. Without ClickHouse Studio runs normally,
-reports the analytics store as `not_configured`, and requests are found in your log store through the
-[log export](/operations/log-export) instead (see [Request log](/operations/analytics#request-log) to choose).
+ClickHouse (26.3) is **optional** and used only by Studio for **Analytics → Request log** (billing,
+alerts, debug captures, and Portal usage stay in PostgreSQL). Without it, requests are searched in
+your [log export](/operations/log-export) store (see [Request log](/operations/analytics#request-log)).
 
-When `WASL_CLICKHOUSE_URL` is set, `apply` migrates ClickHouse after PostgreSQL. It creates the database
-(`WASL_CLICKHOUSE_DATABASE`, default `wasl`), its tables and Studio's three users, named after the database:
-`<database>_writer` (inserts only), `<database>_tenant_reader` (one tenant's rows, read-only, with time and memory
-limits) and `<database>_platform_reader`. Give it a ClickHouse user that may create tables and users, and the passwords
-Studio will use:
+When `WASL_CLICKHOUSE_URL` is set, `./scripts/migrate.sh apply` migrates ClickHouse after
+PostgreSQL, creating `<database>_writer`, `<database>_tenant_reader`, and
+`<database>_platform_reader` and configuring `WASL_ANALYTICS_EVENT_RETENTION_DAYS` (7–90, default 30):
 
 ```bash
 export WASL_CLICKHOUSE_URL=https://clickhouse.example.com:8443
 export WASL_CLICKHOUSE_MIGRATOR_USER=... WASL_CLICKHOUSE_MIGRATOR_PASSWORD=...
 export WASL_CLICKHOUSE_WRITER_PASSWORD=... WASL_CLICKHOUSE_TENANT_READER_PASSWORD=... \
        WASL_CLICKHOUSE_PLATFORM_READER_PASSWORD=...
-./scripts/migrate.sh apply                   # PostgreSQL, then ClickHouse
-./scripts/migrate.sh analytics-apply         # ClickHouse only
+./scripts/migrate.sh apply            # PostgreSQL, then ClickHouse
+./scripts/migrate.sh analytics-apply  # ClickHouse only (also rotates user passwords)
 ```
 
-Each run also sets the users' passwords (so rerun it to rotate them) and the request events' retention,
-`WASL_ANALYTICS_EVENT_RETENTION_DAYS` (7–90, default 30). Debug captures are kept in PostgreSQL, not ClickHouse
-(migration 196; ClickHouse migration 007 drops the table that held them before). ClickHouse migrations are recorded
-with checksums like PostgreSQL's; a changed one stops the run. `status` shows both stores.
-
-Studio gets the URL, database and the three users' passwords (never the migrator's). Under
-`WASL_PROFILE=production` it refuses a plain `http` URL unless `WASL_CLICKHOUSE_ALLOW_PLAINTEXT=true`, for a
-ClickHouse reachable only on a private network. Studio never waits for ClickHouse: `GET /health/ready` reports
-`"analytics"` as `not_configured`, `unavailable`, `incompatible` (run `apply`) or `enabled`, without affecting
-readiness. It reports PostgreSQL's storage the same way, as `"storage"` (see
-[Database storage](/operations/sizing#database-storage)).
+Studio never waits for ClickHouse — `GET /health/ready` reports `"analytics"` (`not_configured`,
+`unavailable`, `delayed`, `incompatible`, `replicas-degraded`, or `enabled`) without failing
+readiness. Under `WASL_PROFILE=production`, HTTPS is required unless
+`WASL_CLICKHOUSE_ALLOW_PLAINTEXT=true`.
 
 ### Replicated analytics store
 
-A single ClickHouse node is not highly available: while it restarts, the request log is unavailable and Studio keeps
-request records on its disk. To keep the request log through the loss of a node, run ClickHouse as one shard of two or
-more replicas with a ClickHouse Keeper quorum (three or five Keepers), and set `WASL_CLICKHOUSE_CLUSTER` to the
-cluster's name in ClickHouse's `remote_servers`, for both Studio and `apply`. The [Helm chart](/operations/kubernetes#analytics-store)
-deploys this with `clickhouse.enabled` and `clickhouse.replication.enabled`. For your own cluster, each replica also needs:
+For high availability, run ClickHouse as one shard with 2+ replicas and a 3- or 5-node ClickHouse
+Keeper quorum, and set `WASL_CLICKHOUSE_CLUSTER` on Studio and `apply` (in Helm:
+`clickhouse.enabled: true` + `clickhouse.replication.enabled: true`; see
+[Kubernetes analytics store](/operations/kubernetes#analytics-store)).
 
-- the `shard` and `replica` macros;
-- `distributed_ddl`, so the database can be created on every replica;
-- replicated access storage (`user_directories/replicated`) as the only writable access storage, so Studio's users
-  exist on every replica.
-
-`apply` checks each of these, and that the cluster has one shard and at least two replicas, and names what is missing.
-It then creates the database on every replica with the `Replicated` engine and every table as `Replicated*MergeTree`.
-It never converts a database created on a single node: give the replicated store a new database name, or use an empty
-cluster. The request log then starts empty; refill the [rollup copy](#rollup-copy) with `analytics-repair.sh repair`.
-A replica added later gets the database and every table the next time `apply` runs.
-
-With one replica down, requests are still logged and read on the others, and `apply` finishes without it (the replica
-catches up when it returns). [Analytics erasures](/operations/analytics#erase-an-apps-or-developers-analytics) and
-rollup repairs answer 503 until every
-replica is back, because they must complete on all of them; retry them then. `GET /health/ready` shows
-`"analytics": "replicas-degraded"` while a replica is down or a table cannot take writes, and Studio's `/metrics`
-reports `wasl_analytics_store_replicas_active`, `wasl_analytics_store_replicas_total`,
-`wasl_analytics_store_replication_delay_seconds`, `wasl_analytics_store_readonly_tables` and
-`wasl_analytics_store_replication_queue`. Replication is asynchronous: if a replica's disk is destroyed, requests it
-had recorded but not yet passed on (normally under a second) are lost.
-
-Every gateway (API, AI, Event and MCP) sends Studio one record per request (method, status, outcome, the deployed API,
-AI route, Event endpoint or MCP server it served, App, Plan, sizes and timings; never the request's path, query,
-headers, body or client address) with the analytics it already sends. Studio writes them
-to ClickHouse on its own thread, so a slow or stopped ClickHouse never delays ingest or PostgreSQL. While ClickHouse is
-unreachable the records wait on Studio's disk and are inserted once when it returns; `/health/ready` then shows
-`"analytics": "unavailable"`, or `"delayed"` while records are more than a minute behind. Records are dropped, and
-counted, when they wait longer than the replay horizon, the spool is full, or the disk is nearly full:
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `WASL_ANALYTICS_SPOOL_DIR` | `data/analytics-spool` | Where records wait; one Studio per directory |
-| `WASL_ANALYTICS_SPOOL_MAX_BYTES` | 1 GiB | Spool size; the oldest records are dropped first |
-| `WASL_ANALYTICS_SPOOL_MIN_FREE_BYTES` | 512 MiB | Free disk below which new records are dropped |
-| `WASL_ANALYTICS_REPLAY_HORIZON_MINUTES` | `60` | Records older than this (5–1440) are dropped, not inserted |
-| `WASL_ANALYTICS_QUEUE_RECORDS` | `100000` | Records waiting in memory to be spooled |
-
-Studio records the records it drops as known gaps in PostgreSQL (`analytics_gaps`, migration 183): per tenant and
-reason, the time range the dropped records covered and how many there were, kept 100 days. They are written by a
-thread of their own every few seconds, never by the writer, and wait while PostgreSQL is unavailable. Records lost
-when Studio stops between storing a batch and handing it to the writer, and telemetry a gateway's own journal dropped
-(counted by the gateway), are not recorded as gaps.
-
-```sql
-SELECT tenant_id, reason, first_at, last_at, records FROM analytics_gaps ORDER BY last_at DESC LIMIT 20;
-```
-
-Studio shows the log in **Analytics → Request log** ([request log](/operations/analytics#request-log)), reading it as
-the tenant reader through the tenant view, and shows the known gaps over the range displayed. The request log is
-operational data: billing, quotas and the Portal's usage never read it.
+- External clusters require `shard`/`replica` macros, `distributed_ddl`, and replicated access
+  storage (`user_directories/replicated`).
+- Single-node databases cannot be converted in place — use a new database name.
+- While one replica is down, logging and reads continue on healthy replicas;
+  [analytics erasures](/operations/analytics#erase-an-apps-or-developers-analytics) and rollup
+  repairs return `503` until all replicas return.
 
 ### Rollup copy
 
-With the analytics store enabled, Studio also copies PostgreSQL's request, target call and Flow run rollups and the AI
-guardrail category counts to ClickHouse every 30 seconds ([migration 193](/operations/database/migrations#migration-193)).
-PostgreSQL stays the source of truth: dashboards, alerts and billing read it. Every write records when the row
-changed, and every deleted row (the hourly fold of minute rows, retention, tenant offboarding) is copied as a deletion,
-so the copy always converges on PostgreSQL's rows however often a row is sent. A table that was never copied, whose copy
-was off (no analytics store), or that fell more than seven days behind is copied in full again. AI route and provider
-totals are not copied.
-
-Compare the copy with PostgreSQL, and replace a range that differs, with `scripts/analytics-repair.sh`:
+With ClickHouse enabled, Studio copies PostgreSQL request, target, Flow run, and AI guardrail
+rollups to ClickHouse every 30 s ([migration 193](/operations/database/migrations#migration-193))
+while PostgreSQL remains the source of truth. Verify or repair any UTC day range with:
 
 ```bash
 ./scripts/analytics-repair.sh status
-./scripts/analytics-repair.sh check  --from 2026-12-01 --to 2026-12-15        # exit 2 when a tenant day differs
-./scripts/analytics-repair.sh repair --from 2026-12-14 --to 2026-12-15 --table request_rollups --tenant <tenant ID>
+./scripts/analytics-repair.sh check  --from 2026-12-01 --to 2026-12-15
+./scripts/analytics-repair.sh repair --from 2026-12-14 --to 2026-12-15 --table request_rollups --tenant <tenant-id>
 ```
 
-`check` compares, per tenant and UTC day (`--to` is exclusive), the number of rows, every count and sum, the longest
-latency and the latency histogram. `repair` deletes the range in ClickHouse, copies PostgreSQL's rows of it again and
-checks it. Without `--table` they cover all four tables. The script needs the PostgreSQL variables
-(`POSTGRES_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`) and `WASL_CLICKHOUSE_URL`, `WASL_CLICKHOUSE_DATABASE`,
-`WASL_CLICKHOUSE_WRITER_PASSWORD` and `WASL_CLICKHOUSE_PLATFORM_READER_PASSWORD`. `status` shows each table's last
-copy and last error.
+<Accordion title="ClickHouse disk spool & known gaps (analytics_gaps)">
+  While ClickHouse is unreachable, Studio spools request records locally (never delaying ingest)
+  and records any drops in PostgreSQL `analytics_gaps` (migration 183, kept 100 days):
 
-## Kubernetes
-
-The Helm chart runs `apply` in a Job (`<release>-wasl-migrate`) before every install and upgrade. Helm
-creates or updates WASL components only after the Job succeeds. The Job connects to
-`externalDatabase` directly, not through PgBouncer, and is kept after it succeeds so you can read its
-log:
-
-```bash
-kubectl logs job/<release>-wasl-migrate
-```
-
-The ClickHouse schema is applied by a second Job, `<release>-wasl-migrate-analytics`, after every install and upgrade,
-because the chart's own ClickHouse exists only once the release is installed. It retries while ClickHouse starts; until
-it succeeds Studio reports the analytics store as `unavailable` or `incompatible`. See
-[Kubernetes](/operations/kubernetes#analytics-store).
-
-Set `migrations.enabled: false` only if you run the migrations yourself before every upgrade.
-`migrations.image` selects a different WASL image for the Job (default: the Studio image).
+  | Variable | Default | Purpose |
+  | --- | --- | --- |
+  | `WASL_ANALYTICS_SPOOL_DIR` | `data/analytics-spool` | Local spool folder (one per Studio replica) |
+  | `WASL_ANALYTICS_SPOOL_MAX_BYTES` | `1 GiB` | Max spool size (drops oldest first) |
+  | `WASL_ANALYTICS_SPOOL_MIN_FREE_BYTES` | `512 MiB` | Free-disk floor below which new records drop |
+  | `WASL_ANALYTICS_REPLAY_HORIZON_MINUTES` | `60` | Drop records older than this (5–1440 min) |
+  | `WASL_ANALYTICS_QUEUE_RECORDS` | `100000` | In-memory queue bound before spooling |
+</Accordion>
 
 ## Evidence on its own database
 
-Governed evidence (the audit log, AI request audit and provenance, the governed request ledger, AI cost attempts, Plan
-reservations, legal holds, retention runs and archives) can live in a PostgreSQL database of its own, so it is sized,
-backed up and restored apart from configuration. Set `WASL_EVIDENCE_DATABASE_URL` (with `WASL_EVIDENCE_DATABASE_USER`
-and `WASL_EVIDENCE_DATABASE_PASSWORD`, which default to the main database's) on every Studio and Portal, and migrate
-the database with `apply` like the main one:
+To isolate governed evidence (audit logs, AI request audit/provenance, governed ledger, cost
+attempts, Plan reservations, legal holds) onto its own PostgreSQL instance, migrate it with
+`./scripts/migrate.sh apply` and set `WASL_EVIDENCE_DATABASE_URL` on every Studio, Portal, and
+evidence CLI tool (on Kubernetes: `evidenceDatabase`, see
+[Kubernetes evidence database](/operations/kubernetes#evidence-database)):
 
 ```bash
-POSTGRES_URL="$WASL_EVIDENCE_DATABASE_URL" POSTGRES_USER=wasl POSTGRES_PASSWORD="$EVIDENCE_PASSWORD" ./scripts/migrate.sh apply
+POSTGRES_URL="$WASL_EVIDENCE_DATABASE_URL" POSTGRES_USER=wasl POSTGRES_PASSWORD="$EVIDENCE_PASSWORD" \
+  ./scripts/migrate.sh apply
 ```
 
-Only its evidence tables are used. The first Studio or Portal to start with the setting records the database in the
-main one; a process that names another database, or none while one is recorded, refuses to start, so a replica can
-never write evidence somewhere else. On Kubernetes, set `evidenceDatabase` in the chart
-([Kubernetes](/operations/kubernetes#evidence-database)); with the Linux installer, pass `--evidence-database-url`.
-On an existing installation, [move the evidence](#move-existing-evidence) before setting it.
-
-- **Tools.** The evidence tools (`verify-audit-chain.sh`, `evidence-export.sh`, `evidence-archive-restore.sh`,
-  `ledger-backfill.sh`, `ai-cost-reconciliation.sh`, `ai-agent-cost.sh`, `finops-focus-export.sh`,
-  `ai-audit-replay.sh`) need the same `WASL_EVIDENCE_DATABASE_URL` beside `POSTGRES_URL`; without it they refuse to
-  run.
-- **Readiness.** `GET /health/ready` on Studio and the Portal reports `"evidenceDatabase": "up"` or `"down"`. It does
-  not make them unready: while the evidence database is down, gateways keep their evidence in their journals and send
-  it when Studio can store it again (their AI, Event and MCP requests are refused with `503` only once a journal is
-  full).
-- **Write fence.** `WASL_EVIDENCE_DATABASE_WRITE_FENCE_MIN_STANDBYS` works like `POSTGRES_WRITE_FENCE_MIN_STANDBYS`
-  for the evidence database's own primary.
-- **Storage.** `WASL_EVIDENCE_DATABASE_STORAGE_GIB` declares its storage; see
-  [Database storage](/operations/sizing#database-storage).
+The first Studio/Portal started with `WASL_EVIDENCE_DATABASE_URL` records that binding in the main
+database so no replica can silently write elsewhere. `GET /health/ready` reports
+`"evidenceDatabase": "up" | "down"` without marking Studio unready (gateways buffer evidence in
+their journals while down).
 
 ### Move existing evidence
 
-`scripts/evidence-move.sh` copies an installation's evidence into the new database. Run it where it reaches both, with
-`POSTGRES_URL` naming the main database and `WASL_EVIDENCE_DATABASE_URL` the new one, already migrated:
-
-1. Check that the move can start and see how many rows it copies:
-
-   ```bash
-   ./scripts/evidence-move.sh plan
-   ```
-
-   Plan the stop from it: a local test copied and verified 1.5 million rows (500 MB) in 22 seconds.
-2. Stop every Studio and Portal. Gateways keep their evidence in their journals meanwhile; their AI, Event and MCP
-   requests are refused with `503` only once a journal is full (`WASL_EVIDENCE_JOURNAL_MAX_BYTES`, 1 GiB by default),
-   so the stop must fit in the journals.
-3. Copy:
-
-   ```bash
-   ./scripts/evidence-move.sh copy
-   ```
-
-   It copies everything from one snapshot in one transaction, then compares every table's rows and the audit hash
-   chains before committing. Any difference, or evidence written to the main database meanwhile, rolls the new database
-   back and exits with status 2. On success the new database is recorded as the evidence database, so a Studio or
-   Portal started without the setting refuses to start.
-4. Set `WASL_EVIDENCE_DATABASE_URL` on every Studio and Portal (and for the evidence tools), and start them.
-5. [Back up](#make-a-backup) the main database, then remove its old evidence:
-
-   ```bash
-   ./scripts/evidence-move.sh clear-source --backup backups/wasl_<backup>.dump
-   ```
-
-   It checks the dump against its `.sha256` file and that the new database holds every old row and chain, then
-   empties the old evidence tables. Run it before retention deletes anything in the new database.
-
-`./scripts/evidence-move.sh verify` compares the two databases at any time after the copy.
+<Steps>
+  <Step title="Plan the cutover">
+    With `POSTGRES_URL` (main) and `WASL_EVIDENCE_DATABASE_URL` (migrated target) set, run
+    `./scripts/evidence-move.sh plan` to check row counts and estimate downtime.
+  </Step>
+  <Step title="Stop Studio and Portal, then copy">
+    Stop every Studio and Portal (gateways keep serving while buffering evidence in their 1 GiB
+    journals), then run `./scripts/evidence-move.sh copy` (copies transactionally, verifies row
+    counts and audit hash chains, and binds the new database).
+  </Step>
+  <Step title="Restart with WASL_EVIDENCE_DATABASE_URL">
+    Configure `WASL_EVIDENCE_DATABASE_URL` on Studio, Portal, and evidence tools, and start them.
+  </Step>
+  <Step title="Back up main DB and clear old evidence">
+    [Back up](#make-a-backup) the main database, then run
+    `./scripts/evidence-move.sh clear-source --backup backups/wasl_<backup>.dump` before retention
+    deletes anything in the new database (`./scripts/evidence-move.sh verify` checks parity anytime).
+  </Step>
+</Steps>
 
 ## Make a backup
 
-The backup script uses `PG*` variables and requires PostgreSQL client tools plus Python 3:
+Use `PG*` variables (or `WASL_DB_ROLE=jobs` / `WASL_DB_ROLE=evidence` for secondary databases) to
+create verified `.dump` + `.sha256` pairs:
 
-```bash
-WASL_BACKUP_DIR=backups WASL_BACKUP_KEEP=7 ./scripts/db-backup.sh
-```
+<Tabs>
+  <Tab title="Main database">
+    ```bash
+    WASL_BACKUP_DIR=backups WASL_BACKUP_KEEP=7 ./scripts/db-backup.sh
+    ```
+  </Tab>
+  <Tab title="Jobs or Evidence DB">
+    ```bash
+    WASL_DB_ROLE=jobs WASL_BACKUP_DIR=backups ./scripts/db-backup.sh
+    WASL_DB_ROLE=evidence WASL_BACKUP_DIR=backups ./scripts/db-backup.sh
+    ```
+  </Tab>
+  <Tab title="Restore to disposable DB">
+    ```bash
+    ./scripts/db-restore.sh "${BACKUP_FILE:?Set the verified dump path}" wasl_restore_check
+    psql -X -v ON_ERROR_STOP=1 -d wasl_restore_check -f db/scripts/VERIFY_SCHEMA.sql
+    ```
+  </Tab>
+</Tabs>
 
-Keep the printed `.dump` path and its matching `.sha256` sidecar together. The script creates
-private files and retains complete pairs per database.
-
-When the Worker's job tables have [their own database](/operations/kubernetes#worker-job-database), back it up as
-well. `WASL_DB_ROLE=jobs` makes the backup and restore scripts connect to `WASL_JOBS_DATABASE_URL`, with
-`WASL_JOBS_DATABASE_USER` and `WASL_JOBS_DATABASE_PASSWORD` (or the `PG*` user and password):
-
-```bash
-WASL_DB_ROLE=jobs WASL_BACKUP_DIR=backups ./scripts/db-backup.sh
-```
-
-Its dumps are named `wasl-jobs_…`, and neither database's retention removes the other's. Back up an
-[evidence database](#evidence-on-its-own-database) the same way with `WASL_DB_ROLE=evidence` (dumps `wasl-evidence_…`).
-The two backups are not one
-point in time: after restoring both, jobs that refer to a bundle revision the restored main database never deployed are
-dead-lettered by the Worker. Configure retention, off-host storage,
-encryption, and access for your recovery requirements; a checksum proves integrity, not confidentiality.
-
-## Restore to a separate database
-
-Set `BACKUP_FILE` to the exact dump returned by the backup command. Choose a disposable destination
-that is not serving users:
-
-```bash
-./scripts/db-restore.sh "${BACKUP_FILE:?Set the verified dump path}" wasl_restore_check
-psql -X -v ON_ERROR_STOP=1 -d wasl_restore_check -f db/scripts/VERIFY_SCHEMA.sql
-```
-
-The script verifies the sidecar and archive before restoring, creates a missing destination, and
-refuses a nonempty target by default. It restores transactionally without copying source ownership
-or ACLs. A missing checksum is a failure to resolve, not an invitation to bypass verification.
+Always keep `.dump` and `.sha256` pairs together; `db-restore.sh` verifies checksums and refuses a
+nonempty target by default.
 
 ## Rehearse recovery
 
@@ -339,87 +223,54 @@ or ACLs. A missing checksum is a failure to resolve, not an invitation to bypass
 ./scripts/dr-drill.sh
 ```
 
-Run with explicit `PG*` settings against the intended source. The drill uses a throwaway database,
-checks restore faithfulness and data parity, and measures a recovery-time proxy. Set
-`WASL_DR_RTO_TARGET_SECONDS` to your objective and `WASL_DR_EVIDENCE_FILE` when you need a saved, sanitized drill report. Ensure the drill account can create its temporary database.
-
-With `WASL_JOBS_DATABASE_URL` or `WASL_EVIDENCE_DATABASE_URL` set, the drill rehearses that database too, one
-database after the other, and its report holds a result for each (`wasl.logical-dr.v2`). `WASL_DR_ROLES` (`main`,
-`jobs`, `evidence`) limits it.
+Restores into a throwaway database, checks parity, and reports RTO against
+`WASL_DR_RTO_TARGET_SECONDS` (writes a sanitized report to `WASL_DR_EVIDENCE_FILE`). Rehearses
+`jobs` and `evidence` databases automatically when configured (filter with `WASL_DR_ROLES`).
 
 ### Find telemetry batches whose evidence is missing
 
-Studio stores the evidence a runtime sends (audit events, AI request audit and provenance, governed request records)
-in a transaction of its own, recorded in `evidence_batches`, before the rest of the batch, whose receipt counts that
-evidence. If the evidence was restored alone to an earlier point, list the batches whose evidence was lost:
+If an evidence database was restored to an earlier point independently of the main database, list
+missing telemetry batches with:
 
 ```bash
 ./scripts/evidence-reconcile.sh --list
 ```
 
-It reports by runtime and UTC day, as far back as receipts are kept (8 days, 30 for batches with metered usage), and
-exits with status 1 when batches are missing (`--json` for a report). The lost evidence cannot be recovered from Wasl:
-the runtime removed it from its journal once Studio acknowledged the batch.
-
-Database recovery is one part of platform recovery. Preserve the bundle/artifact storage, encryption
-keys, external secret access, configuration, and connector dependencies required to use the restored
-rows. A green database drill alone does not mean the whole service recovers.
+Exits `1` when batches are missing (`--json` for machine output). Lost batches cannot be recovered
+from gateways because gateways delete journal segments once Studio acknowledges them.
 
 ## Run with a replicated PostgreSQL
 
-Wasl does not promote a standby itself; use your PostgreSQL failover tooling or managed service. List every node in
-`POSTGRES_URL` with `targetServerType=primary`, for example
-`jdbc:postgresql://pg1:5432,pg2:5432,pg3:5432/wasl?targetServerType=primary&hostRecheckSeconds=1&connectTimeout=5`,
-so every runtime and Studio reconnect to whichever node is primary without a restart.
+List every node in `POSTGRES_URL` with `targetServerType=primary`, `hostRecheckSeconds=1`,
+`connectTimeout=5`, and `tcpKeepAlive=true` (omit `socketTimeout` so Wasl's 10 s pool timeout stays
+intact):
 
-While no node is primary, requests that need the database fail with `503`; some wait for the connection timeout
-first. Requests that need no database (an API without an App key, for example) keep working. In a lab drill, keyed
-API requests and Worker job submissions succeeded again within about a second of promotion, without a restart. Keep `hostRecheckSeconds=1`: the driver skips a host it found to be a standby for that many seconds, so a larger
-value delays reaching a newly promoted primary (5 seconds took 5–8 seconds in the same drill). Asynchronous replication can lose the last commits of a primary that fails; synchronous
-replication or your provider's failover guarantees decide that, not Wasl.
+```text
+jdbc:postgresql://pg1:5432,pg2:5432,pg3:5432/wasl?targetServerType=primary&hostRecheckSeconds=1&connectTimeout=5&tcpKeepAlive=true
+```
 
-Fence the old primary (stop it accepting writes) when you promote a standby. A primary cut off from its standbys by a network partition keeps
-accepting writes from every Wasl runtime that can still reach it, and the URL cannot tell two primaries apart. If a
-standby is promoted while the old primary still runs, both write, and rebuilding the old primary as a standby discards
-what it accepted: in a lab drill, Worker jobs that had been accepted and run, and API usage records. Your failover tooling
-or managed service must stop the old primary, or cut it off from clients, before or as it promotes a standby; or use
-synchronous replication (`synchronous_standby_names`, for example `ANY 1 (pg2, pg3)`), so a primary that reaches no
-standby cannot commit. Synchronous replication alone loses no accepted write, but runtimes connected to the old primary
-fail (`503`) until their connections move to the new one, which can take several seconds, and nothing stops them going
-back to the old primary while it runs, so fence it as well. Where partitions are possible, also add `tcpKeepAlive=true` to `POSTGRES_URL`. Leave `socketTimeout` out of it: Wasl's
-request pools already give up on a read after 10 seconds, and a `socketTimeout` in the URL replaces that limit.
-
-If you cannot fence or use synchronous replication, set `POSTGRES_WRITE_FENCE_MIN_STANDBYS=1` on every runtime. Each
-then checks every second that at least one standby streams from its primary, and while none does it refuses to use the
-database (requests answer `503` as in an outage) and reports not ready. This narrows what a partition can lose to the
-writes made before the check notices, within `wal_sender_timeout` or about 15 seconds; in a lab drill 21 accepted jobs
-were lost instead of 290. Keep the value at 1: a higher value fences every runtime during standby maintenance.
-
-The setting covers the main database. A separate job database has its own,
-`WASL_JOBS_DATABASE_WRITE_FENCE_MIN_STANDBYS`, set on Studio and every Worker: it checks that database's primary and,
-while fenced, refuses job-table use without making the process unready. A connection failure on one database replaces
-only that database's pooled connections.
-
-`POSTGRES_EXPECTED_STANDBYS` reports missing or lagging standbys in each runtime's `/health/ready` details.
-`POSTGRES_REQUIRE_REPLICATION_HEALTH=true` also makes every runtime report not ready while a standby is missing or
-lagging, which takes every replica of every runtime out of a load balancer at once, even though they can still serve,
-until the standby returns. Leave it `false` (the default) unless that is the intended behavior, and alert on the
-replication details instead.
+- **Fence the old primary** on promotion (or use synchronous replication such as
+  `synchronous_standby_names = 'ANY 1 (pg2, pg3)'`) so a partitioned old primary cannot accept
+  split-brain writes.
+- **Software write fence (fallback):** If external fencing isn't available, set
+  `POSTGRES_WRITE_FENCE_MIN_STANDBYS=1` (and `WASL_JOBS_DATABASE_WRITE_FENCE_MIN_STANDBYS=1` /
+  `WASL_EVIDENCE_DATABASE_WRITE_FENCE_MIN_STANDBYS=1` for secondary DBs) to refuse writes (`503`)
+  when no standby is streaming. Keep at `1` so standby maintenance doesn't fence the cluster.
+- **Monitoring:** Set `POSTGRES_EXPECTED_STANDBYS` to report lagging/missing standbys in
+  `/health/ready` (leave `POSTGRES_REQUIRE_REPLICATION_HEALTH=false` so a single missing standby
+  doesn't pull every healthy replica out of the load balancer).
 
 ## Diagnose failures
 
 | Signal | Action |
-|---|---|
-| Checksum drift in migration history | Compare the fragment with the deployed release; stop before applying further changes. |
-| Restore checksum mismatch | Recover the matching verified pair; do not restore a corrupt archive. |
-| Restore target is nonempty | Choose a new disposable database and confirm the target name. |
-| Pool exhaustion | Inspect the Studio, Portal and Worker pools separately, including slow queries and connection limits. |
-| Recovered rows but failed requests | Check encryption keys, artifact storage, deployment placement, and external dependencies. |
+| --- | --- |
+| Checksum drift in `schema_migrations` | Compare fragment against the target release; stop before applying further changes. |
+| Restore checksum mismatch | Locate the verified `.dump`/`.sha256` pair; never restore a corrupt archive. |
+| Restore target nonempty | Point `db-restore.sh` at a new disposable database. |
+| Connection pool exhaustion | Inspect Studio, Portal, and Worker pools separately (gateways use zero DB connections). |
+| Restored rows but failing requests | Verify encryption keys, artifact storage, fleet placement, and external secrets. |
 
-Studio's hot paths and the Worker's stores use separate pools. The API, AI, Event and MCP Gateways open no
-database connections, so leave them out of connection capacity planning; their quota counters are in Redis (see
-[clustering](/operations/clustering#rate-and-quota-counting-on-redis)). Production PgBouncer configuration
-must preserve tenant isolation and prepared-statement safeguards; use the deployment chart's
-settings rather than placing an arbitrary pooling proxy in front of the database.
+## Next steps
 
-Continue with [deployment upgrades](/operations/deployment-upgrades) and [clustering](/operations/clustering).
+Continue with [Install on Kubernetes](/operations/kubernetes),
+[Deployment upgrades](/operations/deployment-upgrades), or [Clustering](/operations/clustering).

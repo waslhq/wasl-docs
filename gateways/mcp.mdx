@@ -1,154 +1,149 @@
 ---
 title: "MCP Gateway"
-description: "Serve governed Model Context Protocol tools on port 8094 (Enterprise Preview)."
+description: "Serve governed Model Context Protocol tools and proxy approved external MCP servers on port 8094 (Enterprise Preview)."
 icon: "plug"
 ---
 
-The MCP Gateway serves governed Model Context Protocol tools on port `8094`, with control APIs on `8194`. It is an **Enterprise Preview**. Its stateless served endpoint works behind round-robin replicas; check which MCP clients and protocol versions it supports before you adopt it.
+The **MCP Gateway** (**Enterprise Preview**) runs on port `8094` (internal control port `8194`). It
+projects selected, deployed Wasl capabilities as governed **Model Context Protocol** tools over
+stateless Streamable HTTP (`2026-07-28`), and proxies approved external MCP servers with allowlist
+and drift controls.
+
+```mermaid
+flowchart LR
+  Agent[MCP Client / Agent\nPOST /mcp/server-slug] --> Auth[OAuth Bearer &\nPlan tool scope]
+  Auth --> Serve[Served Wasl Tools\nAPIs · Flows · Jobs · Events]
+  Auth --> Egress[Governed Egress\n/mcp/egress/entry-id]
+```
 
 ## In this section
 
 <CardGroup cols={2}>
   <Card title="Configure MCP servers in Studio" icon="sliders" href="/gateways/mcp/configure">
-    The consumer endpoint, Studio editing and Portal invocation.
+    Consumer endpoints, Studio editing, and Portal invocation.
   </Card>
   <Card title="Run the MCP Gateway" icon="server" href="/gateways/mcp/operations">
-    Cross-plane dispatch, deployment limits and browser origins.
+    Cross-plane dispatch, deployment limits, and browser origins.
   </Card>
 </CardGroup>
 
-## Served tools and external egress
+## Two modes: Serve vs. Egress
 
-- **Serve:** project selected, deployed Wasl APIs, flows, async jobs, and event publishes as MCP
-  tools at `POST /mcp/<server-slug>`.
-- **Egress:** proxy only approved external MCP servers through `/mcp/egress/<entry-id>`, with a
-  separate egress allowlist, catalog review, drift detection, and audit trail.
+| Mode | Path | How it works |
+| --- | --- | --- |
+| **Serve** | `POST /mcp/<server-slug>` | Live projection of deployed Wasl APIs, Flows, Worker jobs, and Event publishes. No separate MCP deploy — expose a deployed API and the tool appears; undeploy it and it disappears. |
+| **Egress** | `/mcp/egress/<entry-id>` | Proxies approved external MCP servers with a separate egress allowlist, catalog quarantine, drift detection, and audit trail. |
 
-**Expose APIs** opens the configuration form immediately while available API operations load.
-If loading fails, entered values remain in the form; choose **Retry loading APIs**. Creation stays
-disabled until the required fields and API catalog are ready. Cancelling while loading keeps the
-form closed when the request finishes. Opening this form does not expose any API or grant access.
-
-Served tools are live projections. There is no separate MCP deploy: expose a deployed API on a
-server and the tool appears; undeploy the API and it disappears.
-
-### Tool arguments and errors
-
-A tool's arguments come from, in order:
-
-1. the operation's `mcpTool.inputSchema`, when the API defines one;
-2. the input contract of the Flow the API runs, for a `POST`, `PUT` or `PATCH` operation whose routes all reach that
-   Flow. Path parameters are added as required strings, and the gateway checks arguments against the schema before
-   calling the API;
-3. otherwise, the path parameters, with any other field accepted.
-
-When the API answers with an error status, the tool result is an error (`isError: true`) that names the status and the
-API's public error code, the same `detailsCode` any client of the API receives, for example
-`Tool error: the API answered HTTP 502 (AI_POLICY_BLOCKED)`. `_meta` carries `wasl/apiStatus`, `wasl/apiCode` (when the
-API sent one), `wasl/retryAfterSeconds` (when the API sent `Retry-After` in seconds) and `wasl/correlationId`. The API's
-message and body are never passed on. A call with an `Idempotency-Key` that fails this way answers
-`idempotency_result_unknown` instead, because the API may have written before it failed.
-
-To publish a Canvas or JavaScript Flow as a tool, see
+To expose a Canvas or JavaScript Flow as an MCP tool, see
 [Publish a Flow as an MCP tool](/build/flow-canvas/release#publish-a-flow-as-an-mcp-tool).
 
-## Stateless served protocol
+## Stateless protocol & authentication
 
-Revision `2026-07-28` uses stateless Streamable HTTP. Served requests do not run an `initialize`
-handshake and do not carry `Mcp-Session-Id`. Every request declares its protocol version and client
-capabilities in `params._meta` and mirrors routing metadata in `MCP-Protocol-Version`, `Mcp-Method`,
-and (for named operations) `Mcp-Name` headers. The body is authoritative; a disagreement returns
-JSON-RPC `-32020` (`HeaderMismatch`). `GET` and `DELETE` answer `405` on this served path.
-
-## Authentication and access
-
-Production should use a verified OAuth bearer and require a credential. Portal API keys are also
-supported where configured. `X-Agent-Id` is a development-only fallback when authentication is not
-active. A caller resolves to an App/agent, then to active MCP Product subscriptions and an explicit
-Plan scope. Missing scope is deny-all; publishing a server does not grant every tool.
+- **Stateless `2026-07-28`:** No `initialize` handshake and no `Mcp-Session-Id` — every `POST`
+  request works behind plain round-robin replicas (`GET` and `DELETE` return `405`).
+- **Required metadata:** Declare `io.modelcontextprotocol/protocolVersion` and
+  `io.modelcontextprotocol/clientCapabilities` in `params._meta` and mirror them in
+  `MCP-Protocol-Version`, `Mcp-Method`, and (for `tools/call`) `Mcp-Name`. The body is authoritative;
+  mismatches return JSON-RPC `-32020` (`HeaderMismatch`).
+- **Deny-by-default auth:** Use a Portal-issued OAuth bearer token (or configured App API key).
+  Access requires an active MCP Product subscription and explicit Plan tool scope (`X-Agent-Id` is a
+  dev-only fallback when auth is disabled).
 
 ## Copy-paste stateless probes
 
-Use a Portal-issued OAuth access token for a governed request. Replace only the angle-bracket
-placeholders; do not paste a live token into source control. Each request carries its own metadata,
-so there is no `initialize` call, session id, or connection affinity.
+<Tabs>
+  <Tab title="List tools (tools/list)">
+    ```bash
+    MCP_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8094"
+    MCP_SERVER_SLUG="<server-slug>"
+    MCP_TOKEN="<portal-issued-oauth-access-token>"
 
-List the tools visible to the bearer identity:
+    curl -sS -X POST "${MCP_BASE_URL}/mcp/${MCP_SERVER_SLUG}" \
+      -H "Authorization: Bearer ${MCP_TOKEN}" \
+      -H 'Content-Type: application/json' \
+      -H 'MCP-Protocol-Version: 2026-07-28' \
+      -H 'Mcp-Method: tools/list' \
+      -d '{
+        "jsonrpc": "2.0",
+        "id": "list-1",
+        "method": "tools/list",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {}
+          }
+        }
+      }'
+    ```
+  </Tab>
+  <Tab title="Call a tool (tools/call)">
+    Replace `<tool-name>` with a tool returned by `tools/list`:
 
-```bash
-MCP_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8094"
-MCP_SERVER_SLUG="<server-slug>"
-MCP_TOKEN="<portal-issued-oauth-access-token>"
+    ```bash
+    curl -sS -X POST "${MCP_BASE_URL}/mcp/${MCP_SERVER_SLUG}" \
+      -H "Authorization: Bearer ${MCP_TOKEN}" \
+      -H 'Content-Type: application/json' \
+      -H 'MCP-Protocol-Version: 2026-07-28' \
+      -H 'Mcp-Method: tools/call' \
+      -H 'Mcp-Name: <tool-name>' \
+      -d '{
+        "jsonrpc": "2.0",
+        "id": "call-1",
+        "method": "tools/call",
+        "params": {
+          "name": "<tool-name>",
+          "arguments": {},
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {}
+          }
+        }
+      }'
+    ```
+  </Tab>
+</Tabs>
 
-curl -sS -X POST "${MCP_BASE_URL}/mcp/${MCP_SERVER_SLUG}" \
-  -H "Authorization: Bearer ${MCP_TOKEN}" \
-  -H 'Content-Type: application/json' \
-  -H 'MCP-Protocol-Version: 2026-07-28' \
-  -H 'Mcp-Method: tools/list' \
-  -d '{
-    "jsonrpc": "2.0",
-    "id": "list-1",
-    "method": "tools/list",
-    "params": {
-      "_meta": {
-        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-        "io.modelcontextprotocol/clientCapabilities": {}
-      }
-    }
-  }'
-```
+Keep control port `8194` private; route consumer traffic through the tenant/fleet hostname on `8094`.
 
-Call one of the returned tools (replace `<tool-name>` with an allowed tool name):
+## Details & error contract
 
-```bash
-curl -sS -X POST "${MCP_BASE_URL}/mcp/${MCP_SERVER_SLUG}" \
-  -H "Authorization: Bearer ${MCP_TOKEN}" \
-  -H 'Content-Type: application/json' \
-  -H 'MCP-Protocol-Version: 2026-07-28' \
-  -H 'Mcp-Method: tools/call' \
-  -H 'Mcp-Name: <tool-name>' \
-  -d '{
-    "jsonrpc": "2.0",
-    "id": "call-1",
-    "method": "tools/call",
-    "params": {
-      "name": "<tool-name>",
-      "arguments": {},
-      "_meta": {
-        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-        "io.modelcontextprotocol/clientCapabilities": {}
-      }
-    }
-  }'
-```
+<AccordionGroup>
+  <Accordion title="Tool argument schema resolution">
+    A served tool's input schema resolves in this order:
+    1. The operation's explicit `mcpTool.inputSchema`.
+    2. The backing Flow's input contract (for `POST`/`PUT`/`PATCH` operations whose routes all reach
+       that Flow, plus path parameters as required strings; validated before calling the API).
+    3. Otherwise, path parameters plus any additional fields.
+  </Accordion>
 
-`MCP-Protocol-Version` must equal the `_meta` value, and `Mcp-Method`/`Mcp-Name` must mirror the
-JSON-RPC method and tool name. The body is authoritative. Keep the control port `8194` private; the
-consumer route is the tenant/fleet hostname on `8094`.
+  <Accordion title="Tool error format & idempotency">
+    When a backing API returns an error status, the tool answers `isError: true` with the HTTP
+    status and public `detailsCode` (for example `Tool error: the API answered HTTP 502
+    (AI_POLICY_BLOCKED)`). `_meta` includes `wasl/apiStatus`, `wasl/apiCode`,
+    `wasl/retryAfterSeconds`, and `wasl/correlationId` — raw API bodies are never leaked.
 
-## Troubleshoot MCP requests
+    A failed call carrying `Idempotency-Key` returns `idempotency_result_unknown` because the
+    backing API may have written before failing.
+  </Accordion>
 
-- **Missing protocol version or capabilities:** every request needs
-  `io.modelcontextprotocol/protocolVersion` and an object-valued
-  `io.modelcontextprotocol/clientCapabilities` in `params._meta`, plus the mirrored protocol and
-  method headers. A missing body field is invalid parameters; a missing mirrored header is a
-  header-mismatch response.
-- **`-32020` (`HeaderMismatch`):** compare the exact body values with `MCP-Protocol-Version`,
-  `Mcp-Method`, and (for `tools/call`) `Mcp-Name`. Do not let a proxy rewrite only one side.
-- **Empty filtered catalog:** discovery is deny-by-default. Check that the App/agent has an active
-  Product subscription, the Plan grants this server/tool, the backing capability is deployed, and
-  the identity is neither frozen nor revoked.
-- **Frozen or revoked identity:** the gateway keeps the record for audit but returns an empty
-  catalog or typed denial. Restore the grant or issue a new approved credential through the normal
-  operator workflow; do not use `X-Agent-Id` to bypass bearer authentication.
-- **External catalog approval or drift:** an external server stays quarantined until its catalog,
-  DNS/private-network egress checks, and drift review are approved. A changed upstream catalog
-  requires review again before new tools can be exposed.
-- **`initialize`, `Mcp-Session-Id`, `GET`, or `DELETE`:** these belong to older session-era clients.
-  Served revision `2026-07-28` is POST-only and stateless; update the client instead of retrying a
-  handshake.
+  <Accordion title="Studio Expose APIs form behavior">
+    **Expose APIs** opens immediately while operations load (use **Retry loading APIs** if loading
+    fails; entered values stay intact). Opening or cancelling the form never exposes an API or
+    grants access.
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
+
+| Symptom | Cause & action |
+| --- | --- |
+| `-32020` (`HeaderMismatch`) | Body `_meta` / method / tool name disagrees with `MCP-Protocol-Version`, `Mcp-Method`, or `Mcp-Name`. Ensure proxies do not rewrite only one side. |
+| Empty tool catalog | Discovery is deny-by-default. Verify active MCP Product subscription, explicit Plan tool grants, deployed backing API, and non-frozen/revoked agent status. |
+| `405` on `GET` / `DELETE` or `initialize` fails | Served revision `2026-07-28` is POST-only and stateless; update session-era MCP clients. |
+| External server unavailable | External MCP servers stay quarantined until catalog, egress checks, and any upstream drift are reviewed and approved. |
+| Frozen/revoked identity | Restore the grant or issue a new credential via Studio; never use `X-Agent-Id` to bypass bearer auth. |
 
 ## Next steps
 
-Read [MCP governance](/governance/mcp-governance) before enabling the Preview surface, then use
-[Verify and troubleshoot](/getting-started/verify) to interpret protocol and entitlement errors.
+Review [MCP governance](/governance/mcp-governance) before enabling this Preview surface, and use
+[Verify and troubleshoot](/getting-started/verify) for entitlement debugging.

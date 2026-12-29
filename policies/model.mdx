@@ -1,12 +1,12 @@
 ---
 title: "Policy model and execution order"
-description: "Understand definitions, attachments, stages, inheritance, and target scope."
+description: "Understand policy definitions, attachments, execution stages, inheritance, Policy Sets, and fault handling."
 icon: "layer-group"
 ---
 
-A **definition** contains the type and configuration. An **attachment** references that definition
-and chooses its stage, optional target scope, and condition. A **Policy Set** reuses a group of
-attachments. Definitions alone do not execute.
+A **definition** holds a policy's type and configuration. An **attachment** references that
+definition and specifies its stage, optional target scope, and condition. A **Policy Set** bundles
+reusable attachments. Definitions alone never execute until attached.
 
 ## The request lifecycle
 
@@ -23,124 +23,136 @@ flowchart TB
   Client --> PostClient[post.client reserved stage]
 ```
 
-A Flow can make zero, one, or several target calls. Each matching call reaches its target stages.
-The engine does **not** automatically sort attached policies into authentication, validation, and
-rate-limit categories. Review the effective order within each stage. Put authentication before a
-control that requires verified App identity.
-
-Response-cache lookup is a specific exception: it runs after other request policies even when
-listed earlier, and a HIT still passes gateway product/plan authorization. Keep cache last for
-readable authoring. Its attachment conditions retain their listed-position evaluation. Cached
-representation headers are released only after authorization; current request governance headers
-retain precedence. See [cache safety](/policies/limits-resilience#cache-safety).
-
+The engine runs policies **in the order you attach them** — it does not auto-sort authentication,
+validation, and rate limits. Always place authentication **before** policies that depend on
+verified App identity.
 
 ## Canonical stages
 
-| Stage | Use it to |
-|---|---|
-| `proxy.request` | Authenticate, validate, and accept or reject the incoming request. This is the default when stage is omitted. |
-| `target.request` | Prepare or govern an individual backend/adapter call. |
-| `target.response` | Inspect or transform that call's response. |
-| `proxy.response` | Shape the final API response. |
-| `post.client` | After-response stage for `message.log` only; cannot change the committed response. |
+| Stage | When it runs | Typical use |
+| --- | --- | --- |
+| `proxy.request` | Before Flow/backend dispatch (default if omitted) | Authenticate, validate, rate-limit, or reject requests |
+| `target.request` | Before a matching outbound target/adapter call | Add outbound auth, headers, or circuit breaking |
+| `target.response` | After that outbound call returns | Inspect or transform the upstream response |
+| `proxy.response` | Before returning the final response to the caller | Add headers, mask fields, or transform payloads |
+| `post.client` | After the response is committed (`message.log` only) | Asynchronous logging without altering the response |
 
-Response policies (`proxy.response`, and the Response lane of endpoint flows) run on every response
-the Flow or backend returns, including a `4xx` or `5xx`. They do not run when:
+### How response policies handle errors
 
-- a request policy rejects the request, for example a missing API key (`401`), a rate limit (`429`) or
-  a schema violation (`400`): that rejection is the response;
-- a policy at `proxy.response` itself fails;
-- endpoint flows are enabled and the Flow throws or a target call fails without a response: the
-  endpoint's fault rules build that response instead.
+Response policies (`proxy.response` and endpoint Response lanes) run on every response returned by
+the Flow or backend — including `4xx` and `5xx` responses. They do **not** run when:
 
-This matches Apigee, where response flows skip error responses and fault rules handle them. A header
-you add in a response policy, such as an API name, is therefore missing from request rejections; add
-it in a fault rule as well if callers need it on every response.
+- A **request policy rejects** the request (for example `401` missing API key, `429` rate limit, or
+  `400` schema violation) — that rejection is returned directly.
+- A `proxy.response` policy itself fails.
+- The Flow throws or a target call fails without a response — the endpoint's **fault rules** build
+  that error response instead.
 
-A policy type must support the selected stage and runtime hook. Response caching, for example,
-needs a lookup before Flow execution and a store after a successful result. It is not simply a
-last-step policy. AI route plugins have their own [AI lifecycle](/policies/ai).
+<Tip>
+This matches Apigee's fault-rule model: if callers need a header (such as an API name or CORS
+header) on error responses too, add it in a fault rule as well as in the response flow.
+</Tip>
 
-## Attach and scope
+## Attach policies and Policy Sets
 
-```yaml
-policies:
-  - ref: policies/app-key.yaml
-    stage: proxy.request
-  - ref: policies/backend-headers.yaml
-    stage: target.request
-    scope:
-      alias: orders-target
-```
+<Tabs>
+  <Tab title="Direct attachment">
+    Attach policies to `proxy.request` or scope them to a specific backend call using `alias`,
+    `aliasMatch`, or `adapterType`:
 
-A target scope selects the integration's alias, not a URL. Supported target selectors are `alias`,
-`aliasMatch`, or `adapterType`; use the editor's selector validation instead of combining arbitrary
-fields. Scope is for target stages. A selector that matches nothing means the policy does not run
-on that call. Conditions further restrict execution; verify both matching and nonmatching inputs.
+    ```yaml
+    policies:
+      - ref: policies/app-key.yaml
+        stage: proxy.request
+      - ref: policies/backend-headers.yaml
+        stage: target.request
+        scope:
+          alias: orders-target
+    ```
 
-## Inheritance and overrides
+    Target scopes match the integration's logical alias (not a URL) and apply only to target stages.
+  </Tab>
+  <Tab title="Native Policy Set">
+    In native API bundles (`apiModelVersion: 2`), Proxy and Target endpoints have **PreFlow**,
+    first-matching **conditional flow**, and **PostFlow** lanes. Create a Policy Set in the Bundle
+    explorer and attach it from the same **+ → Save & attach** picker:
 
-The effective chain combines **bundle defaults → API-selected Policy Sets → direct API attachments**.
-Matching references at the same stage and normalized scope are deduplicated; the later attachment
-wins while retaining the first occurrence's position in the chain. Moving an attachment to another stage or scope changes its identity rather than overriding
-the old attachment. Inspect the effective chain after changes instead of assuming two entries cancel.
+    ```yaml
+    # policy-sets/headers.yaml
+    name: headers
+    policies:
+      - ref: policies/trace-header.yaml
 
-The referenced policy file owns its type. An attachment's type hint must agree with it. Policy Sets
-can reuse other sets, but missing references and cycles are invalid. Fleet configuration supplies
-resolved dependencies such as targets and secrets; it does not turn a missing policy into a pass.
+    # Inside a Proxy or Target endpoint
+    preFlow:
+      response: [policy-sets/headers.yaml]
+    ```
 
-## Configuration does not show what ran
-
-Bundle Develop keeps local policy definitions and attachments beside the endpoint flow. The separate
-Policy Sets page owns reusable publications and fleet deployments. Configured consumers and resolved
-chains describe source dependencies; they do not count calls or prove enforcement. Worker outbound attachments apply
-independently of the API’s inbound chain and defaults.
-
-Canvas metadata can declare outbound calls. JavaScript can make calls not represented in that metadata;
-Studio identifies them as configured in the Flow instead of claiming there is no backend. Use a real
-trace to establish which call and policy actually ran.
+    New native set entries inherit their call site's stage; Request lanes read top-down and Response
+    lanes read bottom-up (Target response runs before Proxy response).
+  </Tab>
+</Tabs>
 
 ## Verify behavior, then release
 
-1. Save definitions and attachments in an editable revision.
-2. Inspect the effective chain, inherited source, stage, scope, and condition.
-3. Exercise a positive case and the intended rejection case in the API test path.
-4. Preflight and deploy the revision to an isolated fleet.
-5. Repeat through the gateway with an App credential and inspect **Analytics → Request traces**.
+<Steps>
+  <Step title="Save in a Draft revision">
+    Save your policy definitions and attachments in an editable Draft revision.
+  </Step>
+  <Step title="Inspect the effective chain">
+    Check inherited sources, stage order, target scopes, and conditions before testing.
+  </Step>
+  <Step title="Test allow and reject cases">
+    Run both a valid request and an expected rejection through the API test path (direct Flow tests
+    bypass the API's inbound policy chain).
+  </Step>
+  <Step title="Preflight, deploy, and trace">
+    Deploy to an isolated fleet, call the gateway with a real App credential, and confirm which
+    policies ran in **Analytics → Request traces**.
+  </Step>
+</Steps>
 
-Direct Flow tests bypass the API's policy chain. A successful editor simulation also does not test
-fleet dependencies or runtime enforcement. Use [testing and debugging](/build/testing-debugging)
-and the [policy lifecycle guide](/policies/lifecycle) for the complete workflow.
+## Details & edge cases
 
-## Native endpoint policy sequences
+<AccordionGroup>
+  <Accordion title="Inheritance, overrides, and deduplication">
+    The effective flat chain combines **bundle defaults → API-selected Policy Sets → direct API
+    attachments**.
 
-In native API Bundles (`apiModelVersion: 2`), Proxy and Target endpoints have PreFlow,
-first-matching conditional flow and PostFlow phases in each direction. The Request lane reads
-down; Response reads up. Response execution reaches Target before Proxy.
+    - Matching references at the same stage and normalized scope are deduplicated: the later
+      attachment wins while keeping the first occurrence's position.
+    - Moving an attachment to a different stage or scope creates a distinct entry rather than
+      overriding the earlier one.
+    - The referenced policy file owns its type (attachment type hints must agree). Policy Sets can
+      nest, but missing refs and cycles are rejected.
+  </Accordion>
 
-Create a Policy Set in the Bundle explorer, then choose it from the same **+ → Save & attach**
-picker as an individual policy. New native set entries inherit their call site's stage; existing
-explicit stages and set `appliesTo` restrictions remain enforced. The picker offers only compatible
-sets. Clicking the attached set name opens its definition. Changes affect this revision's calls.
+  <Accordion title="Response-cache execution exception">
+    Response-cache lookup runs **after** other request policies even if listed earlier, and a cache
+    HIT still passes Product/Plan authorization. Keep cache last for readability; its attachment
+    conditions still evaluate at its listed position. See
+    [cache safety](/policies/limits-resilience#cache-safety).
+  </Accordion>
 
-```yaml
-# policy-sets/headers.yaml
-name: headers
-policies:
-  - ref: policies/trace-header.yaml
+  <Accordion title="Native Policy Set limits & standalone Policy Sets">
+    - **Limits:** Cycles, missing refs, more than **8** nested sets, **256** expanded endpoint
+      steps, or **1,024** expansion visits per call are rejected. `PostClientFlow` accepts logging
+      leaves only; native fault rules do not accept sets.
+    - **Runtime capability:** Native Policy Sets require `api.native-composition.v1`.
+    - **Standalone Policy Sets:** **Design → Policy Sets** supports independently versioned,
+      fleet-deployed sets called by name from native endpoints (pinned imports remain available).
+      See [Policy Sets and hooks](/policies/shared-policies).
+  </Accordion>
 
-# Inside a Proxy or Target endpoint
-preFlow:
-  response: [policy-sets/headers.yaml]
-```
+  <Accordion title="Authoring chains vs. runtime traces">
+    Configured chains and consumer lists show static source dependencies, not runtime traffic.
+    Worker outbound attachments run independently of an API's inbound chain, and JavaScript Flows
+    can invoke targets not listed in static Canvas metadata. Always inspect a real trace to confirm
+    enforcement.
+  </Accordion>
+</AccordionGroup>
 
-Native sequence calls preserve order and repeated occurrences. Nested call and leaf conditions
-combine with named-flow selection; every leaf is stage-checked and retains source provenance.
-Cycles, missing refs, more than eight nested sets, 256 expanded endpoint steps or 1,024 expansion
-visits per call are rejected. PostClientFlow accepts logging leaves only; native fault rules do not
-accept sets. Revision-local definitions keep their existing behavior. **Design → Policy Sets** adds standalone
-authoring, immutable versions, independent fleet deployment and named calls from native endpoints.
-Pinned imports remain available. Call parameters and arbitrary shared callouts remain outside this
-profile. See [Policy Sets and hooks](/policies/shared-policies). Existing flat/inherited legacy deduplication stays unchanged.
-Native Policy Sets require runtime capability `api.native-composition.v1`.
+## Next steps
+
+Follow [Configure and release policies](/policies/lifecycle) or walk through a complete protected
+API in [Configuration walkthrough](/policies/configuration).

@@ -1,115 +1,28 @@
 ---
 title: "Run durable background jobs"
-description: "Deploy Worker flows, submit and follow durable jobs, and recover from failed attempts."
+description: "Deploy Worker Flows, submit and monitor durable PostgreSQL-backed jobs, and recover safely from failures."
 icon: "clock"
 ---
 
-Use the Worker for work that should outlive a client request: a synchronization, a scheduled import, an event handler or a retryable integration. It runs FlowJS separately from the request-serving gateways and keeps job state in PostgreSQL.
+Use **Worker** (port `8093`, control port `8193`) for work that outlives an HTTP request: data
+syncs, scheduled imports, Kafka/Event handlers, and retryable integrations. Worker runs Flows
+separately from request-serving gateways and persists durable job state in PostgreSQL.
 
 ## In this section
 
 <CardGroup cols={2}>
   <Card title="Test and monitor Worker jobs in Studio" icon="magnifying-glass" href="/gateways/worker/studio">
-    The durable tester, job monitoring and unknown-write review.
+    Durable tester, job monitoring, and unknown-write review.
   </Card>
   <Card title="Retries, recovery and acknowledgment" icon="rotate" href="/gateways/worker/reliability">
-    Unknown writes, shared retries, source checkpoints and outbox dispatch.
+    Unknown writes, shared retries, source checkpoints, and outbox dispatch.
   </Card>
   <Card title="Run the Worker" icon="server" href="/gateways/worker/operations">
-    Draining, schedules, retention, outbound policies and webhooks.
+    Draining, schedules, retention, outbound policies, and webhooks.
   </Card>
 </CardGroup>
 
-## Prepare and deploy a Flow
-
-1. Create a `worker` fleet and enroll a healthy runtime.
-2. Create a bundle and Flow that use job input rather than assuming an HTTP request.
-3. Configure the fleet's targets, adapters, and secret references.
-4. Deploy the bundle revision to the Worker fleet.
-5. For consumer submission, obtain an approved Portal App API key and verify bundle/fleet access.
-   Operator testing uses the authenticated Studio session; see the [JDBC tutorial](/tutorials/worker-jdbc).
-
-In **Management → Fleets & runtimes → your Worker fleet → Applied state**, verify coverage for the current revision.
-Worker confirms applied after checking the artifact bytes, parsing scripts and policies without
-running them, and loading the Flow definitions. Invalid candidates report failure; missing
-confirmation stays pending. The per-runtime detail calls this **Prepared revision**. Studio also
-requires a fresh heartbeat and the required capabilities. Preparation replaces any Flow definition
-cached by an earlier test of that editable draft before confirming the sealed revision.
-
-**Applied** doesn't mean a job succeeded, a backend is reachable, or a listener or schedule is
-running. Submit a fresh job and check which revision it ran and its result. A failed replacement
-does not automatically restore the previous revision for new jobs: roll back explicitly and
-verify again. Jobs already queued keep their revision when a deployment changes or
-is removed; revision files remain available for those jobs.
-
-A minimal synthetic Flow:
-
-```javascript
-response.json({
-  ok: true,
-  jobId: job.id,
-  attempt: job.attempt,
-  received: input || {}
-});
-```
-
-Shared Flow HTTP supports [weighted target pools](/build/target-servers#weighted-upstream-pools)
-and opt-in [active health checks](/build/target-servers#active-health-checks). Worker starts probes
-on first target use, keeps them active while accepted jobs drain, and cancels them afterward. Health is local to the Worker process and
-independent of API Gateway observations. A target pool does not retry a failed HTTP call; job
-retries follow their own write-safety rules. Wasl tests target health, Portal key checks, lease renewal,
-graceful drain, forced stop and crash recovery with two Worker processes on one host. Test multi-host
-rollout, sustained load and multiple brokers in your own deployment.
-
-## Verify the deployed execution path
-
-Use a small synthetic input and note the job ID, source, fleet, revision it ran, final result
-and correlation trace for the path you intend to operate:
-
-| Entry path | How you know the job was accepted | How you know it ran |
-| --- | --- | --- |
-| Consumer `POST /jobs` | Approved App credential, bundle/fleet subscription and a returned job ID. Omit `target.revisionNumber` to resolve the deployed revision. | The job records a concrete revision and reaches `SUCCEEDED` with the expected result. |
-| Automatic schedule | An actual cron occurrence creates a job with the schedule ID as `sourceRef`. | Inspect the resulting job; **Run now** and time previews are separate checks. |
-| Async Kafka listener | The deployed listener commits the durable job before acknowledging the record. | Inspect the listener job and broker topic/offset context; broker acknowledgment does not mean the Flow succeeded. |
-| Event endpoint fan-out | A produce response reports `fanout.status: queued` and a job ID. Fan-out configuration requires an explicit target revision. | Inspect the job result. HTTP 207 means Kafka accepted the record but Worker enqueue failed and requires reconciliation. |
-
-Use [schedule recovery](/operations/worker-schedules#verify-automatic-execution-and-recovery) and
-[Event-to-Worker recovery](/tutorials/event-worker#verify-ingestion-and-failure-recovery) to verify
-failure paths. A Studio test of a saved revision doesn't exercise these deployed entry paths; test each one.
-
-## Submit a job
-
-Use the public Worker URL and a Portal App API key carried in the Bearer header:
-
-```bash
-WASL_WORKER_URL="http://<tenant-slug>.<fleet-slug>.localhost:8093"
-WASL_WORKER_KEY="<portal-issued-app-key>"
-
-curl --silent --show-error --include "${WASL_WORKER_URL}/jobs" \
-  -H "Authorization: Bearer ${WASL_WORKER_KEY}" \
-  -H 'Content-Type: application/json' \
-  -d '{"target":{"bundleName":"worker-demo","flowName":"echo"},"payload":{"hello":"world"}}'
-```
-
-**Expected:** `202` with `jobId` and `QUEUED`. Acceptance is not completion. Keep the ID and poll
-`GET /jobs/{jobId}` with the same credential.
-
-For delayed execution, add a valid `scheduledAt` timestamp. Omitted or `null` means immediate;
-a valid past time also becomes immediately eligible. Malformed dates are rejected before the job is created.
-See [accepted formats and bounds](/api-reference/worker/jobs#body).
-
-The target is a nested object. An unpinned target needs an active bundle deployment on the Worker
-fleet; otherwise submission returns `422 target_not_deployable` without enqueueing. A valid
-credential is checked for access to the target bundle. Managed access uses REST Product **bundle**
-publication and App subscriptions; operation-only publication does not grant pathless Worker access.
-There is no dedicated Worker Product type. App API keys require a matching active subscription
-and bundle/fleet publication even when the bundle has no other publications. The legacy unmanaged
-bundle fallback applies only to credentials without an App (or installations without the subscription
-schema); it is not an App access grant. Check allowed and denied bundle/fleet cases before exposing
-this path. Prefer deployed targets for normal use;
-explicit revision pinning has different submit-time checks and is an advanced testing choice.
-
-## Follow the lifecycle
+## Job lifecycle
 
 ```mermaid
 flowchart TB
@@ -118,44 +31,128 @@ flowchart TB
   Running --> Retry[Retry scheduled]
   Retry --> Queued
   Running --> Dead[Dead letter]
-  Dead --> Review[Review and correct cause]
-  Review --> Replay[Replay as a new job]
+  Dead --> Review[Review & fix root cause]
+  Review --> Replay[Replay as new job]
   Replay --> Queued
 ```
 
-Inspect attempts, last error, target revision, and timestamps in Studio's Worker workspace. A lease
-coordinates pickup; it does not make external writes exactly once. An interrupted attempt can
-leave an external side effect even if no successful result was recorded. Design downstream writes
-with a stable business idempotency key or reconciliation strategy.
+## Deploy a Worker Flow
 
-Cancellation remains cooperative for running work. Once cancellation is acknowledged for an active
-job, a concurrently failing attempt cannot put it back into the automatic retry queue. Poll the job
-for its terminal state. Cancellation does not undo a completed external write, and a typed unknown
-write observed while cancelling is retained for reconciliation even when the final state is
-`CANCELLED`. Cancelled jobs are not eligible for DLQ replay; verify the upstream outcome before
-submitting replacement business work.
+<Steps>
+  <Step title="Enroll a Worker fleet">
+    Create a `worker` fleet and enroll a healthy Worker runtime.
+  </Step>
+  <Step title="Author a Flow for job input">
+    Create a bundle and Flow (Canvas or JavaScript) that reads `input` and `job` metadata rather
+    than assuming an HTTP request, and configure the fleet's Target Servers, adapters, and Secrets.
+  </Step>
+  <Step title="Deploy and verify Applied state">
+    Deploy the bundle revision to the Worker fleet and confirm coverage under **Management → Fleets
+    & runtimes → [fleet] → Applied state**.
+  </Step>
+  <Step title="Submit a test job and verify execution">
+    **Applied** confirms scripts and policies parsed cleanly — not that jobs succeed or backends are
+    reachable. Submit a real job (using an approved Portal App key or Studio session; see the
+    [JDBC tutorial](/tutorials/worker-jdbc)) and verify it reaches `SUCCEEDED`.
+  </Step>
+</Steps>
+
+## Submit a job & minimal Flow
+
+<Tabs>
+  <Tab title="Submit via HTTP (POST /jobs)">
+    Send a Portal App API key in `Authorization: Bearer`:
+
+    ```bash
+    WASL_WORKER_URL="http://<tenant-slug>.<fleet-slug>.localhost:8093"
+    WASL_WORKER_KEY="<portal-issued-app-key>"
+
+    curl --silent --show-error --include "${WASL_WORKER_URL}/jobs" \
+      -H "Authorization: Bearer ${WASL_WORKER_KEY}" \
+      -H 'Content-Type: application/json' \
+      -d '{"target":{"bundleName":"worker-demo","flowName":"echo"},"payload":{"hello":"world"}}'
+    ```
+
+    Expect `202` with `jobId` and `QUEUED`. Poll `GET /jobs/{jobId}` with the same credential. Add
+    `scheduledAt` for delayed execution (see [accepted formats](/api-reference/worker/jobs#body)).
+  </Tab>
+  <Tab title="Minimal Worker Flow">
+    ```javascript
+    response.json({
+      ok: true,
+      jobId: job.id,
+      attempt: job.attempt,
+      received: input || {}
+    });
+    ```
+  </Tab>
+</Tabs>
+
+## Verify each entry path
+
+| Entry path | How you know it was accepted | How you know it ran |
+| --- | --- | --- |
+| **Consumer `POST /jobs`** | Returns `202` + `jobId` (omit `target.revisionNumber` to use the deployed revision) | Job records the revision and reaches `SUCCEEDED` |
+| **Automatic schedule** | Cron occurrence creates a job with schedule ID as `sourceRef` | Inspect resulting job (**Run now** is a separate check) |
+| **Async Kafka listener** | Listener commits durable job before acknowledging the record | Inspect job + broker offset (broker ACK ≠ Flow success) |
+| **Event endpoint fan-out** | Produce response reports `fanout.status: queued` + `jobId` | Inspect job result (`207` means Kafka succeeded, enqueue failed) |
+
+See [schedule recovery](/operations/worker-schedules#verify-automatic-execution-and-recovery) and
+[Event-to-Worker recovery](/tutorials/event-worker#verify-ingestion-and-failure-recovery) to test
+failure paths.
 
 ## Cancel and replay deliberately
 
-- `POST /jobs/{jobId}/cancel` requests cancellation. It does not reverse completed external writes.
-- `POST /jobs/{jobId}/replay` creates a new job from a dead-lettered job. Keep the original ID for audit.
-- A second replay of the same dead-letter record returns `409`; it does not create unlimited copies.
+- **Cancel:** `POST /jobs/{jobId}/cancel` requests cooperative cancellation. Once acknowledged, a
+  failing attempt cannot re-enter automatic retry. Cancellation does **not** undo completed external
+  writes, and cancelled jobs cannot be replayed from DLQ.
+- **Replay:** `POST /jobs/{jobId}/replay` creates a new job from a dead-lettered job (a second
+  replay of the same DLQ record returns `409`). Always fix the root cause and check for partial
+  external writes before replaying small batches.
 
-Before replay, fix the root cause and inspect whether the original attempt partially changed a
-backend. Replay a small, reviewed set at a time; bulk replay can overload a recovering service.
+<Warning>
+Leases coordinate job pickup — they do not make external writes exactly once. Design downstream
+writes with idempotency keys or reconciliation checks.
+</Warning>
 
-## Troubleshoot
+## Details & operational notes
+
+<AccordionGroup>
+  <Accordion title="Access control for POST /jobs">
+    Worker uses REST Product **bundle** publication and App subscriptions (there is no separate
+    Worker Product type; operation-only publication does not grant pathless Worker access). An
+    unpinned target requires an active deployment on the Worker fleet (`422 target_not_deployable`
+    otherwise).
+  </Accordion>
+
+  <Accordion title="Prepared revisions, rollbacks, and in-flight jobs">
+    A failed revision replacement does not automatically revert to the previous revision for new
+    jobs — roll back explicitly. Already-queued jobs keep their original revision even when a
+    deployment changes or is removed.
+  </Accordion>
+
+  <Accordion title="Outbound target pools & health checks">
+    Worker Flow HTTP supports [weighted target pools](/build/target-servers#weighted-upstream-pools)
+    and [active health checks](/build/target-servers#active-health-checks). Probes start on first
+    target use, stay active during drain, and are local to each Worker process. Pools never retry
+    failed HTTP calls; job retries follow Worker's write-safety rules.
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
 
 | Symptom | Check |
-|---|---|
-| `400 target is required` | Use `target.bundleName` and `target.flowName`, not flat fields. |
-| `401` / `403` | Portal App API key state and managed bundle/fleet entitlement. |
-| `422 target_not_deployable` | Bundle deployment on the intended Worker fleet. |
-| Stays queued | Runtime heartbeat, fleet, capability, schedule time, and queue capacity. |
-| Repeated attempts | Retry classification, target health, and idempotency. |
-| Dead-letter growth | Common failure reason and recovery rate; stop generating avoidable failures. |
-| `503` during credential checks | Credential-store availability; do not bypass authentication. |
+| --- | --- |
+| `400 target is required` | Pass nested `target.bundleName` and `target.flowName`, not flat fields. |
+| `401` / `403` | Portal App key status and REST Product bundle/fleet subscription. |
+| `422 target_not_deployable` | Bundle revision is actively deployed to that Worker fleet. |
+| Job stays `QUEUED` | Worker heartbeat, fleet match, capability, `scheduledAt`, and capacity. |
+| Repeated retries / DLQ growth | Failure classification, target health, and downstream idempotency. |
+| `503` on credential checks | Credential-store availability; do not bypass auth. |
 
-Send `X-Correlation-ID` to join job attempts to upstream requests. Worker records payload-free
-attempt events; use **Open trace** to investigate. Continue with [job reference](/api-reference/worker/jobs)
-and [operational monitoring](/operations/analytics).
+Send `X-Correlation-ID` to link job attempts to upstream traces (**Open trace** in Studio).
+
+## Next steps
+
+Read the [Worker jobs API reference](/api-reference/worker/jobs) or monitor throughput in
+[Analytics](/operations/analytics).

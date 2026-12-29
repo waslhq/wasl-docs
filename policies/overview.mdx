@@ -1,53 +1,49 @@
 ---
 title: "Policies"
-description: "Reusable request/response controls across APIs, bundles, event endpoints, and AI routes"
+description: "Attach reusable security, traffic, transformation, and AI controls to APIs, bundles, events, and AI routes."
 icon: "sliders"
 ---
 
-Policies are reusable request/response controls attached to an API, bundle, event endpoint, AI
-route, or other governed surface. The policy engine resolves attachment scope, canonical stage, and
-tenant context before execution.
+**Policies** are reusable request/response controls attached to an API, bundle, event endpoint, or
+AI route. Wasl includes **48 built-in policy types** covering authentication, rate limiting,
+validation, threat protection, traffic management, message transformation, and AI guardrails.
 
-- [Policy model](/policies/model) — stages, attachment scope, order, policy sets, and fail-closed behavior.
-- [Policy catalog](/policies/catalog) — all 48 built-in policy type keys checked against the current policy
-  source, with fields, examples, failures, and related guides.
-- [Configuration walkthrough](/policies/configuration) — a protected API with authentication, size, schema, rate limits, target controls, CORS, and masking.
-- [Configuration reference](/policies/configuration-reference) — every built-in field, Studio default, dependency, stage restriction, and JSON template.
-- [Authentication](/policies/authentication) — App keys, Basic, JWT, OAuth2, and mTLS.
-- [Limits and resilience](/policies/limits-resilience) — rate limiting, quotas, spike arrest, circuit breaking,
-  retries, and response cache.
-- [Validation and threat protection](/policies/validation-threat) — CORS, IP, size, schema/OpenAPI, WAF,
-  bot/reputation, structural threats, and masking.
-- [AI policies](/policies/ai) — guardrail, PII, prompt, RAG, limits, cost, fallback, and records.
+## Start here
 
-## Studio workspace
-
-Open **Design → Bundles → Bundle → Develop** to create and configure local policies in the explorer
-or attach them directly with a flow's **+**. The selected Bundle revision owns these definitions.
-Use **Design → Policy Sets** for independently published and deployed reusable policy sequences.
-Flow JS outbound attachments are under **Settings → Outbound call policies** in the Flow editor.
-Release evaluations and waivers remain in **Bundle actions (⋮) → Bundle governance**. AI route, Event and MCP governance keeps
-its own execution contract. Existing `/policies` bookmarks redirect to the selected Bundle and revision.
+<CardGroup cols={2}>
+  <Card title="Policy model & stages" icon="layer-group" href="/policies/model">
+    How definitions, attachments, stages, Policy Sets, and fault rules execute.
+  </Card>
+  <Card title="Configuration walkthrough" icon="wrench" href="/policies/configuration">
+    Protect an API with auth, size/schema checks, rate limits, CORS, and masking.
+  </Card>
+  <Card title="Policy catalog (all 48)" icon="book-open" href="/policies/catalog">
+    Browse every built-in policy key with examples, failure modes, and links.
+  </Card>
+  <Card title="Configure & release lifecycle" icon="rocket" href="/policies/lifecycle">
+    Define, attach, inspect the effective chain, test, and deploy safely.
+  </Card>
+</CardGroup>
 
 ## Policy categories
 
-| Category | Included type keys | Primary surface |
+| Category | Built-in policy keys | Primary surface |
 | --- | --- | --- |
-| Authentication | `auth.apikey`, `auth.basic`, `auth.basic-encode`, `auth.jwt`, `auth.oauth2`, `auth.mtls` | API, AI, MCP, Event |
-| Rate limiting and quota | `rate.limit`, `rate.limit.fixed`, `rate.limit.sliding`, `quota` | API, AI, Event |
-| Security and configuration | `cors`, `ip.filter`, `security.sizelimit`, `security.jsonschema`, `security.request-validation`, `security.waf`, `security.bot-detection`, `security.ip-reputation`, `security.threat-protection`, `security.data-masking` | API, Event, selected AI/MCP paths |
-| Traffic management | `traffic.spike-arrest`, `traffic.circuitbreaker`, `traffic.response-cache`, `traffic.concurrency-limit`, `traffic.header-transform` | API, AI, Event |
-| Message operations | `message.extract`, `message.assign`, `message.check`, `message.transform` | Buffered API/Flow HTTP stages |
-| AI governance | `ai.guardrail` | AI Gateway |
-| Specialist: signing and tokens | `security.hmac`, `security.jwt-generate`, `security.jwt-decode`, `security.jws-generate`, `security.jws-verify`, `security.jws-decode`, `security.saml-generate`, `security.saml-verify` | API Gateway |
-| Specialist: content and traffic | `security.regex-protection`, `security.soap-validation`, `security.graphql`, `message.log`, `message.xslt`, `traffic.cache-lookup`, `traffic.cache-populate`, `traffic.cache-invalidate`, `quota.reset`, `integration.call` | API Gateway |
+| **Authentication** | `auth.apikey`, `auth.basic`, `auth.basic-encode`, `auth.jwt`, `auth.oauth2`, `auth.mtls` | API, AI, MCP, Event |
+| **Rate limiting & quota** | `rate.limit`, `rate.limit.fixed`, `rate.limit.sliding`, `quota` | API, AI, Event |
+| **Security & validation** | `cors`, `ip.filter`, `security.sizelimit`, `security.jsonschema`, `security.request-validation`, `security.waf`, `security.bot-detection`, `security.ip-reputation`, `security.threat-protection`, `security.data-masking` | API, Event, selected AI/MCP |
+| **Traffic management** | `traffic.spike-arrest`, `traffic.circuitbreaker`, `traffic.response-cache`, `traffic.concurrency-limit`, `traffic.header-transform` | API, AI, Event |
+| **Message operations** | `message.extract`, `message.assign`, `message.check`, `message.transform` | Buffered API/Flow HTTP |
+| **AI governance** | `ai.guardrail` | AI Gateway |
+| **Specialist: signing & tokens** | `security.hmac`, `security.jwt-generate`, `security.jwt-decode`, `security.jws-generate`, `security.jws-verify`, `security.jws-decode`, `security.saml-generate`, `security.saml-verify` | API Gateway |
+| **Specialist: content & traffic** | `security.regex-protection`, `security.soap-validation`, `security.graphql`, `message.log`, `message.xslt`, `traffic.cache-lookup`, `traffic.cache-populate`, `traffic.cache-invalidate`, `quota.reset`, `integration.call` | API Gateway |
 
 <Note>
-  There are 48 built-in policy types in this reference. Check your installed Studio catalog for
-  the types, defaults, and stages available in your version.
+Check your installed Studio catalog for the exact policy types, defaults, and stages available in
+your version.
 </Note>
 
-## Attachment surfaces
+## Attach a policy in Studio
 
 <figure>
   <a href="/images/studio/policy-api-key.jpg" aria-label="Open screenshot at full size: Create Policy form with app_keys validation and x-api-key header">
@@ -56,18 +52,47 @@ its own execution contract. Existing `/policies` bookmarks redirect to the selec
   <figcaption>The API Key Authentication form uses app_keys validation. In this unsaved example, header authentication is enabled and query authentication is disabled. Review configuration before creating and attaching the policy. Select the image to view it at full size.</figcaption>
 </figure>
 
-- **Bundle/API:** policy files and Policy Sets are revision-scoped.
-- **Event endpoint:** produce/consume policy decisions run before broker interaction.
-- **AI route:** route plugins have an AI-specific order; see [AI policies](/policies/ai).
-- **MCP:** identity, Product/Plan, grant, catalog, and egress decisions surround the protocol
-  handler; do not assume every HTTP policy applies to served tools.
+- **Bundle / API policies:** Open **Design → Bundles → [bundle] → Develop**, select an endpoint,
+  and click **+** on a Request or Response lane to create or attach a revision-scoped policy.
+- **Reusable Policy Sets:** Open **Design → Policy Sets** to author and deploy shared policy
+  sequences independently.
+- **Flow outbound policies:** Open a Flow and go to **Settings → Outbound call policies**.
 
-## Next steps
+## Topic guides & reference
 
-Start with the [policy model](/policies/model), then select a type from the [catalog](/policies/catalog).
+<CardGroup cols={3}>
+  <Card title="Authentication" icon="key" href="/policies/authentication">
+    API keys, Basic, JWT, OAuth 2.0, and mTLS.
+  </Card>
+  <Card title="Limits & resilience" icon="gauge" href="/policies/limits-resilience">
+    Rate limits, quotas, spike arrest, circuit breakers, and caching.
+  </Card>
+  <Card title="Validation & threat" icon="shield" href="/policies/validation-threat">
+    CORS, IP filter, schema, WAF, bots, and data masking.
+  </Card>
+  <Card title="Concurrency limits" icon="sliders" href="/policies/concurrency-limit">
+    Fleet-wide in-flight request caps.
+  </Card>
+  <Card title="Header transforms" icon="arrows-turn-to-dots" href="/policies/header-transform">
+    Add, rewrite, or strip request/response headers.
+  </Card>
+  <Card title="AI policies" icon="sparkle" href="/policies/ai">
+    Guardrails, PII, prompts, budgets, and fallbacks.
+  </Card>
+</CardGroup>
 
-Follow [Configure and release policies](/policies/lifecycle) for definition, attachment, effective-chain review, testing, and revision-safe release. The current development catalog also includes [concurrency limits](/policies/concurrency-limit) and [header transforms](/policies/header-transform).
+<Accordion title="Attachment surfaces & governance notes">
+  - **Bundle / API:** Policy files and local Policy Sets are revision-scoped. Release evaluations
+    and waivers live under **Bundle actions (⋮) → Bundle governance**. Existing `/policies`
+    bookmarks redirect to the selected Bundle and revision.
+  - **Event endpoint:** Produce/consume policy decisions run before broker interaction.
+  - **AI route:** Route plugins follow an AI-specific lifecycle; see [AI policies](/policies/ai).
+  - **MCP:** Identity, Product/Plan, grant, catalog, and egress checks surround the protocol
+    handler; not every HTTP policy applies to served tools.
+</Accordion>
 
 ## Look up one policy
 
-Use the **Policy type reference** navigation for focused field tables, starting definitions, failure behavior, and verification. The [consolidated reference](/policies/configuration-reference) remains available for comparison.
+Use **Policy type reference** in the sidebar for focused field tables, starting JSON definitions,
+failure behavior, and verification steps, or compare every field side-by-side in the
+[consolidated configuration reference](/policies/configuration-reference).
