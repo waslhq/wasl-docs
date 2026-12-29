@@ -1,248 +1,136 @@
 ---
 title: "Enroll and maintain fleet runtimes"
-description: "Register runtime members, verify identity and health, replace replicas, and retire safely."
+description: "Enroll single or autoscaled gateway and Worker replicas, run database-free gateways, survive Studio outages, and retire nodes safely."
 icon: "server"
 ---
 
-Use **Management → Fleets & runtimes** to manage fleets and their members. Fleets scope placement and connection
-bindings; a runtime process must enroll with the intended identity before Studio can manage it.
-Use an authorized operator account and a non-production fleet for the first enrollment.
+Every data-plane runtime must enroll with Studio under a tenant, fleet, and runtime type
+(`api-gateway`, `ai-gateway`, `event-gateway`, `worker`, or `mcp-gateway`; A2A is Preview) before
+receiving deployments or serving traffic.
 
-## Before registration
+```mermaid
+flowchart LR
+  Studio[Studio Control Plane\n9090] -->|config · bundles · grants| GW[Enrolled Gateway\nAPI · AI · Event · MCP]
+  GW -->|telemetry · metering · audit| Studio
+  GW <--> Redis[(Persistent Redis\nlimits · snapshots)]
+```
 
-- Choose the intended tenant, fleet, and runtime type: `api-gateway`, `ai-gateway`, `event-gateway`,
-  `worker`, or `mcp-gateway`. A2A remains Preview with different control-port behavior.
-- Provide a supported distribution/image, PostgreSQL connectivity, protected encryption/auth settings,
-  and the dependency configuration required by the runtime.
-- Make Studio reachable from the runtime's network and keep control ports private. Public consumer
-  ingress reaches the runtime HTTP port, not Studio's management APIs.
-- Use the secured [production profile](/operations/production) outside a disposable local setup.
+## Choose an enrollment method
 
-## Register from Studio
+<Tabs>
+  <Tab title="Enrollment key (Recommended for clusters / K8s)">
+    ### Enroll many replicas with an enrollment key
 
-1. Open **Management → Fleets & runtimes**, choose/create the fleet, and open **Runtimes** in its workbench.
-2. Choose **Register runtime**. Select Docker, systemd, Kubernetes, or manual setup as offered.
-   For an MCP Gateway, replace the marked values: the API Gateway address, the Portal address, and the client ID and
-   secret of the App the gateway signs in with.
-3. Set a unique display name and enrollment TTL. The wizard defaults to 60 minutes, with a maximum
-   of 24 hours. Choose a window appropriate for your installation process.
-4. Issue the token and review the generated deployment snippet. It contains credential material;
-   handle it in your protected deployment environment rather than a ticket or repository.
-5. Start the matching runtime using the snippet and the required database/secrets configuration.
-6. Wait for Studio to report a claimed runtime and a recent heartbeat in the correct fleet.
+    An **enrollment key** (requires [migration 150](/operations/database/migrations#migration-150))
+    enrolls any number of replicas — including autoscaled StatefulSet pods — into one fleet and
+    runtime type, giving each its own rotated credential. *(Helm releases with Studio generate and
+    register keys automatically as **Helm release key**.)*
 
-Enrollment tokens are one-time and expire. If startup misses the window, issue a new token; repeated
-restarts with the same already-claimed token are not a re-enrollment strategy.
+    <Steps>
+      <Step title="Create the key in Studio">
+        Open **Management → Fleets & runtimes → [fleet] → Runtimes → Enrollment keys → Create
+        enrollment key**, set TTL (`1–365` days, default 90) and optional max active runtimes, and
+        copy the secret (shown once).
+      </Step>
+      <Step title="Pass WASL_ENROLLMENT_KEY to replicas">
+        Supply `WASL_ENROLLMENT_KEY` (e.g. via Helm `dataPlane.enrollment.existingSecret`). Each
+        replica claims once when it has no saved credential, then uses its own persisted identity
+        (limit: 30 claims/min per Studio replica).
+      </Step>
+      <Step title="Revoke or auto-retire">
+        Click **Revoke** to block new claims immediately (existing runtimes keep serving unless
+        revoked separately). Key-enrolled runtimes silent for **7 days** (`WASL_RUNTIME_RETIRE_AFTER`)
+        auto-retire and free their quota slot.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="One-time token (Single host / manual)">
+    <Steps>
+      <Step title="Issue a one-time token">
+        Open **Management → Fleets & runtimes → [fleet] → Runtimes → Register runtime**, pick
+        Docker, systemd, Kubernetes, or manual, set a display name and TTL (default 60 min, max 24 h),
+        and copy the generated snippet.
+      </Step>
+      <Step title="Start the runtime with a unique credential path">
+        ```bash
+        WASL_CONTROL_PLANE_URL="$WASL_STUDIO_URL" \
+        WASL_RUNTIME_TOKEN="$WASL_ENROLLMENT_TOKEN" \
+        WASL_RUNTIME_DISPLAY_NAME='docs-api-node-1' \
+        WASL_RUNTIME_CREDENTIAL_FILE='/var/lib/wasl/runtime/docs-api-node-1.json' \
+        ./run-api-gateway.sh
+        ```
+      </Step>
+      <Step title="Verify heartbeat and serving state">
+        Confirm the runtime shows claimed with a fresh heartbeat in Studio, run
+        `/health/live` and `/health/ready`, and send a live test request.
+      </Step>
+    </Steps>
 
-## Enroll many replicas with an enrollment key
-
-An **enrollment key** enrolls any number of runtimes into one fleet, each with its own runtime identity and
-credential. Use one for every replica of a Kubernetes StatefulSet, including replicas added by autoscaling.
-
-1. In the fleet's **Runtimes** tab, under **Enrollment keys**, choose **Create enrollment key**.
-2. Set how many days it stays valid (1–365, default 90) and, optionally, the most active runtimes it may create.
-3. Copy the key. Studio shows it once and keeps only its hash.
-4. Give it to the runtimes as `WASL_ENROLLMENT_KEY`, for example in the Secret named by the Helm chart's
-   `dataPlane.enrollment.existingSecret`.
-
-A Helm release that includes Studio needs none of these steps for its own gateways: the chart generates a key for
-each and Studio registers it at startup. Those keys are listed as **Helm release key** and can be revoked like any
-other; see [Install on Kubernetes](/operations/kubernetes#gateways-without-database-access-preview).
-
-Each runtime claims with the key only while it holds no saved credential; afterwards it uses, and rotates, its own
-credential, so the key can stay in the environment. A key never replaces a credential a runtime already holds.
-A key is bound to one fleet and runtime type: claims for another type are refused. Claims per key are limited to
-30 a minute on each Studio replica.
-
-Revoking a key (**Revoke** in the same list) stops new claims at once. Runtimes it already enrolled keep working
-unless you also choose to revoke them. Revoked runtimes no longer count toward the key's limit.
-
-A runtime enrolled with a key that sends no heartbeat for 7 days (Studio setting `WASL_RUNTIME_RETIRE_AFTER`, for
-example `36h`, or `off`) is **retired**: its credentials are revoked and it no longer counts toward the key's limit,
-while its record and fleet membership stay. This typically follows a pod whose volume was lost and which enrolled
-again as a new runtime. The fleet's **Runtimes** tab counts retired runtimes rather than listing them. If a retired
-runtime starts again with its saved credential and the key still in its environment, it enrolls again as a new
-runtime. Runtimes enrolled with one-time tokens are never retired. Creating and revoking
-keys needs a tenant administrator, and every key action and claim is recorded in the audit log. Enrollment keys need the [enrollment keys database migration](/operations/database/migrations#migration-150).
+    Tokens are single-use — never clone a saved `WASL_RUNTIME_CREDENTIAL_FILE` onto another host or
+    replica.
+  </Tab>
+</Tabs>
 
 ## Start new replicas while Studio is unreachable
 
-A gateway enrolled with an enrollment key (API, AI, Event or MCP Gateway) keeps a **last-good snapshot** in the Redis
-its fleet's replicas share: its configuration, the deployments it serves and their bundle artifacts. A new replica that
-holds the same key, but no saved credential and no cached copy of its own, starts from that snapshot when it cannot
-reach Studio, and serves within the same `WASL_CONTROL_PLANE_MAX_DISCONNECT` bound as a running replica. When Studio
-answers, it claims the key as usual and follows Studio from then on. Its log says
-`serving the last-good snapshot its replicas keep in Redis` while it does.
+Key-enrolled gateways (API, AI, Event, MCP) write an encrypted **last-good snapshot** (config,
+deployments, and signed bundle artifacts ≤ `WASL_RUNTIME_SNAPSHOT_MAX_ARTIFACT_BYTES`, default
+64 MiB) to their fleet's shared Redis (encrypted via `WASL_SECRET_ENCRYPTION_KEY`).
 
-- The snapshot is found only with the enrollment key and runtime type, and every value is encrypted with a key derived
-  from `WASL_SECRET_ENCRYPTION_KEY`, so all of the fleet's replicas need the same platform key (they already do to read
-  Secrets). Bundle artifacts are checked against Studio's signature as when they come from Studio.
-- It expires after `WASL_CONTROL_PLANE_MAX_DISCONNECT`, so it never lets a replica serve longer than a running one could.
-- Runtimes enrolled with a one-time token write none. A bundle artifact larger than
-  `WASL_RUNTIME_SNAPSHOT_MAX_ARTIFACT_BYTES` (default 64 MiB) is not kept, so a new replica cannot serve that bundle until
-  Studio returns. Set `WASL_RUNTIME_SNAPSHOTS=off` to keep no snapshot.
-- Nothing changes while Studio is unreachable: deploys and configuration changes still wait for it, and the new
-  replica's analytics, audit and usage records wait on its disk like any other replica's.
-
-## Persist a distinct runtime identity
-
-The runtime uses `WASL_CONTROL_PLANE_URL`, `WASL_RUNTIME_TOKEN` (or `WASL_ENROLLMENT_KEY`) for initial enrollment, and
-`WASL_RUNTIME_DISPLAY_NAME` when configured. Persist the issued credential in a protected location
-using `WASL_RUNTIME_CREDENTIAL_FILE`. Each process instance needs its own credential path, including
-two replicas of the same runtime type. Do not clone a persisted identity onto another host/replica.
-When several saved credentials for the same runtime type exist in one checkout and none is selected,
-the API Gateway and Worker refuse to start and name the files: select one with
-`WASL_RUNTIME_CREDENTIAL_FILE` (or the per-type `WORKER_RUNTIME_CREDENTIAL_FILE`,
-`API_GATEWAY_RUNTIME_CREDENTIAL_FILE`). A Worker started with an explicit `WORKER_FLEET_ID` serves that
-fleet and skips this check, but its runtime agent still needs one selected identity to register. The saved identity decides which fleet a runtime serves, so it
-is never chosen by file date. On first boot with a registration token, a Worker takes no jobs until the
-token is claimed and its fleet is known; it waits up to `WORKER_CLAIM_WAIT_MS` (10 minutes by default)
-for Studio, then exits with the reason.
-
-An API Gateway serves only the revisions deployed to its fleets, which its runtime agent receives from Studio. Until
-it is enrolled and in a fleet it serves no routes: it logs why, its control health reports `desiredState` as
-degraded, and an operator's `POST /control/reload` is refused. A deploy, rollback or undeploy reaches the gateway
-through the configuration it already polls from Studio, and the gateway fetches the change within about a second;
-Studio never connects to the gateway for it. The gateway also checks every 60 seconds.
-
-The generated snippet is the recommended starting point. For manual source-checkout startup, an
-API Gateway example using secret environment injection is:
-
-```bash
-WASL_CONTROL_PLANE_URL="$WASL_STUDIO_URL" \
-WASL_RUNTIME_TOKEN="$WASL_ENROLLMENT_TOKEN" \
-WASL_RUNTIME_DISPLAY_NAME='docs-api-node-1' \
-WASL_RUNTIME_CREDENTIAL_FILE='/var/lib/wasl/runtime/docs-api-node-1.json' \
-./run-api-gateway.sh
-```
-
-The parent directory must be protected and writable by the runtime identity. Provide the rest of
-its required configuration separately. Match the launcher/image and fleet type; `gateway` is not
-an accepted API runtime type.
-
-## Verify placement and service
-
-1. Check displayed tenant, fleet, runtime type, instance ID, and fresh heartbeat.
-2. Run [liveness/readiness checks](/getting-started/verify) on the appropriate protected network.
-3. Inspect the deployment and loading status for the intended revision.
-4. Send an authorized synthetic request through the public consumer endpoint.
-5. Confirm its revision, response, correlation ID, and backend effect.
-
-A ready process can still lack a usable fleet identity or active deployment. A heartbeat can be
-healthy while an individual target, consumer entitlement, or route fails.
+- A newly autoscaled or rescheduled replica holding the same `WASL_ENROLLMENT_KEY` boots from that
+  snapshot when Studio is unreachable (logging `serving the last-good snapshot its replicas keep in
+  Redis`) and serves within the same `WASL_CONTROL_PLANE_MAX_DISCONNECT` window.
+- Once Studio returns, it claims the key normally and flushes its local telemetry/audit journals.
+  Set `WASL_RUNTIME_SNAPSHOTS=off` to disable snapshots.
 
 ## Gateways without database access (Preview)
 
-The API, AI, Event and MCP Gateways never connect to the Wasl database; no setting connects them. Each
-gateway takes its configuration, credentials and deployments from Studio, decides rate and quota limits in Redis, and
-sends analytics and audit records to Studio. It refuses to start without `WASL_CONTROL_PLANE_URL` or without a
-reachable Redis that persists its data, even with Portal integration off or `GATEWAY_CLUSTER_MODE=false` (see
-[rate and quota counting on Redis](/operations/clustering#rate-and-quota-counting-on-redis)). Register it as described
-above. Studio, the Portal and the Worker use the database.
+API, AI, Event, and MCP Gateways **never connect to PostgreSQL** (Studio, Portal, and Worker do).
+Each gateway requires `WASL_CONTROL_PLANE_URL` and a reachable, persistent Redis (see
+[clustering](/operations/clustering#rate-and-quota-counting-on-redis)) and stays unready until
+first configuration arrives from Studio or its disk cache.
 
-Until the first configuration arrives from Studio (or from its disk cache), the gateway reports not ready. Like every
-runtime, it pulls its API bundles from Studio. Every MCP Gateway receives the
-deployed API bundles its servers list tools from the same way, so it does not need a filesystem shared with Studio, and the request ledger rows of AI and MCP calls are sent to Studio with their audit records.
+| Concern | How database-free gateways handle it |
+| --- | --- |
+| **Config & bundles** | Polled from Studio (~1 s latency on deploy/revoke); MCP Gateways pull referenced API bundles the same way. |
+| **Rate limits, quotas & AI budgets** | Counted in persistent Redis (seeding open-period usage from Studio on a fresh Redis; `503` if Studio is unreachable). |
+| **Billable metering** | Stored in a non-dropping disk journal (`WASL_METERING_DIR`, 1 GiB default; `503` with `Retry-After: 30` when full). Requires [migrations 169](/operations/database/migrations#migration-169), [178](/operations/database/migrations#migration-178), and [179](/operations/database/migrations#migration-179). |
+| **Worker handoff & AI jobs** | Event fan-out (`fanout.status: "accepted"`) and AI async jobs travel via the evidence journal to Studio; AI async job state lives in Redis (`WASL_AI_ASYNC_JOB_RETENTION_HOURS`, 168 h). |
+| **MCP approvals & idempotency** | Approval requests/decisions sync via Studio; MCP idempotency keys live in Redis (`MCP_IDEMPOTENCY_TTL_MS`). |
 
-Usage that can be billed is kept apart from analytics: Portal App usage, MCP per-tool usage and AI daily token and cost
-usage (the figures in Studio's AI usage reports) go to a metering journal on the gateway's disk (`WASL_METERING_DIR`,
-default `data/metering/<runtime type>`, up to `WASL_METERING_JOURNAL_MAX_BYTES`, default 1 GiB) that never drops a
-record, while analytics may drop its oldest records during a long Studio outage. Each usage record has its own ID, and
-Studio stores it once even if it arrives again within 35 days. While the metering journal is full, the gateway answers
-`503` with `Retry-After: 30` to requests that present an API key or access token, and to every AI, Event and MCP
-request, until Studio has stored older records. Readiness reports `meteringAccepting` and the waiting bytes under
-`journalBacklog`. Apply [migration 169](/operations/database/migrations#migration-169) and upgrade Studio before these gateways.
+<AccordionGroup>
+  <Accordion title="Journal batch integrity, expired batches, and Preview scope">
+    - Every telemetry/evidence/metering batch carries a stable ID and digest; Studio deduplicates
+      replays within 7 days (30 days for billable metering) and alerts if a replayed ID has
+      mismatched records. Refused/expired batches move to `rejected/` and increment
+      `journalBacklog` counters on `/health/ready`.
+    - Check `unavailableFeatures` on `/health/ready` (empty when Studio + Redis are healthy).
+      Studio and gateways must run the **same release**.
+    - **Preview caveat:** MCP tool calls delegating to an API with an exchanged agent token are not
+      yet qualified on database-free gateways.
+  </Accordion>
 
-Every batch a gateway sends keeps one ID from the moment the journal starts writing it, including after a crash or a
-power loss, and Studio stores a batch with a given ID once, whichever runtime sends it (a runtime that enrolls again
-resends what its volume held). Studio refuses a batch sealed more than 7 days ago (30 days when it holds billable usage),
-because it can no longer tell whether it stored it; the gateway sets such a batch aside in the journal's `rejected/`
-folder. Each batch also carries a digest of its records: Studio refuses a batch whose records do not match it, and a
-batch that arrives again under a stored ID with different records, which it reports as a Studio alert ("A runtime sent
-telemetry batch … again with different records"); the gateway sets that batch aside too. `journalBacklog` counts records that will not reach Studio from this gateway:
-`telemetryDroppedRecords`, `telemetryRejectedRecords`, `evidenceRejectedRecords`, `meteringRejectedRecords` and
-`expiredBatches`. Evidence and metering keep every refused batch on disk; a nonzero `meteringRejectedRecords` means
-billable usage that Studio did not store. Apply [migrations 178](/operations/database/migrations#migration-178) and
-[179](/operations/database/migrations#migration-179) before upgrading Studio.
+  <Accordion title="Replace, drain, and retire a replica">
+    - **Replace:** Enroll the replacement with its own `WASL_RUNTIME_CREDENTIAL_FILE`, verify
+      readiness and live traffic, then remove the old replica from ingress/LB first.
+    - **Drain:** The fleet UI's Drain action is informational — use your load balancer or
+      orchestrator to stop new traffic and drain in-flight requests/jobs before stopping the process.
+    - **Retire:** Removing membership in Studio does **not** stop the OS process. Stop the process,
+      revoke its credential in Studio, and delete its credential file.
+  </Accordion>
+</AccordionGroup>
 
-Work for the Worker is handed over through Studio: an Event endpoint's Worker fan-out job, and an AI async job, are
-written to the gateway's evidence journal (on disk, never dropped) and Studio adds them to the Worker queue. A
-fan-out therefore answers `fanout.status: "accepted"` ("on its way to the Worker") instead of `queued`; a job whose
-Flow has no active deployment in its fleet when Studio receives it appears in the Worker DLQ. AI async job state and
-results are kept in Redis, so any AI Gateway sharing that Redis can run a job the Worker hands it and answer
-`GET /v1/jobs/{jobId}`; a running job whose gateway stops is failed after twice `WASL_AI_REQUEST_TIMEOUT_MS` plus a
-minute, and jobs are kept `WASL_AI_ASYNC_JOB_RETENTION_HOURS` (default 168) after their last change. Response feedback
-(`/v1/feedback`) is checked against and stored with Studio's records: feedback on a response from the last few seconds
-can answer `404` until that response's audit record has reached Studio, and `503` while Studio is unreachable.
-
-Plan request, token and cost caps work on such a gateway: AI and MCP Gateways count them in Redis, one counter per App
-and Plan across both. When a Plan's day or month began
-before the gateways' Redis started counting (a new or replaced Redis), the gateway asks Studio once for that App's
-earlier usage in the period; if Studio cannot answer, such a request is refused with `503` until it can.
-
-AI metered pricing and AI budgets work there too. The gateway takes price versions, budgets and attribution rules from
-Studio with the rest of the configuration, admits each provider attempt in Redis, and sends attempts, outcomes and threshold events to Studio, where cost reports and budget events
-show them. A new or replaced Redis gets unresolved attempts, and a budget's spend from before it started counting, from
-Studio the first time it needs them; if Studio cannot answer, such a request is refused with `503`. Rolling budget
-windows are counted per sixtieth of the window, so they can refuse slightly before the limit.
-
-MCP tools that need approval work there as well. Operators approve or reject in Studio as for any gateway; the gateway
-reads decisions from the configuration it takes from Studio, and asks Studio to create a request and to use an approval
-for its one call. While Studio cannot answer, or the gateway's configuration is too old, such a call answers that it is
-waiting for approval and runs nothing; retry it. MCP idempotency keys are kept in Redis: a repeated call replays the stored result, a call whose outcome is unknown stays unknown,
-and a stored result expires `MCP_IDEMPOTENCY_TTL_MS` after the call completed.
-
-`/health/ready` on the control port lists any feature such a gateway cannot serve under `unavailableFeatures`; with Redis
-and Studio reachable the list is empty on every gateway. Semantic tool search
-(`MCP_TOOLS_SEARCH_BACKEND=semantic`) keeps each replica's tool embeddings in memory, so every replica embeds a tool
-once after it starts. Identity providers (OAuth2 and JWT
-`providerRef`, MCP federated tokens), mTLS App bindings, MCP rate cards and API debug captures come from Studio
-with the rest of the configuration. A Portal access token the gateway cannot check from that configuration (an opaque
-token, or one signed with a key Studio has not sent) is refused with `401`. This is a Preview. On a multi-host lab with each gateway's database traffic
-blocked, it has been checked for:
-
-- starting without the database;
-- receiving configuration and bundles from Studio;
-- serving API traffic, with exact analytics at Studio;
-- applying a key revocation in about 0.2 seconds;
-- serving from its cached configuration while Studio was stopped;
-- serving keyed AI, Event and MCP requests, with their audit records reaching Studio and the audit chain verified;
-- applying an AI emergency block and an MCP emergency stop within about 0.1 seconds;
-- holding a plan rate limit exactly across two API Gateway replicas.
-
-Studio and its gateways must run the same release: a gateway older than Studio cannot read the configuration Studio
-sends. MCP tool calls that delegate to an API with an exchanged agent token have not been checked on these
-gateways.
-
-## Replace or maintain a replica
-
-Enroll the replacement with a new instance identity, verify dependencies and serving behavior, and
-only then move traffic. In multi-node deployments configure the required shared state and cluster
-mode using [HA guidance](/operations/clustering). Keep exactly the intended listener ownership for
-asynchronous consumption.
-
-The current fleet UI's Drain action is informational; do not treat it as a completed traffic-drain
-operation. Use your ingress/load-balancer/orchestrator to stop assigning new work, then account for
-in-flight requests, jobs, and listener deliveries before stopping a process. Verify the installed
-release's drain support before relying on a UI action for maintenance.
-
-## Remove and retire
-
-Remove a member from the fleet only after redirecting traffic and accounting for its work. Removing
-membership does **not** stop the operating-system/container process. Stop that process through your
-host/orchestrator workflow, revoke its unneeded registration identity, and remove its protected
-credential file under your retention policy. Confirm the fleet has the intended remaining members
-and the consumer path still behaves correctly.
-
-## Failure diagnosis
+## Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
-| Token claim fails | Expiry, prior use, runtime type, Studio URL, and protected-network access. |
-| Duplicate or unexpected identity | A copied/shared credential path or stale instance configuration. |
-| Ready locally but absent/unhealthy in fleet | Enrollment identity, fleet membership, heartbeat reachability, and revocation. |
-| Runtime present but route missing | Destination fleet, active deployment, artifact/loading errors, and hostname. |
-| Requests fail after replacement | Replica dependency bindings, secrets, plugin availability, and shared-state configuration. |
+| Token claim fails | Token expiry/prior use, runtime type (`api-gateway`, not `gateway`), Studio URL, network. |
+| Duplicate or ambiguous identity | Cloned credential file; set explicit `WASL_RUNTIME_CREDENTIAL_FILE` per instance. |
+| Ready locally, missing in fleet | Enrollment status, fleet membership, heartbeat connectivity, or revocation. |
+| Enrolled gateway serves `404` | Bundle revision deployed to that fleet, artifact signature, and tenant/fleet hostname. |
+| `503` with `Retry-After: 30` | Metering or evidence journal full — restore Studio connectivity so journals drain. |
 
-Keep safe IDs and timestamps in the change record, not token values. Continue with
-[deployments](/build/deployments), [Kubernetes](/operations/kubernetes), and [the runbook](/operations/runbook).
+## Next steps
+
+Continue with [Deployments and revisions](/build/deployments),
+[Install on Kubernetes](/operations/kubernetes), or the [Operations runbook](/operations/runbook).

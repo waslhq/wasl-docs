@@ -1,116 +1,57 @@
 ---
 title: "HTTP requests and connectors"
-description: "Build HTTP requests, set up saved connector connections, test JDBC SQL and ask a model through the AI Gateway from a Canvas Flow."
+description: "Call REST and SOAP services, connect saved adapters, quick-test JDBC SQL, validate results, and invoke AI Gateway models from Canvas."
 icon: "plug"
 ---
 
 ## Build an HTTP request
 
-Select **Call REST API**, choose a **Connection**, then choose the **Method**. **Connection** lists
-only the names a Flow can call: the Flow's HTTP connections and the bundle's Target endpoints that
-have a Target Server and no policy steps or fault rules. This is the same rule the JavaScript editor
-applies to `http.get('name')`. If a saved step names anything else, Properties and **Problems**
-show the same warning the JavaScript editor shows, for example an unknown target or a Target
-endpoint without a Target Server. The current value is labelled *cannot be called from a Flow*.
-
-**New connection…** under the field opens **Add target endpoint** without leaving the Flow; the name
-is suggested (`backend`, then `backend-2`, …) and you choose its Target Server. When you add it, the
-step uses the new connection and your unsaved Canvas changes stay in place.
-
-Mappings can offer the call's response fields once they are described. Choose **Describe response
-from a sample…**, paste an example response and select **Use sample**: Studio keeps the field names
-and types, not the values, as the step's output shape. You can also name the output (for example
-`customer`) in the same dialog.
-Warnings do not block saving. Before a run, the run panel also checks that the chosen fleet binds
-each target's Target Server. **Path** is relative to that connection and accepts plain text,
-for example `/prices`, or text combined with variables:
+Add a **Call REST API** step, pick a **Connection** (only bundle Target endpoints backed by a
+Target Server with no policy steps or fault rules can be called from a Flow — click **New
+connection…** to create one inline without losing edits), and set the **Method** and **Path**:
 
 ```text
 /customers/{input.customerId}/orders/{state.order.id}
 ```
 
-Use **Insert variable** to search available values and insert one at the cursor. Each placeholder
-is encoded as a single path segment: a customer ID of `C/100` becomes `C%2F100`. Fixed slashes stay
-as written. Put query values in **Query parameters** rather than appending them to Path.
+- **Path variables:** Use **Insert variable** — each `{...}` placeholder is URL-encoded as a single
+  path segment (`C/100` → `C%2F100`; encode literal braces as `%7B`/`%7D`). Switch to
+  **JavaScript** for a dynamic full-path expression.
+- **Query & headers:** Add up to **50** unique **Query parameters** and **Request headers**
+  (case-insensitive; remove any custom `Idempotency-Key` header if enabling retry deduplication).
+- **Body & output shape:** For `POST`/`PUT`/`PATCH`, map fields via **Edit mapping**. Click
+  **Describe response from a sample…** and paste example JSON so downstream mapping pickers know
+  the response fields and types.
 
-Use the field's **JavaScript** control for a custom expression, such as a variable containing an
-entire path. Existing custom expressions remain intact when opened. **Use path** returns supported
-literal/encoded combinations to the plain field; **Replace with path** explicitly replaces an
-unsupported expression with `/`. Incomplete placeholders block Save and remain in Undo and draft
-recovery. Literal braces must be URL-encoded as `%7B` and `%7D`.
-
-Add named **Query parameters** and **Request headers**. Enter a value directly, or open **Variable**
-to choose an available value, another literal type or a custom expression. Query values are encoded
-by the target client.
-
-Each table supports up to 50 entries. Names must be non-empty and unique; header names are checked
-case-insensitively. Incomplete or duplicate rows block Save and remain available for correction,
-Undo and draft recovery. A retry policy with upstream deduplication owns **Idempotency-Key**;
-remove any custom header with that name before enabling that policy.
-
-For POST, PUT or PATCH, **Request body** summarizes recognized mappings by destination field. Use
-**Edit mapping** beside it to edit the fields and transformation chain, or **Map fields** to start
-a mapping from another body value. Custom expressions remain editable in place. Sealed revisions retain
-**View request body** for inspection. Query/header rows
-show **Name** and **Value** columns, with **Add** beside their heading. GET and DELETE keep their
-existing no-body behavior. Authentication
-and servers remain in target/fleet configuration; use governed credentials rather than literal
-secrets. Prepared query values, headers, body and retry key are reused across managed attempts.
-
-Adding query/header rows upgrades the internal Canvas plan to **version 3, structured execution**.
-Upgrade Studio and every API Gateway or Worker that executes it before deployment. Older runtimes
-reject plan version 3; they must not be used to test or deploy these plans. Existing version 1/2
-plans retain their behavior. This change adds no database migration or runtime port; Canvas remains
-Preview. For rollback, retain a compatible earlier revision rather than manually lowering the plan
-version while leaving HTTP fields in place.
+<Warning>
+Adding **Query parameters** or **Request headers** upgrades the internal Canvas plan to **version
+3**. Upgrade Studio and every API Gateway and Worker in the fleet before deploying; older runtimes
+reject plan v3.
+</Warning>
 
 ## Call a SOAP service
 
-Select **Call SOAP service** to call a SOAP operation with ordinary fields and get JSON back. Choose the
-**Connection** and **Path** as for a REST call, then take these values from the service's WSDL:
+Add **Call SOAP service**, select your **Connection** and **Path**, and fill the WSDL fields:
 
-| Field | Value |
+| Field | Value from WSDL |
 | --- | --- |
-| **Operation** | The request element inside the SOAP body, such as `GetBill` |
-| **Namespace** | The schema's `targetNamespace`, such as `urn:example:billing` |
-| **SOAPAction** | The operation's `soapAction`, if it has one |
-| **SOAP version** | 1.1 (default) or 1.2 |
-| **Fields use the service namespace** | On unless the schema says `elementFormDefault="unqualified"` |
+| **Operation** | Request element inside the SOAP body (e.g. `GetBill`) |
+| **Namespace** | Schema `targetNamespace` (e.g. `urn:example:billing`) |
+| **SOAPAction** | Operation `soapAction` (if declared) |
+| **SOAP version** | `1.1` (default) or `1.2` |
+| **Fields use the service namespace** | On unless `elementFormDefault="unqualified"` |
 
-**Request fields** maps the elements inside the operation, in order. Wasl writes the envelope, escapes values and sets
-the content type and SOAPAction. A nested object is a nested element, a list repeats its element, `@name` is an
-attribute, `#text` is the text beside attributes, and a `null` value is left out.
-
-The step's output is the content of the response element, without namespaces. For example,
-`<b:GetBillResponse><b:amount>149.00</b:amount></b:GetBillResponse>` becomes `{"amount": "149.00"}`. XML carries no types, so:
-
-- Values are text. Set a field to **number**, **integer** or **boolean** in **Output fields** to convert it. A value that
-  does not fit its type, or a number too long to be exact, stays text.
-- An element that appears once is a single value and one that repeats is a list. Set its type to **array** to always get a
-  list, including an empty one.
-
-A SOAP fault fails the step, whatever its HTTP status: the trace shows `SOAP_FAULT` and the caller gets `502` without the
-service's text. To answer a known fault yourself, use a fallback or error handler, where `error.soapFault` holds its
-`code`, `message` and `detail`, and `error.httpStatus` the status. A reply that is not a SOAP envelope fails with
-`SOAP_RESPONSE_INVALID`.
-
-Retries follow the rules for a REST **POST**. WSDL import, SOAP headers, WS-Security and attachments are not
-supported. Upgrade every API Gateway and Worker that runs the Flow before you deploy it: an earlier runtime ignores the
-SOAP settings and sends the fields as JSON.
+- **Request fields:** Maps elements in order (nested objects → nested elements, arrays → repeated
+  elements, `@name` → attributes, `#text` → text beside attributes, `null` → omitted).
+- **Output fields:** Response XML converts to JSON without namespaces. Because XML is untyped, set
+  **number**, **integer**, **boolean**, or **array** in **Output fields** for typed values or
+  single-item lists.
+- **Faults:** Any SOAP fault fails the step (`SOAP_FAULT` → HTTP `502` to caller; malformed XML →
+  `SOAP_RESPONSE_INVALID`). Handle known faults in a fallback/error handler via `error.soapFault`
+  (`code`, `message`, `detail`) and `error.httpStatus`. *(WSDL import, SOAP headers, WS-Security,
+  and attachments are not supported; upgrade runtimes before deploying.)*
 
 ## Set up a saved connector connection
-
-In **Steps / Connectors → Connectors**, choose an **Installed** connector to add its step
-immediately. A missing connection does not block adding the step. Recognizable connector marks are shared with Marketplace and step cards; JDBC, SOAP, generic storage
-and unknown connectors use neutral symbols. Grey entries keep their marks muted. Maturity labels distinguish
-**Production**, **Beta**, **Preview** and **Unspecified**; installation alone does not make a connector production-ready.
-
-**Available to install** entries are grey. Selecting one opens a small setup guide without adding
-or selecting a canvas step. **Install and configure** opens its Marketplace review in a new tab.
-An administrator chooses the scope and completes the existing trust, compatibility and maturity
-review, then configures the connector. Source templates and roadmap entries are collapsed under
-**Not yet installable**, rather than presented as ready connectors. A catalog listing does not
-bypass artifact verification or guarantee a successful installation.
 
 <figure>
   <a href="/images/studio/canvas-connector-discovery.jpg" aria-label="Open screenshot at full size: Canvas installed and grey available connectors with a small setup guide">
@@ -119,48 +60,16 @@ bypass artifact verification or guarantee a successful installation.
   <figcaption>Installed connectors add a step immediately. Grey catalog entries show maturity and setup guidance without changing the Flow. This synthetic draft has no deployed entry point. Select the image to view it at full size.</figcaption>
 </figure>
 
-In step Properties, **Connector** lists the connectors this Flow declares first, then other installed
-connectors marked **fleet connector**. A fleet connector name is resolved from the executing fleet
-at runtime. Properties and **Problems** show the JavaScript editor's warning for it: the call works
-only where the fleet has a connector of that name. Unavailable current values remain visible
-without rewriting saved source. The **Fleet** field is shared with the run panel's fleet. Select **Fleet**, then a saved
-**Connection**. Unconfigured names are not offered or created by this dropdown. The small **Configure and test** link opens the administrator page in a new tab with the
-fleet selected when it is available to that tenant. If the saved selection is missing from that
-fleet, it stays visible as **not configured**, with guidance to select or configure a connection.
-The dropdown does not offer that missing name as a new choice. A failed metadata refresh preserves
-the selection and reports that the list could not be loaded; it does not declare the connection missing. Custom connector Properties provide
-**Configure connector** for their configuration schema.
-
-Returning to Canvas refreshes the installed inventory and visible connection list. Reopening the
-connection dropdown also refreshes its saved names. Refreshing metadata does not save the Flow,
-select a connection or deploy anything. Save and reopen the Flow to retain the chosen connector,
-SQL/operation fields and connection. The fleet remains a temporary authoring selection.
-
-JDBC **Query** and **Update** show SQL and parameter fields. **Open SQL editor** provides the full
-SQL workspace and **Browse tables**; applying a table starter explicitly replaces SQL and parameters.
-Redis, Kafka, MongoDB, RabbitMQ, MQTT, OpenSearch, object storage, pgvector and AWS messaging show
-fields for their supported operations, with **Optional settings** grouped separately. Changing an
-operation retains shared argument values. The installed connector still determines actual backend
-support. [Declarative connectors](/plugins/declarative#describe-operation-inputs-for-canvas) ask for the
-**Connection** first, then a **Resource** and its **Operation**, both read from the installed definition: operations
-named like `listCustomers`, `getCustomer` and `createCustomer` are grouped as the resource **Customers** with the
-operations **List**, **Get** and **Create**. Resources are named as collections even when only a singular operation
-exists (`createRefund` → **Refunds**), except words such as **Mail** and **Balance**. Operations whose name does not start with a common verb (list, get,
-create, update, upsert, delete, search, cancel, confirm, finalize, add, remove, send, renew, describe) are listed under
-**Other actions**, and a connector with a single resource shows the **Operation** list alone. The chosen operation's
-fields follow, with required markers, types and help. Fields come from the operation's declared `params` or are inferred from its
-templates. A saved step keeps its fields if the list cannot be loaded; **Retry** reloads it.
-Custom operations, other third-party connectors and existing custom expressions remain editable
-as **Options · JavaScript**; opening a task never converts them automatically.
-
-Step Properties show the relevant configuration and output. Module inputs, loop collections,
-conditions and return values use the same **Variable** picker. Full mapping, JavaScript and SQL
-editors hold detailed logic. **Advanced → Input options** retains additional binding controls.
-
-Developers can select saved connection names for the active tenant and selected fleet without
-reading the connection configuration or credentials. Viewers can inspect names but cannot save or
-execute a Flow. Connection creation, configuration/history access and connection testing require
-an administrator. An available name does not mean the connection is healthy.
+- **Installed connectors** add a step immediately. **Available to install** entries (grey) open
+  Marketplace setup guidance without modifying the Flow; maturity labels distinguish **Production**,
+  **Beta**, and **Preview**.
+- In **Properties**, select **Fleet** (temporary authoring selector shared with the run panel) and
+  choose a saved **Connection** (**Configure and test** opens the admin configuration page in a new
+  tab). Developers pick connection names without reading credentials; admins create/test
+  connections.
+- **[Declarative connectors](/plugins/declarative#describe-operation-inputs-for-canvas)** group
+  operations by **Resource** → **Operation** (e.g. `Customers` → `List`, `Get`, `Create`) and render
+  typed form fields from the installed definition.
 
 ## Quickly test JDBC SQL
 
@@ -171,110 +80,75 @@ an administrator. An available name does not mean the connection is healthy.
   <figcaption>Synthetic JDBC query with parameter 42 and a real Studio quick-test result. Results are temporary and do not save the Flow. This does not execute other Flow steps or establish deployed Gateway or Worker connectivity. Select the image to view it at full size.</figcaption>
 </figure>
 
-In **Open SQL editor**, choose the fleet and connection, then use **Run query** or **Run update**
-in **Quick test**. This executes the current SQL, including unsaved SQL edits, from Studio. It does
-not save the Flow, execute other tasks, apply the Flow's input/result contract or run API policies.
-SQL changes affect real data; a quick test is not a rollback or dry-run mode.
+Open **Open SQL editor** on a JDBC Query/Update step, pick **Fleet** and **Connection**, supply
+**Test parameters (JSON)** in placeholder order, and click **Run query** or **Run update**.
 
-The SQL workspace uses searchable **Fleet** and **Connection** selectors. The **Database** sidebar
-contains table discovery; the statement, parameters and results share the main authoring area.
-Hide the Variables panel to give SQL more space. Use **Variables** beside Fleet to restore it
-without leaving the editor or clearing the current quick-test result.
-
-Parameter samples start from supported literal/binding expressions and the current test input/local
-values. Earlier tasks are not executed to produce sample values. Enter unavailable or custom
-parameters explicitly as a **Test parameters (JSON)** array, in SQL placeholder order. Test values
-and results are temporary; they are not saved into the Flow.
-
-Query results appear below the SQL statement across the authoring area. **Table** keeps column
-headers readable and supports horizontal scrolling, with row numbers and column headers retained
-while scrolling. Long or structured cells open a read-only value popup. **JSON** shows the returned
-payload, including driver-specific representations; the viewer does not convert their types. A query
-with no rows explicitly says **No rows returned**. Update results and errors appear below the controls.
-
-The table displays at most 100 rows and 30 columns. JSON and individual value viewers display up to
-64,000 characters and label any truncation. These are display limits, not database query limits:
-use suitable SQL limits and the connector's existing timeout controls. Changing SQL, parameters, connection or fleet
-clears the displayed result; an older in-flight result never replaces the result for the new selection.
-There are no automatic retries. After an uncertain write, reconcile before running it again.
-
-Quick tests use the write-protected `POST /api/flow/sql-test` endpoint and the session's tenant,
-selected bundle revision, saved Flow identity and connector bindings. Upgrade Studio frontend and
-backend together. An older backend rejects this endpoint; it must not fall back to whole-Flow
-execution. A Studio result does not establish Gateway or Worker connectivity. Save the Flow and
-verify its deployed entry point separately.
+<Warning>
+SQL quick tests run real SQL against the selected fleet connection from Studio (not a dry run or
+rollback). They do not save the Flow, run other steps, or prove deployed Gateway/Worker
+connectivity. Display caps at 100 rows × 30 columns (64,000 chars for JSON/cell popups).
+</Warning>
 
 ## Validate a connector result
 
-For a JDBC customer lookup, configure the connector's `query` operation with a parameterized SQL
-statement. In its result checks, use `result.length === 1`, status `404`, and code
-`CUSTOMER_NOT_FOUND`. Then map the raw row with an expression such as
-`({customerId: result[0].id, name: result[0].name})` and name the output `customer`.
+Add up to **10** result checks on any connector step — checks run **before** output mapping, and a
+failing check is a business rejection (never triggers technical retries):
 
-For JDBC `update`, **Add result check** starts with `result.updated > 0`, status `409`, and
-`NO_ROWS_UPDATED`. Adjust the condition and public error code for the operation; for example,
-require `result.updated === 1` for exactly one affected row. Changing the operation does not rewrite
-existing checks. Queries retain the non-empty result-array default.
+- **JDBC `query` example:** `result.length === 1` → else HTTP `404` `CUSTOMER_NOT_FOUND`, then map
+  `({customerId: result[0].id, name: result[0].name})`.
+- **JDBC `update` example:** defaults to `result.updated > 0` → `409` `NO_ROWS_UPDATED` (or tighten
+  to `result.updated === 1`).
 
-Checks run before output mapping. A false result check is a business rejection and bypasses
-technical retries and recovery; it does not undo an update or publish that already completed.
-A connector task accepts at most 10 result checks. See the [JDBC guide](/plugins/jdbc) for helper
-options, prepared parameters, and connection configuration.
+See [JDBC from Flow JS](/plugins/jdbc) for connection options and prepared parameters.
 
 ## Ask a model through the AI Gateway
 
-**Steps / Connectors → Integration → AI** sends one chat completion to a model through your
-[AI Gateway](/gateways/ai), for example to classify a ticket, summarize a document or extract fields from text. The
-call goes through an AI route like any other client's request, so the route's authentication, the App's Plan, allowed
-models, quotas, guardrails, PII rules and cost tracking all apply. A Flow has no other way to reach a model.
+Add **Steps / Connectors → Integration → AI** to invoke a governed chat completion through your
+[AI Gateway](/gateways/ai) (enforcing route auth, Plan quotas, guardrails, PII rules, and cost
+tracking):
 
-Set up the connection once per fleet:
+<Steps>
+  <Step title="Point a Target Server at your AI Gateway">
+    Create a fleet Target Server with your AI Gateway origin (e.g. `https://ai.example.com`) and
+    `bearer` authentication backed by an App key [Secret](/security/secrets).
+  </Step>
+  <Step title="Bind a bundle target and configure the AI step">
+    Pick or create the **AI Gateway connection** (**New connection…**), choose a **Model**, add
+    optional **Instructions** (≤ 20,000 chars) and **Prompt**, and select **Text** or **JSON**
+    (with optional JSON Schema) as the **Answer format**.
+  </Step>
+</Steps>
 
-1. Create a Target Server whose endpoint is the fleet's AI Gateway origin, for example
-   `https://ai.example.com` or `http://acme-corp.prod.ai-gateway.internal:8092`. If the route requires an App
-   credential, set its authentication to `bearer` with the App's key as a [Secret](/security/secrets) (see
-   [typed fleet connection](/build/target-servers#typed-fleet-connection)).
-2. In the bundle, add a target endpoint that uses that Target Server. **New connection…** under **AI Gateway
-   connection** does this without leaving the Flow.
+<Tabs>
+  <Tab title="Step output fields">
+    | Field | Value |
+    | --- | --- |
+    | `text` | Model's text reply |
+    | `json` | Parsed JSON (for JSON format; accepts a single fenced block) |
+    | `model`, `finishReason` | Physical model and stop reason |
+    | `usage` | `promptTokens`, `completionTokens`, `totalTokens` |
+    | `costUsd` | Metered cost if priced, otherwise `null` |
+    | `correlationId` | AI Gateway correlation ID for trace lookup |
+  </Tab>
+  <Tab title="Error codes (error.code)">
+    | Code | Cause |
+    | --- | --- |
+    | `AI_LIMIT_EXCEEDED` | Route or Plan quota/rate limit (`429`) |
+    | `AI_POLICY_BLOCKED` | Guardrail blocked prompt or answer |
+    | `AI_MODEL_NOT_ALLOWED` | Route or Plan disallows the requested model |
+    | `AI_CREDENTIAL_REJECTED` | Invalid App credential (`401`) |
+    | `AI_PROVIDER_BLOCKED` | Provider blocked for this request (`451`) |
+    | `AI_TIMEOUT` / `AI_UNAVAILABLE` | Timeout or AI Gateway/provider `5xx` |
+    | `AI_OUTPUT_INVALID` | JSON answer failed parsing or schema check |
+    | `AI_REQUEST_REJECTED` | Any other refusal |
+  </Tab>
+</Tabs>
 
-Then configure the step:
+AI steps support retries and circuit breakers (each attempt counts against quotas/cost), cannot run
+inside **Parallel**, and support text chat only (use REST API or Flow JS for embeddings, tool
+calls, or streaming).
 
-| Field | What it does |
-|---|---|
-| AI Gateway connection | The bundle target that points at the AI Gateway. |
-| Model | The model or route alias to ask for. Studio suggests the models of deployed AI routes; the AI Gateway decides whether the App may use it. |
-| Instructions | Optional system instructions, up to 20,000 characters. |
-| Prompt | The user message. Text is sent as is; any other value is sent as JSON. |
-| Answer format | **Text**, or **JSON** with an optional JSON Schema the answer must match. |
-| Maximum output tokens, temperature, timeout | Optional: 1–32,768 tokens, 0–2, and 1–60,000 ms. |
+## Next steps
 
-The step's output has these fields, which later steps can map:
-
-| Field | Value |
-|---|---|
-| `text` | The model's answer. |
-| `json` | JSON answers only: the parsed answer. A single fenced code block is accepted. |
-| `model`, `finishReason` | The model that answered and why it stopped, as the AI Gateway reports them. |
-| `usage` | `promptTokens`, `completionTokens` and `totalTokens`. |
-| `costUsd` | The request's cost when the route prices it, otherwise `null`. |
-| `correlationId` | The AI Gateway's correlation ID, to find the request in AI investigations. |
-
-When the AI Gateway refuses the request or the answer cannot be used, the step fails with one of these codes. Error
-handlers and fallbacks see it as `error.code`, with `error.httpStatus` and `error.aiCode` (the AI Gateway's own code,
-when it sends one):
-
-| Code | Cause |
-|---|---|
-| `AI_LIMIT_EXCEEDED` | A route or Plan limit was reached (`429`). |
-| `AI_POLICY_BLOCKED` | A guardrail blocked the prompt or the answer. |
-| `AI_MODEL_NOT_ALLOWED` | The route or Plan does not allow this model. |
-| `AI_CREDENTIAL_REJECTED` | The AI Gateway rejected the connection's credential (`401`). |
-| `AI_PROVIDER_BLOCKED` | The provider is blocked for this request (`451`). |
-| `AI_TIMEOUT` | The request did not finish in time. |
-| `AI_UNAVAILABLE` | The AI Gateway or its provider failed (`5xx`). |
-| `AI_REQUEST_REJECTED` | Any other refusal. |
-| `AI_OUTPUT_INVALID` | A JSON answer was not JSON or did not match the schema. |
-
-An AI step can retry and use a circuit breaker (see [Retry and recover technical errors](/build/flow-canvas/control#retry-and-recover-technical-errors)).
-Each attempt is a new AI request, counted against quotas and cost. AI steps cannot run inside Parallel, and the step
-offers text chat only: use a REST API step or Flow JS for tool calls, embeddings or streaming.
+Add branching and error recovery in [Conditions, loops and recovery](/build/flow-canvas/control), or
+test and deploy in [Test and release a Canvas Flow](/build/flow-canvas/release).

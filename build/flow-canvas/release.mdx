@@ -1,272 +1,156 @@
 ---
 title: "Test and release a Canvas Flow"
-description: "Test, inspect and release a Canvas Flow, publish it as an MCP tool, then retest a deployed correction."
+description: "Run Studio tests and stored test cases, configure Run log masking and failure alerts, publish as an MCP tool, and retest fixes."
 icon: "rocket"
 ---
 
 ## Test, inspect, and release
 
-**Test ▾** beside **Save flow** opens the Test drawer: **Test cases** (stored cases, below) or **Studio test**. **Studio test** uses the same run panel as a
-JavaScript Flow. The panel has the same Body, Headers, Query, Path, Expect and Mock calls tabs, saved requests,
-fleet choice, and the same result view: the response with **Logs and calls** under it, and Trace. See
-[Test and debug](/build/testing-debugging). A direct run uses the selected fleet's configuration
-for real connector and HTTP calls, but it runs in Studio, so gateway policies do not run.
-Test a deployed request to check them. Use disposable data and connections.
+Open **Test ▾** beside **Save flow** to test your saved Canvas revision before deploying:
 
-**Logs and calls**, under the response, lists the recorded Canvas steps above the Flow's logs and outbound calls. Choose a step
-or loop iteration to review its prepared input and output. Choosing a step also selects it on the
-canvas and opens its Properties. After a run, the canvas marks executed, failed and skipped steps
-and selects the step that failed. Each step card shows how long the step took; inside a loop, the last
-occurrence. A selected step's Properties start with that step in the run: passed, failed or skipped, its
-time, why it failed and its captured input and output. These captures are size-limited and redacted, and belong to the run. Ordinary
-runtime tracing does not persist an unrestricted per-task payload history.
+<Tabs>
+  <Tab title="Studio test (API & Worker)">
+    Runs your saved revision inside Studio using the selected fleet's configuration (real HTTP and
+    connector calls, or **Mock calls** when backends aren't ready).
 
-To correct a failed step, change its configuration in Properties and **Save flow**, then select
-**Run** again. The request stays in the Test drawer. Editing the plan clears the step marks from the
-previous run, and the next run marks them again. For repeated steps, use **Execution
-occurrence** in **Logs and calls** to compare each iteration's captured values. Choosing another
-occurrence inspects the recording and does not rerun the connector.
-
-In a Worker bundle, the Test drawer offers **Studio test** (the run panel above, in Studio with the
-selected fleet's configuration) and **Worker fleet**, the Worker job tester a Worker JavaScript Flow
-uses. For a Worker job, save or discard authoring edits, select an online Worker fleet with the required
-dependencies, then choose **Submit job** in **Operator test · saved revision** mode. When the job
-finishes, Studio draws its recorded run on the canvas; step inputs and outputs are
-there only when the run kept them (failed runs by default, every run with Run log **All**). This runs the saved revision; it does not test a deployment. **Deployed request · App API key** instead uses the fleet's public Worker endpoint and current bundle deployment with an existing scoped App key. Follow its status,
-**Open trace**, and **Review recovery in Worker**. See [Worker testing and recovery](/build/testing-debugging/flows#test-a-worker-flow).
+    - **Logs and calls** lists each recorded step above logs and outbound calls; click a step (or
+      loop iteration via **Execution occurrence**) to highlight it on the canvas and inspect its
+      captured input, output, timing, and error.
+    - Studio tests bypass API Gateway inbound policies — always verify policies against a deployed
+      fleet before release.
+  </Tab>
+  <Tab title="Worker fleet">
+    In a Worker bundle, switch the Test drawer to **Worker fleet** and click **Submit job**:
+    - **Operator test · saved revision** runs a real durable job on an online Worker fleet and draws
+      the recorded path on the canvas (does not change deployments).
+    - **Deployed request · App API key** calls the public Worker endpoint against the active
+      deployment using a scoped App key.
+  </Tab>
+</Tabs>
 
 ### Test cases
 
-A test case is a stored test of one Flow: an input, the calling steps it replaces, and what the run should do.
-Choose **Test ▾ → Test cases**, then **New test case**. A new case starts from the Studio test's current input and
-fleet. Each case has:
+Stored **Test cases** (**Test ▾ → Test cases → New test case**) verify a Canvas Flow deterministically
+in Studio and CI/CD (up to **50** cases per Flow; cases travel across revisions in Studio but are
+not exported in bundle ZIPs):
 
-- **Input**: the Flow input as JSON, and the fleet whose configuration the run uses.
-- **Mocked steps**: an HTTP, connector, AI or called-Flow step that **Returns** a fixed result (JSON) or **Fails**.
-  A failing HTTP or AI step can carry a status from 400 to 599, which its error handling sees. A mocked step does not call out; the Flow's other steps, its
-  mappings and conditions run as usual. Properties and the run mark the step **Mocked**.
-- **The run**: how it ends (succeeded, rejected or failed, as in the [run log](/operations/analytics#find-a-deployed-run)), the response status,
-  and response checks on a field path such as `order.items[0].sku`: equals, contains, exists or absent.
-- **Steps**: the status a step should end with (passed, failed, rejected, skipped or did not run) and checks on its
-  output.
+- **Input:** JSON payload + target fleet.
+- **Mocked steps:** Replace HTTP, connector, AI, or called-Flow steps with a fixed JSON return or a
+  simulated failure (`400–599` for HTTP/AI). Always mock write steps so unmocked steps don't mutate
+  real backends.
+- **Assertions:** Expected run outcome (`succeeded`, `rejected`, `failed`), HTTP status, field-path
+  checks (`order.items[0].sku` equals/contains/exists/absent), and per-step status/output checks.
 
-**Run** runs one case and **Run all** runs every case in turn, each as a Studio test on the saved revision. A case
-shows **Passed** or **Failed n of m**, and each failed check names what the run did instead. Select a case to draw
-its run on the canvas. Steps that are not mocked call their real targets with the fleet's configuration, so mock
-every step that writes to another system.
+Click **Run** or **Run all** (or run them in CI via
+[Run a Canvas Flow's stored test cases](/operations/ci-cd#run-a-canvas-flows-stored-test-cases)).
+Credential headers/query params are stripped and credential-like fields masked on save.
 
-Cases belong to the Flow, not a revision, so they follow it to new revisions; a Flow keeps up to 50. Editing and
-running cases needs permission to edit the bundle (Viewers see them). Studio removes credential headers and query
-values from a stored case and masks credential-looking fields in its input and mocked results. Test cases are Studio
-data: they do not travel with a bundle export or deployment.
+### Step failure codes
 
-Studio runs and checks cases on the server, so the panel and CI give the same verdict. To run them in a pipeline, see
-[Run a Canvas Flow's stored test cases](/operations/ci-cd#run-a-canvas-flows-stored-test-cases).
+When a step fails, **Logs and calls** shows a fixed reason code (never leaking raw secrets or
+payloads) with a link to fix the step or target:
 
-When a run fails, **Logs and calls** starts with an explanation naming the failed step. For a named HTTP
-target, it can show the recorded upstream status beside the Flow response status. An ordinary
-call does not imply a retry. A contract validation failure opens the Flow's inputs and outputs in **Variables**.
-The response already shows the run's error, so **Logs and calls** adds only what the Canvas knows (the
-step, its target and a specific cause) rather than repeating it.
-
-When a check before the run refuses a target (no target server in the selected fleet, a missing bundle
-target, or a Target endpoint a Flow cannot call), nothing runs. The steps that call that target show as
-failed on the canvas, the first is selected, and **Logs and calls** says that step did not run, with
-**Show** _step name_ **on the canvas**.
-
-Each failed step records a fixed reason code, never the error text or the data involved, and
-**Logs and calls** explains it with a next step:
-
-| Code | Meaning |
-|------|---------|
-| `REQUEST_PATH_INVALID`, `REQUEST_METHOD_INVALID` | The step's Path or method did not evaluate to text, so no request was sent. |
-| `TARGET_NOT_CONFIGURED`, `TARGET_DISABLED` | The fleet has no enabled target server for the bundle target. |
-| `TARGET_NOT_CALLABLE` | The target endpoint cannot be called from a Flow: it must use a Target Server and have no policy steps. |
-| Connection, timeout and TLS codes | The request did not get a response from the target. |
-| `EGRESS_REJECTED` | Studio's own outbound settings refused the call. Studio test runs call from the Studio process, so its `WASL_EGRESS_*` settings, or the `WASL_GATEWAY_*` overrides, apply; the API Gateway and Worker read theirs separately. |
-| `INTEGRATION_POLICY_REJECTED`, `CONFIGURATION_UNAVAILABLE` | An outbound call policy rejected the call, or a Value or Secret the step uses is not available in the fleet. |
-| `UTILITY_LIMIT_EXCEEDED`, `UTILITY_INPUT_INVALID` | A `flow.utils` function (CSV, XML, decimals, dates, mapping) passed one of its [size limits](/build/integration-utilities#encoding-and-limits) or refused its input, such as malformed CSV. The caller receives `422` (`INPUT_LIMIT_EXCEEDED` or `INPUT_INVALID`) and the run is recorded as rejected. |
-| `EXPRESSION_ERROR`, `STEP_ERROR` | A step expression threw an error, or the step failed for another reason. |
-
-**Logs and calls** links to the fleet's target configuration only when target configuration or
-connectivity is the likely cause. A step whose Path did not evaluate to text points you to the
-step instead.
-
-After a partial failure, select an earlier recorded successful step to inspect its captured
-values. A missing capture is not an empty result. **Trace** shows the recorded events for the run,
-and **Open full trace** opens the trace viewer. It shows the launch Flow, revision and fleet as
-navigation context, separately from what the run recorded. **Return to workspace** continues the request in the bundle. Correct the cause and run
-again; if the failed run already wrote to an external system, check that system before you replay it.
-
-For a recorded Canvas event, **Open Canvas step** verifies the saved plan against the recorded
-source and opens it read only. **Return to execution trace** keeps the owning bundle return link.
-The plan comparison does not verify module resources, target bindings or contracts. Policy events
-have separate recorded-source verification in Event Details; a Canvas plan match does not verify
-its policies. See [policy execution in traces](/operations/traces#inspect-policy-execution).
-
-Configured Check and connector-result rejections are presented as **Request rejected by configured
-check**. Confirm the HTTP status and body match your intended business contract. Technical failures
-remain failures, and the run's trace and captures stay available. Native Canvas checks return `code`
-and `stepId`; a hand-written JS error body must adopt those fields if callers require matching envelopes.
-
-The save status distinguishes unsaved edits, a tab-local recovery copy, a save in progress,
-**Saved to server**, and a failed save. Deployment is separate. After reloading or signing in again,
-reopen the same Flow and choose **Restore draft**, **Download draft**, or **Discard recovery copy**.
-The Canvas copy includes the edited definition, edited module source and incomplete mapping rows;
-restoring does not save or run them. Correct incomplete mappings before saving.
-
-An expired session can reject Canvas's validation request before its save reaches the server.
-The same **Sign in again → reopen Flow → Restore draft → Save flow** sequence applies. Confirm
-**Saved to server** and reopen to verify the definition; neither sign-in nor restoration runs the Flow.
-
-If a save reports a concurrent revision change, download the draft before reloading. Automatic
-restore is blocked when the saved revision has changed: compare the downloaded recovery JSON with
-current source and reapply deliberately. **Definition → Export** remains a plan-only
-export and does not include module resource files. Recovery is scoped to the account, tenant,
-bundle, concrete revision and editor in this browser tab. Keep the tab open through recovery;
-signing out or explicitly discarding the edits removes the copy. Review [recovery limits](/build/flow-js/workspace#recover-unsaved-flow-edits),
-including storage failures and the exclusion of test requests/results and module fixtures.
-
-Save module edits before running. Save and export test cases for normal, absent, null, malformed,
-oversized, and rejected inputs. Mapping preview validates the supported mapping expressions without
-calling a backend; it is not proof that the complete Flow will pass authentication or deployment.
-
-The whole plan allows at most 100 unique step/body/branch IDs, nesting depth 4, and a shared budget
-of 250,000 step attempts per invocation. Runtime Flow timeouts still apply. A large loop with retries
-can exhaust the budget even when each task is valid separately.
-
-For a Worker bundle, deploy the plan, then create a disabled [Worker schedule](/operations/worker-schedules)
-targeting this Flow with the synthetic payload. Leave **Target Revision** blank to resolve the deployed
-revision, deploy the schedule to the same fleet, and choose **Run now** once. Inspect the job under
-**Management → Worker operations → Jobs** and require `SUCCEEDED`, the expected result, and the revision you deployed.
-Keep the test schedule disabled and account for jobs before undeploying the bundle.
-
-For an API bundle, attach the Flow to an API and test through the API Gateway with the intended credential and fleet.
-Confirm the revision, response, backend effect, and correlation ID. Follow [testing and debugging](/build/testing-debugging)
-for the distinction between Studio tests and deployed policy execution.
+| Code | Cause |
+| --- | --- |
+| `REQUEST_PATH_INVALID`, `REQUEST_METHOD_INVALID` | Path or method did not evaluate to text; nothing was sent. |
+| `TARGET_NOT_CONFIGURED`, `TARGET_DISABLED` | Selected fleet lacks an enabled Target Server for the bundle target. |
+| `TARGET_NOT_CALLABLE` | Target endpoint must use a Target Server and have no policy steps. |
+| `EGRESS_REJECTED` | Studio's own `WASL_EGRESS_*` / `WASL_GATEWAY_*` settings blocked the call. |
+| `INTEGRATION_POLICY_REJECTED`, `CONFIGURATION_UNAVAILABLE` | Outbound call policy refused, or a Value/Secret is unavailable in the fleet. |
+| `UTILITY_LIMIT_EXCEEDED`, `UTILITY_INPUT_INVALID` | [`flow.utils`](/build/integration-utilities#encoding-and-limits) limit or parse failure (`422`, recorded as rejected). |
+| `EXPRESSION_ERROR`, `STEP_ERROR` | Step expression threw or failed. |
 
 ## Run log
 
-API Gateways and Workers keep a run log of each deployed Flow: its failed and rejected runs, and every run when the Flow
-records every run. The settings below decide what the log keeps. Deployed runs are looked up in **Analytics →
-Integrations**, not in the Flow workspace, which is for building and testing; see
-[Find a deployed run](/operations/analytics#find-a-deployed-run).
+API Gateways and Workers record deployed Flow runs for **Analytics → Integrations** (see
+[Find a deployed run](/operations/analytics#find-a-deployed-run)). Configure retention, run keys,
+step captures, masking, and alerts under **Run log** in Canvas:
 
 ### Which runs are recorded
 
-**Record runs**, under **Run log** (Canvas) or `logging.runRecord` in the Flow definition, decides which runs are kept
-in the run log. Every run is counted in [Integrations](/operations/analytics#integrations) either way.
+| **Record runs** (`logging.runRecord`) | What is stored |
+| --- | --- |
+| **Failed and rejected runs** (`failures`, default) | Only non-2xx/3xx runs |
+| **Every run** (`all`) | All runs (searchable by run key or correlation ID) |
 
-| Setting | `runRecord` | Recorded |
-|---|---|---|
-| Failed and rejected runs (default) | `failures` | Runs that did not succeed |
-| Every run | `all` | All runs, so successful runs can be found by run key or correlation ID |
+| **Keep step inputs and outputs** (`logging.runStepData`) | Step payloads kept for |
+| --- | --- |
+| **For failed and rejected runs** (`failed`, default) | Failed and rejected runs only |
+| **For every run** (`all`) | Every recorded run (contains business data — enable only when needed) |
+| **Never** (`off`) | Status, timing, and step names only |
 
-### Run key
-
-The run key names a run by the record it handles, so you can find, for example, every run for order `SO-42`. In a
-Canvas Flow, select a trigger (for example the API trigger) and open **Run log** in its Properties, then enter an expression over the input
-in **Run key**, such as `input.orderId`. It is evaluated once, before the first step; a result that is not text or a
-number (or an expression that fails) leaves the run without a key and does not fail it. Keys are cut to 128
-characters. A JavaScript Flow calls [`flow.setRunKey(value)`](/reference/flow/metadata). Save and deploy the Flow for
-the key to apply to deployed runs.
-
-### Step inputs and outputs
-
-**Keep step inputs and outputs**, under **Run log** (Canvas) or `logging.runStepData` in the Flow definition, decides
-which recorded runs keep the run input and output and each recorded step's input and output:
-
-| Setting | `runStepData` | Kept for |
-|---|---|---|
-| For failed and rejected runs (default) | `failed` | Runs that did not succeed |
-| For every run | `all` | Every recorded run |
-| Never | `off` | No run; status, timing and steps are still recorded |
-
-Kept values are masked as traces are: an API or outbound call policy that masks telemetry hides them, and fields whose
-names suggest a credential (password, secret, token, authorization, cookie, API key, credential) always show as
-`[REDACTED]`. Captures are limited (about 32 KB and 200 values per run; payloads over 16,384 characters are omitted),
-and inside a loop only the first 100 iterations record their steps in full. Values are shown to developers and
-administrators; viewers see each run's status and steps without them. Kept data contains your business records, so
-choose **For every run** only when you need it.
-
-### Mask fields in the run log
-
-**Mask in run log**, under **Run log** (Canvas) or `logging.maskFields` in the Flow definition, lists field and variable
-names whose values deployed runs record as `[REDACTED]`. Choose Flow inputs, local variables or outputs from the list, or
-type any field name. A name is masked wherever it appears in the kept run input, output, request query and path
-parameters, and step inputs and outputs, at any depth; matching is exact and case-sensitive. A **Set variable** step
-that writes a masked local variable keeps none of its values. While any name is masked, a run input or output that is
-not JSON is not kept. Masked variables show a lock in the Variables panel. Up to 100 names; each is 1 to 128
-characters.
-
-```yaml
-logging:
-  maskFields: [card, pin]
-```
-
-Masking applies to the run log only: Studio test results still show the values to the author, and the Flow itself uses
-them unchanged.
+- **Run key:** Select a trigger → **Run log → Run key** (e.g. `input.orderId`, max 128 chars; in JS
+  call [`flow.setRunKey(value)`](/reference/flow/metadata)) to index runs by a business ID.
+- **Mask fields:** List up to **100** case-sensitive field/variable names in **Mask in run log**
+  (`logging.maskFields: [card, pin]`) to record them as `[REDACTED]` at any depth (credential-like
+  names are always redacted automatically). Masking applies to the deployed run log only.
 
 ### Failure alerts
 
-Under **Run log**, **Alert after failed runs in a row** (2–100) and **Alert when this % of runs fail in 15 minutes**
-turn on an alert for the Flow; leave both empty for none. Studio checks deployed runs every minute, separately on each
-fleet, using the setting of the revision that fleet ran. The rate comes from the run counts and a streak from the
-recorded failed runs, so alerts work whatever **Record runs** is set to. Rejected runs (business rejections) never count, and the
-rate needs at least 10 runs in the window. An alert appears in **Analytics → Alerts** with the bundle, Flow and fleet,
-goes to the tenant's notification channels once, and resolves when neither condition holds. In a Flow definition the
-setting is `alerts`: `consecutiveFailures`, `failureRatePercent`, and optionally `windowMinutes` (5–1440) and `minRuns`.
-Save and deploy the Flow for the alert to apply.
-
-### How long runs are kept
-
-Studio removes recorded runs older than 30 days and keeps at most the newest 10,000 runs per Flow and fleet. An
-administrator changes these with `WASL_FLOW_RUN_RETENTION_DAYS` and `WASL_FLOW_RUN_MAX_PER_FLOW` on Studio. A runtime set
-to `WASL_FLOW_RUN_LOG=off` records no runs but still counts them. Recording never delays a request: if a runtime cannot
-keep up (more than 5,000 runs waiting), it skips runs and logs how many. Run counts are kept as long as request
-analytics (`WASL_ANALYTICS_ROLLUP_RETENTION_DAYS`, 90 days by default).
+Under **Run log**, set **Alert after failed runs in a row** (`2–100`) and/or **Alert when this % of
+runs fail in 15 minutes** (requires ≥ 10 runs; business rejections never count). Alerts fire per
+fleet in **Analytics → Alerts**, notify configured channels once, and auto-resolve when clear.
+*(YAML: `alerts: { consecutiveFailures, failureRatePercent, windowMinutes, minRuns }`.)*
 
 ## Publish a Flow as an MCP tool
 
-An agent can call a deployed Flow as a governed [MCP tool](/gateways/mcp) through the API that runs it:
+<Steps>
+  <Step title="Define a Flow input contract">
+    Declare fields, required markers, and descriptions in **Variables → Flow inputs** (Canvas) or
+    **Settings → Input and output** (Flow JS) — these become the MCP tool's validated arguments.
+  </Step>
+  <Step title="Deploy the bundle">
+    Deploy the revision containing your Flow and its API proxy endpoint.
+  </Step>
+  <Step title="Expose as an MCP tool">
+    Open the Flow's settings gear → **Used by → Expose as MCP tool** beside the API, review the
+    new MCP server, and click **Create server** (all-method APIs expose as `POST`).
+  </Step>
+  <Step title="Grant access in an MCP Product Plan">
+    Add the server and tool to an MCP Product Plan so authorized agents can discover and invoke it.
+  </Step>
+</Steps>
 
-1. Give the Flow an input contract (**Variables → Flow inputs** on a Canvas, **Settings → Input and output** on a
-   JavaScript Flow). Its fields, required fields and descriptions
-   become the tool's arguments, so the agent sees what to send and the MCP Gateway refuses anything else before the
-   Flow runs.
-2. Deploy the bundle.
-3. In the Flow's settings (the gear on a Canvas), under **Used by**, choose **Expose as MCP tool** next to the API. Studio opens a new MCP tool
-   server with that API selected; add other APIs if you want, then **Create server**. An API that accepts every
-   method is offered as `POST`.
-4. Grant the server in an MCP Product's Plan, as for any other tool server.
-
-The tool runs the deployed API: its policies, the Flow's error handling, AI steps and run log all apply, and the
-agent's Plan scope and caps are checked first. When the Flow fails without a recovery, the agent receives the HTTP
-status and the Flow's error code, such as `AI_LIMIT_EXCEEDED` or a check's business code, never the message or body.
-A recovered step (fallback or error handler) returns its result as a normal tool result.
+Uncovered Flow errors return the HTTP status and public error code (e.g. `AI_LIMIT_EXCEEDED`), never
+raw bodies; recovered fallbacks return normally.
 
 ## Retest a deployed correction
 
-A direct Canvas test does not update an active deployment. To verify a correction through the runtime:
+<Steps>
+  <Step title="Inspect the failed run">
+    Open the failed Gateway request or Worker job and note its correlation ID, fleet, and revision.
+  </Step>
+  <Step title="Copy sealed source and fix">
+    Choose **Exit expanded editor → Edit as new revision**, apply your fix, and click **Save flow**.
+  </Step>
+  <Step title="Deploy and verify live">
+    Click **Deploy to Fleets** for the same fleet, then send a fresh Gateway request or submit a new
+    Worker job (Worker **Replay** re-runs the original revision — always submit a fresh job to test
+    a new revision).
+  </Step>
+</Steps>
 
-1. Inspect the failed Gateway request or Worker job and its correlation ID. Confirm the fleet and
-   recorded source revision before changing the Flow.
-2. For a sealed revision, leave the expanded Flow with **Exit expanded editor**, then choose
-   **Edit as new revision**. Open the copied Flow and correct the failing configuration,
-   such as a loop's **Maximum items**. Review the bound against the intended workload.
-3. Choose **Save flow**, then **Exit expanded editor → Deploy to Fleets** and deploy the corrected revision
-   to the same execution fleet. Saving the draft alone leaves the old deployment active.
-4. Send the same request to the deployed API Gateway, or submit a fresh Worker job without a pinned
-   revision. Confirm the new response/result and the saved revision recorded in its trace or job.
-   For a loop, inspect the separate iteration events; ordinary deployed traces do not necessarily
-   contain every value captured by the direct-test inspector.
+## Details & limits
 
-Worker **Replay** preserves the original job's payload and revision. Redeployment does not
-make that replay use the corrected code. Submit a fresh job to verify a newly deployed revision;
-corrected input also needs a new submission. Keep the original failure for diagnosis.
+<AccordionGroup>
+  <Accordion title="Plan limits, draft recovery, and run-log retention">
+    - **Plan ceilings:** Max **100** unique step/branch IDs, nesting depth **4**, and **250,000**
+      step attempts per invocation (runtime timeouts still apply).
+    - **Unsaved recovery:** Tab-local recovery copies store the definition, module edits, and
+      incomplete mappings; reopen and click **Restore draft** after a reload or session expiry
+      (concurrent revision edits require **Download draft** and manual diff). See
+      [recovery limits](/build/flow-js/workspace#recover-unsaved-flow-edits).
+    - **Run-log retention:** Default **30 days** (`WASL_FLOW_RUN_RETENTION_DAYS`) and **10,000**
+      runs per Flow/fleet (`WASL_FLOW_RUN_MAX_PER_FLOW`); set `WASL_FLOW_RUN_LOG=off` to disable
+      recording while keeping run counts (kept 90 days). Captures cap at ~32 KB / 200 values per
+      run and 100 loop iterations.
+    - **Trace verification:** **Open Canvas step** verifies the saved plan against the recorded
+      execution (policy verification is separate; see
+      [policy execution in traces](/operations/traces#inspect-policy-execution)).
+  </Accordion>
+</AccordionGroup>
 
-For a credential correction, an administrator saves and tests the connection in the executing fleet.
-Arrange the affected runtime's supported refresh or graceful restart, then verify an actual connector
-operation there. A successful Studio connection test does not establish Gateway or Worker connectivity.
-Follow the [credential rotation procedure](/plugins/adapters#tls-and-credential-rotation) when retiring
-an already-used credential or changing secret-provider values.
+## Next steps
+
+Follow [Testing and debugging](/build/testing-debugging) or inspect deployed runs in
+[Analytics → Integrations](/operations/analytics#integrations).
