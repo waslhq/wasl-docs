@@ -23,7 +23,7 @@ them.
 | From | To | Migrations | Rollback with `.down.sql` | Rollback target | Steps beyond `apply` |
 |---|---|---|---|---|---|
 | empty database | next release | none: the consolidated schema, which records every migration | not applicable | not applicable | none |
-| v0.2.0 | next release | 143 (057–198) | no: 43 are forward-only, the newest 107; restore the pre-upgrade backup | — | [108](#studio-credential-generation-108), [113](#api-plan-admission-113), [114](#consumer-authorization-codes-114), [116](#portal-request-diagnostics-116), [119](#worker-source-admission-119), [123](#ai-native-model-publications-123), [124–128](#unified-configuration-124128), [135](#event-endpoint-releases-135), [140](#request-analytics-summaries-140), [141](#credential-check-cost-141), [151](#app-api-keys-without-a-hidden-rate-limit-151), [153](#limits-counted-where-they-are-configured-153), [154](#newest-first-index-on-request-events-154), [176](#app-usage-partitioned-by-day-176), [188](#per-request-tables-removed-188), [189](#evidence-tables-partitioned-by-month-189) |
+| v0.2.0 | next release | 144 (057–199) | no: 43 are forward-only, the newest 107; restore the pre-upgrade backup | — | [108](#studio-credential-generation-108), [113](#api-plan-admission-113), [114](#consumer-authorization-codes-114), [116](#portal-request-diagnostics-116), [119](#worker-source-admission-119), [123](#ai-native-model-publications-123), [124–128](#unified-configuration-124128), [135](#event-endpoint-releases-135), [140](#request-analytics-summaries-140), [141](#credential-check-cost-141), [151](#app-api-keys-without-a-hidden-rate-limit-151), [153](#limits-counted-where-they-are-configured-153), [154](#newest-first-index-on-request-events-154), [176](#app-usage-partitioned-by-day-176), [188](#per-request-tables-removed-188), [189](#evidence-tables-partitioned-by-month-189), [199](#apps-marked-as-an-mcp-gateway-199) |
 
 ### Migrations
 
@@ -172,6 +172,7 @@ them.
 | <span id="migration-196" />196 | next release | Debug captures kept in PostgreSQL. Apply before upgrading Studio. | Deletes the requests debug captures recorded in PostgreSQL. Downgrade Studio first; captured requests are lost. |
 | <span id="migration-197" />197 | next release | Indexes for the Worker's lease reaper and job retention. Apply before upgrading Workers. | Workers keep working; the lease reaper and job retention read every worker_jobs row again. |
 | <span id="migration-198" />198 | next release | Plan admission answers its remaining allowance from the counts it decided on. Apply before upgrading Studio and Workers; the admission functions keep their signatures and answers. | Admission decisions are unchanged; an admission that asks for its remaining allowance sums both scopes again after admitting, holding the App's lock longer. |
+| <span id="migration-199" />199 | next release | Only an App marked as an MCP gateway can exchange tokens. Apply before upgrading Studio, the Portal and Workers. [Steps](#apps-marked-as-an-mcp-gateway-199) | Any App with a client secret can exchange tokens again. Downgrade Studio and the Portal first; which Apps were marked is lost. |
 
 {/* END GENERATED */}
 
@@ -329,3 +330,19 @@ After it:
 - The audit log's ID is a 64-bit number and every audit row has a timestamp.
 
 A rollback rewrites the three tables unpartitioned again, under the same locks; the AI request audit keeps its months.
+
+## Apps marked as an MCP gateway (199)
+
+After the upgrade the Developer Portal exchanges an agent's token only for an App marked as an MCP gateway. The
+migration marks none, because it cannot tell a gateway's App from an agent's. If you run MCP Gateways:
+
+1. Apply the migration and upgrade Studio and the Developer Portal.
+2. For each MCP Gateway, find the App that owns its `MCP_TOKEN_EXCHANGE_CLIENT_ID`. In Studio, open that App, choose
+   **Edit app**, select **An MCP gateway signs in with this App** and save. Through the Management API, send
+   `mcpGateway: true` with a personal access token.
+3. If the App's developer could see its client secret in the Developer Portal, issue a new credential, give it to the
+   gateway and revoke the old one.
+4. Run a tool from **Test tools** to confirm.
+
+Tool calls fail between steps 1 and 2. If an agent and the gateway share one App, create a separate App for the gateway
+first (see [the App your MCP Gateway signs in with](/gateways/mcp/operations#the-app-your-mcp-gateway-signs-in-with)).

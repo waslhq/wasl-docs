@@ -6,15 +6,40 @@ icon: "clock-rotate-left"
 
 ## MCP approvals, limits and policies — December 29, 2026
 
+**Check before you upgrade**
+
+- Mark the App each MCP Gateway signs in with as an MCP gateway, right after you upgrade Studio and the Developer Portal.
+  Until then the gateway's tool calls fail. See
+  [migration 199](/operations/database/migrations#apps-marked-as-an-mcp-gateway-199).
+
 **New**
 
 - An MCP Product can require an operator's approval for chosen tools (**Tools that need approval**) and limit **Tool
   calls per minute** for each subscribed App. The approval applies to existing subscriptions at once; the limit applies
   to new subscriptions, and to an existing one when its App is saved with the current Plan terms. See
   [MCP governance](/governance/mcp-governance#products-and-consumer-access).
+- Studio shows on every page how many tool calls wait for approval, updates the list by itself, and sends an alert for
+  each request to your notification channels. `MCP_APPROVAL_STUDIO_URL` is no longer read; set
+  `WASL_STUDIO_PUBLIC_ORIGIN` on Studio to link the alert to the review.
+- You can write a tool's description for agents and set its effect and risk on the tool server. See
+  [tool servers](/gateways/mcp/configure).
+- Create Proxy endpoint offers **OAuth 2.0** and **MCP gateway** as inbound authentication, and an OAuth 2.0 policy can
+  accept tokens issued for its own API (**This API**), so nobody types the audience. Upgrade API Gateways before you
+  deploy it.
+- An App credential can be created without a Product.
+- The start command for an MCP Gateway includes the addresses and client credentials it needs.
+
+**Changed**
+
+- An approved tool call that is not run within 60 minutes needs a new approval. Before, an approval never expired.
+- A tool that changes data is medium risk and one that deletes is high, unless the API or the tool server says otherwise.
+  Before, both could show as low. Result guardrails now inspect the results of these tools.
+- The answer to a call that waits for approval tells the agent that the tool has not run and to repeat the call.
 
 **Fixed**
 
+- An agent can no longer exchange its own token for one that a tool's API accepts. Before, any App with a client secret
+  could, and could then call the API without the MCP Gateway's access rules, approvals and limits.
 - A rejected tool call can be asked again 5 minutes after the decision. Before, one rejection refused the same call
   forever.
 - A tool call its Plan limit refuses no longer uses up its approval.

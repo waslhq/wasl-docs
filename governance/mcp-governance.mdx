@@ -91,9 +91,16 @@ consuming approval and dispatching. Revocation or unavailable stop-state storage
 a successful authoritative read may clear a stop. This point-in-time check does not cancel work
 already dispatched.
 
+Studio shows who is waiting: while requests wait, **Approvals** with their number appears in the header of every page,
+and the approvals list updates by itself every few seconds. Each request also raises an alert, with the agent, server
+and tool but not the arguments, which goes to your [notification channels](/operations/alerts) and resolves when
+someone decides. Set `WASL_STUDIO_PUBLIC_ORIGIN` on Studio so the alert links to the review.
+
 If the decision is still pending, the result has `_meta.status: "approval_pending"` and
-`_meta.waslApprovalId`; this is not a completed business operation even when `isError` is false.
-After approval, retry the same call and arguments. Changed arguments require a different approval.
+`_meta.waslApprovalId`, and its text tells the agent that the tool has not run and to repeat the same call later. This is
+not a completed business operation even when `isError` is false.
+After approval, retry the same call and arguments. Changed arguments require a different approval. An approval that is
+not used within 60 minutes of the decision expires, and the next call asks again.
 
 A rejected call returns `approval_denied`. Repeating the same call within 5 minutes of the decision is refused without
 asking an operator again; after that it creates a new request. To refuse a tool for good, block it in the Product or
