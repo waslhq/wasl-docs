@@ -93,24 +93,25 @@ for raw text responses.
 
 ## Validate input and return a useful response
 
-Wrap scripts in an IIFE (`(() => { ... })()`) when you need early `return` statements — bare
-top-level `return` is invalid JavaScript. Attach this example to `POST /flow-demo/greeting`:
+The entry script runs as the body of a function, so `return` ends the Flow early. Set the status with
+`response.status = 400` or `response.setStatus(400)`; `response.status` is a value, not a function. Attach
+this example to `POST /flow-demo/greeting`:
 
 ```javascript
-(() => {
-  const body = request.body;
-  if (!body || typeof body !== 'object' || Array.isArray(body) ||
-      typeof body.name !== 'string' || body.name.trim().length === 0 || body.name.length > 80) {
-    response.status = 400;
-    response.json({error: 'name must be a non-empty string of at most 80 characters'});
-    return;
-  }
-  const name = body.name.trim();
-  response.status = 200;
-  response.setHeader('x-correlation-id', flow.correlationId);
-  response.json({message: `Hello, ${name}`, correlationId: flow.correlationId});
-})();
+const body = request.body;
+if (!body || typeof body !== 'object' || Array.isArray(body) ||
+    typeof body.name !== 'string' || body.name.trim().length === 0 || body.name.length > 80) {
+  response.status = 400;
+  response.json({error: 'name must be a non-empty string of at most 80 characters'});
+  return;
+}
+const name = body.name.trim();
+response.status = 200;
+response.setHeader('x-correlation-id', flow.correlationId);
+response.json({message: `Hello, ${name}`, correlationId: flow.correlationId});
 ```
+
+Scripts wrapped in `(() => { ... })()`, as in the examples below, work the same way.
 
 Test both `{"name":"Ada"}` (expect `200`) and invalid input like `{"name":42}` (expect `400` before
 any backend call).
