@@ -27,12 +27,12 @@ any Flow is one time-limited execution. Work that is long, large or must survive
 
 | Limit | At the limit | Workaround |
 | --- | --- | --- |
-| 2–100 steps in a plan; 100 unique step, body and branch IDs; 100 local variables | The plan cannot be saved | Move a self-contained part into another Flow and run it with **Call Flow**, or into a JavaScript module step. |
+| 2–100 steps in a plan; 100 unique step, body and branch IDs; 100 local variables | The Flow cannot run or deploy; with fewer than 2 or more than 100 top-level steps it cannot be saved | Move a self-contained part into another Flow and run it with **Call Flow**, or into a JavaScript module step. |
 | Nesting depth 4 (branches and loop bodies inside each other) | The plan cannot be saved | Flatten conditions into one Condition with up to 8 ordered cases, or move the inner part into a called Flow. |
 | Condition: 1–8 cases and a default | The step cannot be saved | Chain a second Condition in the default branch, or compute a route key in a mapping and branch on it. |
-| Parallel: 2–8 branches, concurrency 1–4, reads only (GET calls, mappings, checks, modules, loops with limits) | The step cannot be saved | Run writes after the Parallel step; for more concurrent work use one Worker job per unit. Process-wide, at most `WASL_CANVAS_MAX_PARALLEL_CONTEXTS` (default 32) parallel contexts run at once. |
+| Parallel: 2–8 branches, concurrency 1–4, reads only (GET calls, mappings, checks, modules, loops with limits) | The Flow cannot run or deploy; with a different number of branches it cannot be saved | Run writes after the Parallel step; for more concurrent work use one Worker job per unit. Process-wide, at most `WASL_CANVAS_MAX_PARALLEL_CONTEXTS` (default 32) parallel contexts run at once. |
 | Call Flow: same bundle revision, up to 4 levels, no cycles, no retries | The call fails with the called Flow's status and code | Put shared logic in a [module](/build/flow-modules) for use across Flows; for work in another bundle, call its API or submit a Worker job. |
-| Delay: 1–10,000 ms, counted in the execution timeout | The step cannot be saved | For longer waits, submit a Worker job with `scheduledAt`, or use a Worker Schedule. Waits of hours with human approval are not part of Canvas. |
+| Delay: 1–10,000 ms, counted in the execution timeout | **Problems** lists it; the Flow cannot run or deploy | For longer waits, submit a Worker job with `scheduledAt`, or use a Worker Schedule. Waits of hours with human approval are not part of Canvas. |
 
 ## Volume
 
@@ -54,13 +54,13 @@ any Flow is one time-limited execution. Work that is long, large or must survive
 | Request body `GATEWAY_MAX_BODY_BYTES`, default 10 MB | `413` | Upload large files to object storage and send the object's key; or raise the setting with your edge proxy's limit. |
 | Worker job payload `WORKER_PAYLOAD_MAX_BYTES`, default 256 KB | `413` `payload_too_large` | Put large data in object storage or a database and pass its key in the payload. |
 | Flow capacity: `WASL_FLOW_MAX_ACTIVE_PER_TENANT` (default 8), `WASL_FLOW_MAX_ACTIVE_EXECUTIONS` (default 32) and a share per Flow | `503` `FLOW_CAPACITY_EXCEEDED` after `WASL_FLOW_ADMISSION_WAIT_MS` | Run slow work in Worker jobs, which queue instead of being refused; or raise the budgets for the tenant's runtimes. |
-| AI step: up to 32,768 output tokens | The step cannot be saved | Ask for shorter output, or split the request; the route's own quota and model limits also apply. |
+| AI step: up to 32,768 output tokens | **Problems** lists it; the Flow cannot run or deploy | Ask for shorter output, or split the request; the route's own quota and model limits also apply. |
 
 ## Retries and recovery
 
 | Limit | At the limit | Workaround |
 | --- | --- | --- |
-| Step retries only for HTTP GET, keyed HTTP writes, AI steps and declared read-only connector queries | The plan cannot be saved | Give the write an idempotency key the service honors, then enable retries; otherwise let the Worker job retry and reconcile first. |
+| Step retries only for HTTP GET, keyed HTTP writes, AI steps and declared read-only connector queries | **Problems** lists it; the Flow cannot run or deploy | Give the write an idempotency key the service honors, then enable retries; otherwise let the Worker job retry and reconcile first. |
 | Retry allowance per run: 20 extra attempts (steps, connector calls and whole Worker attempts together; `retryBudget.maxRetries` 0–20) | The run fails | Lower per-step attempts; replay from the dead-letter queue after fixing the cause. |
 | Worker attempts: `WORKER_DEFAULT_MAX_ATTEMPTS`, default 5, then dead letter | The job is dead-lettered | Fix the cause and [replay it](/gateways/worker/reliability); a write with an unknown outcome needs reconciliation before replay. |
 

@@ -105,6 +105,9 @@ Tab to a source picker and type a field path, type or producing step. Use Down/U
 matching choice, Enter to choose it, and Escape to dismiss the choices. Tab continues to the
 transformation and output fields; Shift+Tab returns to the preceding control. Each output chip is associated with its row guidance; Enter opens its field-name popup.
 
+A step that passes one value on unchanged, such as a new **Result**, opens on **Field mapping** with no rows. Add a
+mapping to return only the fields you choose. **Field mapping** is off only for custom JavaScript it cannot show.
+
 Opening the task focuses its heading. Left/Right and Home/End switch its **Field mapping / JavaScript**
 tabs. Removing a mapping moves focus to a remaining output field, or **Add mapping** when none remain.
 **Back to canvas** restores focus to the control that opened the task.
@@ -117,12 +120,12 @@ list beneath the input. Expand a stage to choose its
 operation; the new function selector receives focus. Expand a stage and use **Earlier** or **Later** to
 move an operation earlier/later, or Remove to delete it. Up to 12 operations are supported per row.
 For example, apply **Default when missing → Trim whitespace → Uppercase** to normalize a name.
-A collection can use **Filter array by field → Map array to field → Sum array (decimal)** to total
+A collection can use **Filter array by field → Sum array (decimal)**, with the field to add up, to total
 selected amounts without converting money to binary floating point.
 
 The sample preview runs the supported chain in order. Save/reopen and the JavaScript view preserve
-the generated nested expression. Incomplete sources or operands keep the entire chain in the
-recovery draft and block Save until corrected. Arbitrary JavaScript stays in the code view; the
+the generated nested expression. **Problems** lists an incomplete source or operand; you can save the
+Flow with it, but not run or deploy it. Arbitrary JavaScript stays in the code view; the
 visual editor does not silently rewrite it. Existing one-operation mappings remain editable.
 
 ## Supported visual transformations
@@ -153,7 +156,7 @@ visual editor does not silently rewrite it. Existing one-operation mappings rema
 | Filter array by field | Keeps entries whose field strictly equals the configured value. | Keep items with `status === "active"`. |
 | Join array into text | Joins array entries with the separator. Missing/null becomes an empty array. | `["a","b"]` with `", "` → `"a, b"`. |
 | Count items | Number of items in an array, or characters in text; missing or null is `0`. | `["a","b"]` → `2`. |
-| Sum array (decimal) | Totals decimal strings/numbers and returns decimal text; an empty array returns `"0"`. | `["0.10", "0.20"]` → `"0.30"`. |
+| Sum array (decimal) | Totals decimal strings/numbers and returns exact decimal text; an empty array returns `"0"`. Studio adds **Convert to number** after it, so callers get a JSON number; remove that step to keep the exact text for large or precise amounts. When the items are objects, enter the **Field to add up**; Studio suggests the item's fields, and **Problems** says when one is needed. | `["0.10", "0.20"]` → `"0.30"`; orders with `amount` → `"50.0"`, or `50` after **Convert to number**. |
 | Parse CSV text | Reads CSV text whose first record is the header and returns one object per row. Values stay text, including leading zeros. The **Delimiter** is one character (default `,`). Quoted delimiters, doubled quotes, line breaks inside quotes and a leading byte-order mark are read; headers must be non-empty and unique, and every row must have as many fields as the header. | `id;name` / `007;Ada` with `;` → `[{ "id": "007", "name": "Ada" }]`. |
 | Rows → CSV text | Writes an array of objects as CSV with a header from the rows' fields in the order first seen, or an array of arrays without a header. Every cell is quoted, quotes are doubled and records end with CRLF; null becomes an empty cell. Cells must be text, numbers, true/false or null. | `[{ "id": "1" }]` → `"id"` CRLF `"1"` CRLF. |
 | Parse XML text | Parses XML into its root element as `{ name, attributes, children }`; `children` holds text and elements in order. Namespace declarations appear as `xmlns` attributes. Comments are dropped and CDATA becomes text. DTDs and external entities are refused. | `<order id="7"><item>2</item></order>` → `{ "name": "order", "attributes": { "id": "7" }, "children": [{ "name": "item", "attributes": {}, "children": ["2"] }] }`. |

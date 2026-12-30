@@ -130,6 +130,26 @@ attempts and backoff, **Stop calling after repeated failures**, **Return a fallb
 error handler**. When a step cannot retry, the section says why. **How failures and retries behave**
 lists the limits described below.
 
+### Answer “not found” from the service
+
+When a service answers `404` for a customer that does not exist, the Flow by default stops with `502`: Wasl cannot
+tell an expected “not found” from a wrong address. To pass it on, select the **Call REST API** step, open **Error
+handling** and, under **When the service answers with an error**, choose **Reply to “not found” (404)**. The Flow then
+ends and answers the caller with that status and a small JSON body:
+
+```json
+{"code": "NOT_FOUND", "message": "Customer not found", "stepId": "get-customer"}
+```
+
+- Set the status to reply with (`400`–`499`), a code in capitals such as `CUSTOMER_NOT_FOUND`, and an optional message.
+- Add up to 10 replies, one for each service status from `400` to `499` except `429`, which is retried instead.
+- A reply is used before a fallback result or error handler. The service's own answer is never sent to the caller.
+- The run is recorded as rejected, not failed. A Worker job with such an answer does not retry.
+
+SOAP calls report faults instead and do not have this setting.
+
+### What retries
+
 | Operation | Automatic retry eligibility |
 |---|---|
 | HTTP GET | Retryable response statuses are `429`, `502`, `503`, and `504`. |
@@ -179,6 +199,7 @@ a JavaScript Flow that does not catch it, in the gateway's [error shape](/api-re
 | The fleet has no Target Server for the step's target | `503` | `TARGET_NOT_CONFIGURED` |
 | The AI Gateway refused an AI step, or its answer could not be used | `502` | The step's AI code, such as `AI_LIMIT_EXCEEDED` ([AI step](/build/flow-canvas/connectors#ask-a-model-through-the-ai-gateway)) |
 | A `flow.utils` function in a step refused a value, such as a date that does not parse | `422`, message naming the function | `INPUT_INVALID`, or `INPUT_LIMIT_EXCEEDED` for a value past a [utility limit](/build/integration-utilities#encoding-and-limits) |
+| **Sum array** was given a list of objects without a field to add up | `500`, message `Internal server error` | `EXECUTION_FAILED` |
 | An expression, script, mapping or module failed | `500`, message `Internal server error` | `EXECUTION_FAILED` |
 
 The response does not name the step. The execution trace, Studio's run activity and a Worker job's error do. A check
