@@ -4,6 +4,38 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Clearer failures and shared test cases — December 30, 2026
+
+**New**
+
+- JavaScript Flows have stored test cases, shared by everyone who works on the Flow. Each keeps a request, fixed answers for
+  the Flow's HTTP calls and what the run should do. See [Test cases](/build/flow-canvas/release#test-cases).
+- Studio keeps each test case's last result, and **Deployment readiness** names cases that failed or have not run on the
+  revision you deploy. It never blocks the deployment. Apply
+  [migration 202](/operations/database/migrations#migration-202) before you upgrade Studio.
+- A deployed run shows what the Flow wrote with `console`. The runtime's log names the Flow and correlation ID on each line.
+
+**Improved**
+
+- The run list in **Analytics → Integrations** has an **Error** column. The error names the target that failed and the HTTP
+  status it answered with.
+- After you select a step on the canvas, **Test result** in the toolbar brings the result back.
+- Canvas test errors use your step names instead of internal IDs and JavaScript terms.
+- Test cases offer the fleets as a list and ask before they delete.
+- Debug captures explain their limits in plain words, and **Start capture** says what is missing.
+
+**Changed**
+
+- A path that uses a missing value is no longer sent as `/customers/undefined`. The call fails with
+  `REQUEST_PATH_VALUE_MISSING` and nothing is sent.
+- Studio tests, the run log and the gateway give a failure the same code. `FLOW_SCRIPT_ERROR` and `FLOW_EXEC_ERROR` are now
+  `EXECUTION_FAILED`.
+- Answers to callers no longer contain a Canvas step's ID (`stepId`).
+
+**Fixed**
+
+- A bundle's **Last modified** time changes when its source changes, not when Studio deploys it.
+
 ## One name for each page and button — December 30, 2026
 
 **Improved**
@@ -1583,7 +1615,7 @@ credentials** (`forwardCredentials`). Other headers are forwarded as before. See
 - A connector write can retry when the connector deduplicates by a key you supply (**Connector deduplicates writes by
   a key**). See [Retry and recover technical errors](/build/flow-canvas/control#retry-and-recover-technical-errors).
 - Studio checks stored test cases on the server, and `flow-test.mjs --stored` runs them in CI with an automation
-  token. See [Run a Canvas Flow's stored test cases](/operations/ci-cd#run-a-canvas-flows-stored-test-cases).
+  token. See [Run a Canvas Flow's stored test cases](/operations/ci-cd#run-a-flows-stored-test-cases).
 - The mapping preview uses each step output the last test run captured.
 - The AWS messaging connector bundles the SQS protocol it needs; earlier packages failed every SQS call with
   `NoClassDefFoundError`. Reinstall the plugin.
