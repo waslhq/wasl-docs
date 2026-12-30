@@ -21,8 +21,10 @@ placement. These actions are distinct; a deploy rule does not grant rollback.
 
 ## Promote
 
-1. In Studio Deployments select the same bundle revision and the destination fleet.
-2. Run preflight and resolve references/placement errors.
+1. In **Management → Deployments**, open the row menu of the deployed revision and choose **Deploy to another fleet**, then
+   select the destination fleet.
+2. Resolve anything under **Deployment readiness**. It names each target server the bundle's Flows and routes call that is
+   missing or disabled in the destination fleet. **See what changes** compares the revision with the one deployed there now.
 3. Deploy the selected revision. A successful management response accepts intent; check runtime application separately.
 4. Invoke an authorized request through destination ingress, then check a fresh trace and analytics.
 5. Test a request with a missing or invalid credential, and one safe failure case.
@@ -31,7 +33,9 @@ There is no separate promotion endpoint: promotion is deployment of the same rev
 
 ## Roll back
 
-Rollback selects the previous distinct revision from the same destination fleet’s deployment history. Review its health and from/to numbers, run preflight, and use rollback. To restore another known-good number, deploy that reviewed revision explicitly. API preflight for recovery should include `"action":"rollback"` to check the intended action. Studio performs that check before offering rollback confirmation; a permission denial stops the workflow at preflight. Repeat the consumer request and inspect a new correlation ID. Rollback does not revert database migrations, downstream writes, sent events, or edited fleet configuration. Keep those recovery steps in the change plan.
+Open the row menu in **Management → Deployments**, or on the bundle's **Overview**, and choose **Roll back to revision N**. Studio shows both revisions, checks the earlier one, and then reports how many runtimes serve it.
+
+Rollback returns to the revision that the current one replaced on that fleet. Rolling back again goes further back, never forward to the revision you just left; when nothing earlier is left, the menu has no rollback. To restore another known-good number, deploy that reviewed revision explicitly. API preflight for recovery should include `"action":"rollback"` to check the intended action. Studio performs that check before offering rollback confirmation; a permission denial stops the workflow at preflight. Repeat the consumer request and inspect a new correlation ID. Rollback does not revert database migrations, downstream writes, sent events, or edited fleet configuration. Keep those recovery steps in the change plan.
 
 ## Reviewed repository client
 

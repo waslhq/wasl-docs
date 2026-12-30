@@ -15,23 +15,28 @@ A UI field called SLA Configuration defines monitoring targets; it does not crea
 ## Configure a metric rule
 
 <figure>
-  <a href="/images/studio/alert-rule-create.jpg" aria-label="Open screenshot at full size: Alert rule form with metric, operator, severity, threshold and time window">
-    <img src="/images/studio/alert-rule-create.jpg" alt="Alert rule form with metric, operator, severity, threshold and time window" width="1432" height="776" />
+  <a href="/images/studio/alert-rule-create.jpg" aria-label="Open screenshot at full size: Alert rule form with fleet, bundle, metric, condition, severity, threshold and time window">
+    <img src="/images/studio/alert-rule-create.jpg" alt="Alert rule form with fleet, bundle, metric, condition, severity, threshold and time window" width="1280" height="786" />
   </a>
-  <figcaption>A metric rule combines the measurement, comparison, threshold and window. Verify firing and recovery after saving; this example has not been submitted. Select the image to view it at full size.</figcaption>
+  <figcaption>A metric rule combines the traffic it covers, the measurement, comparison, threshold and window. Verify firing and recovery after saving; this example has not been submitted. Select the image to view it at full size.</figcaption>
 </figure>
 
 1. Open **Alert Rules**, choose **Create rule**, and give it a unique ID and descriptive name.
-2. Choose the metric, comparison operator, threshold, evaluation window in seconds, and severity.
-3. Describe the intended response, enable it, and save.
-4. Confirm the saved values and scope, then generate controlled traffic to verify evaluation.
+2. Choose what the rule watches: **Fleet** and **Bundle** narrow it to one fleet, one bundle, or one bundle on one
+   fleet. **All fleets** and **All bundles** watch the whole organization, where healthy traffic can hide one failing API.
+3. Choose the metric, comparison, threshold, evaluation window in seconds, and severity.
+4. Describe the intended response, enable it, and save.
+5. Confirm the saved values and scope, then generate controlled traffic to verify evaluation.
 
 | Metric in the editor | Unit |
 | --- | --- |
-| Error Rate | Percent; 5 means five percent. |
-| Response Time avg | Milliseconds; this is an average, not p95. |
-| Request Rate | Requests per second. |
-| Service Availability | Percent. |
+| Server error rate (5xx) | Percent of requests answered with a 5xx status; 5 means five percent. |
+| Error rate (4xx and 5xx) | Percent, including requests refused with a 4xx status, such as a missing key. |
+| Average response time | Milliseconds; this is an average, not p95. |
+| Request rate | Requests per second. |
+| Availability | Percent of requests that did not end in a 5xx status. |
+
+The percentage metrics need at least 10 requests in the window. With less traffic the rule does not fire, so one failed test call is not an outage.
 
 Operators include greater than, less than, equals, and not equals. Choose a comparison appropriate
 for the metric: high error rate/latency versus low availability. Example saved rule fields:
@@ -40,7 +45,9 @@ for the metric: high error rate/latency versus low availability. Example saved r
 {
   "id": "docs-high-error-rate",
   "name": "Test error rate above five percent",
-  "metricPath": "wasl.requests.error_rate",
+  "metricPath": "wasl.requests.server_error_rate",
+  "fleetSlug": "production",
+  "bundleName": "orders",
   "operator": "GREATER_THAN",
   "threshold": 5,
   "evaluationWindowSeconds": 300,
@@ -56,15 +63,17 @@ do not assume every signal mentioned in a runbook exists in this rule selector.
 
 ## Configure a service objective
 
-In **SLA Configuration**, choose **Create SLA** and set ID/name, service, optional endpoint, and
-one or more targets. Use the actual service/endpoint metadata emitted by your requests, not an
-invented label, and confirm matching telemetry before interpreting the rule.
+Every organization starts with a built-in objective, **API Gateway SLA**: 99.9% availability and 1000 ms p95 latency across all
+its fleets. It is listed in **SLA Configuration**, where you can change its targets, narrow it to one fleet or bundle, or
+switch it off.
+
+To add another, choose **Create SLA** and set its ID, name, the **Fleet** and **Bundle** it covers, and one or more targets.
 
 | Target | Unit and window |
 | --- | --- |
-| Availability | Percent and evaluation seconds. |
+| Availability | Percent of requests that did not end in a 5xx status, and evaluation seconds. |
 | Latency | p95 milliseconds and evaluation seconds. |
-| Error rate | Percent and evaluation seconds. |
+| Error rate | Percent of requests answered with a 5xx status, and evaluation seconds. |
 
 Each target has its own severity. The form starts with 99.9% availability/1800 seconds,
 500 ms latency/900 seconds, and 1% error rate/600 seconds. These are editor defaults, not recommended
@@ -76,9 +85,11 @@ operator's approval is not response time, so an undecided call does not raise a 
 ## How alerts are evaluated
 
 Studio checks every enabled rule and SLA target once a minute against the request counts that every gateway
-replica reports, so a rule sees all of your traffic no matter which replica served it. A rule uses your tenant's
-traffic over its window (at least 60 seconds). Rules on the four editor metrics above are evaluated; any other metric
-is not. An SLA availability target is breached below the target; latency (p95) and error-rate targets are breached
+replica reports, so a rule sees all of its traffic no matter which replica served it. A rule uses your organization's
+traffic on the fleet and bundle it names, over its window (at least 60 seconds). Rules on the editor metrics above are
+evaluated; any other metric is not. An SLA target needs at least 10 requests in its window, and availability and error rate
+also need at least 3 server errors. Requests refused with a 4xx status, such as a wrong key or a failed validation, never count
+as downtime. An SLA availability target is breached below the target; latency (p95) and error-rate targets are breached
 above it. A firing alert resolves by itself once its condition no longer holds. After you acknowledge an alert, it
 isn't raised again for its window (at least 90 seconds), even if the condition still holds.
 
@@ -89,6 +100,15 @@ notification channels once.
 
 A tool call that waits for a person's approval also raises an alert, resolved when someone approves or rejects it. See
 [MCP governance](/governance/mcp-governance#products-and-consumer-access).
+
+An alert names the fleets and bundles whose requests failed, with a count for each, and its values are refreshed while it
+keeps firing.
+
+### Fleets that stop reporting
+
+Studio raises a critical alert when a fleet with deployments loses its last runtime: none has reported for 2 minutes,
+and one had within the past hour. You don't configure it. Losing one of several runtimes raises nothing, because
+autoscaling and upgrades do that. The alert resolves when a runtime reports again.
 
 ## Verify firing and recovery
 
@@ -114,8 +134,8 @@ set by environment variable stay in effect when the saved configuration changes.
 
 ## Diagnose missing or noisy alerts
 
-- No alert: check the enabled state, tenant, actual metric emission, units, threshold comparison,
-  service/endpoint matching, and evaluation window.
+- No alert: check that the rule is enabled, its fleet and bundle, the threshold, and that the window held at least 10
+  requests.
 - Repeated firing: check whether the condition still holds, the history dedup setting, and the
   difference between acknowledgement and recovery.
 - Low-volume noise: inspect the denominator/sample count before treating a percentage as an outage.
