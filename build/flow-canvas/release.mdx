@@ -30,8 +30,8 @@ Open **Test ▾** beside **Save flow** to test your saved Canvas revision before
 
 ### Test cases
 
-Stored **Test cases** (**Test ▾ → Test cases → New test case**) verify a Canvas Flow deterministically
-in Studio and CI/CD (up to **50** cases per Flow; cases travel across revisions in Studio but are
+Stored **Test cases** verify a Flow the same way every time, in Studio and in CI/CD. In a Canvas Flow choose
+**Test ▾ → Test cases → New test case**; in a JavaScript Flow open **Test cases** in the panel beside the code (up to **50** cases per Flow; cases travel across revisions in Studio but are
 not exported in bundle ZIPs):
 
 - **Request:** The method, path, path parameters, query, headers and body, and the target fleet. A new case copies
@@ -39,8 +39,12 @@ not exported in bundle ZIPs):
 - **Mocked steps:** Replace HTTP, connector, AI, or called-Flow steps with a fixed JSON return or a
   simulated failure (`400–599` for HTTP/AI). Always mock write steps so unmocked steps don't mutate
   real backends.
+- **Mocked HTTP calls (JavaScript Flows):** Give each call a target, method, path, status and JSON body. **Mock the calls
+  this Flow makes** lists them for you. With calls listed, nothing is sent: a call that is not listed fails, and connectors
+  are not available. With none listed, the Flow makes its real calls.
 - **Assertions:** Expected run outcome (`succeeded`, `rejected`, `failed`), HTTP status, field-path
-  checks (`order.items[0].sku` equals/contains/exists/absent), and per-step status/output checks.
+  checks (`order.items[0].sku` equals/contains/exists/absent), and, in a Canvas Flow, per-step
+  status/output checks.
 
 Run **Studio test** first to avoid typing results by hand. When you choose a step to mock, Studio fills in what the step
 returned, or the HTTP status it failed with. **Expect what the last run returned** and **Expect this step's last
@@ -48,7 +52,9 @@ result** add the checks for you; remove those for values that change from run to
 masked values and values too long to record.
 
 Click **Run** or **Run all** (or run them in CI via
-[Run a Canvas Flow's stored test cases](/operations/ci-cd#run-a-canvas-flows-stored-test-cases)).
+[Run a Flow's stored test cases](/operations/ci-cd#run-a-flows-stored-test-cases)).
+Studio keeps each case's last result with the revision it ran on; changing a case clears it. **Deployment readiness** names
+cases that failed or have not run on the revision you deploy. It never blocks the deployment.
 Credential headers/query params are stripped and credential-like fields masked on save.
 
 ### Step failure codes
@@ -59,6 +65,7 @@ payloads) with a link to fix the step or target:
 | Code | Cause |
 | --- | --- |
 | `REQUEST_PATH_INVALID`, `REQUEST_METHOD_INVALID` | Path or method did not evaluate to text; nothing was sent. |
+| `REQUEST_PATH_VALUE_MISSING` | A value used in the path was missing, so nothing was sent. |
 | `TARGET_NOT_CONFIGURED`, `TARGET_DISABLED` | Selected fleet lacks an enabled Target Server for the bundle target. |
 | `TARGET_NOT_CALLABLE` | Target endpoint must use a Target Server and have no policy steps. |
 | `EGRESS_REJECTED` | Studio's own `WASL_EGRESS_*` / `WASL_GATEWAY_*` settings blocked the call. |
