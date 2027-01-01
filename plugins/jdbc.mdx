@@ -97,7 +97,7 @@ establish that a deployed runtime has applied the generation or has network acce
 | `connections.ordersDb` | Name selected by `connection: 'ordersDb'` in the script. |
 | `jdbcUrl` | JDBC URL for the selected driver; the `jdbc:` prefix is required. |
 | `driverClass` | Driver implementation. PostgreSQL uses `org.postgresql.Driver`. |
-| `driverJars` | Optional list of accessible driver JAR paths when the driver is not supplied by the installed plugin/runtime. Verify availability on every executing node. |
+| `driverJars` | Paths of driver JARs outside Wasl's `drivers` folder. Usually not needed; see [Add a database driver](#add-a-database-driver). |
 | `defaultSchema` | The current plugin does not apply this advertised field. Use schema-qualified SQL names; `transactionSchema` below selects only inbox/outbox tables. |
 | `connectTimeoutMs` | Bounds opening a connection; example: 5000 ms. It does not define a SQL statement execution timeout. The 0.1.2-rc.2 release candidate applies it to the PostgreSQL login handshake as well. With the signed 0.1.0 release and the 0.1.2-rc.1 release candidate on PostgreSQL, it does not limit a server that accepts the TCP connection but never answers the login handshake, so the Flow call can wait indefinitely. Add `loginTimeout` and `connectTimeout` (in seconds) to the PostgreSQL URL, for example `jdbc:postgresql://db:5432/orders?loginTimeout=5&connectTimeout=5`. |
 | `poolEnabled` | Defaults to `true`; disabled opens a connection per call. |
@@ -107,9 +107,49 @@ establish that a deployed runtime has applied the generation or has network acce
 | `validationQuery` | Query used to verify database connectivity. |
 | `circuitBreakerFailureThreshold` / `circuitBreakerOpenMs` | Failures before opening / time before another attempt; defaults 5 / 30000 ms. |
 
-Run **Test fleet connections** for that fleet. If the driver is missing, install the correct driver through
-the supported plugin configuration. Keep the database account limited to the tables and operations
+Run **Test fleet connections** for that fleet. If the driver is missing, [add it](#add-a-database-driver). Keep the database account limited to the tables and operations
 the integration needs.
+
+## Add a database driver
+
+Wasl includes these drivers:
+
+| Database | `driverClass` |
+| --- | --- |
+| PostgreSQL | `org.postgresql.Driver` |
+| SQL Server | `com.microsoft.sqlserver.jdbc.SQLServerDriver` |
+| MariaDB | `org.mariadb.jdbc.Driver` |
+
+For another database, such as Oracle or MySQL, download the driver's JAR from its maker. Add it to every gateway and
+Worker that runs the query, and to Studio if you test SQL there.
+
+<Tabs>
+  <Tab title="Linux server">
+    ```bash
+    sudo cp ojdbc11.jar /opt/wasl/drivers/
+    sudo wasl restart studio gateway
+    ```
+
+    Upgrades keep the file.
+  </Tab>
+  <Tab title="Docker">
+    Mount the file when you start the container:
+
+    ```bash
+    -v "$PWD/ojdbc11.jar:/app/drivers/ojdbc11.jar:ro"
+    ```
+  </Tab>
+  <Tab title="Kubernetes">
+    Build an image from the Wasl image you use, and set it in `gateway.image`, `worker.image`, or `studio.image`:
+
+    ```dockerfile
+    FROM registry.example.com/wasl/gateway:<release-tag>
+    COPY ojdbc11.jar /app/drivers/
+    ```
+  </Tab>
+</Tabs>
+
+Set `driverClass` to the driver's class, for example `oracle.jdbc.OracleDriver` or `com.mysql.cj.jdbc.Driver`.
 
 ## Prepare deterministic test data
 
@@ -260,7 +300,7 @@ in [traces](/operations/traces); do not return a raw database exception to the c
 | Adapter not found | Active tenant, installed plugin alias, and configuration for the executing fleet. |
 | JDBC connection not found; Studio test succeeds | Match the test fleet to the deployed request's fleet hostname or `X-Fleet` header. The connection name must exist in that fleet's plugin configuration. |
 | Parameter index/count error | Match `params` to the SQL's `?` placeholders in order; omit parameters or use `[]` when no placeholders remain. |
-| No suitable driver | JDBC URL, driver class, packaged driver, and configured driver paths on the runtime. |
+| No suitable driver | The JDBC URL and `driverClass`, and that the [driver is added](#add-a-database-driver) where the query runs. |
 | Authentication or secret failure | Runtime secret availability and database account permissions. |
 | Pool wait timeout | Concurrent calls, pool maximum, borrow timeout, and database connection limits across replicas. |
 | Flow call waits indefinitely while the database is unresponsive | Add `loginTimeout` and `connectTimeout` (seconds) to the PostgreSQL `jdbcUrl`; with the signed 0.1.0 release and the 0.1.2-rc.1 release candidate, `connectTimeoutMs` alone does not limit the login handshake. The 0.1.2-rc.2 release candidate limits it with `connectTimeoutMs`. |

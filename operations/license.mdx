@@ -1,0 +1,91 @@
+---
+title: "License and limits"
+description: "See what your Wasl license allows, add or renew a license key, and know what happens when it expires."
+icon: "key"
+---
+
+Every Wasl installation has every feature. The license key decides how many organizations, gateways, and
+Workers you can add.
+
+| | Without a key: Developer Edition | With a key: Evaluation or Enterprise |
+| --- | --- | --- |
+| Organizations | 1 | As your key says |
+| Gateways and Workers | 1 of each type | As your key says, all types together |
+| Use | Learning, development, tests, and demos | As your agreement says |
+
+**Your APIs keep running whatever the license says.** Studio checks the license only when someone creates an
+organization or a new gateway or Worker registers. Nothing that already runs is stopped, and Wasl never
+contacts an outside server to check the key.
+
+## See your license
+
+Open **Management → Organization settings** in Studio as an administrator. **License** shows the edition, who it is licensed to, when it expires,
+and how much of it you use. Platform administrators also see warnings on Studio's home page.
+
+## Add or renew a key
+
+Only Studio needs the key. Changing it restarts Studio and nothing else.
+
+<Tabs>
+  <Tab title="Kubernetes">
+    ```bash
+    kubectl -n wasl create secret generic wasl-license --from-file=license.key
+    ```
+
+    Name the Secret in your values and upgrade the release:
+
+    ```yaml
+    license:
+      existingSecret: wasl-license
+    ```
+
+    To renew, replace the Secret's content and restart Studio:
+
+    ```bash
+    kubectl -n wasl rollout restart deployment/wasl-studio
+    ```
+  </Tab>
+  <Tab title="Linux server">
+    Copy the key to Studio's server:
+
+    ```bash
+    sudo install -m 640 -g wasl license.key /etc/wasl/license.key
+    ```
+
+    Make sure `/etc/wasl/studio.env` contains this line:
+
+    ```properties
+    WASL_LICENSE=/etc/wasl/license.key
+    ```
+
+    Restart Studio:
+
+    ```bash
+    sudo wasl restart studio
+    ```
+  </Tab>
+  <Tab title="Docker">
+    Mount the key file into the Studio container and set `WASL_LICENSE` to its path there, then recreate the
+    container.
+  </Tab>
+</Tabs>
+
+**Check:** **License** shows your organization's name and the new expiry date.
+
+## When a key expires
+
+| When | What happens |
+| --- | --- |
+| 30 days before | Studio shows a warning. |
+| The day it expires | Everything keeps running. For 14 days you can still add up to the key's limits. |
+| After 14 days | Everything keeps running. The Developer Edition limits apply to anything you add. |
+
+## Troubleshooting
+
+| Symptom | What to do |
+| --- | --- |
+| A gateway or Worker cannot register, and the message names your license | You reached a limit. Stop one you no longer need, or ask for a larger license. |
+| You replaced a gateway and the new one is refused | Wait two minutes after the old one stops, then start the new one again. |
+| Only one replica registers on Kubernetes | Several replicas of one type need a license key. |
+| Studio says the key was not issued by Wasl, or was changed | Copy the key again, complete and on one line. |
+| Studio says the key file cannot be read | Check the path in `WASL_LICENSE`, and that Studio may read the file. |
