@@ -6,7 +6,7 @@ icon: "code-branch"
 
 ## Conditions and loops
 
-A **Condition** accepts 1–8 ordered Boolean cases plus a required default branch. Branches read
+An **If / Else** step accepts 1–8 ordered conditions plus a required default branch. Branches read
 input and prior state, keep branch-local outputs isolated unless yielded, and skip unselected
 branches. The default branch is called **Otherwise**.
 
@@ -50,7 +50,7 @@ first 100 iterations, then failures plus a loop summary. For > 10,000 items or l
 
 **Parallel** runs 2–8 read-only branches (concurrency `1`–`4`) in isolated contexts, joining
 results by branch ID. Allowed inside branches: **Call REST API (`GET`)**, **Data mapping**,
-**Check**, **Transform** modules (with restricted bindings), conditions, and loops.
+**Validate condition**, **JavaScript module** (with restricted bindings), **If / Else**, and loops.
 
 Adapters, JavaScript steps, resource mappings, HTTP writes, and nested Parallel steps are
 disallowed inside parallel branches. A branch failure cancels siblings on a best-effort basis but
@@ -80,7 +80,7 @@ Add these from **Steps / Connectors** (disallowed inside Parallel branches):
 | Step | What it does | Limits |
 | --- | --- | --- |
 | **Set variable** | Updates a declared local variable (create it first with **Create local variable**). | Value must match type (`null` clears); branch changes stay local unless yielded. |
-| **Validate** | Checks any value against a JSON Schema (hand-authored or **Generate from a sample**). | Fails with configured code (default `VALIDATION_FAILED`) and `4xx` (default `422`), listing failing paths/rules without values. |
+| **Validate schema** | Checks any value against a JSON Schema (hand-authored or **Generate from a sample**). | Fails with configured code (default `VALIDATION_FAILED`) and `4xx` (default `422`), listing failing paths/rules without values. |
 | **Log** | Writes `info`, `warn`, or `error` to the Flow log and timeline. | Never log secrets or personal data. |
 | **Delay** | Pauses before the next step. | `1`–`10,000` ms; counts toward timeout and stops on cancellation. |
 
@@ -90,9 +90,9 @@ Add these from **Steps / Connectors** (disallowed inside Parallel branches):
 
 ## Retry and recover technical errors
 
-Configure error handling per executable step in **Properties → Error handling** (**Stop on
-failure**, **Configure failure handling** for retries/backoff, **Stop calling after repeated
-failures**, **Return a fallback result**, or **Run an error handler**).
+Configure error handling per executable step in **Properties → Error handling** → **Configure
+failure handling**. There you set **Retry** and **Circuit breaker**, and choose what happens when the step still
+fails: **Stop the Flow** (the default), **Continue with a fallback result** or **Run an error handler**.
 
 ### Answer “not found” from the service
 
@@ -113,11 +113,11 @@ add a reply (for example **Reply to “not found” (404)**):
 | Operation | Automatic retry eligibility |
 | --- | --- |
 | **HTTP GET** | Retries on `429`, `502`, `503`, `504`. |
-| **HTTP write** | Requires upstream deduplication declaration + stable `Idempotency-Key` expression. |
+| **HTTP write** | Requires **Idempotent request** + stable `Idempotency-Key` expression. |
 | **Adapter query** | Requires read-only declaration + retryable adapter error. |
-| **Connector write** | Requires **Connector deduplicates writes by a key** + stable `idempotencyKey` expression. |
+| **Connector write** | Requires **Idempotent request** + stable `idempotencyKey` expression. |
 | **AI step** | Retries on `429`, `502`, `503`, `504` (each attempt counts toward AI quotas and spend). |
-| **Check, mapping, script, module** | No automatic retry; use a fallback or error handler. |
+| **Validate condition, mapping, script, module** | No automatic retry; use a fallback or error handler. |
 
 Steps allow `1`–`5` total attempts with `0`–`1,000` ms backoff (**Fixed** or **Exponential, with
 jitter** up to `8s`). `Retry-After` is honored up to `60s`. Idempotency keys are computed once and
@@ -125,7 +125,7 @@ reused on every attempt.
 
 ### Circuit breaker
 
-On REST, connector, and AI steps, **Stop calling after repeated failures** opens an in-memory
+On REST, connector, and AI steps, **Circuit breaker** opens an in-memory
 per-runtime circuit after `1`–`20` consecutive failures (network errors, timeouts, `429`, `5xx`) for
 `1`–`300` seconds, failing fast with `CIRCUIT_OPEN` until a post-window trial succeeds.
 
@@ -154,12 +154,12 @@ Canvas does not auto-rollback completed steps. To compensate earlier steps in a 
 
 <Steps>
   <Step title="Declare deduplication keys on every write">
-    Enable **Configure failure handling** with a stable key (such as `input.orderId`) on every
-    write step, and enable **Run an error handler** on steps after the first.
+    Enable **Configure failure handling → Idempotent request** with a stable key (such as `input.orderId`) on every
+    write step, and choose **Run an error handler** on steps after the first.
   </Step>
   <Step title="Call undo operations in reverse order">
     Inside the error handler, call undo endpoints last-step-first using distinct keys (such as
-    `'undo-' + input.orderId`) with retries, then end with a **Check** (`false`) so the job moves
+    `'undo-' + input.orderId`) with retries, then end with a **Validate condition** (`false`) so the job moves
     to the DLQ under a clear rejection code.
   </Step>
   <Step title="Enable Retry the Worker job first">
@@ -171,7 +171,7 @@ Canvas does not auto-rollback completed steps. To compensate earlier steps in a 
 
 - Undo calls are ordinary steps: if one fails, the job enters the DLQ for manual completion.
 - Pair with a **Run key** (`input.orderId`) and [dead-letter alerts](/build/flow-canvas/release#failure-alerts)
-  (Check rejections are recorded as **Rejected**, not failed).
+  (**Validate condition** rejections are recorded as **Rejected**, not failed).
 
 ## Shared retry allowance
 

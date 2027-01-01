@@ -72,22 +72,22 @@ Each URL must be an origin (`https://sap.example.com`) with no path or query; se
 REST steps or bundle target defaults.
 
 <Steps>
-  <Step title="Add the Condition step">
-    Add a **Condition** named **Route billing system** with output `billingResult`.
+  <Step title="Add the If / Else step">
+    Add an **If / Else** step named **Route billing system** with output `billingResult`.
   </Step>
   <Step title="Add SAP and Oracle branches">
     Name the first case **SAP** with condition **Configuration → billing_system equals `sap`**
     (`flow.config.get("billing_system") === "sap"`), add a **Call REST API** step pointing to the
     SAP target, and yield its output. Repeat for an **Oracle** case (`oracle`).
   </Step>
-  <Step title="Reject unknown values and wire Result">
-    In **Otherwise**, add a **Check** with condition `false`, status `422`, and code
-    `BILLING_SYSTEM_UNSUPPORTED`. Set **Result → Return value** to `billingResult` and click
+  <Step title="Reject unknown values and wire the response">
+    In **Otherwise**, add a **Validate condition** step with condition `false`, status `422`, and code
+    `BILLING_SYSTEM_UNSUPPORTED`. Set **Response → Return value** to `billingResult` and click
     **Save flow**.
   </Step>
   <Step title="Test across values">
     Run with `billing_system` set to `sap`, switch only the Value to `oracle` and re-run, then
-    verify an unsupported value stops at the Check. For localhost fixtures, allow the destination
+    verify an unsupported value stops there. For localhost fixtures, allow the destination
     under [outbound egress controls](/security/egress).
   </Step>
 </Steps>
@@ -98,17 +98,17 @@ REST steps or bundle target defaults.
 | --- | --- | --- |
 | **Call REST API** | Connection, method, path, query/header fields, optional mapped body | Requires a successful response and returns its parsed JSON body (not the full HTTP envelope). |
 | **Call connector** | Connector, Fleet, Connection, operation fields | Uses [adapter helpers](/build/flow-js-adapters); inspect the raw result before mapping. |
-| **Check** | Boolean expression, rejection status, code, optional caller message (≤ 300 chars) | Rejects the invocation when false; use for required fields or business rules. |
+| **Validate condition** | Boolean expression, rejection status, code, optional caller message (≤ 300 chars) | Rejects the invocation when false; use for required fields or business rules. |
 | **Call SOAP service** | Connection, path, operation, namespace, request fields | Sends a SOAP envelope and returns the response element as JSON ([guide](/build/flow-canvas/connectors#call-a-soap-service)). |
-| **Data mapping** | Destination fields, source values, transformations | Produces an object for later steps or Result ([guide](/build/mappings)). |
-| **Transform** | Script resource and named export | Calls a synchronous [Flow module](/build/flow-modules) with JSON input. |
+| **Data mapping** | Destination fields, source values, transformations | Produces an object for later steps or the last one ([guide](/build/mappings)). |
+| **JavaScript module** | Script resource and named export | Calls a synchronous [Flow module](/build/flow-modules) with JSON input. |
 | **JavaScript** | Function body | Returns a JSON value (not a top-level Flow script). |
-| **Mapping** | Name of an existing mapping resource | Runs the retained resource mapping engine. |
-| **Condition** | Ordered Boolean cases, default branch, branch yields | Runs the first matching branch and yields its value into the named output. |
+| **Mapping file** | Name of an existing mapping resource | Runs the retained resource mapping engine. |
+| **If / Else** | Ordered Boolean cases, default branch, branch yields | Runs the first matching branch and yields its value into the named output. |
 | **For each** | Array expression, max items, optional batching & failed-item handling, body, yield | Runs sequentially with `item` and `index`; returns an array of yielded values ([Loops](/build/flow-canvas/control#loops)). |
 | **While / Until** | Condition, max iterations, body, yield | Repeats with `previous` and `index`; returns an array of yielded values. |
 | **Parallel** | Read-only branches, max concurrency | Joins branch results into an object keyed by branch ID (fail-fast). |
-| **Result** | Response expression and HTTP status (default `200`) | Returns the final JSON payload. |
+| **Response** (API) or **Result** (Worker), always last | Response expression and HTTP status (default `200`) | Returns the final JSON payload. |
 
 Drag nodes to arrange layout and use step ordering controls to change execution order. Open any
 condition, loop, branch, or error handler to edit its nested body; use breadcrumbs to return.
@@ -130,7 +130,7 @@ source in your Flow:
 - **System variables & Request headers:** **System variables** exposes execution IDs and URL path
   parameters (`URL path → accountId`, always text). **Request headers** reads case-insensitive
   inbound headers (e.g., `x-customer-id` or `request.headers.accept`; empty if absent, so verify
-  required headers with a **Check** step).
+  required headers with a **Validate condition** step).
 - **Step outputs & field suggestions:** Expanding a step output shows declared fields or
   suggestions (JDBC row arrays, Redis payloads, visual mapping outputs). These aid authoring only—
   they do not validate connector responses at runtime. Inside connector checks/output mappings,

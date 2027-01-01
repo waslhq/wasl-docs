@@ -1,0 +1,68 @@
+---
+title: "Names in other products"
+description: "Find the Canvas step for a WSO2 mediator, a MuleSoft component, a Google Application Integration task or an integration pattern."
+icon: "language"
+---
+
+Canvas uses the step names most integration products share. If you know another product's name, type it in
+**Steps / Connectors**: the search understands most of the words on this page.
+
+## Steps
+
+| In Canvas | WSO2 Integrator: MI | MuleSoft | Google Application Integration |
+| --- | --- | --- | --- |
+| **Call REST API**, **Call SOAP service** | Call with an endpoint | HTTP Request | Call REST Endpoint |
+| **Call connector** | Connector operation | Connector operation | Connectors |
+| **Call Flow** | Sequence, Call Template | Flow Reference | Call Integration |
+| **Data mapping** | Payload, Data Mapper, Enrich | Transform Message, Set Payload | Data Mapping |
+| **Set variable** | Variable | Set Variable | Data Mapping |
+| **JavaScript**, **JavaScript module** | Script, Class | Scripting module | JavaScript |
+| **If / Else** | If Else (Filter), Switch | Choice | Edge conditions |
+| **For each** | ForEach, Iterate | For Each | For Each Loop |
+| **While / Until** | None | None | While Loop |
+| **Parallel** | Scatter Gather, Clone | Scatter-Gather | Parallel branches |
+| **Validate condition** | If Else with ThrowError | Choice with Raise Error | None |
+| **Validate schema** | Validate | Validation module | None |
+| **Log** | Log | Logger | None |
+| **Response** or **Result** | Respond | Set Payload at the end of the flow | Output variables |
+
+**Parallel** is for reads only: see [what its branches accept](/build/flow-canvas/control#parallel-reads).
+
+## Where the data is
+
+In WSO2 and MuleSoft one message, or payload, moves through the flow, and a call replaces it. You copy the payload to a
+property or variable before the next call. In Canvas every step keeps its own output, so nothing is replaced and you
+rarely need a copy.
+
+| What you want | WSO2 Integrator: MI | In Canvas |
+| --- | --- | --- |
+| The request body | `payload.id` | `input.id` |
+| What an earlier call returned | `payload`, or a variable you saved it in | `state.customer.id`, where `customer` is the step's output |
+| A value you set yourself | `vars.total` | `state.total`, a [local variable](/build/flow-canvas/inputs#values-variables-and-schemas) |
+| A request header | `headers.Accept` | **Variables → Request headers** |
+| A path parameter | `params.pathParams.id` | **Variables → System variables → URL path** |
+| A setting for each environment | `configs.billing_url` | A fleet Value, `flow.config.get("billing_url")` |
+
+WSO2's Property mediator also sets transport details such as a timeout or a status code. In Canvas those are fields of
+the step they belong to.
+
+## Errors
+
+| In Canvas | WSO2 Integrator: MI | MuleSoft | Google Application Integration |
+| --- | --- | --- | --- |
+| **Run an error handler**, on a step | Fault sequence | On Error Continue | Error catcher |
+| **Continue with a fallback result** | None | On Error Continue | Ignore |
+| **Stop the Flow** | The default fault sequence | On Error Propagate | Fatal |
+| **Retry** | Endpoint retry settings | Until Successful | Retry strategies |
+| `error.code`, `error.reason`, `error.httpStatus` | `ERROR_CODE`, `ERROR_MESSAGE` | `error.errorType`, `error.description` | Error code and message |
+
+An error handler belongs to one step. Canvas has no handler for the whole Flow. See
+[Retry and recover technical errors](/build/flow-canvas/control#retry-and-recover-technical-errors).
+
+## Features that are not steps
+
+| You are looking for | Where it is in Wasl |
+| --- | --- |
+| Throttle, Cache, OAuth | [Policies](/policies/overview) on the API that runs the Flow |
+| Message store and processor | A [Worker](/gateways/worker) Flow, which retries a job and keeps failed ones |
+| Respond or Drop in the middle of a flow | A Flow ends at its last step; to stop earlier with an error, use **Validate condition** |

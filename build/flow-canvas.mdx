@@ -38,19 +38,21 @@ are in **Preview**. Visual field mapping is built into Canvas; existing
 <Steps>
   <Step title="Create the Flow">
     Open **Design → Bundles → [bundle]** in an editable **Draft** revision. Beside **Flows**, select
-    **+**, enter a name, and pick **Editor: Canvas**. Start from a blank **Input → Result** graph or
+    **+**, enter a name, and pick **Editor: Canvas**. Start from a blank graph, which has an input and a last step, or
     pick a [template](#start-from-a-template).
   </Step>
   <Step title="Add steps and connect backends">
     Use **Steps / Connectors** in the toolbar to add steps (HTTP requests,
     connectors, data mappings, conditions, loops, or checks). A new step goes after the selected step, or at the end of the
-    selected branch or failure path; with nothing selected it goes before **Result**. The bottom of the menu says where.
-    Type to search by what you want to do (`if`, `loop`, `code`, `call api`) and press `Enter` to add the first match. Point connector and HTTP steps to a
+    selected branch or failure path; with nothing selected it goes before the last step. The bottom of the menu says where.
+    Type to search by what you want to do (`if`, `loop`, `code`, `call api`) and press `Enter` to add the first match.
+    The search also knows the words of other products, such as `choice`, `scatter gather` and `payload`; see
+    [names in other products](/build/flow-canvas/terms). Point connector and HTTP steps to a
     named Target Server or connection that exists in your target fleet.
   </Step>
-  <Step title="Map outputs and Result">
-    Give each step a clear output variable name, then map **Result** to the response payload callers
-    should receive. Run the Flow once first: the mapping editor then shows real values from your services, and keeps
+  <Step title="Map outputs and the last step">
+    Give each step a clear output variable name, then map the last step to what callers should
+    receive. It is called **Response** in an API bundle and **Result** in a Worker bundle. Run the Flow once first: the mapping editor then shows real values from your services, and keeps
     them while you edit.
   </Step>
   <Step title="Test in Studio or on a Worker fleet">
@@ -106,7 +108,7 @@ and returns normalized JSON.
 <Steps>
   <Step title="Add a Data mapping step">
     In an editable Canvas Draft, open **Steps / Connectors**, add **Data mapping** before
-    **Result**, and open its mapping editor.
+    **Response**, and open its mapping editor.
   </Step>
   <Step title="Map three fields">
     Add the following mappings (if no input schema is defined yet, choose **Custom expression…** for
@@ -122,8 +124,8 @@ and returns normalized JSON.
     Return to the canvas. In **Properties → Step output**, click the variable chip, set **Name** to
     `customer`, and click **Apply**.
   </Step>
-  <Step title="Wire Result and run a test">
-    Select **Result** and set **Return value** to **customer · JSON** (`state.customer`).
+  <Step title="Wire the response and run a test">
+    Select **Response** and set **Return value** to **customer · JSON** (`state.customer`).
     Save the Flow, select **Test**, set method to `POST`, and run with:
 
     ```json
@@ -136,7 +138,7 @@ and returns normalized JSON.
 
 <Tip>
 Visual mapping defaults missing/null strings to `""` and does not automatically reject an absent
-`customerId`. Add a **Check** step (for example **is present** on `input.customerId`, or
+`customerId`. Add a **Validate condition** step (for example **is present** on `input.customerId`, or
 `typeof input.customerId === 'string' && input.customerId.trim().length > 0`) to enforce required
 fields. For expression preview context, wrap inputs as `{"input": {...}, "state": {}}`; see the
 [typed mapping guide](/build/mappings#choose-fields-with-type-and-sample-guidance).
@@ -199,7 +201,7 @@ open as drawers on the right without hiding the graph.
   shows how many problems are left. You can't run or deploy the Flow until they are fixed.
 - **Fix problems:** Select any item in **Problems** to jump straight to that field. A JavaScript expression must be a
   single expression (no statements, trailing `;`, or trailing `//` comments). A warning does not block anything: for
-  example, Studio warns when **Result** still returns the request and nothing your steps fetched.
+  example, Studio warns when the last step still returns the request and nothing your steps fetched.
 - **Duplicate a step:** Select a step and choose **Duplicate step** beside its name. The copy goes right after it, with
   its own name and output variable, and includes everything inside its branches and error handler. Check the copy's
   deduplication key if the step has one: with the same key, the service may treat the second call as a repeat.
