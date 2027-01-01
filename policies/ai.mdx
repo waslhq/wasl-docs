@@ -8,21 +8,10 @@ AI route plugins govern provider calls beyond ordinary HTTP authentication. The 
 request-sensitive: controls may run before the provider, around a fallback loop, or after the
 response.
 
-```mermaid
-flowchart TB
-  Auth[Auth and plan] --> Prompt[Prompt management]
-  Prompt --> RAG[RAG context]
-  RAG --> PIIPre[PII pre]
-  PIIPre --> Guard[Guardrail]
-  Guard --> LimitsPre[Limits pre]
-  LimitsPre --> CacheLookup[Semantic cache lookup]
-  CacheLookup --> Provider[Provider retry circuit fallback]
-  Provider --> PIIpost[PII post]
-  PIIpost --> CacheStore[Semantic cache store]
-  CacheStore --> LimitsPost[Limits post]
-  LimitsPost --> Cost[Quota and cost records]
-  Cost --> Response[OpenAI-shaped response]
-```
+<figure>
+  <img src="/images/diagrams/ai-policy-execution-order.svg" alt="AI policy execution order across 9 stages: Auth and Plan, Prompt and RAG, Pre-Safety PII and Guardrails, Limits and Cache lookup, Provider Loop, PII Post-Scan, Cache store and Limits post, Cost Ledger, and OpenAI Response" />
+  <figcaption>Exact AI Gateway policy execution order from request admission and pre-safety controls through provider failover to post-scan, caching, and cost settlement.</figcaption>
+</figure>
 
 **Auth and plan** decides whether the request may proceed: the App's subscription and Plan, the provider kill switch and
 approval, allowed models, and the route's rate, quota and cost reservation. It runs before prompt

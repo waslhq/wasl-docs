@@ -7,20 +7,10 @@ icon: "key"
 An authenticated identity can still be denied. Wasl resolves tenant, App, subscription, Product,
 Plan snapshot, surface selector, grant, and runtime placement before dispatch.
 
-```mermaid
-flowchart TB
-  Request[Credential or bearer] --> Identity[Verify signature/key/cert]
-  Identity --> Tenant[Resolve tenant and fleet]
-  Tenant --> App[Resolve App/agent]
-  App --> Subscription[Active subscription]
-  Subscription --> Product[Product publication]
-  Product --> Plan[Plan snapshot selector and caps]
-  Plan --> Grant{MCP grant or surface scope?}
-  Grant -->|allow| Runtime[Deployed route/endpoint/tool]
-  Grant -->|deny| Forbidden[403 or filtered discovery]
-  Runtime --> Policy[Policies and runtime health]
-  Policy --> Response[Response, trace, usage, audit]
-```
+<figure>
+  <img src="/images/diagrams/entitlement-resolution-chain.svg" alt="Runtime entitlement resolution chain from credential verification through tenant and App resolution, active Subscription and Plan snapshot, scope and grant decision, to runtime execution or 403 Forbidden" />
+  <figcaption>Every governed call walks the entitlement chain from credential verification and frozen Plan snapshot through scope/grant enforcement before reaching a runtime.</figcaption>
+</figure>
 
 ## The checks in order
 
