@@ -1,6 +1,6 @@
 ---
 title: "Database migrations, backup, and restore"
-description: "Initialize and migrate PostgreSQL and ClickHouse, separate evidence storage, back up, rehearse DR, and configure HA failover."
+description: "Initialize and migrate PostgreSQL, separate evidence storage, back up, rehearse DR, and configure HA failover."
 icon: "database"
 ---
 
@@ -14,7 +14,6 @@ flowchart LR
   Migrate[migrate.sh apply\nor Helm migrate Job] --> Main[(Main PostgreSQL\nconfig · metrics · billing)]
   Migrate --> Jobs[(Optional Jobs DB\nWorker tables)]
   Migrate --> Evidence[(Optional Evidence DB\naudit · AI ledger)]
-  Migrate --> CH[(Optional ClickHouse\nRequest log)]
 ```
 
 ## In this section
@@ -85,69 +84,6 @@ manage migrations yourself.
     *(Never edit an applied fragment; rollback requires a reviewed `.down.sql`.)*
   </Step>
 </Steps>
-
-## Analytics store (ClickHouse)
-
-ClickHouse (26.3) is **optional** and used only by Studio for **Analytics → Request log** (billing,
-alerts, debug captures, and Portal usage stay in PostgreSQL). Without it, requests are searched in
-your [log export](/operations/log-export) store (see [Request log](/operations/analytics#request-log)).
-
-When `WASL_CLICKHOUSE_URL` is set, `./scripts/migrate.sh apply` migrates ClickHouse after
-PostgreSQL, creating `<database>_writer`, `<database>_tenant_reader`, and
-`<database>_platform_reader` and configuring `WASL_ANALYTICS_EVENT_RETENTION_DAYS` (7–90, default 30):
-
-```bash
-export WASL_CLICKHOUSE_URL=https://clickhouse.example.com:8443
-export WASL_CLICKHOUSE_MIGRATOR_USER=... WASL_CLICKHOUSE_MIGRATOR_PASSWORD=...
-export WASL_CLICKHOUSE_WRITER_PASSWORD=... WASL_CLICKHOUSE_TENANT_READER_PASSWORD=... \
-       WASL_CLICKHOUSE_PLATFORM_READER_PASSWORD=...
-./scripts/migrate.sh apply            # PostgreSQL, then ClickHouse
-./scripts/migrate.sh analytics-apply  # ClickHouse only (also rotates user passwords)
-```
-
-Studio never waits for ClickHouse — `GET /health/ready` reports `"analytics"` (`not_configured`,
-`unavailable`, `delayed`, `incompatible`, `replicas-degraded`, or `enabled`) without failing
-readiness. Under `WASL_PROFILE=production`, HTTPS is required unless
-`WASL_CLICKHOUSE_ALLOW_PLAINTEXT=true`.
-
-### Replicated analytics store
-
-For high availability, run ClickHouse as one shard with 2+ replicas and a 3- or 5-node ClickHouse
-Keeper quorum, and set `WASL_CLICKHOUSE_CLUSTER` on Studio and `apply` (in Helm:
-`clickhouse.enabled: true` + `clickhouse.replication.enabled: true`; see
-[Kubernetes analytics store](/operations/kubernetes#analytics-store)).
-
-- External clusters require `shard`/`replica` macros, `distributed_ddl`, and replicated access
-  storage (`user_directories/replicated`).
-- Single-node databases cannot be converted in place — use a new database name.
-- While one replica is down, logging and reads continue on healthy replicas;
-  [analytics erasures](/operations/analytics#erase-an-apps-or-developers-analytics) and rollup
-  repairs return `503` until all replicas return.
-
-### Rollup copy
-
-With ClickHouse enabled, Studio copies PostgreSQL request, target, Flow run, and AI guardrail
-rollups to ClickHouse every 30 s ([migration 193](/operations/database/migrations#migration-193))
-while PostgreSQL remains the source of truth. Verify or repair any UTC day range with:
-
-```bash
-./scripts/analytics-repair.sh status
-./scripts/analytics-repair.sh check  --from 2026-12-01 --to 2026-12-15
-./scripts/analytics-repair.sh repair --from 2026-12-14 --to 2026-12-15 --table request_rollups --tenant <tenant-id>
-```
-
-<Accordion title="ClickHouse disk spool & known gaps (analytics_gaps)">
-  While ClickHouse is unreachable, Studio spools request records locally (never delaying ingest)
-  and records any drops in PostgreSQL `analytics_gaps` (migration 183, kept 100 days):
-
-  | Variable | Default | Purpose |
-  | --- | --- | --- |
-  | `WASL_ANALYTICS_SPOOL_DIR` | `data/analytics-spool` | Local spool folder (one per Studio replica) |
-  | `WASL_ANALYTICS_SPOOL_MAX_BYTES` | `1 GiB` | Max spool size (drops oldest first) |
-  | `WASL_ANALYTICS_SPOOL_MIN_FREE_BYTES` | `512 MiB` | Free-disk floor below which new records drop |
-  | `WASL_ANALYTICS_REPLAY_HORIZON_MINUTES` | `60` | Drop records older than this (5–1440 min) |
-  | `WASL_ANALYTICS_QUEUE_RECORDS` | `100000` | In-memory queue bound before spooling |
-</Accordion>
 
 ## Evidence on its own database
 

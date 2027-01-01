@@ -11,8 +11,8 @@ execution, outbound targets, adapters, AI provider attempts, and async Worker jo
 
 | Mode | What is recorded | Retention & requirements |
 | --- | --- | --- |
-| **Always-on request metadata** | Method, route, status, outcome, timing, App, and fleet (up to 50 requests per correlation ID across replicas) | Kept `WASL_ANALYTICS_EVENT_RETENTION_DAYS` (**30 days** default) when ClickHouse (`WASL_CLICKHOUSE_URL`) is configured; otherwise search your [log store](/operations/log-export). |
-| **Debug capture** | Request/response headers & bodies (up to 10,000 chars), plus up to 200 policy, Flow, and target steps (payloads up to 2,000 chars) | Kept `WASL_ANALYTICS_CAPTURE_RETENTION_HOURS` (**24 hours** default, 1–168) in Studio's PostgreSQL — does **not** require ClickHouse. |
+| **Every request** | One metadata record: method, route, status, outcome, timing, App, and fleet | In your [log store](/operations/log-export), not in a Studio trace. Search it by correlation ID. |
+| **Debug capture** | Request/response headers & bodies (up to 10,000 chars), plus up to 200 policy, Flow, and target steps (payloads up to 2,000 chars) | Kept `WASL_ANALYTICS_CAPTURE_RETENTION_HOURS` (**24 hours** default, 1–168) in Studio's PostgreSQL. |
 | **Worker & Flow runs** | Live in-memory Worker correlation events, plus durable job/run records | Open the Worker job or [Analytics → Integrations](/operations/analytics) for durable step history. |
 
 ## Find a request
@@ -22,8 +22,8 @@ execution, outbound targets, adapters, AI provider attempts, and async Worker jo
     Copy `X-Correlation-Id` from the API response header or your structured log store.
   </Step>
   <Step title="Search in Studio">
-    In an authenticated Studio session, open **Analytics → Request traces** (or **Analytics →
-    Request log**) and search by correlation ID. When no trace was recorded, Studio shows the Flow run of that
+    In an authenticated Studio session, open **Analytics → Request traces** and search by
+    correlation ID. Studio has a trace for requests a debug capture recorded. When no trace was recorded, Studio shows the Flow run of that
     request instead, with its error and **Open run**. Only failed and rejected runs are always recorded.
   </Step>
   <Step title="Filter and inspect steps">
@@ -111,7 +111,7 @@ headers) and query strings are **never** recorded, and route privacy rules alway
 
 Set `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG` (for example `parentbased_traceidratio` and
 `0.1` for ~10%) identically on every runtime to control OpenTelemetry export volume. Blank exports
-100%. Sampling does **not** affect Studio analytics, the request log, or debug captures.
+100%. Sampling does **not** affect Studio analytics, request records, or debug captures.
 
 ## Understand payload states
 
@@ -150,8 +150,8 @@ Set `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG` (for example `parentbase
 
 | Symptom | Check |
 | --- | --- |
-| Trace missing | Verify correlation ID, tenant, retention window, and ClickHouse status (without ClickHouse, open the Flow run Studio shows, or search your log store). |
-| Request found, no steps/bodies | Expected outside a debug capture — start a capture and resend the request. |
+| Trace missing | Verify correlation ID, tenant, and that a debug capture was running. Otherwise open the Flow run Studio shows, or search your log store. |
+| In your log store, but no steps/bodies | Expected outside a debug capture — start a capture and resend the request. |
 | Captured, still no body | Check route privacy rules, early auth rejection, streaming, or truncation. |
 | Mock lacks Flow events | Expected — inspect **API response**. |
 | Duplicate events | Check retry/replay attempt numbers (does not prove duplicate business writes). |

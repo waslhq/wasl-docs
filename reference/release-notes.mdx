@@ -4,6 +4,31 @@ description: "Understand the current documentation baseline and the changes reco
 icon: "clock-rotate-left"
 ---
 
+## Single requests are in your log store — January 1, 2027
+
+**Removed**
+
+- ClickHouse is no longer used. Every gateway already writes one record per request to your
+  [log export](/operations/log-export), so search single requests in Grafana, Kibana, Datadog, or any log store you use.
+  See [Find one request](/operations/analytics#find-one-request).
+- These parts of Studio needed ClickHouse and are gone: **Analytics → Request log**, the daily request export to S3, and
+  traces of requests outside a debug capture.
+- **Open trace** is gone from AI, MCP, and Event test results, which have no trace to open. They show the correlation ID
+  to search for instead.
+
+**Changed**
+
+- **Usage & cost → AI requests** works on every installation. It reads Wasl's AI audit records.
+- The [analytics erasure](/operations/analytics#erase-an-apps-or-developers-analytics) response no longer has `clickHouse`
+  or `exportedDays`.
+
+**Before you upgrade**
+
+- Set `LOG_EXPORT_SINKS` on every gateway if you searched requests in Studio's request log.
+- Apply [migration 203](/operations/database/migrations#migration-203). Remove the `WASL_CLICKHOUSE_*` and
+  `WASL_ANALYTICS_EXPORT_*` settings and the `clickhouse` Helm values. Wasl does not delete data in ClickHouse: delete it
+  yourself when you no longer need it.
+
 ## License keys and the Linux installer — January 1, 2027
 
 **New**
@@ -596,7 +621,7 @@ Installed plugins** so that other Studio replicas and the runtimes can get it.
 
 ## Request log: API names, target time and writer metrics — December 16, 2026
 
-- Usage and the [request log](/operations/analytics#request-log) name an API by its bundle and declared path
+- Usage and the request log name an API by its bundle and declared path
   (`orders:/orders/{id}`), so two bundles that declare the same path are two APIs. Usage recorded before the upgrade
   keeps the bare path, so a per-API breakdown that spans the upgrade shows an API under both names. The developer
   portal's status page now matches each API to its usage; before, every API showed as having no traffic.
@@ -607,7 +632,7 @@ Installed plugins** so that other Studio replicas and the runtimes can get it.
 
 ## ClickHouse off by default — December 16, 2026
 
-- No install path deploys the analytics store unless you ask. The [Helm chart](/operations/kubernetes#analytics-store)
+- No install path deploys the analytics store unless you ask. The Helm chart
   defaults `clickhouse.enabled` to `false`: to keep a ClickHouse the chart deployed, set `clickhouse.enabled: true`
   before upgrading. `clickhouse.replication.enabled` now needs `clickhouse.enabled` and is refused without it. Docker
   Compose runs ClickHouse only under the `analytics` profile
@@ -621,7 +646,7 @@ Installed plugins** so that other Studio replicas and the runtimes can get it.
   without the analytics store, and a trace shows captured requests with their steps either way. Apply migration **196**
   before upgrading Studio. ClickHouse migration 007 removes the old captures table; captures recorded before the
   upgrade are not kept.
-- The [request log](/operations/analytics#request-log) is a choice: your own log store through the log export (the
+- The request log is a choice: your own log store through the log export (the
   default, one `wasl.request/1` record per request) or Studio's request log over the optional analytics store. Without
   the analytics store the Request log page says where to find requests.
 - Erasing an App, developer or tenant also deletes its debug-captured requests (`postgres.requestCapturesDeleted`);
@@ -670,9 +695,9 @@ Installed plugins** so that other Studio replicas and the runtimes can get it.
 
 ## Replicated analytics store — December 16, 2026
 
-- The analytics store can now run as [replicated ClickHouse](/operations/database#replicated-analytics-store) with a
+- The analytics store can now run as replicated ClickHouse with a
   ClickHouse Keeper quorum, so the request log survives the loss of a node. Set `WASL_CLICKHOUSE_CLUSTER` for Studio and
-  `migrate apply`, or `clickhouse.replication.enabled` in the [Helm chart](/operations/kubernetes#analytics-store). An
+  `migrate apply`, or `clickhouse.replication.enabled` in the Helm chart. An
   existing single-node store is not converted: use a new database name.
 - Studio reports the replicas' health in `/metrics` and `/health/ready` (`"analytics": "replicas-degraded"`).
 - Run `migrate apply` (or `analytics-apply`) for the analytics store when upgrading Studio (the Helm chart's analytics
@@ -685,14 +710,14 @@ Installed plugins** so that other Studio replicas and the runtimes can get it.
   about 10 seconds before, under a second now); their figures are unchanged.
 - [Per-minute chart detail](/operations/analytics) is now kept for 25 hours instead of 48, then folded into hourly rows.
   Charts use minute buckets only for ranges up to 12 hours, and alerts with windows up to 24 hours stay exact.
-- Dashboards keep reading PostgreSQL; the [rollup copy](/operations/database#rollup-copy) in the analytics store is for
+- Dashboards keep reading PostgreSQL; the rollup copy in the analytics store is for
   analysis next to the request log.
 
 ## Rollup copy in the analytics store — December 15, 2026
 
 - With the analytics store enabled, Studio copies the request, target call and Flow run rollups and the AI guardrail
   category counts to ClickHouse every 30 seconds, for dashboards; PostgreSQL stays the source of truth and alerts and
-  billing keep reading it. `scripts/analytics-repair.sh` [checks and repairs](/operations/database#rollup-copy) the copy
+  billing keep reading it. `scripts/analytics-repair.sh` checks and repairs the copy
   by tenant and day. Apply migration 193 before upgrading Studio, and run `migrate apply` (or `analytics-apply`) for
   the analytics store.
 - Fixed: on ClickHouse 26.3, [erasing an App's, a developer's or a tenant's analytics](/operations/analytics#erase-an-apps-or-developers-analytics)
@@ -704,7 +729,7 @@ Installed plugins** so that other Studio replicas and the runtimes can get it.
   your log export sinks: the request log's fields, never bodies, headers, query strings or addresses. It replaces the
   per-request success and error events those sinks received before. Set `LOG_EXPORT_REQUEST_RECORDS=off` to stop it.
 - Set `WASL_ANALYTICS_EXPORT_URL` on Studio to an S3 bucket or a directory, and Studio
-  [exports each tenant's request log](/operations/analytics#export-the-request-log) once a day as compressed JSON Lines
+  exports each tenant's request log once a day as compressed JSON Lines
   with a manifest. Apply migration 192 before upgrading Studio.
 
 ## Evidence archival — December 15, 2026
@@ -803,7 +828,7 @@ Installed plugins** so that other Studio replicas and the runtimes can get it.
   server they served, and every record carries the request body size. Upgrade Studio before the gateways.
 - Studio records the request log records it has to drop as known gaps (migration 183, `analytics_gaps`): per tenant,
   the time range and number of records. See
-  [Analytics store (ClickHouse)](/operations/database#analytics-store-clickhouse).
+  Analytics store (ClickHouse).
 - An MCP tool call whose tool returned is now counted as `upstream_response` in usage, like other calls a target
   answered. Billability is unchanged.
 
@@ -812,7 +837,7 @@ Installed plugins** so that other Studio replicas and the runtimes can get it.
 - API Gateways now send Studio one record per request, including requests that matched no API: method, status,
   outcome, deployed API, App, Plan and timings, never the request's path, query, headers, body or client address.
   Studio writes them to the analytics store on its own thread and keeps them on disk while ClickHouse is unreachable.
-  See [Analytics store (ClickHouse)](/operations/database#analytics-store-clickhouse). Studio does not show them yet.
+  See Analytics store (ClickHouse). Studio does not show them yet.
 - `/health/ready` reports `"analytics": "delayed"` when records are more than a minute behind, and `"unavailable"`
   while Studio cannot write them.
 - Upgrade Studio before API Gateways.
@@ -821,10 +846,10 @@ Installed plugins** so that other Studio replicas and the runtimes can get it.
 
 - Installations can now provision an analytics store for Studio's request log: the Helm chart deploys ClickHouse
   26.3 by default (or uses yours, `clickhouse.external.url`), Docker Compose runs one, and the installer accepts
-  `--clickhouse-url`. Only Studio uses it. See [Analytics store](/operations/kubernetes#analytics-store).
+  `--clickhouse-url`. Only Studio uses it. See Analytics store.
 - `migrate apply` creates its schema and Studio's three ClickHouse users when `WASL_CLICKHOUSE_URL` is set, and
   `migrate analytics-apply` migrates ClickHouse alone. See
-  [Analytics store (ClickHouse)](/operations/database#analytics-store-clickhouse).
+  Analytics store (ClickHouse).
 - Studio's `/health/ready` reports `"analytics"` (`not_configured`, `unavailable`, `incompatible` or `enabled`); it
   never affects readiness. Nothing is written to the store yet.
 

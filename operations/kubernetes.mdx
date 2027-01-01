@@ -1,6 +1,6 @@
 ---
 title: "Install on Kubernetes"
-description: "Deploy Studio, Portal, and data-plane gateways with the Wasl Helm chart, external PostgreSQL, Redis, and optional ClickHouse."
+description: "Deploy Studio, Portal, and data-plane gateways with the Wasl Helm chart, external PostgreSQL and Redis."
 icon: "dharmachakra"
 ---
 
@@ -18,7 +18,6 @@ flowchart TB
   Studio --> PG[(External PostgreSQL)]
   Portal --> PG
   Worker[Worker] --> PG
-  Studio -. optional .-> CH[(ClickHouse\nRequest log)]
 ```
 
 ## Prepare infrastructure
@@ -164,29 +163,9 @@ Use `values-prod-data-plane-only.yaml` to run gateways in a cluster separate fro
 - **Network egress:** Enable `networkPolicy.egress.enabled` + `networkPolicy.egress.to` to restrict
   gateway pods strictly to DNS, Studio, Redis, and approved upstreams.
 
-## Optional databases & Analytics store
+## Optional databases
 
 <Tabs>
-  <Tab title="ClickHouse (Analytics store)">
-    ### Analytics store
-
-    Optional (`clickhouse.enabled: false` by default). Enables Studio's **Request log** (otherwise
-    use [log export](/operations/log-export)). Set `clickhouse.enabled: true` (deploys ClickHouse
-    26.3 with a 100 GiB PVC) or point `clickhouse.external.url` at your own cluster. Add
-    `clickhouse.replication.enabled: true` for HA (2+ ClickHouse replicas + 3+ Keeper quorum; cannot
-    convert a single-node DB in place — choose a new `clickhouse.database`).
-
-    Verify after install:
-    ```bash
-    kubectl -n wasl logs job/wasl-migrate-analytics
-    kubectl -n wasl exec deploy/wasl-studio -- curl -s localhost:9090/health/ready
-    ```
-
-    <Note>
-    Releases installed before December 16, 2026 deployed ClickHouse by default — set
-    `clickhouse.enabled: true` before upgrading to retain it.
-    </Note>
-  </Tab>
   <Tab title="Worker job database">
     ### Worker job database
 
