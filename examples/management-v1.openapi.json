@@ -4262,7 +4262,7 @@
           "Data erasure"
         ],
         "summary": "Erase an App's request analytics",
-        "description": "Deletes the App's request log rows from the analytics store and its debug-captured requests from PostgreSQL,\nand replaces the App, subscription and credential IDs in the hourly usage summary and its adjustments with pseudonyms, finalized hours included, so every\ncount is kept. Needs a tenant administrator; automation principals are always refused. Audited\nas `ANALYTICS_APP_ERASURE`. Repeating an erasure is safe. When the analytics store is not\nconfigured, PostgreSQL is still erased and `clickHouse.state` is `not_configured`; when it is\nconfigured but unavailable the answer is 503 and nothing is changed. An App that no longer exists\ncan still be erased by its ID.\n",
+        "description": "Deletes the App's debug-captured requests and replaces the App, subscription and credential IDs in the\nhourly usage summary and its adjustments with pseudonyms, finalized hours included, so every count is\nkept. Request records already sent to your log store are not changed: erase them there. Needs a tenant\nadministrator; automation principals are always refused. Audited as `ANALYTICS_APP_ERASURE`. Repeating an\nerasure is safe. An App that no longer exists can still be erased by its ID.\n",
         "x-wasl-action": "erase",
         "parameters": [
           {
@@ -8153,7 +8153,6 @@
           "appIds",
           "requestedAt",
           "completedAt",
-          "clickHouse",
           "postgres"
         ],
         "properties": {
@@ -8187,38 +8186,9 @@
             "type": "string",
             "format": "date-time"
           },
-          "clickHouse": {
-            "type": "object",
-            "required": [
-              "state"
-            ],
-            "properties": {
-              "state": {
-                "type": "string",
-                "enum": [
-                  "erased",
-                  "not_configured"
-                ]
-              },
-              "requestEventsDeleted": {
-                "type": "integer",
-                "format": "int64"
-              },
-              "partitionsOptimized": {
-                "type": "integer"
-              },
-              "mutations": {
-                "type": "array",
-                "description": "The ClickHouse mutations (`table/mutation_id`) that deleted the rows.",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          },
           "postgres": {
             "type": "object",
-            "description": "Rows changed per table, for example `consumerUsageHourlyPseudonymised` or `requestCapturesDeleted` (debug\ncaptures, kept in PostgreSQL). `exportedDays` counts the tenant's days\nalready written by the [daily request log export](/operations/analytics#export-the-request-log): those files are\nnever changed, so apply the erasure to them in your own store.\n",
+            "description": "Rows changed per table, for example `consumerUsageHourlyPseudonymised` or `requestCapturesDeleted` (debug\ncaptures).\n",
             "additionalProperties": {
               "type": "integer",
               "format": "int64"

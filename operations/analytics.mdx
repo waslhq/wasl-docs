@@ -5,7 +5,7 @@ icon: "chart-line"
 ---
 
 Wasl gives you three complementary signals: **aggregate metrics** (PostgreSQL rollups), **request
-logs & traces** (ClickHouse or your log store + debug captures), and **audit logs**. Together they
+logs & traces** (your log store + debug captures), and **audit logs**. Together they
 show what Wasl received, decided, and sent — always verify downstream systems separately for
 business completion.
 
@@ -41,15 +41,15 @@ flowchart TB
   </Tab>
   <Tab title="Usage & cost (AI)">
     **Analytics → Usage & cost** unifies **AI spend** (daily/7d/30d token and metered provider cost;
-    unpriced attempts stay unpriced), **AI requests** (rolling 24 h search by correlation ID,
-    route, fleet, or App — requires ClickHouse; without it the page points to your log store), **AI breakdown**, and **App usage** (7/30/90d
+    unpriced attempts stay unpriced), **AI requests** (search by correlation ID,
+    route, fleet, or App, from Wasl's AI audit records: outcome, provider, model, tokens, and cost), **AI breakdown**, and **App usage** (7/30/90d
     consumer charges across gateways). Configure price books and budgets in **Management → AI
     pricing & budgets** ([pricing guide](/governance/ai-governance/pricing#metered-pricing-and-budgets)).
   </Tab>
   <Tab title="MCP tool calls">
     Opens **Request history** (search by agent ID, decision, server, or correlation ID; 200-entry
     window). Each call shows one entry (including **Waiting for approval** → **Approved** /
-    **Rejected**); expand **View lifecycle events** for full trace links. The **Usage** tab tracks
+    **Rejected**); expand **View lifecycle events** for each step. The **Usage** tab tracks
     7/30/90-day aggregates separately.
   </Tab>
   <Tab title="Developer analytics">
@@ -62,7 +62,7 @@ flowchart TB
 ## How request metrics are recorded
 
 Runtimes aggregate completed requests and outbound calls into **per-minute summaries** written every
-~10 seconds (stored in PostgreSQL — independent of ClickHouse). API metrics, overview cards, and
+~10 seconds (stored in PostgreSQL). API metrics, overview cards, and
 custom reports all read these summaries:
 
 | Metric | How it works |
@@ -90,31 +90,19 @@ every second with deduplicated receipts:
 
 *(Audit records use a separate non-dropping folder; see [evidence sent through Studio](/security/audit-incident#evidence-sent-through-studio).)*
 
-## Request log
+## Find one request
 
-Choose where to store per-request metadata (neither stores bodies, headers, query strings, or client
-IPs — use [debug captures](/operations/traces#record-a-debug-capture) for payloads):
+Wasl keeps totals, not one row per request. Every gateway writes one metadata-only record per request (`wasl.request/1`)
+to your [log export](/operations/log-export), so search single requests in the log store you already use, such as Grafana
+Loki, Elasticsearch with Kibana, or Datadog:
 
-| | Your log store (default) | Studio Request log (optional) |
-| --- | --- | --- |
-| **Requires** | [Log export](/operations/log-export) (`LOG_EXPORT_SINKS`) | ClickHouse ([Analytics store](/operations/database#analytics-store-clickhouse)) |
-| **Retention** | Controlled by your log stack (`wasl.request/1`) | **30 days** default (`WASL_ANALYTICS_EVENT_RETENTION_DAYS`, 7–90) |
-| **Search** | Your log UI by `x-correlation-id` | **Analytics → Request log** (tenant-scoped, all Studio roles) or `GET /api/request-log` |
+1. Set `LOG_EXPORT_SINKS` on every gateway.
+2. Take the `x-correlation-id` header from the response.
+3. Search your log store for that correlation ID. You can also filter by App, API, fleet, status, or time.
 
-Filter **Analytics → Request log** by time window, status (`5xx`, **Errors**), gateway, API, App
-ID, fleet, or correlation ID. If Studio dropped records during a window, the page flags the gap and
-exposes `wasl_analytics_writer_*` metrics on Studio `/metrics`.
-
-## Export the request log
-
-To archive request history to S3 or a data lake (BigQuery, Athena, Snowflake), apply
-[migration 192](/operations/database/migrations#migration-192) and set `WASL_ANALYTICS_EXPORT_URL`
-(`s3://bucket/prefix` or an absolute directory; optional `WASL_ANALYTICS_EXPORT_S3_ENDPOINT`) plus
-`WASL_CLICKHOUSE_PLATFORM_READER_PASSWORD` on Studio.
-
-Six hours after each UTC day ends, Studio writes each tenant's requests once:
-- `request-events/tenant=<tenantId>/day=<YYYY-MM-DD>/<exportId>.jsonl.gz` (partition-ready JSONL; deduplicate by `eventId` if a crash caused a retry file)
-- `manifests/tenant=<tenantId>/day=<YYYY-MM-DD>/<exportId>.json` (row count, SHA-256, and any known gaps)
+Your log store decides how long records are kept and who can read them. For daily files in S3 or a data lake, archive the
+same records from your log store or collector. The records hold no bodies, headers, query strings, or client IPs; to see
+those and every step, use a [debug capture](/operations/traces#record-a-debug-capture).
 
 ## Integrations
 
@@ -177,9 +165,9 @@ automation principals) after [migration 186](/operations/database/migrations#mig
 - [Erase an App's analytics](/api-reference/management/data-erasure/erase-app-analytics)
 - [Erase a developer's analytics](/api-reference/management/data-erasure/erase-developer-analytics)
 
-Erasure deletes matching requests from ClickHouse and linked debug captures, pseudonymizes App/key
-IDs in hourly usage (preserving billing totals), and logs a `privacy` audit record. Exported S3
-files are immutable (`exportedDays` in the response tells you which daily exports to scrub).
+Erasure deletes matching debug captures, pseudonymizes App/key IDs in hourly usage (preserving billing
+totals), and logs a `privacy` audit record. It does not change records already in your log store: erase
+them there by App ID.
 Platform admins erase a deleted tenant via `POST /api/tenants/{tenantId}/analytics:erase`.
 
 ## Details & reconciliation
