@@ -1,21 +1,18 @@
 ---
 title: "Field mapping in Flow Canvas"
-description: "Map fields inside Canvas tasks, preview transformations, and define connector output and final results."
+description: "Map fields visually inside Canvas tasks, preview chained transformations, and shape connector outputs and Flow results."
 icon: "arrows-turn-to-dots"
 ---
 
-Visual field mapping lives inside [Canvas Flows](/build/flow-canvas). In a [JavaScript](/build/flow-js)
-Flow, map fields in code or call a [mapping resource](/build/mapping-resources). Use a **Data mapping** task to
-shape an object, a connector's output mapping to shape its raw result, or **Result** to return a
-value to the caller. The standalone Bundle Mappings editor is retired. Existing
-`resources/mappings/*.mapping.json` assets remain supported through
-[resource mappings](/build/mapping-resources) and `flow.map(name, input)`.
+Visual field mapping lives inside [Canvas Flows](/build/flow-canvas) (in [Flow JS](/build/flow-js),
+map fields in code or call `flow.map(name, input)` for retained
+[mapping resources](/build/mapping-resources)). Use a **Data mapping** task, a connector's output
+mapping, or **Result** to shape JSON payloads.
 
-Canvas source pickers include **Configuration** Values from the selected test fleet, with logical
-names and JSON types. These save `flow.config.get("name")` references and participate in the same
-mapping chains. Browser sample previews do not resolve fleet bindings; run the saved Flow to verify
-them. Secrets stay on target/connector authentication fields. See [Configuration values](/build/flow-canvas/inputs#configuration-values).
-This does not change the separate resource-mapping JSON format.
+Canvas source pickers also list non-sensitive fleet **Configuration** Values (saving
+`flow.config.get("name")` references; Secrets stay on target/connector auth fields). Browser
+previews do not resolve fleet bindings—run the Flow in a fleet to verify live values
+([Configuration values](/build/flow-canvas/inputs#configuration-values)).
 
 ## Build an object mapping
 
@@ -26,21 +23,28 @@ This does not change the separate resource-mapping JSON format.
   <figcaption>Synthetic HTTP request body mapping in an editable Draft. Numbered stages summarize the chain; expand one to edit its function and arguments. This sample preview does not execute the Flow. Save flow persists the mapping; deployment is separate. Canvas retains its Preview limits. Select the image to view it at full size.</figcaption>
 </figure>
 
-1. Open a Canvas Flow in an editable bundle revision and add **Data mapping**.
-2. Name its output, for example `customer`.
-3. Add destination fields, select their source from the value picker, and choose a transformation.
-4. Use **Preview mapping** with representative input and preceding task values.
-5. Set Result to `state.customer`, save the Flow, and run a Studio test.
+<Steps>
+  <Step title="Add a Data mapping task">
+    In an editable Canvas Draft, add **Data mapping** and name its output (for example `customer`).
+  </Step>
+  <Step title="Map fields and transformations">
+    Add destination fields, choose each source from the value picker, and attach transformations.
+  </Step>
+  <Step title="Preview, wire Result, and test">
+    Check **Preview mapping** with sample JSON, set **Result** to `state.customer`, save the Flow,
+    and run a Studio test.
+  </Step>
+</Steps>
 
-For input `{"customerId":"C-42","name":" Sara ","country":"sa"}`, configure:
+For input `{"customerId":"C-42","name":" Sara ","country":"sa"}`:
 
 | Destination | Source | Transformation | Expected |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `externalId` | `input.customerId` | Copy value | `"C-42"` |
 | `displayName` | `input.name` | Trim whitespace | `"Sara"` |
 | `countryCode` | `input.country` | Uppercase | `"SA"` |
 
-The editor creates an object expression. This equivalent expression also explains what runs:
+Equivalent compiled JavaScript (see the [complete Canvas plan](/build/flow-canvas#a-complete-first-plan)):
 
 ```javascript
 ({
@@ -50,170 +54,81 @@ The editor creates an object expression. This equivalent expression also explain
 })
 ```
 
-The [Canvas guide](/build/flow-canvas#a-complete-first-plan) includes the complete executable plan.
-
-Back on Canvas, Data mapping and Result cards show their name and task type. Their full summaries
-are available on hover and in the searchable step outline, including nested bodies. The summaries
-include mapped-field counts and **destination ← source/transformation** pairs. Open the mapping
-editor to inspect all fields. Renaming the step changes its display name, preserving its ID, result variable and
-expression.
-
 ## Choose fields with type and sample guidance
 
-Search the source picker by field path, declared type, or producing step name. Choices show the
-producer and, in the mapping editor, a short sample value. Earlier results remain limited to the
-current step's visible scope. Array lengths keep their producing step label. An output without a
-schema remains `JSON`; sample data does not invent a runtime contract.
+The mapping workspace keeps **Variables** on the left and paired **Input → Output** columns on the
+right (stacking on narrow screens).
 
-The dedicated mapping workspace keeps **Variables** on the left and pairs **Input → Output** columns. Numbered transformation summaries appear in execution order below
-the input, followed by the row sample result. Expand a stage to edit its function or arguments;
-other stages stay compact. Read-only revisions allow inspection with disabled editing controls.
-The columns stack when the editor is narrow. **Add mapping** focuses the new output chip. Click
-the chip to edit its field name in a focused popup, then **Apply** or **Cancel**. Empty and duplicate
-names stay in the popup until corrected; they do not replace the current mapping. A literal value is edited directly; its **{}** control
-opens variable and value-type choices. For a
-Data mapping task or connector output mapping, declared task output fields provide expected types.
-For Result, the Flow result contract provides them. A mismatch is an advisory message: for example,
-copying `"12.50"` into a declared number field warns; choosing **Convert to number** produces `12.5`.
-Only the declared field type is compared here, not the full JSON Schema constraints or business rules.
-Runtime contracts and explicit Checks remain responsible for validation.
-
-**Preview mapping → Sample context (JSON)** starts with the current test input and initial local
-values. Local defaults are omitted when an earlier task assigns that variable. Supply examples of
-preceding task results under `state`, connector rows under `result`, or the loop value under `item`.
-These are authored samples, not captured execution results. Use synthetic values. Strings are
-shortened in the picker; arrays and objects show counts rather than their complete contents.
-
-**No sample supplied** means the source context/result has no example. When the source's type is known (a field
-of a step output described from a sample response, or of the Flow input), Studio shows that type instead, for
-example **string · no sample value**: a described response keeps field names and types, not values. **Missing in
-sample** means
-a field is absent from supplied data; explicit `null`, `0`, `false`, and empty collections remain
-distinct. A missing sample is not proof of a missing runtime value. Edit the JSON sample context to
-check alternatives without calling a connector or changing the Flow source.
-
-Incomplete field paths and invalid visual expressions show guidance on the affected row and keep
-the incomplete draft. Custom source values open a popup with Apply/Cancel; the full JavaScript
-view remains available for expressions beyond visual mapping. Correcting a source retains its chosen
-transformation. To use a custom expression, choose **JavaScript**; pending expressions transfer
-without execution. First fix empty or duplicate output names. Complex JavaScript remains in the
-code editor and is not evaluated by sample preview.
+- **Searchable source picker:** Filter by field path, declared type, or producing step name.
+  Choices display their producer and sample preview within the current step's visible scope.
+- **Output chips & type hints:** Click an output chip to edit its field name (**Apply** /
+  **Cancel**); click **{}** on literals to switch to variables. Declared task/Flow output types
+  show advisory mismatch warnings (for example copying `"12.50"` into a number field)—runtime
+  contracts and **Check** steps remain responsible for actual validation.
+- **Sample context:** **Preview mapping → Sample context (JSON)** lets you supply synthetic
+  `input`, `state`, `result`, or `item` examples. **No sample supplied** (or `string · no sample
+  value`) means no example was provided; **Missing in sample** means the field is absent from the
+  sample JSON (`null`, `0`, `false`, and `""` stay distinct).
+- **Switching to JavaScript:** Choose **JavaScript** for expressions beyond visual mapping (fix
+  empty/duplicate output names first). Complex custom JavaScript stays in code view and is not
+  evaluated by sample preview.
 
 ## Keyboard authoring
 
-Tab to a source picker and type a field path, type or producing step. Use Down/Up to select a
-matching choice, Enter to choose it, and Escape to dismiss the choices. Tab continues to the
-transformation and output fields; Shift+Tab returns to the preceding control. Each output chip is associated with its row guidance; Enter opens its field-name popup.
-
-A step that passes one value on unchanged, such as a new **Result**, opens on **Field mapping** with no rows. Add a
-mapping to return only the fields you choose. **Field mapping** is off only for custom JavaScript it cannot show.
-
-Opening the task focuses its heading. Left/Right and Home/End switch its **Field mapping / JavaScript**
-tabs. Removing a mapping moves focus to a remaining output field, or **Add mapping** when none remain.
-**Back to canvas** restores focus to the control that opened the task.
+Tab to a source picker, type to filter, select with `Down`/`Up` + `Enter`, and press `Escape` to
+dismiss. Use `Left`/`Right` and `Home`/`End` to switch **Field mapping / JavaScript** tabs;
+**Back to canvas** restores focus to the originating task.
 
 ## Chain transformations
 
-A direct copy has no extra function stage. Use **Add function** to start an ordered transformation
-list beneath the input. Expand a stage to choose its
-**Function** and edit arguments. Use **Add function** to feed the previous result into another
-operation; the new function selector receives focus. Expand a stage and use **Earlier** or **Later** to
-move an operation earlier/later, or Remove to delete it. Up to 12 operations are supported per row.
-For example, apply **Default when missing → Trim whitespace → Uppercase** to normalize a name.
-A collection can use **Filter array by field → Sum array (decimal)**, with the field to add up, to total
-selected amounts without converting money to binary floating point.
-
-The sample preview runs the supported chain in order. Save/reopen and the JavaScript view preserve
-the generated nested expression. **Problems** lists an incomplete source or operand; you can save the
-Flow with it, but not run or deploy it. Arbitrary JavaScript stays in the code view; the
-visual editor does not silently rewrite it. Existing one-operation mappings remain editable.
+Click **Add function** to chain up to **12** ordered operations per row (for example **Default when
+missing → Trim whitespace → Uppercase**, or **Filter array by field → Sum array (decimal)**).
+Expand any stage to edit arguments or reorder with **Earlier** / **Later**. Incomplete rows appear
+in **Problems** (saveable, but blocked from running or deploying until fixed).
 
 ## Supported visual transformations
 
 | Transformation | Behavior | Example |
-|---|---|---|
-| Copy value | Preserves the selected value's JSON type. | ID or Boolean field. |
-| Trim whitespace | Converts missing/null to empty text and trims. | `" Sara "` → `"Sara"`. |
+| --- | --- | --- |
+| Copy value | Preserves JSON type. | ID or Boolean field. |
+| Trim whitespace | Converts missing/null to `""` and trims. | `" Sara "` → `"Sara"`. |
 | Uppercase / Lowercase | Converts to text and changes case. | `"sa"` → `"SA"`. |
-| Convert to text | Uses text conversion; missing/null becomes `""`. | `42` → `"42"`. |
-| Convert to number | Uses JavaScript `Number` conversion. | `"42"` → `42`. |
-| Convert to boolean | `true` when the value as text is `true`, ignoring case; anything else, including missing, is `false`. | `"TRUE"` → `true`; `"yes"` → `false`. |
-| Is empty | `true` for a missing value, null, empty text or an empty array; otherwise `false`. | `""` → `true`; `[1]` → `false`. |
-| Add text prefix | Converts both values to text, treating missing/null as empty text, and prepends the configured prefix. | `"1001"` with `"customer:"` → `"customer:1001"`. |
-| Append text | Converts both values to text, treating missing/null as empty text, and appends the configured text. | `"1001"` with `"-EU"` → `"1001-EU"`. |
-| Replace text | Replaces every occurrence of the **Find** text. The text is matched literally, not as a pattern. | `"a,b"` with `","` → `";"` gives `"a;b"`. |
-| Split text into array | Splits text at each separator. | `"a,b,c"` with `","` → `["a","b","c"]`. |
-| JSON → text | Serializes a JSON value for a text destination such as a Redis value. | `{ "id": "1001" }` → JSON text. |
-| Parse JSON text | Parses stored JSON text back into a value. Malformed JSON fails the step. | Cached customer text → customer object. |
-| Default when missing | Replaces null or absent values; preserves `0`, `false`, and `""`. | Missing country → `"SA"`. |
-| Look up in a table | Converts the value to text and returns the matching row's result (exact, case-sensitive match). **When no row matches** sets the fallback, `null` unless changed. Up to 200 rows. | `"G"` → `"Gold"`; unknown code → `"Unknown"`. |
-| Add / Subtract / Multiply (decimal) | Uses exact decimal utilities and returns decimal text. | `"0.10" + "0.20"` → `"0.30"`. |
-| Divide (decimal) | Divides exactly and rounds half up to the chosen number of decimal places (default 2). Dividing by zero fails the step. | `"10.005"` ÷ `"3"` → `"3.34"`. |
-| Round (decimal) | Rounds half up (away from zero) to the chosen decimal places and returns decimal text. | `"-2.5"` with 0 places → `"-3"`. |
-| Parse date | Parses text with a Java date pattern (default `uuuu-MM-dd`) in the chosen time zone (default `UTC`) and returns an ISO timestamp. Patterns are strict: use `uuuu` for the year, not `yyyy`. | `"05/01/2026"` with `dd/MM/uuuu` → `"2026-01-05T00:00:00Z"`. |
-| Format date | Formats an ISO timestamp with a Java date pattern (default `dd/MM/uuuu`) in the chosen time zone. Quote literal text, as in `'at'`. | `"2026-01-05T23:30:00Z"` with `uuuu-MM-dd HH:mm` in `Europe/Berlin` → `"2026-01-06 00:30"`. |
-| Map array to field | Projects a selected field from each array entry. | Items → SKU array. |
-| Filter array by field | Keeps entries whose field strictly equals the configured value. | Keep items with `status === "active"`. |
-| Join array into text | Joins array entries with the separator. Missing/null becomes an empty array. | `["a","b"]` with `", "` → `"a, b"`. |
-| Count items | Number of items in an array, or characters in text; missing or null is `0`. | `["a","b"]` → `2`. |
-| Sum array (decimal) | Totals decimal strings/numbers and returns exact decimal text; an empty array returns `"0"`. Studio adds **Convert to number** after it, so callers get a JSON number; remove that step to keep the exact text for large or precise amounts. When the items are objects, enter the **Field to add up**; Studio suggests the item's fields, and **Problems** says when one is needed. | `["0.10", "0.20"]` → `"0.30"`; orders with `amount` → `"50.0"`, or `50` after **Convert to number**. |
-| Parse CSV text | Reads CSV text whose first record is the header and returns one object per row. Values stay text, including leading zeros. The **Delimiter** is one character (default `,`). Quoted delimiters, doubled quotes, line breaks inside quotes and a leading byte-order mark are read; headers must be non-empty and unique, and every row must have as many fields as the header. | `id;name` / `007;Ada` with `;` → `[{ "id": "007", "name": "Ada" }]`. |
-| Rows → CSV text | Writes an array of objects as CSV with a header from the rows' fields in the order first seen, or an array of arrays without a header. Every cell is quoted, quotes are doubled and records end with CRLF; null becomes an empty cell. Cells must be text, numbers, true/false or null. | `[{ "id": "1" }]` → `"id"` CRLF `"1"` CRLF. |
-| Parse XML text | Parses XML into its root element as `{ name, attributes, children }`; `children` holds text and elements in order. Namespace declarations appear as `xmlns` attributes. Comments are dropped and CDATA becomes text. DTDs and external entities are refused. | `<order id="7"><item>2</item></order>` → `{ "name": "order", "attributes": { "id": "7" }, "children": [{ "name": "item", "attributes": {}, "children": ["2"] }] }`. |
-| XML element → text | Writes an element `{ name, attributes, children }` as XML, escaping text and attribute values. Names must be ASCII qualified names and attribute values strings. | `{ "name": "ack", "children": ["ok"] }` → `<ack>ok</ack>`. |
+| Convert to text / number / boolean | Type conversions (`boolean` is `true` only for case-insensitive `"true"`). | `"42"` → `42`; `"TRUE"` → `true`. |
+| Is empty | `true` for missing, `null`, `""`, or `[]`. | `""` → `true`; `[1]` → `false`. |
+| Add text prefix / Append / Replace / Split | Literal string prefix, suffix, replace-all, or split into array. | `"a,b"` split `","` → `["a","b"]`. |
+| JSON → text / Parse JSON text | Serialize/parse JSON strings (for example Redis values). Malformed JSON fails. | `{"id":"1"}` ↔ JSON text. |
+| Default when missing | Replaces `null`/absent; preserves `0`, `false`, `""`. | Missing country → `"SA"`. |
+| Look up in a table | Case-sensitive exact lookup (≤ 200 rows) with configurable fallback (default `null`). | `"G"` → `"Gold"`. |
+| Add / Subtract / Multiply / Divide / Round (decimal) | Exact decimal math returning decimal text (default half-up, 2 places; divide by zero fails). | `"0.10" + "0.20"` → `"0.30"`. |
+| Parse date / Format date | Strict Java date patterns (`uuuu`, not `yyyy`) and time zones (default `UTC`). | `"05/01/2026"` (`dd/MM/uuuu`) → ISO UTC. |
+| Map / Filter / Join / Count array | Project field, filter by strict equality, join text, or count items/chars. | `["a","b"]` joined `", "` → `"a, b"`. |
+| Sum array (decimal) | Exact decimal total (auto-followed by **Convert to number**; remove it to keep exact text). | `["0.10","0.20"]` → `"0.30"`. |
+| Parse CSV text / Rows → CSV text | Header-based CSV parse (≤ 10,000 rows, 1M cells) and RFC-quoted CRLF export. | `id;name` / `007;Ada` → object row. |
+| Parse XML text / XML element → text | Explicit `{name, attributes, children}` tree (≤ 10,000 nodes, depth 64; DTD/XXE refused). | `<ack>ok</ack>` ↔ element tree. |
 
 ### Generated values
 
-A row's source can also be a value generated when the step runs, as Google Application Integration's base functions
-are. In the source picker, under system variables, choose `flow.utils.uuid()` for a new random UUID (each evaluation
-gives a different one) or `flow.utils.isoNow()` for the current time as an ISO-8601 UTC timestamp. Chain functions
-after them as after any source, for example **Format date** on the current time. The sample preview shows a fresh value
-each time, so compare its shape rather than the value.
+Pick `flow.utils.uuid()` (new random UUID) or `flow.utils.isoNow()` (current ISO-8601 UTC
+timestamp) under **System variables** and chain transformations such as **Format date** after them.
 
-For a cache handoff, map a customer ID with **Add text prefix**, serialize a selected JDBC row
-with **JSON → text**, and bind those mapped fields to Redis **Set**. Use **Parse JSON text**
-on the Redis **Get** output value when building the response. Check for a missing cache value
-before parsing. These functions use normal JavaScript JSON conversion; they do not validate
-the resulting value against a business schema.
-
-Number conversion is not strict input validation: empty text and null can become zero. Add a Check
-for your business contract before converting. Use decimal strings for money and decide explicitly
-where to round with **Divide** or **Round**.
-
-The sample preview computes date patterns made of `uuuu`, `MM`, `dd`, `HH`, `mm`, `ss`, `SSS` and
-literal text. It formats in any time zone but parses in `UTC` only; for other patterns or zones it
-says so, and the Flow run is the check.
-
-The CSV and XML functions call the Flow utilities `flow.utils.csv` and `flow.utils.xml` with their limits
-(10,000 records besides the header row and 1,000,000 cells for CSV; 10,000 nodes and depth 64 for XML; 1,048,576 characters of
-text). The sample preview applies the same rules. To pick values out of a parsed XML element, follow
-the mapping with a Transform module or a script step; the visual editor does not query XML paths. For
-CSV without a header row, explicit columns or other options, use
-[integration utilities](/build/integration-utilities) in a script step.
+- **Validation note:** Number conversion turns empty text and `null` into `0`—add a **Check** step
+  before converting. Sample preview parses dates in `UTC` only (run the Flow for other time zones).
+- **CSV/XML options:** For headerless CSV, explicit columns, or XML querying, use
+  [integration utilities](/build/integration-utilities) in a script or Transform module.
 
 ## Select the right context
 
-- `input` is the caller's payload.
-- `state.<name>` refers to an output from a preceding task or an initialized local variable.
-- `item` and `index` are available inside For each bodies.
-- `result` is available while checking or mapping a connector's raw result.
+- `input`: caller payload
+- `state.<name>`: output of an earlier task or local variable
+- `item` / `index`: current **For each** element and index
+- `result`: raw connector result inside connector checks and output mappings
 
-For a JDBC query, first check `result.length === 1`, then map `result[0].id` and `result[0].name`.
-A successful mapping preview does not establish that the query returned exactly one row. Add the
-[connector result check](/build/flow-canvas/connectors#validate-a-connector-result) to the actual Flow.
+Always pair JDBC mappings with a [connector result check](/build/flow-canvas/connectors#validate-a-connector-result)
+(for example `result.length === 1`) before indexing `result[0]`.
 
 ## Expressions and preview limits
 
-Generated visual expressions can be reopened as field rules. An arbitrary JavaScript expression
-may stay in code mode because the visual editor cannot safely represent it. **Replace expression
-with field mapping** replaces that expression; review and save the original before choosing it.
-There is no automatic migration from an old mapping resource to a Canvas object mapping.
-
-Preview supports the editor's expression syntax; it does not execute arbitrary JavaScript,
-HTTP calls, or adapters. Collection previews are limited to 1000 items. Canvas For each has a
-separate runtime limit of 10,000 items. A task's output schema guides field selection; it is not an
-implicit runtime validator.
-
-Test missing fields, nulls, zero, false, empty text, empty arrays, invalid numbers, and malformed
-dates. Save the Flow and run it in the selected test fleet, then verify the deployed API or Worker
-entry point. See [test and debug](/build/testing-debugging).
+Generated visual expressions reopen in **Field mapping**; arbitrary JS stays in code mode until you
+click **Replace expression with field mapping**. Preview supports up to **1,000** collection items
+(runtime **For each** allows **10,000**) and never runs HTTP calls or adapters. Test edge cases
+(nulls, empty arrays, malformed dates) in a real fleet run—see [test and debug](/build/testing-debugging).

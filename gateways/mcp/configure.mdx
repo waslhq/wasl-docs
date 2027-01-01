@@ -1,134 +1,81 @@
 ---
 title: "Configure MCP servers in Studio"
-description: "Configure the consumer endpoint, edit and verify it in Studio, and invoke it from Portal."
+description: "Configure the consumer endpoint, attach policies, manage external connections, and verify tools in Studio and Portal."
 icon: "sliders"
 ---
 
 ## Configure the consumer endpoint
 
-Set **MCP Gateway URL** in the MCP fleet's **Overview**, then select that fleet in the server or
-external connection. Connection readiness requires a configured ingress and a non-revoked member
-with a heartbeat newer than 60 seconds. A stored registration status alone does not determine
-liveness. On an external connection, use **Refresh fleet status** after fixing placement or ingress configuration.
+Set **MCP Gateway URL** in the MCP fleet's **Overview**, then select that fleet on the server or
+external connection. Readiness requires a configured ingress and a non-revoked runtime with a
+heartbeat newer than 60 seconds. On external connections, click **Refresh fleet status** after
+fixing placement or ingress.
 
-Server and external connection details open on **Develop**, with a policy explorer and Request /
-Response diagram. **Configuration**, **Tools** and **Test tools** remain separate tabs; existing
-Overview links still open Configuration. API source fleet and MCP runtime fleet remain distinct.
+Server and external connection details open on **Develop** (policy explorer + Request/Response
+diagram), with **Configuration**, **Tools**, and **Test tools** in separate tabs. API source fleet
+and MCP runtime fleet remain separate.
 
-In **Develop**, use **+** beside Policies or a direction to choose a compatible policy, enter its
-name and settings, then **Save policy** once. The same right-side form configures an attached policy;
-turn **Attached** off to retain its configuration without enforcement and on to reattach it. A policy
-used in both directions shares one configuration. MCP supports server traffic limits, callable-tool
-scope, per-tool argument rules, prompt-injection and secret checks, PII protection and JSON result
-checks. Additional registered guard stages use their configuration JSON with typed Configuration /
-Secret references. Available types come from the Studio process; a serving runtime must also have
-the stage and eligible configuration readers. Configuration validity alone is not a readiness check.
+### Attach policies in Develop
 
-Policies execute in the gateway's fixed order. Identity, grants, input schema, call approvals,
-Product/Plan limits, usage settlement and audit always run; they are not policies you can detach.
-The diagram covers tool calls, not every discovery/resource/prompt method. **Response inspection**
-currently applies only to tools classified medium, high or critical risk; a blocked response cannot
-undo an upstream side effect. Server traffic caps do not replace Product/Plan allowances. For external results, JSON-output checks
-validate each text block and any structured output, rather than the transport envelope. Other
-content guards still inspect the complete result.
+Click **+** beside **Policies** or a direction lane, pick a compatible policy, configure it, and
+click **Save policy**. Toggle **Attached** off to keep a policy's configuration without enforcing
+it. Supported policies include server traffic limits, callable-tool scope, per-tool argument rules,
+prompt-injection and secret checks, PII protection, and JSON result checks.
 
-For a served tool, **Open API flow** opens its binding, source fleet and deployed revision in the
-Bundle workspace. Existing Proxy/Target policies, shared Policy Sets, payload/header/URL changes
-and delegated OAuth authentication continue to execute in the API Gateway. MCP does not copy those
-policies into a second pipeline. **Manage access** opens central MCP governance with return context.
-There is no separate MCP deployment step.
+- **Fixed core pipeline:** Identity, grants, input schema, call approvals, Product/Plan limits,
+  usage settlement, and audit always execute and cannot be detached.
+- **Response inspection:** Applies to tools classified medium, high, or critical risk; blocking a
+  response cannot undo an upstream side effect.
+- **Backing API policies:** Click **Open API flow** on a served tool to inspect its source fleet
+  and deployed revision. Proxy/Target policies and delegated OAuth run on API Gateway; MCP does not
+  duplicate them. There is no separate MCP deployment step.
 
-**Configuration** owns name/description, API source selection, MCP placement and readiness. Basic
-edits use **Save configuration**; failed saves retain the entered values. API catalog read failures
-offer **Retry APIs**. **Tools** inspects projected contracts and opens the tester or API flow. Through the API, select each
-API by its bundle and its method and path, such as `POST /orders`; one the bundle does not have is refused.
+### Tool descriptions, risk levels, and OAuth audiences
 
-An agent chooses a tool by its description, so write one for the agent: what the tool does, when to use it and what each
-argument means. In **Tools**, open an API tool and choose **Edit description and risk** to change its description, effect and risk for this
-server. Empty fields keep what the API gives. Without a risk of its own, a read is low, a tool that changes data is
-medium, and one that deletes, moves money, runs code or acts with special privileges is high. The person who approves a call sees the risk, and it sets the severity of the approval alert. Agents see a
-change the next time they list tools; the API itself is not changed.
+Agents pick tools from their descriptions—open a tool in **Tools** and click **Edit description and
+risk** to refine what the tool does, when to use it, and its risk level (defaulting to low for
+reads, medium for writes, and high for deletes, money movement, code execution, or privileged
+actions). Agents see edits on the next `tools/list`; the backing API is unchanged.
 
-On an external connection, **Edit connection** opens the same-size right-side form for URL, owner,
-fleet, transport and typed host authentication. Fields are visible without expanding form sections;
-the connection ID stays fixed. Traffic limits and other policies are configured in Develop. Existing
-tags and stored unknown governance fields are retained; a new unknown field, such as a misspelt limit, is refused. An unchanged connection cannot be saved in Studio;
-if one is saved through the API unchanged, it keeps its approval and generation. Real
-connection or policy changes return the entry to Pending; inspection and catalog approval remain
-separate steps. Save errors preserve the draft. Editing does not grant consumer access.
-External connection credentials use [logical Secret bindings](/security/secrets), with an exact
-`mcp-connection:<entry-id>` grant in the serving MCP fleet. The connection document has `endpoint`,
-`timeoutMs` and `authentication` fields. Endpoint/timeout accept typed Value or Configuration;
-Basic, Bearer and API-key authentication resolve secret leaves inside the host request builder.
-Literal `authToken` and direct provider/environment references require migration. A Studio
-inspection uses the fleet you select; it doesn't show that the serving runtime is ready.
+For APIs invoked by MCP, set the API's OAuth policy audience to **This API**. Explicit OAuth
+audiences preserve spaces (such as `POST /orders/lookup`) and separate multiple audiences with
+commas or newlines (scopes remain space-separated).
 
-External connections expose **MCP runtime fleet** and **Save MCP fleet** in **Configuration**.
-Saving placement returns the entry to pending; inspect and approve its catalog again before running
-a governed test. Approval and endpoint readiness are prerequisites, and the test still requires an
-entitled consumer credential. See [external MCP setup](/tutorials/mcp-external).
+### External MCP connections
 
-For an API that agents call as a tool, set the OAuth policy's audience to **This API**; you do not type an audience. See
-[MCP operations](/gateways/mcp/operations). Explicit OAuth audiences preserve spaces within an audience such as
-`POST /orders/lookup`. Separate multiple audiences with commas or newlines. Scopes continue to use
-spaces as separators. After saving, reopen the policy and verify each complete audience.
+Click **Edit connection** to set the URL, owner, fleet, transport, and typed host authentication
+using [logical Secret bindings](/security/secrets) with an exact `mcp-connection:<entry-id>` grant
+in the serving MCP fleet.
 
-For external connections, **Test connection** discovers the upstream catalog from Studio, using the
-entry's credential in its MCP fleet; Studio needs network access to the upstream. This is separate
-from the serving fleet readiness check and doesn't show that a consumer is allowed to call a tool. Review the discovered schemas under **Tools**, then use
-**Catalog actions → Review changes** before approving a catalog. See the
-[external MCP tutorial](/tutorials/mcp-external) for how inspection and approval work.
+- Real connection, placement (**Save MCP fleet**), or policy changes return the entry to **Pending**;
+  re-inspect and approve its catalog before testing.
+- Click **Test connection** to discover the upstream catalog from Studio (requires Studio network
+  access to the upstream), review schemas under **Tools**, then run **Catalog actions → Review
+  changes** before approving. See [external MCP setup](/tutorials/mcp-external).
 
 ## Editing and verification in Studio
 
-Server configuration has **Save configuration** and **Cancel changes**. Leaving a modified server
-asks whether to discard. Save reviews live exposure/placement/limit changes; it does not create an
-immutable MCP deployment. Studio includes the configuration revision, so a concurrent update returns
-`409` rather than overwriting another editor. Reload and review after a conflict. Unsupported fleet
-clearing is unavailable; choose a serving fleet explicitly.
+**Save configuration** applies live exposure, placement, and limit updates immediately (there is no
+immutable MCP deployment). Studio sends the configuration revision so concurrent edits return `409`
+instead of overwriting; Management API scripts use `If-Match` and receive `412` on stale updates
+(see [MCP servers and agents](/api-reference/management/tasks#mcp-servers-and-agents)).
 
-Scripts can manage the same servers, agents and grants through the
-[Management API](/api-reference/management/tasks#mcp-servers-and-agents) with a personal access
-token, under the same roles. Its `If-Match` uses the same configuration revision, so a stale update
-answers `412`.
-
-The read-only tool display resolves the selected API fleet’s deployment intent and shows its source
-revision. This is separate from live, credential-filtered `tools/list`; a runtime may not have
-applied it yet. Missing declared business schemas retain a JSON fallback rather than invented
-form fields. Declared or inferred effect and risk are labels to guide review; they don't make a tool safe.
-
-External catalog review shows added/removed tools and before/after descriptions, schemas and risk
-metadata. Approval from this Studio review is bound to the observed catalog version. Older approval
-records without a baseline are labeled unknown; a previous observation is not an approved baseline.
-A newer observation invalidates an in-progress exact-version approval.
-
-Tenant admins can select **Create test access** under **Consumer authentication** instead of pasting
-a token:
-
-- Studio subscribes the tenant's dedicated **Studio test access** App to an active MCP Product that
-  publishes this server. It chooses automatically when exactly one Product and Plan fit.
-- It issues an App API key that expires after 60 minutes and sends it to the MCP Gateway as `x-api-key`.
-
-The gateway then resolves the App, Product and Plan tool scope as it does for any consumer, so
-**List available tools** shows that Plan's credential-filtered catalog. The key stays with the
-selected server until it expires and is never displayed. Each new test access revokes the App's
-earlier keys. Audit records `STUDIO_TEST_ACCESS_ISSUED` without the key. A paused or revoked test
-subscription is never reactivated automatically. Test access does not supply the delegated OAuth
-bearer that an OAuth-protected backing API needs; use **Use another key** and paste an access token
-for that check.
-
-One-time tokens use separate autofill-resistant field names and are cleared after every test and on
-context exit. A write or unknown-effect tool prompts a review before dispatch. The compact
-**Response checks & reusable case** section imports/exports one synthetic argument case with HTTP
-and JSON-Pointer checks; it exports no token, fleet, result or readiness state. No automatic retry,
-rollback or batch dispatch is implied. A check can match an expected error even if the tool never ran.
-
-A result with `approval_pending` reads **Awaiting approval** and states that the tool has not
-executed. **Review approval** opens the existing per-call review. It never automatically approves or
-reissues the call. Catalog approval, per-call approval and actual tool completion remain separate.
-Product/App setup retains the gateway resource and return context; always review subscription terms,
-Plan tool scope, freeze/revocation, credential validity and endpoint health independently.
+- **Catalog vs. live `tools/list`:** The Studio tool view shows API deployment intent, not live
+  credential-filtered `tools/list`. External catalog approvals bind to the exact observed catalog
+  version; a newer observation invalidates an in-progress approval.
+- **Create test access (tenant admins):** Under **Consumer authentication**, click **Create test
+  access** to subscribe the tenant's **Studio test access** App to an active MCP Product and issue
+  a 60-minute `x-api-key` (hidden in the dialog, audited as `STUDIO_TEST_ACCESS_ISSUED`, revoking
+  earlier keys). For OAuth-protected backing APIs, choose **Use another key** and paste a delegated
+  OAuth bearer token instead.
+- **Safe testing & approvals:** One-time tokens clear after each test and on exit. Write or
+  unknown-effect tools prompt before dispatch. **Response checks & reusable case** imports/exports
+  one synthetic argument case without secrets or results. An `approval_pending` response shows
+  **Awaiting approval** with a **Review approval** link—it never auto-approves or re-runs the tool.
 
 ## Invoke from Portal
 
-The [Portal MCP tool explorer](/publish/portal/workspace#mcp-tool-explorer) provides live discovery (with size limits), schema-based argument fields, explicit invocation, structured/text result inspection and personal parameterized templates. It uses the existing backend proxy and gateway authorization. Catalog visibility alone does not grant invocation rights. This embedded client targets WASL's served stateless revision; it is not a general external-server client.
+The [Portal MCP tool explorer](/publish/portal/workspace#mcp-tool-explorer) provides live
+discovery, schema-based argument forms, explicit invocation, result inspection, and personal
+templates through the Portal proxy and gateway auth. Catalog visibility alone does not grant call
+permission, and the explorer targets Wasl's served stateless revision only.

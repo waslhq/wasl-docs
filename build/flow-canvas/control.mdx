@@ -1,267 +1,177 @@
 ---
 title: "Conditions, loops and recovery"
-description: "Branch, loop, read in parallel, call another Flow, set variables, validate, log, wait and recover from technical errors in a Canvas Flow."
+description: "Branch, loop, read in parallel, call another Flow, set variables, validate, log, wait, and recover from technical errors in a Canvas Flow."
 icon: "code-branch"
 ---
 
 ## Conditions and loops
 
-A Condition accepts one to eight ordered cases and a required default. Each condition must evaluate
-to a Boolean. Branches see input and preceding state; branch-local outputs stay local unless the
-branch yields them. An unselected branch is skipped rather than executed for its side effects.
+A **Condition** accepts 1–8 ordered Boolean cases plus a required default branch. Branches read
+input and prior state, keep branch-local outputs isolated unless yielded, and skip unselected
+branches.
 
 ### Loops
 
-For each requires an array and an explicit maximum of 1–10,000 items. A non-array or oversized input
-fails before the body starts (`CANVAS_COLLECTION_LIMIT` or `CANVAS_INVALID_COLLECTION`); an empty
-array yields `[]`. Items run one after another, and each iteration gets fresh local state.
+- **For each:** Requires an array and a maximum of `1`–`10,000` items (non-arrays or oversized
+  inputs fail before running with `CANVAS_INVALID_COLLECTION` / `CANVAS_COLLECTION_LIMIT`). Items
+  run sequentially with fresh local state.
+- **While / Until:** Repeats on a JavaScript condition using `previous`, `index`, `input`, and
+  `state` (`1`–`10,000` max iterations; exceeding fails with `CANVAS_LOOP_LIMIT`). **While** checks
+  before each pass; **Until** checks after, running at least once.
 
-| Setting | What it does |
-|---|---|
-| **Items per batch** | 1–1,000. Above 1, `item` is a list of up to that many items, for APIs that accept records in bulk. The loop yields one result per batch. |
-| **If an item fails** | **Stop the loop** (default): the first failure stops the loop and the Flow. **Skip it and continue**: a failed item is recorded and the loop goes on. |
-| **Maximum failed items** | With **Skip it and continue**, how many items may fail. One more fails the loop with `CANVAS_ITEM_FAILURE_LIMIT`. |
+| Setting (`For each`) | What it does |
+| --- | --- |
+| **Items per batch** | `1`–`1,000`. Above `1`, `item` is a batch array; yields one result per batch. |
+| **If an item fails** | **Stop the loop** (default) halts the Flow; **Skip it and continue** records failures and continues. |
+| **Maximum failed items** | Cap for skipped failures; one more fails with `CANVAS_ITEM_FAILURE_LIMIT`. |
 
-With **Skip it and continue**, the loop's output is an object instead of a list:
+With **Skip it and continue**, the loop outputs `{results, succeeded, failed, failures}` (up to 100
+failure records without item payloads):
 
 ```json
 {"results":[0,1,2,4],"succeeded":4,"failed":1,
  "failures":[{"index":3,"stepId":"calc","code":"CANVAS_STEP_FAILED","reason":"EXPRESSION_ERROR"}]}
 ```
 
-`results` holds the succeeded items' results in order. `failures` lists up to 100 failed items with
-their position, the step that failed and its code, never the item's data; `failed` is the exact count.
-
-**While / Until** repeats its body on a condition instead of a list, for example to read an API
-page by page. The condition is JavaScript and can use `previous` (the last pass's result, `null`
-before the first pass), `index` (passes so far), `input` and `state`. **While** checks it before
-each pass; **Until** checks it after each pass, so the body runs at least once. Set **Maximum
-iterations** (1–10,000): a loop whose condition still asks for another pass at that point fails
-with `CANVAS_LOOP_LIMIT` instead of stopping silently. The output is the list of pass results.
-
 ```text
 Continue while: index === 0 || previous.next !== null
 Collect from each iteration: an object with this page's records and its `next` cursor
 ```
 
-A failure stops later items unless the loop continues past failed items. Writes from completed
-iterations remain applied, so downstream writes need an idempotency strategy before you retry the
-whole API request or Worker job.
-
-Long loops share the Flow's execution timeout and one execution's step allowance (250,000 step and
-iteration attempts). Run history and traces keep every step of the first 100 iterations; after that
-they keep failures only, plus a summary of the loop (iterations and failed items). For more than 10,000 items, or
-work longer than the execution timeout, see [Limits and workarounds](/build/flow-canvas/limits).
+Loops share the Flow's timeout and 250,000-step execution cap. Traces retain every step for the
+first 100 iterations, then failures plus a loop summary. For > 10,000 items or long workloads, see
+[Limits and workarounds](/build/flow-canvas/limits).
 
 ## Parallel reads
 
-Parallel supports two to eight branches with concurrency of 1–4. Branches run in isolated contexts
-and receive snapshots of input and preceding state. Use Call REST API with **GET**, Data mapping,
-Check, Transform modules, conditions, and loops (with limits) inside a branch.
+**Parallel** runs 2–8 read-only branches (concurrency `1`–`4`) in isolated contexts, joining
+results by branch ID. Allowed inside branches: **Call REST API (`GET`)**, **Data mapping**,
+**Check**, **Transform** modules (with restricted bindings), conditions, and loops.
 
-Adapters, JavaScript tasks, resource mappings, HTTP writes, and nested Parallel tasks are rejected
-inside parallel branches. Transform modules in a branch receive the restricted parallel bindings;
-they cannot bypass those restrictions to invoke adapters or write HTTP methods.
-
-Results are joined by declared branch ID, independent of completion order. A branch failure cancels
-siblings on a best-effort basis; it cannot undo a backend request already received by a service.
-Parallel contexts also share the runtime's concurrency limit and the invocation deadline.
+Adapters, JavaScript tasks, resource mappings, HTTP writes, and nested Parallel tasks are
+disallowed inside parallel branches. A branch failure cancels siblings on a best-effort basis but
+cannot undo requests already sent.
 
 ## Call another Flow
 
-**Steps / Connectors → Integration → Call Flow** runs another Flow of the same bundle revision and
-keeps its response body under the step's output, so you can reuse logic (pricing, a customer lookup,
-an audit write) across integrations. Pick the Flow in the step settings, map its **Input**, and use
-**Open** to edit the called Flow. Later steps read the result by field name, for example
-`state.priced.total`.
+**Steps / Connectors → Integration → Call Flow** invokes another Flow in the same bundle revision
+and stores its response body under the step output (for example `state.priced.total`). The called
+Flow runs within the caller's tenant, fleet, Worker job, retry allowance, correlation ID, and
+remaining timeout.
 
-The called Flow runs as it would on its own: its input contract, steps and error handling apply. It
-runs in the same execution, with the caller's tenant, fleet, Worker job, retry allowance and
-correlation ID, and it must finish within what is left of the caller's execution timeout.
-
-If the called Flow answers a status of 400 or above, or ends with a failure, the step fails with
-code `SUBFLOW_FAILED`. An error handler or fallback sees `error.httpStatus` (the called Flow's status)
-and `error.flowCode` (its error code); the called Flow's response body is not passed on.
+If the called Flow returns status `>= 400` or fails, the step fails with `SUBFLOW_FAILED` (an error
+handler sees `error.httpStatus` and `error.flowCode`, never the subflow's body).
 
 | Limit | Value |
-|---|---|
-| Which Flows | Flows of the same bundle revision only |
-| Nesting | Up to four calls deep; a Flow cannot call itself or a Flow already in the chain |
-| Retries | None: the step runs once. Use a fallback value or an error handler |
-| Parallel | Not allowed inside Parallel branches |
-| Studio simulation | Not supported; use a runtime test |
+| --- | --- |
+| Scope | Same bundle revision only |
+| Nesting | Up to 4 levels deep; no recursion or cycles |
+| Retries | None (runs once; use a fallback or error handler) |
+| Parallel / simulation | Disallowed inside Parallel branches and Studio HTTP simulation |
 
 ## Set variables, validate, log and wait
 
-Add these from **Steps / Connectors**.
+Add these from **Steps / Connectors** (disallowed inside Parallel branches):
 
 | Step | What it does | Limits |
-|---|---|---|
-| Set variable | Assigns a new value to a declared local variable. | The value must match the variable's type; `null` clears it. A wrong type fails the step. |
-| Validate | Checks a value against a JSON Schema. A valid value continues, optionally kept under an output name. | An invalid value stops the Flow with the configured error code (default `VALIDATION_FAILED`) and a 4xx status (default `422`). |
-| Log | Writes a message at `info`, `warn` or `error` to the Flow log and the execution timeline. Objects are written as JSON. | Do not log secrets or personal data. |
-| Delay | Waits before the next step. | 1–10,000 ms. The wait counts toward the Flow's execution timeout and stops if the request is cancelled. |
-
-Create the variable first with **Create local variable**. A Set variable step inside a condition
-branch, loop body or error handler changes only that branch's copy, like any other output there:
-return the value in the branch result to use it afterwards.
-
-A Validate rejection lists each failing field's path and rule, never the submitted values:
+| --- | --- | --- |
+| **Set variable** | Updates a declared local variable (create it first with **Create local variable**). | Value must match type (`null` clears); branch changes stay local unless yielded. |
+| **Validate** | Checks any value against a JSON Schema (hand-authored or **Generate from a sample**). | Fails with configured code (default `VALIDATION_FAILED`) and `4xx` (default `422`), listing failing paths/rules without values. |
+| **Log** | Writes `info`, `warn`, or `error` to the Flow log and timeline. | Never log secrets or personal data. |
+| **Delay** | Pauses before the next step. | `1`–`10,000` ms; counts toward timeout and stops on cancellation. |
 
 ```json
 {"code":"ORDER_INVALID","issues":[{"path":"$/id","keyword":"required"},{"path":"$/qty","keyword":"minimum"}]}
 ```
 
-Write the schema by hand or use **Generate from a sample** to start from example JSON, then
-tighten it (for example, add `required` fields and `minimum` values). This step validates any value
-in the Flow; the Flow input contract still validates the incoming request before any step runs.
-
-Set variable, Validate, Log and Delay are not allowed inside Parallel branches.
-
 ## Retry and recover technical errors
 
-Canvas upgrades a plan to at least version 2 when structured tasks or error handling require it. HTTP query/header field builders require version 3 as described above. Configure
-error handling on the individual executable task, rather than assuming that every failure retries.
-
-Each step's **Error handling** section in Properties edits this in place, with no separate dialog. Its
-summary shows the current choice (**Stop on failure**, **Configured**, **Fallback result** or **Error
-handler**), and its first line says what a failure does. Turn on **Configure failure handling** for
-attempts and backoff, **Stop calling after repeated failures**, **Return a fallback result** or **Run an
-error handler**. When a step cannot retry, the section says why. **How failures and retries behave**
-lists the limits described below.
+Configure error handling per executable step in **Properties → Error handling** (**Stop on
+failure**, **Configure failure handling** for retries/backoff, **Stop calling after repeated
+failures**, **Return a fallback result**, or **Run an error handler**).
 
 ### Answer “not found” from the service
 
-When a service answers `404` for a customer that does not exist, the Flow by default stops with `502`: Wasl cannot
-tell an expected “not found” from a wrong address. To pass it on, select the **Call REST API** step, open **Error
-handling** and, under **When the service answers with an error**, choose **Reply to “not found” (404)**. The Flow then
-ends and answers the caller with that status and a small JSON body:
+By default, an upstream `404` fails the Flow with `502`. To pass an expected `4xx` through, select
+the **Call REST API** step, open **Error handling → When the service answers with an error**, and
+add a reply (for example **Reply to “not found” (404)**):
 
 ```json
 {"code": "NOT_FOUND", "message": "Customer not found"}
 ```
 
-- Set the status to reply with (`400`–`499`), a code in capitals such as `CUSTOMER_NOT_FOUND`, and an optional message.
-- Add up to 10 replies, one for each service status from `400` to `499` except `429`, which is retried instead.
-- A reply is used before a fallback result or error handler. The service's own answer is never sent to the caller.
-- The run is recorded as rejected, not failed. A Worker job with such an answer does not retry.
-
-SOAP calls report faults instead and do not have this setting.
+- Add up to 10 replies for upstream `400`–`499` statuses (excluding `429`, which retries).
+- Replies run before fallbacks or error handlers, never leak the upstream body, and record the run
+  as **Rejected** (Worker jobs do not retry). Not available on SOAP steps.
 
 ### What retries
 
 | Operation | Automatic retry eligibility |
-|---|---|
-| HTTP GET | Retryable response statuses are `429`, `502`, `503`, and `504`. |
-| HTTP write | Requires an explicit upstream deduplication declaration and stable idempotency-key expression. |
-| Adapter query | Requires the explicit read-only declaration and a retryable adapter error; a method named query alone is insufficient. |
-| Connector write | Requires **Connector deduplicates writes by a key** and a stable key expression; the connector must actually deduplicate by that key. |
-| AI | Retryable response statuses are `429`, `502`, `503`, and `504`. Each attempt is a new AI request, counted against quotas and cost. |
-| Check, mapping, script, or module | No automatic repeat; use an eligible fallback or error-handler body for recovery. |
+| --- | --- |
+| **HTTP GET** | Retries on `429`, `502`, `503`, `504`. |
+| **HTTP write** | Requires upstream deduplication declaration + stable `Idempotency-Key` expression. |
+| **Adapter query** | Requires read-only declaration + retryable adapter error. |
+| **Connector write** | Requires **Connector deduplicates writes by a key** + stable `idempotencyKey` expression. |
+| **AI step** | Retries on `429`, `502`, `503`, `504` (each attempt counts toward AI quotas and spend). |
+| **Check, mapping, script, module** | No automatic retry; use a fallback or error handler. |
 
-Attempts are limited to 1–5 total, including the first attempt; configured backoff is 0–1000 ms.
-With **Fixed**, every retry waits that long. With **Exponential, with jitter**, the wait doubles
-after each failed attempt, up to 8 seconds, and is randomized by up to half so that many callers do
-not retry at the same moment.
-HTTP `Retry-After` is respected within the invocation's time budget. A delay above the supported
-60-second bound stops retry rather than being shortened into an earlier request. HTTP write keys
-are computed once and sent as `Idempotency-Key`; the upstream must actually deduplicate them.
-Connector write keys are also computed once and passed to the connector as `idempotencyKey` on every attempt; a
-declarative connector sends it as its provider's header (Stripe `Idempotency-Key`). A step whose input already has an
-`idempotencyKey` field cannot use this option, and a query is never treated as a keyed write.
+Steps allow `1`–`5` total attempts with `0`–`1,000` ms backoff (**Fixed** or **Exponential, with
+jitter** up to `8s`). `Retry-After` is honored up to `60s`. Idempotency keys are computed once and
+reused on every attempt.
 
 ### Circuit breaker
 
-On Call REST API, Call connector and AI steps, **Stop calling after repeated failures** opens a circuit
-after 1–20 consecutive failures and keeps it open for 1–300 seconds. Network errors, timeouts, `429`
-and `5xx` responses count as failures; other `4xx` responses do not. While the circuit is open, the
-step fails at once without calling, and its fallback or error handler receives `error.code`
-`CIRCUIT_OPEN`. After the open period the next call is a trial: success closes the circuit, and
-failure opens it again.
+On REST, connector, and AI steps, **Stop calling after repeated failures** opens an in-memory
+per-runtime circuit after `1`–`20` consecutive failures (network errors, timeouts, `429`, `5xx`) for
+`1`–`300` seconds, failing fast with `CIRCUIT_OPEN` until a post-window trial succeeds.
 
-One circuit covers every step that calls the same connection or connector in the bundle and fleet.
-It is kept in memory on each runtime, so every replica decides on its own and a restart closes it.
-
-A fallback result or handler receives safe error metadata such as step ID, category, attempts,
-and HTTP status where available. It does not receive unrestricted exception text or a downstream
-payload. Cancellation and the execution deadline are not recoverable failures. Check rejection and
-connector result-check rejection are handled differently: do not use a fallback to hide
-a missing required business record.
-
-When nothing recovers a failure, the Flow stops and later steps do not run. The caller receives the same error as from
-a JavaScript Flow that does not catch it, in the gateway's [error shape](/api-reference/authentication#error-shape):
+Fallbacks and handlers receive safe metadata (`stepId`, category, attempts, HTTP status)—never raw
+exception text or downstream payloads. Unhandled failures stop the Flow with the standard
+[gateway error shape](/api-reference/authentication#error-shape):
 
 | Failure | Status | `detailsCode` |
-|---|---|---|
-| The target answered with an error status | `502`, message `Upstream service returned HTTP <status>` | `UPSTREAM_STATUS` |
-| A SOAP service answered with a fault, or not with a SOAP envelope | `502` | `SOAP_FAULT` or `SOAP_RESPONSE_INVALID` |
-| The target could not be reached or timed out | `502`, `503` or `504` | `UPSTREAM_UNAVAILABLE` or `UPSTREAM_TIMEOUT` |
-| The fleet has no Target Server for the step's target | `503` | `TARGET_NOT_CONFIGURED` |
-| The AI Gateway refused an AI step, or its answer could not be used | `502` | The step's AI code, such as `AI_LIMIT_EXCEEDED` ([AI step](/build/flow-canvas/connectors#ask-a-model-through-the-ai-gateway)) |
-| A `flow.utils` function in a step refused a value, such as a date that does not parse | `422`, message naming the function | `INPUT_INVALID`, or `INPUT_LIMIT_EXCEEDED` for a value past a [utility limit](/build/integration-utilities#encoding-and-limits) |
-| **Sum array** was given a list of objects without a field to add up | `500`, message `Internal server error` | `EXECUTION_FAILED` |
-| An expression, script, mapping or module failed | `500`, message `Internal server error` | `EXECUTION_FAILED` |
+| --- | --- | --- |
+| Upstream error status | `502` (`Upstream service returned HTTP <status>`) | `UPSTREAM_STATUS` |
+| SOAP fault or invalid envelope | `502` | `SOAP_FAULT` / `SOAP_RESPONSE_INVALID` |
+| Target unreachable or timed out | `502` / `503` / `504` | `UPSTREAM_UNAVAILABLE` / `UPSTREAM_TIMEOUT` |
+| Missing Target Server in fleet | `503` | `TARGET_NOT_CONFIGURED` |
+| AI Gateway refusal / invalid answer | `502` | Step AI code (e.g. `AI_LIMIT_EXCEEDED`) |
+| `flow.utils` invalid value or limit | `422` | `INPUT_INVALID` / `INPUT_LIMIT_EXCEEDED` |
+| Expression, script, mapping, or module error | `500` (`Internal server error`) | `EXECUTION_FAILED` |
 
-The response does not name the step. The execution trace, Studio's run activity and a Worker job's error do. A check
-or result-check rejection keeps its own code and status.
-
-Canvas does not save its place between steps. Worker can run the Flow as a durable job, but restarting that job
-starts the Flow again, and completed external actions are not rolled back by themselves. To undo them, draw the undo
-calls yourself, as described next. See [Worker operations](/gateways/worker).
-
-On the Worker, a run that failed because a dependency was briefly unavailable is retried as a whole: the failed step
-was an HTTP or connector call that answered 429, 502, 503 or 504, timed out, could not connect, or found its circuit
-open (or an AI step the AI Gateway could not serve in time), and no step had sent anything that may have written
-outside Wasl. Wasl counts as a possible write any HTTP request other than GET, HEAD or OPTIONS (an AI step's request
-is not) unless the step declares that the target deduplicates by its idempotency key, any connector operation other than a coded connector's `query` or a declarative connector's GET, and any
-called Flow. The retry waits the job's backoff and uses its attempts and the shared retry allowance. Every other
-failed run (business rejections, other upstream statuses, defects, AI Gateway refusals, and failures after a possible
-write) goes to the dead-letter queue at once.
-
-For a webhook, turn on the deduplication declaration on the HTTP step and use the event's own ID as the key. A partner
-outage longer than the step's attempts is then retried by the Worker job, and a replay from the dead-letter queue sends
-the same key, so the partner can ignore a copy it already has.
+On Worker, a failed run retries as a whole only when a transient dependency error occurred (`429`,
+`502`, `503`, `504`, timeout, connection error, open circuit) and **no step sent an unkeyed
+possible write** (non-GET/HEAD/OPTIONS HTTP without deduplication key, connector write, or called
+Flow). All other failures go straight to the DLQ. See [Worker](/gateways/worker).
 
 ### Undo earlier steps when a later one fails
 
-An order that reserves stock, takes a payment and then activates a service needs its first two steps undone when the
-third cannot be done. In a Worker Flow:
+Canvas does not auto-rollback completed steps. To compensate earlier steps in a Worker Flow:
 
-1. On every step, the first one included, turn on **Configure failure handling**, declare that the target deduplicates
-   by key, and use the order's ID as the key. A write without the key stops the job from being retried. On each step
-   after the first, also turn on **Run an error handler**.
-2. In that step's handler, call the undo operation of every step that came before it, last step first: refund the
-   payment, then release the stock. Give the undo calls their own key, such as `'undo-' + input.orderId`, and more
-   than one attempt.
-3. End the handler with a **Check** whose custom condition is `false`. Without it the handled failure counts as
-   success; with it the job goes to the dead-letter queue under the Check's rejection code.
-4. Turn on **Retry the Worker job first**. An outage then retries the job and undoes nothing. The handler runs when the
-   service refuses the request, or when the outage lasts past the job's last attempt or its retry allowance.
+<Steps>
+  <Step title="Declare deduplication keys on every write">
+    Enable **Configure failure handling** with a stable key (such as `input.orderId`) on every
+    write step, and enable **Run an error handler** on steps after the first.
+  </Step>
+  <Step title="Call undo operations in reverse order">
+    Inside the error handler, call undo endpoints last-step-first using distinct keys (such as
+    `'undo-' + input.orderId`) with retries, then end with a **Check** (`false`) so the job moves
+    to the DLQ under a clear rejection code.
+  </Step>
+  <Step title="Enable Retry the Worker job first">
+    Turn on **Retry the Worker job first** so transient outages retry the whole job before running
+    the undo handler. (Ignored outside Worker jobs, inside Parallel/subflows, or after unkeyed
+    writes.)
+  </Step>
+</Steps>
 
-**Retry the Worker job first** has no effect outside a Worker job, in a parallel branch, in a called Flow, or in a loop
-that continues after a failed item: there the handler or fallback runs at once. It also does not apply after a step that may
-have written without a deduplication key, because running the Flow again would not be safe.
-
-Check these points before you rely on it:
-
-- The undo calls are ordinary steps. If one fails, the undo calls after it do not run, and the job goes to the
-  dead-letter queue for a person to finish.
-- Replaying the job from the dead-letter queue runs the Flow from the start with the same keys. The services must act on the
-  order's current state, so that an order that was undone can be done again. A service that only returns its saved answer
-  for a known key would do nothing.
-- If the failed step timed out, its service may have done the work. Add its undo call to the handler as well when that
-  matters.
-- A run that ends at the Check is recorded as **Rejected**, so the failed-run alerts do not count it. To be told about these
-  orders, set **Alert when this many jobs are dead-lettered** in the Flow's
-  [failure alerts](/build/flow-canvas/release#failure-alerts). With a **Run key** such as `input.orderId`, the dead-letter
-  queue shows the order number and finds the job by it.
+- Undo calls are ordinary steps: if one fails, the job enters the DLQ for manual completion.
+- Pair with a **Run key** (`input.orderId`) and [dead-letter alerts](/build/flow-canvas/release#failure-alerts)
+  (Check rejections are recorded as **Rejected**, not failed).
 
 ## Shared retry allowance
 
-Managed task retries, declarative connector read transport retries, nested `blocks.retry` callbacks and parallel branches share a default
-allowance of 20 additional executions. A task's 1–5 attempts remain a narrower bound. Exhaustion
-or inability to verify a Worker reservation stops before another task attempt and is not handled
-as a recoverable technical failure. API/Studio invocations use an in-memory allowance; Worker
-persists it across whole-Flow attempts. Job submissions may lower it using
-`retryBudget.maxRetries` (0–20). This is retry accounting, not a durable step checkpoint or a count
-of every external call. See [retry bindings](/reference/flow/blocks#shared-automatic-retry-allowance).
+Managed task retries, declarative connector transport retries, `blocks.retry`, and parallel
+branches share a persisted allowance of **20 extra executions** (lowerable via
+`retryBudget.maxRetries` `0`–`20`). Exhausting the allowance stops immediately without triggering
+recoverable error handlers. See [retry bindings](/reference/flow/blocks#shared-automatic-retry-allowance).

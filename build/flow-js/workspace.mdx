@@ -1,256 +1,128 @@
 ---
 title: "The Flow workspace"
-description: "Edit, recover, configure and test a JavaScript Flow in Studio."
+description: "Edit, recover, configure, and test a JavaScript Flow in Studio."
 icon: "terminal"
 ---
 
 ## The Flow workspace
 
-A JavaScript Flow has two tabs:
-
-- **Code** — the entry script and the Flow's other script files, with the run panel to its right.
-- **Settings** — **Input and output**, **Outbound call policies**, **Modules** and **Used by** on one page.
-
-A Worker Flow also has a **Test** tab, because its tester submits jobs rather than HTTP requests.
-The workspace is for building and testing. A deployed Flow's runs are looked up in
-[Analytics → Integrations](/operations/analytics#find-a-deployed-run).
-Switching tabs never discards edits; each section saves on its own, and the file name shows a dot
-while that file has unsaved changes.
-
-For more room, **«** at the top of Studio's navigation shrinks it to icons (**»** opens it again),
-and **«** in the bundle explorer hides the explorer (**»** shows it again).
+A JavaScript Flow has two tabs—**Code** (entry script, helper files, and right-hand run panel) and
+**Settings** (**Input and output**, **Outbound call policies**, **Modules**, **Used by**)—plus a
+**Test** tab on Worker Flows. Switching tabs preserves edits; unsaved files show a dot. Use **«** /
+**»** to collapse navigation or the bundle explorer for more editor width, and look up deployed
+runs in [Analytics → Integrations](/operations/analytics#find-a-deployed-run).
 
 ### Files
 
-The file name above the code opens the Flow's file list: the entry script (marked **entry**), its
-helper modules (marked **unsaved** while they have unsaved edits) and **New file…**. On a helper
-file, administrators also see **Delete**. A red **missing** link beside the name opens the entry
-file when it imports a module that does not exist.
+Click the file name above the editor to switch between the **entry** script, helper modules (marked
+**unsaved** when modified), and **New file…**. Administrators can **Delete** helper files; a red
+**missing** link jumps to unresolved imports.
 
 ### Editing code
 
-New files indent with two spaces. A file that already uses another indentation keeps it: the
-toolbar shows what the open file uses, such as **Spaces: 2**. Open that menu to choose how new lines
-are indented (**2 spaces**, **4 spaces** or **Tabs**), or use **Convert this file to** to re-indent
-every line; Undo reverts a conversion in one step.
-
-**Format** (Shift+Alt+F) re-indents and spaces the whole file. Code you paste is formatted the same
-way as it lands. Tab and Shift+Tab indent and outdent the selected lines.
-
-Matching brackets share a colour, and indentation guides mark each block. While you scroll inside a
-long block, its opening lines stay pinned at the top of the editor. The arrows beside the line
-numbers fold a block away.
-
-Saving removes spaces at the ends of lines and ends the file with a newline. Spaces inside strings,
-such as a multi-line template string, are kept.
+New files use 2-space indentation; click **Spaces: 2** in the toolbar to change or convert
+indentation. **Format** (`Shift+Alt+F`) formats the file (pasted code auto-formats), matching
+brackets are color-coded, sticky headers pin enclosing blocks, and saving trims trailing spaces
+while preserving string literals.
 
 ### Save
 
-Save writes the open file to the revision. A deployed or otherwise Sealed revision is read-only, but
-you can still type in its code: the button reads **Save as new revision**, and saving copies the
-revision, saves your edit into the copy and opens it. The original revision is unchanged. Only
-script edits are carried this way; save or discard other changes (settings, schemas, samples) first,
-or use **Edit as new revision** in the bundle header.
+**Save** writes the open file to the Draft revision. On a Sealed revision, the button reads **Save
+as new revision**, copying the revision and saving your script edit into the new Draft (save or
+discard settings/schema edits first, or use **Edit as new revision** in the bundle header).
 
 ### Run panel
 
-In an API bundle the run panel always sits to the right of the code. It starts collapsed to a thin
-**Run** strip each time you open a Flow, so the code has the full width. Select the strip, or the
-**«** button beside the Flow name, to open it; **»** collapses it again. Once opened, it stays open while
-you move between files, tabs and Flows in the same session; your request and last result are kept.
-Drag the divider to resize it; with the divider focused, arrow keys resize it and Home/End select
-its limits.
+In API bundles, the run panel starts collapsed as a thin **Run** strip on the right; click it (or
+**«**) to expand, drag the divider to resize, or press `Alt+Shift+Z` for **Expand editor**. Choose
+a **Fleet**, switch between **With API policies** and **Flow only**, and use **Saved** or
+**Reset**. New Flows start with a sample input ready for an immediate `POST` run.
 
-**Expand editor** (Alt+Shift+Z) fills the browser window with the Flow workspace, hiding the
-Studio and bundle headers. Press Esc, Alt+Shift+Z or the button again to return; switching to
-**Settings** also returns. A Canvas Flow opens expanded instead; see [Flow Canvas](/build/flow-canvas).
+| Request tab | Use it for |
+| --- | --- |
+| **Body**, **Headers**, **Query** | Inbound request payload, headers, and query parameters. |
+| **Path** *(Flow only)* | Route `{name}` placeholders (`request.pathParams`). With API policies, edit the URL path directly. |
+| **Expect** | Assertions on HTTP status or response fields (**Add check**). |
+| **Mock calls** *(Flow only)* | Stub named target calls so the Flow runs without live backends. |
 
-Under the method, path and **Run**, the panel shows where the run goes:
+After clicking **Run** (or **Save and run** when only script edits are unsaved):
 
-- **Fleet** — the fleet whose configuration the run uses.
-- **With API policies** runs the linked API's request and response policies around the Flow.
-  **Flow only** runs only the Flow. When the Flow has more than one API, a third box selects the API.
-- **Create proxy endpoint** (when the Flow has no API yet), **Saved** and **Reset**, which clears the request and
-  the last result.
-
-Hover over the row to see the revision being run; a test always runs in Studio, not on a gateway.
-
-A new Flow starts with a short script that reads `input.name` and one saved sample input, so its
-first run needs no setup: the run panel opens with that sample as a `POST` body. Without a body,
-the method defaults to `GET`. For an API bound to every method (`*`), choose the method to send.
-
-The request has these tabs:
-
-| Tab | Use it for |
-|---|---|
-| **Body**, **Headers**, **Query** | The request a caller would send. |
-| **Path** (Flow only) | Values for the route's `{name}` placeholders, read with `request.pathParams`. Placeholders from the linked API are prefilled; Studio also reads values from a concrete address such as `/orders/101`. With API policies, replace the placeholders in the address instead. |
-| **Expect** | **Expected response** checks, such as status or a body field. **Add check** adds one. |
-| **Mock calls** (Flow only) | Replace named target calls with fixed responses so the Flow runs without its backends. |
-
-Choose **Run**. The result shows, in one view:
-
-- **Response** — the status, any expected-response checks and the body. A status the Flow chose
-  itself, such as `404`, is shown as a normal response, not as a failure. Headers are under a
-  collapsible section.
-- **Logs and calls**, under the response — `console` output and outbound calls. A failed connector
-  call shows why, as a short reason and a code such as `CONNECTOR_NOT_FOUND` or
-  `CONFIGURATION_REJECTED`; this includes calls refused before they were made (an unknown connector
-  name, configuration not available in the fleet, an integration policy or an open circuit). An HTTP
-  call refused before it was sent appears in the response error instead. A call that fails in
-  transit, or a status that `http.expectSuccess`, `getJson` or `postJson` rejects, is listed even
-  when the Flow catches the error, marked *Recorded even if the Flow caught the error*; transit
-  failures show a fixed code such as `UPSTREAM_CONNECTION_FAILED`, never the exception text. When
-  the run has a trace, each HTTP call, connector call and integration-policy step has **View in
-  trace**, which opens **Trace** with that call's event expanded. Detailed call events are kept only
-  when tracing is on for the run or the call failed, so a step can be missing from the trace; Trace
-  says so and you can refresh it.
-
-When the run recorded a trace, **Response** and **Trace** tabs sit at the top of the result;
-**Trace** opens the correlated trace.
-
-**Test cases**, beside **Run**, holds cases that everyone who works on the Flow shares. Each keeps a request, fixed answers
-for the HTTP calls the Flow makes, and what the run should do. See [test cases](/build/flow-canvas/release#test-cases).
-
-**Saved** opens one drawer with **Saved requests** (save the current request, import or export),
-**Revision samples** (the Flow's saved sample inputs) and **Recent runs**.
-
-A test runs the saved revision. With only script edits unsaved, **Run** becomes **Save and run**:
-it saves the script first (as a new revision when the current one is read-only), then runs. The
-request, fleet and last result survive tab changes and pane remounts in the current bundle session,
-but not a page reload. See [test session limits](/build/testing-debugging/sessions#keep-a-test-session).
+- **Response & Trace:** Shows status, checks, headers, and body (authored `4xx` responses show as
+  normal responses). When traced, **Response** and **Trace** tabs appear at the top.
+- **Logs and calls:** Shows `console` output and outbound HTTP/connector calls, including failures
+  caught by the Flow (*Recorded even if the Flow caught the error*) with fixed error codes (such as
+  `CONNECTOR_NOT_FOUND` or `UPSTREAM_CONNECTION_FAILED`) and **View in trace** links.
+- **Test cases & Saved:** **Test cases** stores shared mocked cases
+  ([test cases](/build/flow-canvas/release#test-cases)); **Saved** opens **Saved requests**,
+  **Revision samples**, and **Recent runs**. Session state survives tab switches but not page
+  reloads ([test session limits](/build/testing-debugging/sessions#keep-a-test-session)).
 
 ### Editor checks
 
-**Editor checks** under the editor list syntax errors and warnings for the open file; select one to
-jump to it. Besides JavaScript diagnostics, Studio warns when:
+**Editor checks** lists JavaScript syntax errors plus warnings when `http.*` names an unreachable
+target or `adapters.*` names an undeclared connector (warnings do not block saving).
 
-- `http.get('name')` (or another `http.*` call) names a target this Flow cannot reach: no Target
-  endpoint of that name, one without a Target Server, or one with policy steps or fault rules.
-- `adapters.query('alias')` (or another `adapters.*` call) names a connector the Flow does not
-  declare. The call can still work at runtime if the fleet has a connector with that name.
-
-These checks are warnings; they do not block saving.
-
-**Reference** beside the file name opens the JavaScript reference in the right-hand panel, as a
-**Reference** tab next to **Run** and **Test cases** (a Worker Flow shows it as a popover). **This Flow can call** lists
-the targets and connectors available to this Flow, and **This Flow's contract** lists its input and
-result fields. **Bindings and examples** has a search box and ready examples for common tasks (SQL,
-Redis, HTTP targets, responses). **Insert** adds a call or example on its own line at the cursor;
-**Copy** copies an example.
-
-The **Code / Settings** tabs support Left/Right and Home/End; Tab continues into the selected
-workspace. Monaco uses Tab for indentation by default. Press **Control+Shift+M** on macOS or
-**Control+M** on Windows/Linux to toggle whether Tab moves focus out of the editor. The command is
-also available as **Toggle Tab Key Moves Focus** in Monaco's command palette.
+Click **Reference** beside the file name to open the right-hand **Reference** tab (**This Flow can
+call**, **This Flow's contract**, and searchable **Bindings and examples** with **Insert** and
+**Copy**). Press `Control+Shift+M` (macOS) or `Control+M` (Windows/Linux) to toggle Monaco's Tab
+focus behavior.
 
 ## Recover unsaved Flow edits
 
-The **Flow save status** distinguishes **Unsaved changes**, **Saving…**, **Saved to server**, and
-**Save failed — Unsaved changes**. A recovery-copy timestamp means the changes are retained in this
-browser tab; it does not mean they are saved to Wasl or deployed. Edits typed while a save is in flight
-remain unsaved until a later save succeeds.
+**Flow save status** shows **Unsaved changes**, **Saving…**, **Saved to server**, or **Save failed
+— Unsaved changes**. Tab-local recovery copies live in browser `sessionStorage` (up to 1M chars,
+scoped to the current tab and account, never encrypted as a secret vault).
 
-After a reload or expired-session sign-in, reopen the same tenant, bundle, revision and Flow in the
-same tab and account. Choose **Restore draft** to restore your source/helper files, Flow validation
-contract and authored sample inputs locally, then review and save. **Download draft** exports the
-recovery data as JSON; **Discard recovery copy** removes that copy without writing to the server.
-If the saved revision changed, automatic restore is blocked: download the copy, compare it with
-current source, and reapply the intended changes. Existing write permissions and sealed-revision
-restrictions still apply.
-
-If a save reports **Session expired**, keep the tab open and choose **Sign in again** in the
-save-status message. Sign in with the same account, select the original tenant if prompted,
-then reopen the original bundle, revision and Flow. Sign-in may return you to the welcome page;
-it does not itself reopen or restore the editor. A failed password attempt does not discard the
-copy. Choose **Restore draft**, check your edits, and save explicitly. Verify **Saved to server**
-and reopen the Flow to confirm persistence. If another editor saved while you were signed out,
-use **Download draft** and compare; do not overwrite their changes blindly.
-
-The recovery UI does not expose one account's draft when another account signs in. Returning to
-the original account in the same tab can make its retained copy available again. This account
-scope is a UI separation, not encryption against someone with access to the browser's storage.
-
-Recovery uses tab-local browser session storage, with a maximum of one million serialized
-characters per editor copy. Keep the browser tab open; do not rely on recovery after closing it.
-Explicit Wasl sign-out or **Discard & close** removes the corresponding copy. It is not shared
-across devices, and browser storage is not a secret
-vault. Use secret references instead of literal credentials in source. If storage is disabled, full,
-or the draft exceeds the limit, Studio reports **Recovery copy unavailable**; download or copy your
-work before leaving. Keep the tab open through sign-in. Test requests, headers, results, and unsaved
-module fixtures are outside this recovery copy; see [test session limits](/build/testing-debugging/sessions#keep-a-test-session).
+- **Restoring after reload or session expiry:** Keep the tab open, sign back in as the same
+  account if prompted, reopen the same bundle/revision/Flow, and click **Restore draft** (or
+  **Download draft** / **Discard recovery copy**). If the server revision changed while you were
+  away, automatic restore is blocked—download and compare before saving.
+- **Limits:** Closing the tab, signing out, or clicking **Discard & close** clears the recovery
+  copy. Test requests, results, and unsaved module fixtures are excluded
+  ([test session limits](/build/testing-debugging/sessions#keep-a-test-session)).
 
 ## Flow settings
 
-**Settings** holds everything about the Flow that is not its code.
-
-**Input and output** is optional. Define input or output schemas when you want Wasl to check the
-data accepted or returned by the Flow. Choose **Input** or **Output**, then **Add field** to define
-names, types and required fields. **Edit schema source** accepts supported JSON schemas or a shared
-`schemas/*.json` resource. Input validation runs before the flow; output validation runs after
-computation and does not roll back earlier writes. **Save changes** and **Discard** appear when
-you have edits.
-
-**Outbound call policies** run around this Flow's outbound calls. See
-[call a named HTTP target](/build/flow-js#call-a-named-http-target) for what belongs there rather than in a Target endpoint.
-
-**Used by** lists linked APIs, matching Worker schedules and recorded bundle placements. These
-records do not prove runtime availability.
-
-Sample inputs are saved with the Flow revision. Open **Saved → Revision samples** in the run panel
-to add, edit or load one; loading does not run it. Use synthetic data. Canvas Flows use the same
-run panel. The Worker tester offers the same editor under **Requests · Sample inputs**.
-
-Business errors has no UI editor. Existing `contract.errors` metadata remains supported and is
-preserved by schema and sample saves. Rejection rules belong in your Flow code or Canvas checks.
-
-**Modules** selects a reusable module and exported function, can make it the Flow entry with
-**Use as flow entry**, and saves and runs **Module fixtures** against it. The module files themselves
-are ordinary scripts in the Code tab's file menu. See [reusable modules](/build/flow-modules).
-
-**Create Flow** defaults to JavaScript; it also offers [Canvas](/build/flow-canvas), which
-opens in the same Code/Settings workspace and run panel. The choice is one-way: there is no conversion
-between the two editors.
+- **Input and output:** Optional input/output schemas via **Add field** or **Edit schema source**
+  (shared `schemas/*.json` supported). Input validation runs before the Flow; output validation
+  runs after and does not roll back writes.
+- **Outbound call policies:** Govern outbound HTTP/connector calls from this Flow
+  ([named HTTP targets](/build/flow-js#call-a-named-http-target)).
+- **Used by & Modules:** Lists linked APIs, Worker schedules, and bundle deployments. **Modules**
+  manages reusable exports, **Use as flow entry**, and **Module fixtures**
+  ([reusable modules](/build/flow-modules)).
+- **Revision samples:** Manage synthetic sample inputs under **Saved → Revision samples** (or
+  **Requests · Sample inputs** on Worker). Create Flow defaults to JavaScript with a one-way option
+  for [Flow Canvas](/build/flow-canvas).
 
 ## Name a run with its business key
 
-Call `flow.setRunKey(value)` with the record the run handles, such as an order number or a file name, so that
-its run can be found by that key in [Analytics → Integrations](/operations/analytics#find-a-deployed-run):
+Call `flow.setRunKey(value)` (text or number ≤ 128 chars; last call wins; `null` clears) to index
+deployed runs by business ID in [Analytics → Integrations](/operations/analytics#find-a-deployed-run):
 
 ```javascript
 flow.setRunKey(input.orderId);
 ```
 
-The key is text or a number, up to 128 characters; the last call wins, and `null` clears it. A run without a key is
-still listed. Studio test runs are not recorded in the run log.
-
 ## Test and investigate
 
 | Layer | What it proves | What to test |
-|---|---|---|
-| Direct Flow test | Input/output and script behavior in the selected test context | Valid input, invalid types, empty collections, business branches. |
-| API policy test | API definition and selected effective policy chain | Missing credential, malformed payload, limit rejection, target scope match. |
-| Backend connection test | Selected connection's health path | Driver, secret, TLS, server reachability and supported health permissions. |
-| Deployed gateway call | Placement, routing, entitlement, and real runtime execution | Expected output and actual database record/broker event/cache key. |
-| Worker job test | Async execution and retry/DLQ behavior | Job input, repeated delivery, failure classification and recovery. |
+| --- | --- | --- |
+| Direct Flow test | Input/output and script logic | Valid inputs, invalid types, empty collections, branches. |
+| API policy test | Effective policy chain | Missing credentials, bad payloads, rate limits, target scope. |
+| Backend connection test | Connection health path | Driver, secret, TLS, reachability, permissions. |
+| Deployed gateway call | Placement, routing, entitlement, runtime execution | Expected response and actual DB/broker/cache state. |
+| Worker job test | Async execution and retry/DLQ | Payload, redelivery, failure classification, recovery. |
 
 ### Fix missing targets from a test
 
-While you type `http.get('`, the editor suggests the bundle targets this Flow can call, and editor
-checks flag a name the bundle does not define. Checks update when targets change elsewhere in the
-bundle; you do not need to rerun.
+If a test references targets missing from the bundle or fleet, Studio offers **Create missing
+targets** (stepping through each missing Target endpoint while keeping your Flow open) or
+**Configure fleet targets** (creating missing fleet Target Servers with a **Back to Flow** link).
+Unlinked Flows also show **Create proxy endpoint** (or **Expose as API** in the explorer) without
+leaving your open script.
 
-A run that names targets the bundle lacks offers **Create missing targets**. Studio opens **Create target
-endpoint** with the first missing name filled in, then the next one after each save, while the Flow
-stays open. A run whose targets have no enabled server in the selected fleet offers **Configure fleet
-targets**: the fleet opens **Create target server** for each missing name in turn and returns to the Flow
-after the last one. **Back to Flow** returns early. Run the test again afterwards.
-
-A Flow with no API shows **Create proxy endpoint** in the run panel; the Flow's explorer menu also offers **Expose as
-API**. Both open that form with this Flow as the backend. When you add it from the open Flow, you stay
-in the Flow, your unsaved script is kept, and the test form uses the new address.
-
-Use [saved tests](/build/testing-debugging) for repeatable cases. Log small structured identifiers:
+Log structured identifiers for Studio test results and deployed **Analytics → Integrations → Console**:
 
 ```javascript
 console.info('Order lookup completed', {
@@ -259,9 +131,5 @@ console.info('Order lookup completed', {
 });
 ```
 
-Studio shows these lines in the test result. For a deployed run, open it in **Analytics → Integrations** and look under
-**Console**. The runtime's own log names the Flow and correlation ID on each line.
-
-Enable detailed capture only for appropriate synthetic traffic. Inspect the adapter/target request,
-response, policy result, and final client body in [traces](/operations/traces). Payloads may be
-missing, suppressed, or truncated according to tracing/privacy configuration.
+Inspect full request, policy, target, and adapter timelines in [traces](/operations/traces) using
+[saved tests](/build/testing-debugging).

@@ -1,54 +1,51 @@
 ---
 title: "Configure and consume an Event endpoint"
-description: "Register Kafka, discover a source, enforce a supported JSON contract, deploy an endpoint, approve an App and verify produce, poll and SSE."
+description: "Register Kafka, discover a source, enforce a JSON contract, deploy an endpoint, approve an App, and verify produce, poll, and SSE."
 icon: "tower-broadcast"
 ---
 
-This tutorial publishes a synthetic order-status feed over HTTP and consumes it through long-poll
-or SSE. You configure Event Gateway without a Worker or Flow. Add asynchronous business processing
-later with [Event to Worker](/tutorials/event-worker).
+This tutorial exposes a synthetic order-status Kafka topic over HTTP and consumes it via long-poll
+and SSE—without a Worker or Flow. Add background processing later in
+[Event to Worker](/tutorials/event-worker).
 
-For a secured broker, provision [Kafka SASL/TLS metadata and local trust/key stores](/gateways/event/kafka#secure-kafka-connectivity)
-on Studio and each Event node before testing or discovery. Kafka credentials authenticate the
-broker connection; the App API key below authenticates the HTTP caller.
+For secured brokers, provision [Kafka SASL/TLS stores](/gateways/event/kafka#secure-kafka-connectivity)
+on Studio and each Event node first. Kafka credentials authenticate the broker; the Portal App API
+key authenticates HTTP callers.
 
 ## Before you begin
 
-- Have Studio, a database-backed Portal and a healthy **Event Gateway** runtime registered to a
-  named fleet. Apply the migrations required by your installed build before starting it.
-- Use tenant Admin or Super admin for Event configuration and approval. A developer can follow
-  the consumer steps with an App, but current Event configuration mutations require an admin.
-- Have a Kafka-compatible broker reachable from Studio and the Event runtime. Ask the broker
-  owner to provision a dedicated topic such as `orders.status.demo`, with appropriate retention,
-  partitions, authentication, producer rights and consumer-group rights. Discovery does not create topics.
-- Obtain the tenant slug, fleet slug, public Event URL and intended **managed Portal** URL.
-  Use synthetic data and disposable App credentials. Keep `8191` internal; clients use `8091`
-  locally or your public HTTPS ingress.
+- Studio, Portal, and a healthy **Event Gateway** enrolled in a fleet (with current DB migrations).
+- Tenant Admin or Super Admin role (Event configuration requires admin access).
+- A reachable Kafka broker with a pre-provisioned topic such as `orders.status.demo` (discovery
+  does not create topics).
+- Your tenant slug, fleet slug, public Event URL (`8091` locally; keep `8191` private), and managed
+  Portal URL.
 
 <Warning>
-Event contracts use Draft 7 by default; declare `$schema` to select 2020-12. `const`,
-`additionalProperties`, local references and composition are enforced. External references are
-rejected. Compatibility settings are labels only; they don't block incompatible changes. [Event limits](/gateways/event/limits#contract-and-governance-limits)
-lists the checks Wasl makes and other limits.
+  Event contracts use JSON Schema Draft 7 by default (declare `$schema` for 2020-12). `const`,
+  `additionalProperties`, local `$ref`, and composition are enforced; external `$ref` is rejected.
+  Compatibility labels do not block breaking changes. See
+  [Event limits](/gateways/event/limits#contract-and-governance-limits).
 </Warning>
 
 ## 1. Register and test the cluster
 
-1. In Studio, select the tenant and open **Design → Events** (the Events workbench).
-2. Select **Clusters**, create a cluster such as `orders-demo-kafka`, and enter its bootstrap
-   servers. Choose the broker type and **Authentication**. For SASL/TLS, complete the conditional username, secret-reference and trust/client-certificate fields; see [secure Kafka setup](/gateways/event/kafka#secure-kafka-connectivity).
-3. Save and run **Test**. Check the broker/topic result and latency. Correct TLS, SASL, network
-   or secret errors before proceeding. Use PLAINTEXT only for an isolated local broker.
-4. Choose **Discover**. Open **Topics & sources**, find `orders.status.demo`, and choose **Activate source** from its row actions.
-
-**Check:** the source is active and refers to your intended cluster/topic. A successful Studio
-cluster test is not proof that the deployed runtime can reach Kafka or that all broker ACLs permit
-production and consumption.
+<Steps>
+  <Step title="Create and test the Kafka cluster">
+    Open **Design → Events → Clusters**, create `orders-demo-kafka`, enter bootstrap servers and
+    authentication (use `PLAINTEXT` only for isolated local brokers), then click **Save** and
+    **Test**.
+  </Step>
+  <Step title="Discover and activate the topic">
+    Click **Discover**, open **Topics & sources**, locate `orders.status.demo`, and choose
+    **Activate source** from its row menu.
+  </Step>
+</Steps>
 
 ## 2. Create and activate the contract
 
-In **Contracts**, create `orders-status-v1`, set **Schema version** to `1.0.0` and choose
-**Edit message schema → JSON Schema**. Paste this schema:
+In **Contracts**, create `orders-status-v1` (version `1.0.0`), open **Edit message schema → JSON
+Schema**, and paste:
 
 ```json
 {
@@ -64,38 +61,20 @@ In **Contracts**, create `orders-status-v1`, set **Schema version** to `1.0.0` a
 }
 ```
 
-Choose **Validate schema & sample**, then **Apply**, save and **Activate** the contract.
-The right-side schema editor’s **Fields** view supports simple object editing; **JSON Schema** retains advanced
-constraints and references. A sample-derived starter does not infer required fields. Optional source
-and compatibility metadata are in **Contract metadata**. The optional email field lets you verify redaction with
-synthetic data. `additionalProperties: false` rejects undeclared fields. Use `const: 2` on a
-version property if a fixed payload version is required; the separate Schema version field is
-metadata. A schema error keeps the editor open: correct the indicated definition and save again.
-
-After deployment, send a valid event, then add an undeclared field and confirm HTTP 400
-`schema_violation` in Enforce mode. Remove the field and confirm the corrected event succeeds.
-
-**Check:** the contract is active and its saved schema contains the three required properties.
+Click **Validate schema & sample**, **Apply**, save, and **Activate**. (`Fields` supports simple
+objects; `JSON Schema` keeps advanced constraints like `additionalProperties: false`.) After
+deploying, sending an undeclared field returns `400 schema_violation` in Enforce mode.
 
 ## 3. Create the endpoint and its policies
 
-In **Endpoints**, create an endpoint with:
+In **Endpoints**, create `orders-status-demo` (**Publish + consume**, topic `orders.status.demo`,
+contract `orders-status-v1`, mode **Enforce**, Worker fan-out **Disabled**). The public path
+becomes `/events/orders-status-demo`.
 
-| Field | Value |
-|---|---|
-| Allowed operations | Publish + consume |
-| Endpoint ID | `orders-status-demo` |
-| Kafka topic | The promoted `orders.status.demo` source |
-| Contract | `orders-status-v1` |
-| Display name | Order status demo |
-| Governance mode | Enforce |
-| Worker fanout | Disabled for this tutorial |
-
-The public path is derived as `/events/orders-status-demo`; the source supplies the backend topic.
-Create the endpoint, then open **Develop**. Add **Record limits** with **Records per minute** `100`
-and **Redact fields** with `customerEmail`. Configure **Validate payload → Maximum payload (bytes)**
-as `2048`; the selected contract enables validation. Each policy saves and attaches in one task.
-For other advanced settings, open **Policy source**; this advanced example also chooses an explicit mask:
+Open **Develop** and attach:
+- **Record limits:** `100` records per minute
+- **Redact fields:** `customerEmail`
+- **Validate payload:** `2048` max bytes (or edit **Policy source** directly):
 
 ```json
 {
@@ -105,118 +84,78 @@ For other advanced settings, open **Policy source**; this advanced example also 
 }
 ```
 
-Save, reopen and check the settings. This configuration intentionally uses Portal-backed App
-authentication. Do not add `auth.required: true` alone: that optional endpoint policy enables a
-separate static-key check and rejects calls with `no_valid_keys_configured` when its key list is
-absent. Omitting that optional policy does **not** remove the Portal credential/subscription gate
-on this managed path.
-
-Schema validation runs on the submitted payload before redaction. Redaction changes the effective
-payload sent through this endpoint; it is not a promise that all previously stored broker data,
-logs or separately configured producers are sanitized. Consume quotas enforce endpoint budgets in Enforce mode and approved App Plan budgets in every mode. Long-poll can return
-a partial batch before a quota rejection; SSE reports exhaustion and closes. See
-[consume quotas](/api-reference/event/consume#consume-quotas) before testing limits.
+<Note>
+  Do not add `auth.required: true` without static keys—it triggers `401 no_valid_keys_configured`.
+  Portal App authentication is enforced automatically on managed endpoints. Schema validation runs
+  before redaction; see [consume quotas](/api-reference/event/consume#consume-quotas) for limit
+  behavior.
+</Note>
 
 ## 4. Publish and deploy
 
-1. Open the saved endpoint and choose **Publish revision**.
-2. Open **Deployments**, select its published **Revision** and intended healthy Event **Fleet**, review
-   the current revision and choose **Deploy**.
-3. Reopen deployments and verify both the fleet and revision. Keep the fleet slug with your connection details.
+<Steps>
+  <Step title="Publish and place the revision">
+    Click **Publish revision**, open **Deployments**, pick the published revision and Event fleet,
+    and click **Deploy**. Later edits stay in the draft until you publish and deploy again (stale
+    reviews return `409`; unplaced endpoints return `404`).
+  </Step>
+  <Step title="Run a Studio round-trip check (after Step 5)">
+    Open **Test endpoint**, choose your approved test subscription (or click **Create test access**
+    as a tenant admin for a 60-minute **Studio test access** key), and send contract-valid JSON.
+    Confirm **Round-trip test passed** and **Record match: Matched**, and save reusable cases under
+    **Reusable test cases** ([repeatable checks](/gateways/event/clients#repeatable-checks-in-studio)).
+  </Step>
+</Steps>
 
-Saving later policy/configuration edits changes only the draft. Publish a revision, then explicitly
-deploy it to apply the change. To roll back, select the earlier revision in the same form. Other fleets
-keep their pins; existing Worker jobs keep the target and recovery settings they were created with. Product/App approvals,
-Plan allowances and counters do not reset. A stale save or deployment review returns 409: reopen the
-latest configuration and review again. A published endpoint without placement returns 404; no-key
-requests to a deployed managed endpoint return 401.
-
-If you are upgrading an existing installation, follow the [Event endpoint release upgrade](/operations/database/migrations#event-endpoint-releases-135)
-first; existing placements become revision 1.
-
-After completing the Product/App authorization in step 5, open **Test endpoint**, select the approved test subscription and supply its App key and the same contract-valid JSON. Tenant admins can instead select **Create test access**, which issues a 60-minute key for the tenant's **Studio test access** App through the same Product and selects its subscription; see [repeatable checks](/gateways/event/clients#repeatable-checks-in-studio). Studio preserves its fields and
-matches the broker acknowledgement's topic, partition and offset to the consumed record. Confirm
-**Round-trip test passed** and **Record match: Matched**, then reopen the endpoint’s **App access** tab to see the
-dated passing result and its trace link. Add positive and expected-rejection snapshots under **Reusable test cases**; see [repeatable checks](/gateways/event/clients#repeatable-checks-in-studio). If Studio reports an unknown delivery outcome, reconcile the application
-`eventId` before retrying; a failed acknowledgement doesn't mean Kafka rejected the write.
-On hosts where `*.localhost` does not resolve in Java, the supported exact
-`localhost` allowance described in the [Event guide](/gateways/event/clients#studio-round-trip-setup) can be
-used for an isolated local runtime; a name that resolves in your browser may still not resolve for Studio.
+For upgrades from older builds, run the
+[Event endpoint release upgrade](/operations/database/migrations#event-endpoint-releases-135) first.
+If `*.localhost` does not resolve in Java locally, see
+[Studio round-trip setup](/gateways/event/clients#studio-round-trip-setup).
 
 ## 5. Publish a Product and approve the App
 
-From the endpoint, choose **Set up App access** or open **App access**. Choose an Event Product
-or **Create Event Product**. The shared Product page retains the endpoint context and lets you
-review its scope and active Plan. An administrator can **Choose App** or **Create App** to grant
-access directly; this does not create a Portal approval request. For developer self-service,
-use the named Portal path below. Exposure and approval are separate steps.
-
-This tutorial uses a named managed Portal for its published catalog. Shared tenant Portal requests also have an administrator queue:
-
-1. In **Distribution → Products**, create an **Event Gateway Product**, choose the same Event fleet,
-   and include only `orders-status-demo`.
-2. Enter explicit Default Plan limits, for example 100 requests every 1 day. Set the Product
-   active and enable **Subscription approval required** for this exercise.
-3. In **Distribution → Portals**, open the intended Portal and expose this Product. Record that Portal's
-   consumer URL; keep its `portal` scope while navigating.
-4. Sign in to that Portal as a consumer. Create a new App (or open an existing one). On its
-   **Product access** tab, choose the Event Product under **Add product access** and select
-   **Request access**.
-5. As the operator, open **Distribution → Portals → the intended Portal → Product Requests**, load the
-   request list, verify the App/Product and **Approve** the request.
-6. Refresh the consumer App and verify active/approved access. Issue a temporary API key and save
-   the one-time **API key** privately. The later Key ID cannot authenticate.
-7. In the signed-in Portal, open the Event endpoint and use **Connect to this endpoint**. Select the
-   **Deployed fleet** and your App under **Approved Event subscription**. Its Event subscription ID is
-   filled into consumer examples. Studio operators can also inspect **Design → Events → App subscriptions**.
-   The Product ID and Portal Product-subscription ID are not substitutes.
-
-**Check:** both Product access and the materialized Event subscription are approved for the same
-App. A pending subscription returns `403` even with a valid key. A different App's key cannot use
-this subscription ID.
-
-<Note>
-Requests with no named Portal on either the request or Product appear in
-**Distribution → Portals → Shared portal product requests → Load requests**. A tenant administrator can
-approve or reject them there. Named Portal requests remain under that Portal's **Product Requests**.
-Shared review uses the current tenant and approval creates the Event subscription in the same
-transaction. It does not require recreating the App or issuing another credential.
-</Note>
+<Steps>
+  <Step title="Create and expose the Event Product">
+    In **Distribution → Products**, create an active **Event Gateway Product** for your Event fleet
+    and `orders-status-demo` with explicit Plan limits (for example `100` req/day) and
+    **Subscription approval required** enabled. Expose it in your target Portal under
+    **Distribution → Portals**.
+  </Step>
+  <Step title="Subscribe an App and approve it">
+    Sign in to that Portal, create an App, and under **Product access → Add product access** request
+    the Product. As an operator, approve it under **Distribution → Portals → your Portal → Product
+    Requests** (or **Shared portal product requests** if no named Portal was used).
+  </Step>
+  <Step title="Issue a key and copy the Event subscription ID">
+    Issue a temporary App API key and save its secret. Open the endpoint's **Connect to this
+    endpoint** panel in Portal, select the deployed fleet and your approved App to copy its
+    **Event subscription ID** (distinct from the Product ID).
+  </Step>
+</Steps>
 
 ## 6. Connect the consumer before producing
 
-Replace these placeholders in a private shell. Repeat the setup in a second terminal if you use
-SSE. For hosted Wasl use the operator-supplied public HTTPS URL and routing details.
+Set your placeholders in a private shell and prime the new consumer group with a long-poll before
+producing (new consumer groups start at the latest offset, so an empty `records` array is expected):
 
 ```bash
 EVENT_BASE_URL="http://<tenant-slug>.<fleet-slug>.localhost:8091"
 EVENT_ENDPOINT="orders-status-demo"
 EVENT_SUBSCRIPTION="<event-subscription-id>"
 EVENT_KEY="<app-api-key-secret>"
-```
 
-Prime a new subscription with a long-poll request:
-
-```bash
 curl --silent --show-error --include \
   "${EVENT_BASE_URL}/events/${EVENT_ENDPOINT}/subscriptions/${EVENT_SUBSCRIPTION}/records?max=10&timeoutMs=5000" \
   -H "x-api-key: ${EVENT_KEY}"
 ```
 
-An empty `records` array is expected before new events arrive. A new consumer group with no
-committed offset starts at the latest position; producing before its initial assignment can leave
-your first demonstration record outside its starting position. Establish the consumer first, then
-send a new event. Do not assume historical replay from the beginning.
-
-Studio **Use endpoint** and Portal **Connect to this endpoint** now select deployed fleets and include
-`X-Tenant-ID` and `X-Fleet` in each example. Portal can fill your owned approved Event subscription
-ID. In Studio **App access**, select the intended **App to check**, then choose **Use endpoint**
-after its access is ready; the client examples carry that App's approved subscription. If Studio can't
-read the App or its credential, access shows as unknown, not ready: use **Retry App access** or review the App.
-For generated Produce examples, save the contract-valid JSON below as `payload.json`. Select an
-operation separately before copying. See [routing](/concepts/fleets-tenancy) if local hostnames fail.
+Studio **Use endpoint** and Portal **Connect to this endpoint** also generate ready-to-run client
+snippets with `X-Tenant-ID`, `X-Fleet`, and your approved subscription ID.
 
 ## 7. Produce and read a record
+
+Send a contract-valid JSON body (the entire body is the event value—there is no `{key, value}`
+envelope):
 
 ```bash
 curl --silent --show-error --include \
@@ -225,16 +164,10 @@ curl --silent --show-error --include \
   -d '{"eventId":"demo-001","orderId":"order-123","status":"created","customerEmail":"sample@example.com"}'
 ```
 
-Expect `200`, `ok: true`, and broker `topic`, `partition` and `offset`. Record those coordinates.
-The **whole body is the event value**. There is no special `{key,value}` envelope and this HTTP
-producer does not let the client choose a Kafka key or partition. `eventId` is application data,
-not a gateway deduplication key.
-
-Run the long-poll command again. Expect a record whose `value` is JSON text containing your
-`eventId` and the masked email. The consume response envelope has broker metadata and a `value`
-field; that response shape is not the produce request format. Parse the value once in your client.
-
-For SSE, open the stream and then produce a **new** event such as `demo-002` in the other terminal:
+Expect `200` with `ok: true`, `topic`, `partition`, and `offset`. Run the long-poll command again
+to read the record and confirm `customerEmail` is redacted. For SSE, open the stream in one
+terminal and produce a new event (`demo-002`) in another (do not run long-poll and SSE
+simultaneously on the same subscription):
 
 ```bash
 curl --no-buffer --silent --show-error \
@@ -242,13 +175,9 @@ curl --no-buffer --silent --show-error \
   -H "x-api-key: ${EVENT_KEY}"
 ```
 
-Use one active consumer request for this subscription during the exercise. Do not run long-poll
-and SSE concurrently and expect both to receive a copy of every record.
-
 ## 8. Commit, reconnect and verify rejection
 
-After your business processing succeeds, commit the next offset for each processed partition.
-Replace the numbers below with your actual record's partition and **offset + 1**:
+After processing succeeds, commit `offset + 1` for each processed partition:
 
 ```bash
 curl --silent --show-error --include \
@@ -257,89 +186,49 @@ curl --silent --show-error --include \
   -d '{"offsets":[{"topic":"orders.status.demo","partition":0,"offset":43}]}'
 ```
 
-Expect `ok: true`. Do not copy offset 43 blindly or commit unprocessed records. Keep partition
-checkpoints independently. The generated Node/Python consumers save processed next offsets in
-`processed-offsets.json`; their separate Commit example requires that matching file and checks
-broker acknowledgement. The cURL inspection examples do not create it. Replace sample printing
-with durable processing before using these examples for business work.
+- **Checkpoints & reconnects:** Generated Node/Python clients track `processed-offsets.json`;
+  `Last-Event-ID` resumes one partition only. On the same node, a new SSE stream replaces the old
+  reader (`:replaced`), while overlapping long-polls return `409 consumer_reader_conflict`. See
+  [consume reference](/api-reference/event/consume) and
+  [generated-client limits](/gateways/event/clients#generated-clients).
 
-SSE emits an `id`; on reconnect send that last successfully processed ID in `Last-Event-ID`. It is
-not a complete multi-partition checkpoint. See the [consume reference](/api-reference/event/consume)
-for the format and commit failures, and [generated-client limits](/gateways/event/clients#generated-clients)
-for timeouts, terminal quota events and explicit reconnect behavior.
-
-On the same runtime node, a new SSE request replaces the old reader before seeking to your
-checkpoint; the old stream may emit `:replaced` and close. Overlapping long-polls return
-`409 consumer_reader_conflict`. Close the prior connection, monitor delivery and reconnect with a capped
-backoff with retained partition checkpoints. Kafka rebalancing across replicas is not
-coordinated by Wasl; do not assume seamless failover or exactly-once processing. Consumers must handle duplicates.
-
-Before sharing the endpoint, run these checks with fresh events:
+Verify enforcement before sharing:
 
 | Case | Expected result |
-|---|---|
-| Valid record with approved App | `200` and broker coordinates; consumer sees the redacted payload |
-| Missing `status`, malformed JSON or payload above 2048 bytes | `400` schema rejection in Enforce mode |
+| --- | --- |
+| Valid record with approved App | `200` with broker coordinates; consumer sees redacted email |
+| Missing `status`, bad JSON, or > 2048 bytes | `400` schema rejection in Enforce mode |
 | Missing key | `401` |
-| Pending, revoked or wrong-App subscription | `403` |
-| Endpoint set to publish-only, then read | `405` after publishing and deploying the changed revision |
-| Produce quota deliberately exhausted in a disposable test | `429`; restore the original quota afterward |
-
-Avoid changing a shared endpoint just to test a limit. Endpoint configuration is cached; a save
-is not proof that every runtime has immediately refreshed it. Recheck effective behavior.
+| Pending, revoked, or wrong-App subscription | `403` |
+| Endpoint switched to publish-only, then read | `405` after publishing and deploying |
+| Produce quota exhausted in disposable test | `429` |
 
 ## Troubleshoot and recover
 
 | Symptom | Check |
-|---|---|
-| `404 fleet_not_found` | Explicit tenant/fleet URL or operator-approved routing headers |
-| `404 endpoint_not_deployed` | Actual Event placement; publication alone is insufficient |
-| `409` endpoint not published | Publish state; archived endpoints cannot serve |
-| `409 cluster_disabled` (Test endpoint: "The Kafka cluster behind this endpoint is disabled") | The source's cluster status under **Clusters**. A cluster showing **Configuration required** must be migrated or replaced by a registered cluster before it can serve |
-| `401 no_valid_keys_configured` | Optional static-key policy was enabled without keys; use the managed App configuration in step 3 |
-| `403` with a valid key | App ownership, Product approval and the Event subscription's current status |
-| `400` schema violation | Compare the whole request body with the bound active contract |
-| Empty poll or stalled SSE | Initial group position, new records, offsets, broker health and overlapping/reconnecting requests |
-| Studio Test endpoint rejects the fleet URL | Have the operator configure a trusted registered Event URL; do not disable URL validation |
-| Broker timeout / `504` | Treat write outcome as unknown; the record can appear after broker recovery |
+| --- | --- |
+| `404 fleet_not_found` / `endpoint_not_deployed` | Tenant/fleet URL and active Event placement |
+| `409` not published / `cluster_disabled` | Publish state and cluster status under **Clusters** |
+| `401 no_valid_keys_configured` | Remove static-key policy; use managed App auth from step 3 |
+| `403` with valid key | App ownership, Product approval, and Event subscription status |
+| `400` schema violation | Compare full body against active contract |
+| `504` / broker timeout | Treat outcome as unknown; reconcile `eventId` before retrying |
 
-For a timed-out produce, retain `eventId` and any available response/correlation data, reconcile
-with the broker or consumer, and apply application deduplication before retrying. A failed HTTP
-response doesn't mean Kafka rejected the write. Avoid restarting a shared broker to test this.
-
-The workbench's **Test endpoint** also depends on the registered runtime URL passing Studio's
-trust checks. If blocked, record that setup failure and validate with the intended public client
-path; do not describe the Studio round-trip as passed. New governed runtime Event audit rows include
-the resolved endpoint tenant and appear in **Security → Audit log → Event Gateway** for that tenant's
-admins. The API returns UTC timestamps; Studio shows local time with a timezone label. Older rows
-missing tenant attribution are not backfilled. Audit writes are best-effort, and governance `off`
-skips these events. Check correlation IDs and runtime logs too; an empty audit view doesn't mean
-nothing happened.
+Governed Event audit events appear under **Security → Audit log → Event Gateway** (best-effort;
+governance `off` skips them). Always check correlation IDs and runtime logs as well.
 
 ## Change and retire safely
 
-Create and activate a new contract version, review producers and consumers, then bind it to the
-endpoint deliberately. Compatibility metadata does not block breaking changes, and old broker
-records are not revalidated under the new schema. Test both old and new payloads before rollout.
-
-When finished, revoke the temporary App key and the exercise Event subscription, then verify
-fresh requests fail. Revoking a subscription can also terminate an active SSE stream after its
-next authorization check. An Event subscription's revoke action is terminal in the current UI;
-do not plan recovery around a nonexistent reapprove button.
-
-Archive or undeploy only the owned endpoint. Archiving removes placement; republishing does not
-restore it, so a later reuse needs explicit deployment. Keep the records you need, remove only
-unshared exercise resources through the operator's retention process, and unset `EVENT_KEY`.
-
-Continue with [Event wire reference](/api-reference/event/produce) or
-[Event to Worker](/tutorials/event-worker) after this produce/consume path works.
-
+- **Schema changes:** Activate a new contract version and bind it deliberately; old broker records
+  are not revalidated.
+- **Cleanup:** Revoke the temporary App key and Event subscription (revoking a subscription is
+  terminal and closes active SSE streams), archive/undeploy only your test endpoint, and unset
+  `EVENT_KEY`. Continue with [Produce a record](/api-reference/event/produce) or
+  [Event to Worker](/tutorials/event-worker).
 
 ### Consume quota recovery
 
-Endpoint limits apply to record delivery in Enforce mode; captured App Plan limits apply in every mode. A long-poll can
-return fewer records than requested, followed by `429 consume_quota_exceeded`. SSE emits the named
-`consume_quota_exceeded` event and closes. Commit only processed records, retain partition
-checkpoints and honor `retryAfterSeconds` before reconnecting. A `consume_quota_unavailable`
-response or event means: back off with a capped delay and ask an operator to check the database. See
-[consume quotas](/api-reference/event/consume#consume-quotas); repeated reconnects do not reset quota.
+Endpoint limits apply in Enforce mode; App Plan limits apply in all modes. Long-poll may return a
+partial batch followed by `429 consume_quota_exceeded`; SSE emits `consume_quota_exceeded` and
+closes. Commit only processed records, honor `retryAfterSeconds`, and back off on
+`consume_quota_unavailable` ([consume quotas](/api-reference/event/consume#consume-quotas)).
