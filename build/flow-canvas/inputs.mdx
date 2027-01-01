@@ -1,54 +1,37 @@
 ---
 title: "Triggers, inputs and values"
-description: "Entry triggers, inputs, Configuration values, task results, variables and schemas in a Canvas Flow."
+description: "Entry triggers, inputs, Configuration values, task results, variables, and schemas in a Canvas Flow."
 icon: "sliders"
 ---
 
 ## Entry triggers and inputs
 
-API and Schedule triggers connect directly to the first task. Canvas does not put a separate Input
-card between them. Select a trigger for its Properties: API method/path or schedule timing,
-paused/enabled state, target revision and fleet. **Input variables → Edit flow inputs** opens the
-shared contract editor; **Variables** also lists those inputs and their usage counts.
+API and Schedule triggers connect directly to your first task without an extra Input card. Select
+a trigger to inspect its **Properties** (method/path or schedule timing, enabled state, target
+revision, and fleet), or open **Input variables → Edit flow inputs** for the shared contract.
 
-Save pending Flow, contract and sample edits before adding or configuring triggers. **API trigger**
-opens the API editor with this Flow selected. **Schedule trigger** opens a new schedule inline in
-**Properties**, with the current bundle, Flow and revision selected; new schedules start paused. Save the API or schedule
-separately from **Save flow**, then deploy through its existing lifecycle. An API reference or a
-schedule targeting the fleet's deployed revision is not proof that the inspected Flow revision is deployed.
-A run from the Studio run panel invokes the saved Flow directly. It does not test API policies
-unless you choose **With API policies**, and it never tests the schedule itself.
-
-An API also counts as an entry point when it runs the Flow through an **Integration call** policy,
-attached to the API or to a target endpoint it routes to. Its card reads **Integration call** followed
-by the policy's name, and the Flow's **Usage** tab lists it under **API entry points**.
-Unbound Flows remain directly callable and show **Add trigger**. Existing executable plans retain
-their initial `trigger` step and IDs for compatibility and recorded trace navigation; the visible
-entry cards are references to existing API/schedule resources. Event listener authoring remains in
-its existing configuration workflow and is not offered by this first trigger menu.
+- **Adding triggers:** Save pending Flow and contract edits first. **API trigger** opens the API
+  editor with this Flow selected; **Schedule trigger** creates a paused schedule inline in
+  **Properties**. Save APIs and schedules separately from **Save flow**, then deploy.
+- **Integration call entries:** APIs that invoke this Flow via an [`integration.call`](/policies/reference/integration-call)
+  policy appear as **Integration call** cards and under the Flow's **Usage → API entry points**.
+- **Testing scope:** Studio's run panel executes the saved Flow directly—it skips API policies
+  unless you choose **With API policies**, and never tests schedule firing.
 
 ### Edit a Schedule trigger inline
 
-Select a Schedule card to edit it directly in Properties. Set its display name, **Basic** or
-**Advanced** frequency, timezone and Automatic runs. Expand **Payload and overlap** for those
-options. **Flow and deployment** shows the retained target revision and fleet. Use **Save schedule**;
-**Save flow** does not persist schedule changes. Saving an already deployed schedule updates its
-next occurrences. Newly created Canvas schedules remain paused until you enable and deploy them.
+Select a Schedule card to edit its name, **Basic** or **Advanced** frequency, timezone, automatic
+runs, and **Payload and overlap** right in **Properties**. Click **Save schedule** (**Save flow**
+does not save schedule edits). Saving a deployed schedule updates its next runs; new schedules
+start paused.
 
-**Basic** offers a specific time, repetition by hour or minute, days of the week or a day of the
-month, and selected months. Repetition choices divide the clock hour/day into equal intervals.
-Months without a selected day, such as the 31st, are skipped. **Preview next executions** checks
-the actual rule and timezone with the server; it does not execute the Flow.
-
-**Advanced** accepts the existing five-field cron and aliases. Switching modes preserves the
-expression. Complex rules Basic cannot represent, including an OR between a restricted day of
-month and day of week or irregular intervals, remain Advanced. **Replace with a basic schedule**
-is an explicit replacement; it is not applied by opening Basic. Read-only revisions allow inspection.
-
-Unsaved schedule edits remain in Properties when another task is selected. Save or discard them
-before navigating. Closing/leaving prompts before discarding them; schedule drafts are separate
-from Flow source recovery. Failed saves retain edits for retry. Reopen the Flow and select its
-Schedule card to inspect the saved configuration.
+- **Basic mode:** Pick a time, hourly/minute interval, weekdays, day of month (months without day
+  31 are skipped), and months. **Preview next executions** checks the server's schedule rule
+  without running the Flow.
+- **Advanced mode:** Accepts 5-field cron and aliases; switching modes keeps your expression.
+  Complex cron rules stay in Advanced unless you explicitly click **Replace with a basic schedule**.
+- **Draft safety:** Unsaved schedule edits stay in Properties when you click another task, and
+  Studio prompts before discarding them on navigation.
 
 <figure>
   <a href="/images/studio/canvas-schedule.jpg" aria-label="Open screenshot at full size: Inline Schedule trigger Properties with Basic frequency and paused state">
@@ -59,167 +42,96 @@ Schedule card to inspect the saved configuration.
 
 ## Configuration values
 
-Select the test fleet, then open a source-value picker in mapping, conditions, HTTP fields,
-connector parameters or branch/iteration results. Non-sensitive Values appear by logical name and
-JSON type, after the Flow's own inputs and task outputs. Every Value in the fleet is readable by any
-Flow, so the picker orders rather than hides them: **Configuration used in this Flow** lists the
-Values this Flow already reads, with their object fields and array items from the declared schema;
-**Other configuration in this fleet** lists each remaining Value once, and its fields appear after
-the Flow uses it. Secrets are not listed. Configure credentials on the selected target or connector connection.
+Pick a test fleet and open any value picker (mapping, conditions, HTTP fields, or connector
+parameters) to reference non-sensitive fleet Values.
 
-A selection saves a reference such as `flow.config.get("orders.region")`, without copying its
-current value into the Flow. The same saved plan resolves the binding in its executing tenant/fleet.
-Changing fleets refreshes the choices. Inactive entries cannot be newly selected; missing/inactive
-saved references remain visible so that changing fleets cannot silently rewrite a plan.
-If metadata loading fails, use **Retry** in Variables. At run time the Flow still checks the current
-binding and type; a value in the picker and a successful save do not mean the runtime is ready.
-
-HTTP Path inserts a readable token such as `/regions/{config:orders.region}/orders/{input.id}`.
-The compiled request URL-encodes each substituted segment. This syntax belongs to Canvas Path;
-it is not global configuration interpolation. Other fields use the selected reference expression.
-
-Browser mapping previews do not resolve fleet values or execute configuration getters. They show
-**Resolved at runtime**; run the saved Flow in the selected fleet to verify its output. The standalone
-SQL quick-test preview also cannot substitute Configuration references; use the Flow test for those
-parameters. Save, refresh and reopen to confirm the plan retains references and the selected sources.
-See [Configuration](/security/secrets) and [named HTTP targets](/build/target-servers#flow-http-resolution).
+- **Picker ordering:** **Configuration used in this Flow** lists Values already referenced (with
+  their schema fields); **Other configuration in this fleet** lists remaining Values. Secrets are
+  never listed here—bind Secrets on target or connector authentication fields.
+- **Reference, not copy:** Selecting a Value saves `flow.config.get("orders.region")` rather than
+  hardcoding its value, so the same plan resolves per fleet. Inactive Values cannot be newly
+  selected, while missing saved references stay visible instead of being silently rewritten.
+- **HTTP paths & previews:** Canvas HTTP paths support `{config:orders.region}` (URL-encoded per
+  segment). Browser mapping previews and SQL quick-tests show **Resolved at runtime**—run the Flow
+  in a fleet to verify live values. See [Configuration](/security/secrets) and
+  [named HTTP targets](/build/target-servers#flow-http-resolution).
 
 ### Example: route to a billing system
 
-Create a string Configuration Value named `billing_system` in the fleet where the Flow runs.
-Use `sap` or `oracle` as its value. Configure a named target for each system and add both targets
-to the bundle before selecting them in Canvas.
+Create a fleet string Value named `billing_system` (`sap` or `oracle`) and bind two named targets
+to the bundle:
 
 | Fleet target field | SAP example | Oracle example |
-|---|---|---|
+| --- | --- | --- |
 | URL | Configuration `billing.sap.url` | Configuration `billing.oracle.url` |
 | Basic username | Configuration `billing.sap.username` | Configuration `billing.oracle.username` |
 | Basic password | Secret `billing.sap.password` | Secret `billing.oracle.password` |
 | Allowed password consumer | `target:billing-sap-demo` | `target:billing-oracle-demo` |
 
-Use the actual alias in each Secret permission. A username may also be a Secret when sensitive.
-Each URL must resolve to an origin such as `https://sap.example.com`, without a path or query.
-Set request paths on the REST tasks or bundle target defaults. Each target retains its own timeout
-and authentication settings; passwords stay inside host authentication handling.
+Each URL must be an origin (`https://sap.example.com`) with no path or query; set paths on the
+REST tasks or bundle target defaults.
 
-1. Add a **Condition** named **Route billing system** and set its task output to `billingResult`.
-2. Name the first case **SAP**. In **Execution condition**, choose **Configuration → billing_system**,
-   **equals**, and the text `sap`. The saved expression is
-   `flow.config.get("billing_system") === "sap"`.
-3. Add a **Call REST API** task inside SAP and select the SAP bundle target. Set its method/path.
-   Under the branch's **Output**, select this task's output as the collected result.
-4. Add an **Oracle** case with the same comparison against `oracle`, its own REST target and its
-   own yielded task output. Case body outputs stay local; only the yielded value becomes `billingResult`.
-5. In **Default**, add a **Check** whose custom condition is `false`, status is `422`, and rejection
-   code is `BILLING_SYSTEM_UNSUPPORTED`. An unknown configured value must not select an arbitrary target.
-6. Set **Result → Return value** to `billingResult`, then **Save flow**.
-
-Run the saved Flow with `billing_system` set to `sap`, then change only that Value to `oracle`
-and run again. Check the selected system's response and that the other branch is skipped. An
-unsupported value should stop at the configured Check without calling either target. Restore
-the intended Value, close/reopen the Flow and target editors, and repeat the checks. Missing or
-disabled configuration fails resolution; it does not become the Default branch's text value.
-
-For a synthetic localhost fixture, the operator must explicitly permit the test destination under
-the [outbound egress controls](/security/egress). A passing Studio test checks the saved
-Flow and selected fleet dependencies; production release still needs preflight, deployment and a
-request through its actual API or Worker entry point. The same plan supports different endpoint
-and Secret bindings in each fleet without putting credential material in the Canvas definition.
+<Steps>
+  <Step title="Add the Condition task">
+    Add a **Condition** named **Route billing system** with output `billingResult`.
+  </Step>
+  <Step title="Add SAP and Oracle branches">
+    Name the first case **SAP** with condition **Configuration → billing_system equals `sap`**
+    (`flow.config.get("billing_system") === "sap"`), add a **Call REST API** task pointing to the
+    SAP target, and yield its output. Repeat for an **Oracle** case (`oracle`).
+  </Step>
+  <Step title="Reject unknown values and wire Result">
+    In **Default**, add a **Check** with condition `false`, status `422`, and code
+    `BILLING_SYSTEM_UNSUPPORTED`. Set **Result → Return value** to `billingResult` and click
+    **Save flow**.
+  </Step>
+  <Step title="Test across values">
+    Run with `billing_system` set to `sap`, switch only the Value to `oracle` and re-run, then
+    verify an unsupported value stops at the Check. For localhost fixtures, allow the destination
+    under [outbound egress controls](/security/egress).
+  </Step>
+</Steps>
 
 ## Tasks and returned values
 
 | Task | Configure | Output and behavior |
-|---|---|---|
-| **Call REST API** | Connection, method, path, query/header fields, optional mapped body | Requires a successful downstream response and parses its body as JSON. Its output is that parsed body, rather than the full HTTP envelope. |
-| **Call connector** | Connector, Fleet, Connection and the selected operation fields | Uses the [adapter helpers](/build/flow-js-adapters). Check the raw result before mapping it to the task output. |
-| **Check** | Boolean expression, rejection status, code, and an optional message for the caller | Rejects the invocation when false; use it for required fields or business rules. The caller receives the code and the message. The message is fixed text of up to 300 characters. |
-| **Call SOAP service** | Connection, path, operation, namespace, request fields | Sends a SOAP envelope and returns the response element as JSON. See [Call a SOAP service](/build/flow-canvas/connectors#call-a-soap-service). |
-| **Data mapping** | Destination fields, source values, and transformations | Produces an object for later tasks or Result. See [field mapping](/build/mappings). |
+| --- | --- | --- |
+| **Call REST API** | Connection, method, path, query/header fields, optional mapped body | Requires a successful response and returns its parsed JSON body (not the full HTTP envelope). |
+| **Call connector** | Connector, Fleet, Connection, operation fields | Uses [adapter helpers](/build/flow-js-adapters); inspect the raw result before mapping. |
+| **Check** | Boolean expression, rejection status, code, optional caller message (≤ 300 chars) | Rejects the invocation when false; use for required fields or business rules. |
+| **Call SOAP service** | Connection, path, operation, namespace, request fields | Sends a SOAP envelope and returns the response element as JSON ([guide](/build/flow-canvas/connectors#call-a-soap-service)). |
+| **Data mapping** | Destination fields, source values, transformations | Produces an object for later tasks or Result ([guide](/build/mappings)). |
 | **Transform** | Script resource and named export | Calls a synchronous [Flow module](/build/flow-modules) with JSON input. |
-| **JavaScript** | A task function body | Returns a JSON value; it is not the top-level Flow script with a manually written response. |
+| **JavaScript** | Task function body | Returns a JSON value (not a top-level Flow script). |
 | **Mapping** | Name of an existing mapping resource | Runs the retained resource mapping engine. |
-| **Condition** | Ordered Boolean cases, a required default branch, and branch yields | Runs the first matching branch and merges only its yielded value into the named output. |
-| **For each** | Array expression, maximum item count, optional items per batch and failed-item handling, body, and yield | Runs the body sequentially with `item` and `index`; returns an array of yielded values. See [Loops](/build/flow-canvas/control#loops). |
-| **While / Until** | Condition, maximum iterations, body, and yield | Repeats the body while (or until) the condition holds, with `previous` and `index`; returns an array of yielded values. |
-| **Parallel** | Read-only branches and maximum concurrency | Joins branch results into an object keyed by branch ID. The supported failure mode is fail-fast. |
-| **Result** | Response expression and status | Returns the chosen JSON value; default status is `200`. |
+| **Condition** | Ordered Boolean cases, default branch, branch yields | Runs the first matching branch and yields its value into the named output. |
+| **For each** | Array expression, max items, optional batching & failed-item handling, body, yield | Runs sequentially with `item` and `index`; returns an array of yielded values ([Loops](/build/flow-canvas/control#loops)). |
+| **While / Until** | Condition, max iterations, body, yield | Repeats with `previous` and `index`; returns an array of yielded values. |
+| **Parallel** | Read-only branches, max concurrency | Joins branch results into an object keyed by branch ID (fail-fast). |
+| **Result** | Response expression and HTTP status (default `200`) | Returns the final JSON payload. |
 
-Repositioning a node changes the layout. Use the task ordering controls to change execution order.
-Open a condition, loop, branch, or error handler to edit its nested body; breadcrumbs return to its
-parent. A loop is not expanded into one authoring node per runtime item.
+Drag nodes to arrange layout and use step ordering controls to change execution order. Open any
+condition, loop, branch, or error handler to edit its nested body; use breadcrumbs to return.
 
 ## Values, variables, and schemas
 
-Use **Add variable** in the Variables explorer to create an Input, Output or Local variable.
-Click an existing variable or its Properties chip to edit it in a focused popup. Set its name,
-data type and other fields, then choose **Apply** or **Cancel**. **Save flow** persists applied
-edits with the Canvas plan. Renaming preserves the schema constraints and required-field reference;
-it does not rewrite existing expressions. The full flow schema editor remains available for
-shared resources and advanced schema shapes.
+Use the **Variables** explorer (left rail) or Properties chips to inspect and edit every data
+source in your Flow:
 
-In the run panel, open **Saved → Revision samples** to edit reusable inputs individually. Save the
-samples, then choose **Use input**; it loads the request without running it. Existing error-code metadata is
-preserved, but Business errors has no editor. Implement rejections with the Check step or Flow code.
-
-A new step's output is named from what it does rather than its ID: its step name once you rename it
-(**Fetch customer** → `fetchCustomer`), otherwise its connection (`crmResponse`), connector
-(`jdbcResult`), mapping or module, otherwise its type (`response`, `mapped`, `results`). A number is
-added when the name is taken (`crmResponse2`). While nothing reads it, a name Studio chose follows later
-changes to the step's name, connection, connector, mapping or module, in the same undo step; once an
-expression reads `state.<name>`, or after you set the name yourself, it no longer changes.
-
-**System variables** lists run details such as the execution ID and, when an API trigger's path has parameters, each
-parameter: `accountId` from `GET /billing/{accountId}`. In a mapping's **Source** list it is **URL path → accountId**.
-Its value is always text.
-
-**Request headers**, in Variables and in every variable list, reads a header the caller sent. Choose a listed one, or type any name with a hyphen,
-such as `x-customer-id`, and choose **Use request header x-customer-id**. For a name without a hyphen, type
-`request.headers.accept`. Names ignore case. The value is text, and is empty when the caller did not send the header, so
-check a required one with a **Check** step.
-
-**Task outputs** in Variables lists values produced by steps, with their producer and branch
-scope. Expand a variable to see its declared fields or field suggestions from a visual mapping.
-JDBC queries offer an array with a first-item reference and item count. Native Redis operations
-offer their result payload fields, including the nullable **Get** value. Visual mappings offer
-their destination fields and known transformation types. These suggestions do not inspect live
-data or validate it; declare an output schema when you need additional field choices. Click the variable, or its chip under
-**Task output** in Properties, to open **Edit output variable** over the canvas. Edit its name,
-data type and fields, then choose **Apply** or **Cancel**. Save flow persists applied edits.
-The popup keeps the canvas position, zoom and selected step. Renaming does not rewrite expressions. **Local variables** lists initialized values; **Outputs** describes the final Flow
-response. The Result task shows that contract under **Flow output**. The mapping editor
-header identifies the destination: **Request body**, **Task output** or **Flow response**.
-
-**Inputs**, **Outputs** and **Local variables** use the same focused popup. Click a variable to
-edit it, or choose **Add variable** to create one and select its variable type. Inputs and flow
-outputs edit one contract field, including nested fields, Required and Description. Locals edit
-their data type and initial value; existing local names are read only to preserve references.
-Choose **Apply** to update the Canvas draft, then **Save flow** to persist variable and step changes
-together. **Cancel** drops only the popup draft and keeps your earlier applied edits. Opening and
-editing the popup preserves the canvas position, zoom and selected step.
-
-Variables from shared schema resources remain read only in the popup. **Open flow schema** opens
-the full schema editor. That advanced editor retains **Save contract**; save or discard its edits
-before using the individual-variable popup.
-
-A task's output is available without extra setup. Properties shows the produced value and a
-clickable variable chip. The popup edits its data type and optional fields for mapping. Under
-**Advanced → Variable options**, you can initialize a local or publish a visible result into a
-simple final response mapping. REST tasks
-currently produce the parsed JSON body; they do not create separate response-header or status
-variables. Connector **Add output mapping** optionally maps its raw result before storing it, so
-its connector-result fields and stored output fields are distinct. These field definitions do
-not add runtime validation.
-
-Use the value picker for `input`, outputs of preceding tasks under `state.<outputName>`, initialized
-local variables, and read-only Flow metadata. Inside a loop, `item` and `index` describe the current
-iteration. Inside connector checks and output mapping, `result` is the raw helper result; it is not
-a variable available to later tasks.
-
-Local variables are fresh for each invocation. The editor supports string, integer, number,
-Boolean, object, and array values, with at most 100 local variables. Declaring a type does not turn
-all later assignments into business validation: use explicit Checks and schema-validation policies
-where the caller's contract requires them.
-
-Task result/output schemas help the editor describe selectable fields. They do not independently
-validate a connector response at runtime. Review a schema inferred from a sample before relying on
-it, and test missing fields as well as the successful sample.
+- **Inputs, Outputs, and Local variables:** Click **Add variable** or any existing variable to
+  edit its name, type, and fields in a focused popup (**Apply**, then **Save flow**; **Cancel**
+  reverts only the popup). Up to **100** local variables are supported (fresh per run). Shared
+  schema resources are read-only here—use **Open flow schema** for advanced editing.
+- **Auto-named task outputs:** New steps get readable names from their step name, connection,
+  connector, or type (`fetchCustomer`, `crmResponse`, `jdbcResult`). Studio keeps the name in sync
+  until an expression reads `state.<name>` or you rename it manually.
+- **System variables & Request headers:** **System variables** exposes execution IDs and URL path
+  parameters (`URL path → accountId`, always text). **Request headers** reads case-insensitive
+  inbound headers (e.g., `x-customer-id` or `request.headers.accept`; empty if absent, so verify
+  required headers with a **Check** step).
+- **Task outputs & field suggestions:** Expanding a task output shows declared fields or
+  suggestions (JDBC row arrays, Redis payloads, visual mapping outputs). These aid authoring only—
+  they do not validate connector responses at runtime. Inside connector checks/output mappings,
+  `result` holds the raw helper envelope.
+- **Saved samples:** Open **Saved → Revision samples** in the run panel to edit reusable test
+  inputs and click **Use input** to load one without running.

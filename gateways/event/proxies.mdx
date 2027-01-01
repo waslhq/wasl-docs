@@ -6,20 +6,14 @@ icon: "route"
 
 ## Load-balancer failover
 
-The public `GET /__health/ready` probe checks PostgreSQL connectivity through the same monitor as
-the private control readiness probe. It returns `503` during drain or database unavailability;
-the monitor caches its database result for one second. Use this probe to decide whether ingress sends traffic to the node,
-not `/__health` or `/__health/live`. It does not test Kafka, Redis, subscription ownership or
-end-to-end delivery. Keep control ports private.
+Use `GET /__health/ready` for ingress readiness checks (not `/__health` or `/__health/live`). It
+returns `503` during drain or database outage (1-second cached check) and does not test Kafka,
+Redis, or subscription ownership. Keep control ports private.
 
-A tested HAProxy setup terminates TLS at the edge, balances produce requests and
-uses a separate sticky backend for consume. SSE, long-poll, warm-up and commit must select the
-**same** backend for a tenant/fleet/subscription. IP affinity and separate routing rules for reads
-and commits do not establish that property. Preserve the tenant/fleet Host and headers, App key,
-`Last-Event-ID`, streaming responses and heartbeats. Set proxy timeouts above the selected
-long-poll and SSE heartbeat intervals.
-
-For one explicitly scoped consume backend, the relevant HAProxy settings are:
+Terminate TLS at the edge, load-balance produce requests, and route all consume traffic (SSE,
+long-poll, warm-up, and commit) for a tenant/fleet/subscription to a **single sticky backend**.
+Preserve the tenant/fleet `Host`, headers, App key, `Last-Event-ID`, streaming responses, and
+heartbeats, and set proxy timeouts above your SSE heartbeat and long-poll intervals.
 
 ```text
 backend event_consume
@@ -35,45 +29,26 @@ backend event_consume
     server event_b event-b:8091 check inter 500ms fall 2 rise 2
 ```
 
-This is a routing excerpt, not a complete ingress configuration. Supply TLS, timeouts, private
-backend addresses and frontend rules selecting this backend for **all** of its consume operations.
-The constant key pins every request routed here to one owner. Use a separately scoped backend
-when subscriptions need independent placement. The table has no expiry, so an idle period does
-not trigger failback. A healthy returning node serves produce while consumption stays on the
-survivor. Proxy restart/reload or table loss can lose that routing state; coordinate such changes
-with the same checkpoint-and-close procedure as an Event node handoff. Multiple independent
-proxies need coordinated ownership; use the separate [multi-proxy profile](#multiple-proxies-and-reloads).
-
-Disable automatic proxy retries for Event requests, including POST produce and commit. A lost
-response can hide a completed operation. Reconcile uncertain outcomes before retrying. Clients
-must tolerate connection failures and temporary `503` responses while health checks and Kafka
-assignment converge; a live SSE connection cannot migrate between nodes.
-
-For a planned restart, pause new reads and confirm processed checkpoints on the current owner
-**before** removing its consume route. Let the old session close before reconnecting through the
-proxy. Do not immediately fail back when that node restarts. A failed HTTP probe alone doesn't
-mean its Kafka consumer stopped: fence or stop the old owner for a network partition or
-HTTP-only fault before opening the replacement. Wasl does not elect or fence an HTTP consume owner.
-
-The load-balancer fixture uses one HAProxy 3.2 instance, verified TLS ingress, two Event JVMs and
-three Kafka 3.9.2 brokers with SCRAM-SHA-512 over TLS. It covers abrupt owner death, replay,
-retained survivor affinity, same-build rolling restarts with live SSE, produce during drain,
-partition checkpoint forwarding, quota accounting and PostgreSQL readiness removal/recovery.
-Proxy-to-Event traffic is HTTP on the local test host; broker/controller links use PLAINTEXT on
-an isolated Docker network. That test doesn't cover proxy HA/reload, network partition fencing,
-separate hosts/zones, sustained capacity, mixed binaries, zero-error rollout or exactly-once delivery.
+- **Sticky table behavior:** The constant key pins all consume traffic in this backend to one
+  owner with no expiry, so returning nodes serve produce while consume stays on the survivor.
+  Proxy reloads or table loss clear this state—coordinate them like a node handoff.
+- **No automatic retries:** Disable proxy retries for Event requests (including produce and
+  commit). Clients must handle transient `503`s and reconnect; live SSE sockets cannot migrate.
+- **Planned restarts:** Pause reads, confirm processed checkpoints, and close the old session
+  before removing the owner's route. Because a failed HTTP probe does not prove Kafka stopped,
+  fence or stop the old owner on partitions—Wasl does not elect or fence consume owners.
+- **Tested scope:** Verified with one HAProxy 3.2 instance, TLS ingress, two Event JVMs, and three
+  Kafka 3.9.2 brokers (SCRAM-SHA-512/TLS) across owner death, replay, rolling restarts, and drain.
+  Multi-proxy HA, network-partition fencing, and cross-zone outages are separate.
 
 ## Multiple proxies and reloads
 
-The single-proxy sticky-table profile above is not a shared ownership mechanism. Independent
-proxies can select different Event nodes; a proxy reload or loss of its table can send requests
-to a passive node while the previous owner still consumes Kafka. The reproduced result is two
-Kafka members sharing partitions and a commit conflict, not transparent failover. Do not copy
-that profile onto several proxies and assume they agree.
+A single-proxy stick table is **not** shared ownership. Independent proxies can route the same
+subscription to two Event nodes simultaneously, causing split Kafka partitions and commit
+conflicts.
 
-For the multi-proxy setup, deploy the **same explicit consume-owner address** in every
-proxy's persisted configuration. Keep produce balanced, but give the consume backend exactly one
-server and no backup:
+Instead, configure the **same explicit consume owner** in every proxy's persisted config, with
+produce balanced and **no backup** on the consume backend:
 
 ```text
 backend event_consume
@@ -85,14 +60,10 @@ backend event_consume
     server owner event-b:8091 check inter 500ms fall 2 rise 2
 ```
 
-Use a dedicated ingress scope for this placement. Every SSE, long-poll, warm-up and commit must
-use this backend on every proxy. The repository's `haproxy/event-proxy-ha.cfg` example sends only
-exact configured produce POST paths to the balanced backend and defaults other requests to the
-owner. Encoded or newly added consume paths therefore cannot silently enter a round-robin pool.
-Supply its HAProxy environment variables identically for owner placement; these are proxy template
-inputs, not new Wasl runtime settings. Keep backend and control access private.
-
-The example requires these values in each proxy process before startup or validation:
+The repository's `haproxy/event-proxy-ha.cfg` routes only exact produce `POST` paths to the
+balanced pool and defaults everything else to the owner (listening on proxy port `8443` with `65s`
+idle timeouts). Provide identical template variables on every proxy (note that HAProxy `SIGUSR2`
+reloads keep the old process environment—replace the process to change env vars):
 
 | Proxy template variable | Example |
 | --- | --- |
@@ -104,65 +75,36 @@ The example requires these values in each proxy process before startup or valida
 | `EVENT_PRODUCE_PATH` | `/events/orders/records` |
 | `EVENT_BATCH_PATH` | `/events/orders/records:batch` |
 
-The template listens on proxy port `8443`; it does not add a Wasl runtime port. Adapt TLS paths,
-addresses and produce paths for the dedicated ingress scope. Its `65s` idle timeouts must exceed
-your SSE heartbeat and long-poll intervals. Validate with the same environment used by HAProxy.
-Our test setup renders these values into concrete configuration files before deployment. If
-you use HAProxy environment expansion directly, changing an environment variable requires replacing
-the proxy process; a `SIGUSR2` reload retains its existing environment. Do not assume an updated
-container environment changes a running process.
+### Failover, lost responses, and full-session recovery
 
-A proxy failure now changes the network path without changing the Event consume owner. Existing
-connections can fail; reconnect with a capped backoff and processed partition checkpoints. Another
-proxy routes to the same live session. Reconnecting SSE replaces the old node-local reader;
-switching immediately to long-poll can return `409 consumer_reader_conflict` until the old SSE
-handler closes. Back off with a capped delay for that conflict, and reconcile unconfirmed delivery from
-your processed checkpoints before advancing commits. A proxy socket closing doesn't mean the
-upstream reader has released its lease. If a proxy cannot reach that owner, it returns `503` instead
-of warming another Event node. Do not add a consume backup to improve availability: that breaks
-the single-owner rule this setup depends on. Configuration consistency is an operator
-responsibility; Wasl does not enforce agreement between proxies or provide distributed fencing.
+- **Proxy failure:** Traffic shifts to a surviving proxy pointing at the same Event owner. Clients
+  reconnect with capped backoff (reconnecting SSE replaces the reader; switching straight to
+  long-poll may return `409 consumer_reader_conflict` until the old SSE handler closes). If the
+  owner is unreachable, proxies return `503` rather than warming a passive node.
+- **Lost responses:** Never advance a partition commit past an unprocessed record. `Last-Event-ID`
+  restores only one partition—retain per-partition processed checkpoints.
+- **Operator recovery:** To replay from confirmed Kafka commits, quiesce traffic and call
+  authenticated `POST /control/events/invalidate?refreshClients=true` on the owner's private
+  control port. This closes **all** Event consumer sessions and retires producers on that node;
+  reconnect only after it succeeds. Prior quota reservations are not refunded.
 
-A lost response may have consumed quota and removed records from the live session buffer without
-reaching the application. Reusing that session without restoring checkpoints does not replay them
-automatically. Never advance a partition's commit past an unprocessed record. `Last-Event-ID`
-restores only one partition; retain processed checkpoints for every partition.
+### Proxy reload vs. Event-owner handoff
 
-When full-session recovery from confirmed Kafka commits is required, an operator can quiesce
-traffic to the owner and send authenticated `POST /control/events/invalidate?refreshClients=true`
-to its private control port. This closes **all** Event consumer sessions and retires producer
-clients on that node; plan for every affected subscription. Reconnect on the same configured owner
-only after the refresh succeeds, verify replay from Kafka commits, and resume processing before
-committing new progress. Our proxy test includes a deliberately unread response followed
-by this recovery. This is an operator recovery procedure, not an automatic per-client resume API.
-Quota already reserved for the lost attempt is not refunded; replay consumes quota again.
+<Steps>
+  <Step title="Proxy-only reload (same Event owner)">
+    Keep `EVENT_CONSUME_OWNER` unchanged, validate with `haproxy -c`, and reload one master-worker
+    HAProxy at a time via `SIGUSR2` (`hard-stop-after 30s` bounds old-worker drain). Verify reads,
+    commits, `/control/events/consumer-sessions`, and Kafka group ownership before moving on.
+  </Step>
+  <Step title="Coordinated Event-owner handoff">
+    Pause consume traffic across all proxies, finish processing and confirm commits, close or fence
+    the old Event owner, update the persisted owner on every proxy, validate and reload all
+    proxies, verify agreement, then reopen reads.
+  </Step>
+</Steps>
 
-For a proxy-only reload:
-
-1. Keep the consume-owner address unchanged and validate the new configuration using `haproxy -c`.
-2. Reload a master-worker HAProxy with `SIGUSR2`, one instance at a time. Check the new worker's
-   readiness and verify reads plus commits before proceeding. A validation failure leaves the
-   running configuration in service; do not signal it with an invalid configuration.
-3. Confirm the same Event node has the sole session and the same Kafka member owns all partitions.
-   The authenticated `/control/events/consumer-sessions` snapshot and Kafka's group description
-   each show part of that. A successful client request alone isn't enough.
-
-The example bounds old-worker draining with `hard-stop-after 30s`. A short-lived SSE connection
-can survive a reload on the old worker, but a longer one may be cut at that deadline; clients must
-reconnect. A cold proxy restart needs the persisted owner configuration and does not depend on a
-replicated or restored stick table.
-
-Changing the **Event owner** is a separate coordinated operation: pause consume traffic across
-all proxies, finish processing and confirm commits, close or fence the old Event session, update
-the persisted owner on every proxy, validate/reload and verify agreement, then reopen reads.
-Keep traffic quiesced while configurations differ. An unavailable owner otherwise leaves consume
-unavailable, even when a passive Event node is healthy. Restarted old nodes remain passive.
-
-We test this with two HAProxy 3.2 instances, a disposable TCP traffic director providing
-one client address, two Event JVMs and three Kafka 3.9.2 brokers with SCRAM-SHA-512 over TLS. It
-checks ownership across proxy process failure/rejoin, both proxies restarting with no ephemeral
-state, each proxy reloading with live SSE, rejected invalid configurations, asymmetric proxy-to-owner
-reachability and a coordinated Event-owner handoff. The director's own availability, VIP/DNS
-failover, cross-host/zone outages, peer replication, configuration split brain, automatic owner
-election, mixed versions and sustained capacity are not covered; test them in your deployment. TLS ends at each proxy;
-proxy-to-Event traffic is local HTTP and broker/controller links are isolated-network PLAINTEXT.
+<Note>
+  Verified locally with two HAProxy 3.2 instances, two Event JVMs, and three Kafka 3.9.2 brokers
+  across proxy failure/rejoin, cold restarts, reloads with live SSE, and coordinated owner handoff.
+  VIP/DNS failover, cross-zone outages, and mixed versions must be tested in your deployment.
+</Note>

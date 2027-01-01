@@ -1,13 +1,67 @@
 ---
 title: "Install and run"
-description: "Initialize a development database, start the control plane and a gateway, and sign in."
+description: "Start Wasl locally with Developer Edition (Docker Compose), build from source, or deploy to Kubernetes."
 icon: "terminal"
 ---
+
+Choose **Developer Edition (Docker Compose)** for the fastest single-machine setup, or build from
+source if you want to run additional gateways (AI, Event, Worker, MCP, Portal).
+
+## Developer Edition (Docker Compose)
+
+**Developer Edition** starts Studio (`9090`), an API Gateway (`8090`), PostgreSQL, and Redis in
+one Compose stack, generates installation secrets and the first admin password automatically, and
+deploys a working sample API (`/hello`). You need only Docker (4 GB+ memory) with the `docker
+compose` plugin.
+
+<Note>
+  Container images are not published publicly yet. Until they are, build the two images locally
+  from the Wasl repository root first, then start the stack:
+
+  ```bash
+  docker build -f Dockerfile.studio -t wasl-studio:dev .
+  docker build -f Dockerfile.gateway -t wasl-gateway:dev .
+  WASL_IMAGE_REGISTRY=docker.io/library WASL_VERSION=dev \
+    docker compose -f developer-edition/compose.yaml run --rm start
+  ```
+</Note>
+
+Once published images are available, put `developer-edition/compose.yaml` in an empty folder and
+run `docker compose run --rm start`.
+
+<Steps>
+  <Step title="Call the sample API">
+    ```bash
+    curl "http://localhost:8090/hello?name=Sara"
+    ```
+  </Step>
+  <Step title="Sign in to Studio and change your password">
+    Open [http://localhost:9090](http://localhost:9090) and sign in as `superadmin`. Print the
+    generated first password with:
+
+    ```bash
+    docker compose -f developer-edition/compose.yaml exec studio cat /run/wasl/administrator-password
+    ```
+
+    Change it in Studio under **Profile settings → Change password**.
+  </Step>
+  <Step title="Optional: call a backend on your host machine">
+    By default, APIs can call only public `https://` URLs. To call a local service, create a `.env`
+    file beside `compose.yaml` with `WASL_EGRESS_ALLOW_INSECURE=true` and
+    `WASL_EGRESS_ALLOW_PRIVATE=true`, restart, and target `http://host.docker.internal:<port>`.
+  </Step>
+</Steps>
+
+Use `docker compose -f developer-edition/compose.yaml down` to stop and keep data, or `down -v`
+to remove everything. You can override ports in `.env` with `WASL_STUDIO_PORT` (`9090`) and
+`WASL_GATEWAY_PORT` (`8090`).
+
+## From source (Maven and PostgreSQL)
 
 This walkthrough uses a WASL source checkout. Run commands from the **WASL application repository
 root**, not the separate documentation repository. For an existing installation, start at sign-in.
 
-## 1. Configure a development database
+### 1. Configure a development database
 
 Provision a PostgreSQL role and database for WASL using your database administration workflow.
 Copy `.env.example` to an ignored local `.env`, then set `POSTGRES_URL`, `POSTGRES_USER`, and
@@ -27,7 +81,7 @@ psql -X -v ON_ERROR_STOP=1 -f db/scripts/VERIFY_SCHEMA.sql
 **Existing database upgrade:** use the explicit [migration workflow](/operations/database).
 Do not use a fresh-install recipe or blindly baseline an existing database to hide pending work.
 
-## 2. Configure first sign-in and build
+### 2. Configure first sign-in and build
 
 Set a strong temporary `WASL_BOOTSTRAP_ADMIN_PASSWORD` in your local environment for first
 activation of the seeded `superadmin` account. No default password is shipped. Review the
@@ -41,7 +95,7 @@ mvn -q clean install
 This builds the application modules and Studio UI. A failed Java version check should be fixed by
 selecting Java 25 for both the shell and Maven, rather than skipping compilation checks.
 
-## 3. Start the services you need
+### 3. Start the services you need
 
 Run each launcher in its own terminal. For the governed API quickstart:
 
@@ -78,11 +132,14 @@ lsof -ti:8090 -sTCP:LISTEN | xargs kill
 Keep `-sTCP:LISTEN`. Without it the command also matches clients connected to the port, so stopping
 Studio (`9090`) that way also stops every runtime connected to it.
 
-## 4. Sign in and select a tenant
+### 4. Sign in and select an organization (tenant)
 
 Open [local Studio](http://localhost:9090), sign in as `superadmin` with the temporary bootstrap
-password, and select the intended tenant. [Change the password](/security/studio-sessions#change-your-password) and
-remove the bootstrap value from the launch environment after activation. For subsequent access, use your assigned account.
+password, and select your organization (Studio's UI calls a tenant an **Organization**, while APIs,
+headers such as `X-Tenant-ID`, and hostnames use `tenant`).
+[Change the password](/security/studio-sessions#change-your-password) and remove the bootstrap
+value from the launch environment after activation. For subsequent access, use your assigned
+account.
 
 In **Management → Fleets & runtimes**, confirm the fleet and runtime type for the API Gateway. A fleet is the
 placement and configuration scope; its slug is part of the routed hostname used by clients.

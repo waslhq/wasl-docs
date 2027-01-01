@@ -1,11 +1,11 @@
 ---
 title: "Authentication"
-description: "Credential headers, status codes, and error shapes for every WASL data plane"
+description: "Credential headers, OAuth token endpoints, status codes, and error shapes across every Wasl runtime."
 icon: "key"
 ---
 
-For supported consumer execution paths, use the credential required by that surface and its
-published entitlement contract. Health probes and constrained Preview paths have different rules. Read the additional access requirements for [AI jobs](/api-reference/ai/jobs),
+Send the credential header required by your target surface and published Plan. Health probes and
+Preview paths have separate rules—see [AI jobs](/api-reference/ai/jobs),
 [feedback](/api-reference/ai/feedback), and [A2A](/gateways/a2a).
 
 ## Credential headers
@@ -24,82 +24,66 @@ curl -s "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
 ```
 
 <Warning>
-  Use the full secret credential, never the short key identifier. Do not paste a live token into
-  source control; replace placeholders only in a disposable shell.
+  Send the full secret credential, never the short Key ID. Never commit live tokens to source
+  control.
 </Warning>
 
 ## Portal client-credentials tokens
 
-For a managed HTTP API configured with `providerRef: wasl-internal` and `usePortalKeys: true`,
-obtain a bearer from `POST /oauth/token` on Portal. Send form-encoded `grant_type=client_credentials`
-and optional `scope`, authenticating with HTTP Basic client ID/secret or the corresponding
-`client_id`/`client_secret` form fields. Use HTTPS in production. Send the returned bearer in
-`Authorization: Bearer <access_token>` to the published API.
-
-REST grants use captured subscription scopes, narrowed by configured client scopes. A blank
-client scope inherits the active App subscriptions' grantable union; it does not grant arbitrary
-requested scopes. Pending/revoked subscriptions, inactive products and foreign/missing explicit
-plans cannot grant scopes. Absent captured scope dimensions remain empty. Explicit term refresh
-can invalidate an older token's plan intersection.
+For managed HTTP APIs using `providerRef: wasl-internal` and `usePortalKeys: true`, request a
+Bearer token from Portal's `POST /oauth/token` using `grant_type=client_credentials` (with HTTP
+Basic or `client_id`/`client_secret` form auth). Grants use captured subscription scopes narrowed
+by client scopes; pending/revoked subscriptions and inactive products grant no scopes.
 
 | Token endpoint result | Meaning |
 | --- | --- |
-| `200` | Issued bearer with `scope`, `token_type` and `expires_in`; API access still requires publication and entitlement. |
-| `400 invalid_scope` | Requested scope is outside the subscription/client grant; no token issued. |
-| `401 invalid_client` | Invalid, expired or revoked client, or its owned App is missing/inactive. |
-| `503 temporarily_unavailable` | Subscription storage or captured scope terms unavailable/invalid; no token issued. |
-| `500 server_error` | Unexpected issuance failure, with internal details omitted. |
+| `200` | Issued bearer (`scope`, `token_type`, `expires_in`); API publication and entitlement still apply. |
+| `400 invalid_scope` | Requested scope exceeds subscription/client grants; no token issued. |
+| `401 invalid_client` | Invalid, expired, or revoked client, or inactive App. |
+| `503 temporarily_unavailable` | Subscription storage or captured scope terms unavailable/invalid. |
+| `500 server_error` | Unexpected failure (internal details omitted). |
 
-All token responses set `Cache-Control: no-store` and `Pragma: no-cache`. The internal gateway
-profile rereads token/client/App status, expiry and ownership on every call. See
+All token responses set `Cache-Control: no-store` and `Pragma: no-cache`, and the internal gateway
+policy rechecks live token, client, and App status on every call. See
 [consumer onboarding](/publish/consumer-onboarding#obtain-a-portal-oauth-bearer-for-a-managed-http-api).
 
-`POST /oauth/token` with `grant_type=refresh_token` also requires the owning confidential client's
-HTTP Basic credentials or `client_id`/`client_secret` form fields. Missing/bad client authentication
-returns `401 invalid_client`; another active client, an expired/revoked refresh or a replay returns
-`400 invalid_grant`. Rotation revokes the old access/refresh pair and only retains the intersection
-of its previous scope with current grants. Concurrent refreshes have one winner. If replacement
-issuance fails after consumption, obtain a fresh client-credentials token.
+### Refresh, introspection, revocation, and exchange
 
-`POST /oauth/introspect` requires an active confidential client in the token's tenant. An altered,
-inactive or foreign-tenant token returns `200 {"active": false}`. Matching a JWT `jti` alone is
-insufficient. `POST /oauth/revoke` requires the confidential client the token was issued to (HTTP Basic, or
-`client_id` and `client_secret` in the form) and the exact access or refresh secret. Missing or wrong client
-credentials return `401 {"error": "invalid_client"}`; an unknown or altered token, or one issued to another client,
-returns `200 {"revoked": false}`. Introspection and revocation responses prohibit caching and omit internal failures.
-
-Signed single-hop exchange keeps the subject App and actor client distinct. Both Apps and clients
-must remain active with coherent ownership, and the new token cannot exceed current subject grants.
-This was tested locally against the internal ledger only; external IdPs, public clients, nested
-actor-chain compatibility and production deployment are untested.
+- **Refresh (`grant_type=refresh_token`):** Requires the owning confidential client's credentials
+  (`401 invalid_client` on bad auth; `400 invalid_grant` on expired, revoked, foreign-client, or
+  replayed tokens). Rotation revokes the old pair and keeps only the intersection with current
+  grants; concurrent refreshes have one winner.
+- **Introspect (`POST /oauth/introspect`):** Requires an active confidential client in the token's
+  tenant. Altered, inactive, or foreign-tenant tokens return `200 {"active": false}`.
+- **Revoke (`POST /oauth/revoke`):** Requires the owning confidential client and exact access or
+  refresh secret (`401 invalid_client` on bad auth; unknown or foreign tokens return
+  `200 {"revoked": false}`).
+- **Single-hop exchange:** Keeps subject App and actor client distinct and never exceeds current
+  subject grants (verified locally against the internal ledger only).
 
 ## Status codes
 
 | Code | Meaning |
 | --- | --- |
 | `200 OK` | Success. |
-| `202 Accepted` | Accepted (Worker job enqueued). Event produce normally returns `200`; partial results return `207`. |
+| `202 Accepted` | Worker job enqueued. Event produce returns `200` (`207` on partial batch/fan-out). |
 | `401 Unauthorized` | Missing, malformed, or revoked credential. |
 | `403 Forbidden` | Valid credential without subscription, Plan scope, or allowed model/tool. |
-| `404 Not Found` | API/path not deployed to the requested fleet, or endpoint not published. |
-| `405 Method Not Allowed` | Served MCP path: `GET`/`DELETE` are not supported (POST only). |
-| `413 Payload Too Large` | Request body exceeded `GATEWAY_MAX_BODY_BYTES` or a policy size limit. |
-| `422 Unprocessable Entity` | Worker target not deployable (e.g. `target_not_deployable`); no job enqueued. A Flow could not process a value in the request (`INPUT_INVALID`, `INPUT_LIMIT_EXCEEDED`), or its own validation rejected it. |
+| `404 Not Found` | Path not deployed to the requested fleet or endpoint not published. |
+| `405 Method Not Allowed` | Served MCP path (`POST` only; `GET`/`DELETE` unsupported). |
+| `413 Payload Too Large` | Request exceeded `GATEWAY_MAX_BODY_BYTES` or a policy size limit. |
+| `422 Unprocessable Entity` | Worker target not deployable (`target_not_deployable`), or Flow input/validation rejection (`INPUT_INVALID`, `INPUT_LIMIT_EXCEEDED`). |
 | `5xx` | Backend or policy failure. |
 
 ## Error shape
 
-API Gateway errors it produces itself (authentication and other default policy failures, an unknown
-route, backend failures, and Flow failures the Flow does not handle) share `error` (the HTTP reason string,
-such as `Unauthorized` or `Bad Gateway`), `message`, `status`, and `correlationId`. The ID matches the
-`x-correlation-id` response header. They also carry `statusCode` as a legacy alias and, where one applies,
-`detailsCode` (for example `UPSTREAM_STATUS` or `EXECUTION_FAILED`); default policy failures add
-`policyFailure: true`. Consumers that previously checked `error === true` should use the HTTP status or string
-error reason. Explicit policy bodies (such as Problem JSON) and authored
-Flow responses retain their own contracts.
+Gateway-generated API errors include `error` (HTTP reason string such as `Unauthorized` or
+`Bad Gateway`), `message`, `status`, and `correlationId` (matching `x-correlation-id`), plus legacy
+`statusCode`, optional `detailsCode` (`UPSTREAM_STATUS`, `EXECUTION_FAILED`), and
+`policyFailure: true` on default policy rejections. Check the HTTP status or string `error` rather
+than `error === true`. Explicit policy bodies and authored Flow responses keep their own schemas.
 
-Error envelopes vary by runtime and rejection stage. Do not assume every API or policy returns
-the same nested object. An AI compatibility authentication error can use this OpenAI-shaped body:
+AI compatibility errors use an OpenAI-shaped envelope:
 
 ```json
 {
@@ -113,42 +97,31 @@ the same nested object. An AI compatibility authentication error can use this Op
 
 ## Studio management authentication
 
-`POST /api/auth/login` returns accessible tenants and a pre-authentication token;
-`POST /api/auth/select-tenant` establishes the tenant session cookie. Neither returns the session
-identifier in JSON. An unavailable tenant selection returns `401`. An authenticated ordinary
-session requesting another tenant's detail returns `403` before its existence is looked up;
-a platform super administrator can read another tenant.
-
-A disabled account, inactive selected tenant or older credential generation makes an existing
-cookie return `401`. Password reset invalidates older pending tenant-selection proofs, including
-concurrent inserts missed by the stored-token purge; repeat login with the current password.
-Tenant selection rejects inactive tenants for platform administrators too. Tenant switching rotates the
-cookie without extending the absolute session lifetime; a denied destination returns `403` and
-preserves the original session. See [access lifecycle](/security/tenant-rbac#access-lifecycle) for
-revocation, rollback and in-flight limits.
-
-Cookie-authenticated writes with a disallowed or malformed origin return `403`. Origins include
-scheme and effective port. Configure the canonical HTTPS origin behind a TLS terminator with
-`WASL_STUDIO_PUBLIC_ORIGIN`; see [operator sessions](/security/studio-sessions).
-These are Studio contracts, separate from the data-plane status table above.
+- **Login & tenant selection:** `POST /api/auth/login` returns accessible tenants and a pre-auth
+  token; `POST /api/auth/select-tenant` sets the tenant session cookie (session IDs are never
+  returned in JSON). Requesting another tenant returns `403` for ordinary sessions; platform super
+  admins can switch tenants (rotating the cookie without extending absolute lifetime).
+- **Invalidation:** Disabled accounts, inactive tenants, and password resets invalidate active
+  cookies and pending tenant-selection proofs (`401`). See
+  [access lifecycle](/security/tenant-rbac#access-lifecycle).
+- **Origin enforcement:** Cookie-authenticated writes from disallowed/malformed origins return
+  `403`. Set `WASL_STUDIO_PUBLIC_ORIGIN` behind TLS terminators (see
+  [operator sessions](/security/studio-sessions)).
 
 ## Studio bundle release permissions
 
-Administrator-only `GET` and `PUT /api/security/release-scopes?userId=<id>` read/replace the selected
-tenant's ordinary-user policy. PUT requires exactly `mode` (`role` or `scoped`), `version`, and
-`rules`; a rule has `action`, `bundleName`, `fleetSlug`. Read the current version first (zero when
-absent). Up to 100 unique rules use actions `deploy`, `rollback`, `undeploy`; selectors are exact
-safe names or `*` within this tenant, at most 255 characters. `role` requires no rules; an empty
-`scoped` list denies all bundle releases and covered AI actions. There is no tenant override or DELETE shortcut.
+Admin-only `GET`/`PUT /api/security/release-scopes?userId=<id>` manages an ordinary user's policy
+(`mode: role|scoped`, `version`, and up to 100 `rules` with `action` in `deploy|rollback|undeploy`,
+`bundleName`, and `fleetSlug` up to 255 chars or `*`).
 
-Stale/concurrent writes return `409 RELEASE_SCOPE_STALE`. A release without a matching scope returns `403 RELEASE_SCOPE_DENIED`; unavailable permission storage returns
-`503 RELEASE_SCOPES_UNAVAILABLE`. Rules cannot elevate tenant roles or bypass policy baselines.
-See [bundle release access](/security/tenant-rbac/release-access#bundle-release-access-preview) for current
-scope, recovery authority and in-flight limits.
+An empty `scoped` list denies all bundle releases and covered AI actions. Stale writes return
+`409 RELEASE_SCOPE_STALE`, unauthorized releases return `403 RELEASE_SCOPE_DENIED`, and unavailable
+storage returns `503 RELEASE_SCOPES_UNAVAILABLE`. See
+[bundle release access](/security/tenant-rbac/release-access#bundle-release-access-preview).
 
 ### AI route scope rules
 
-AI rules use `resourceType: "ai-route"`, `routeId`, `action` and `fleetSlug`:
+AI rules use `resourceType: "ai-route"`, `routeId`, `action`, and `fleetSlug`:
 
 ```json
 {
@@ -162,75 +135,51 @@ AI rules use `resourceType: "ai-route"`, `routeId`, `action` and `fleetSlug`:
 }
 ```
 
-The AI action vocabulary is `edit`, `delete`, `approve`, `deploy`, `promote`, `rollback`, `undeploy`.
-`edit`, `delete` and `approve` require fleet `*`; `approve` covers evaluation review decisions, not
-an independent release-approval workflow. A policy may mix legacy bundle rules and typed AI rules
-within the same 100-rule limit. Bundle rules cannot grant AI permissions. Rules cannot elevate a
-viewer or give a developer administrator-only deletion. Unknown fields/actions and duplicate rules
-are rejected. See [AI route release access](/security/tenant-rbac/release-access#ai-route-release-access-preview).
-
-AI `release-preflight` accepts `action: deploy|promote|rollback`, defaulting to `deploy`. Actual mutation
-endpoints determine their own action; supplying a different action in the body cannot override it.
-Review fingerprints bind the selected action and consistency state, and final submission rereads
-current permissions. Selecting an older revision through deploy or promotion also requires rollback.
+Supported AI actions are `edit`, `delete`, `approve`, `deploy`, `promote`, `rollback`, and
+`undeploy` (`edit`, `delete`, and `approve` require fleet `*`). Bundle and AI rules share the
+100-rule limit without granting cross-type permissions or elevating tenant roles. AI
+`release-preflight` binds the review fingerprint to the selected action (`deploy|promote|rollback`),
+and final submission rechecks live permissions. See
+[AI route release access](/security/tenant-rbac/release-access#ai-route-release-access-preview).
 
 ## MCP-specific errors
 
 - Missing `params._meta` protocol version or capabilities → invalid parameters.
-- Header/body disagreement (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`) → JSON-RPC
-  `-32020` (`HeaderMismatch`); the body is the source of truth.
-- Missing grants → deny-by-default: empty filtered catalog or a typed denial, never all tools.
+- Header/body disagreement (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`) → JSON-RPC `-32020`
+  (`HeaderMismatch`); body is the source of truth.
+- Missing grants → deny-by-default (empty filtered catalog or typed denial).
+
+## Studio OIDC Preview
+
+[Studio organization sign-in](/security/studio-sso) exposes `GET /api/auth/oidc/config`,
+same-origin `POST /api/auth/oidc/start`, `GET /api/auth/oidc/callback`, and same-origin
+`POST /api/auth/oidc/complete` (returning `403` on bad origin, `401` on invalid proof, `404` when
+unconfigured, `503` on outage). Super-admin endpoints manage links at
+`/api/security/studio-oidc/identities` and config at `/api/security/studio-oidc/config`.
+
+`POST /api/auth/oidc/backchannel-logout` accepts form-encoded `logout_token` (≤ 96 KiB form,
+≤ 64 KiB token, no cookie/Origin) signed with RS256 and mandatory `sid` (no nonce; ID tokens and
+subject-only logout rejected). Valid or repeated calls return `200`, invalid tokens `400`, outages
+`503`. See [provider-driven logout](/security/studio-sso#provider-driven-session-logout).
+
+## App-owner authorization-code endpoints
+
+- **Authorize (`GET`/`POST /oauth/authorize` and `/portal/oauth/authorize`):** Validates exact
+  registered redirects, mandatory PKCE `S256`, non-empty `state`, and App/client scope ceilings.
+  Signed-in App owners approve/deny via a single-use 5-minute proof, returning `303` to the exact
+  callback.
+- **Token exchange (`POST /oauth/token`, `grant_type=authorization_code`):** Requires client auth,
+  `code` (10-minute expiry, bound to tenant/owner/App/client), `redirect_uri`, and `code_verifier`.
+  Invalid PKCE/expiry/replay returns `400 invalid_grant`; bad client auth `401 invalid_client`;
+  approval replay `409 invalid_request`; missing storage `503 temporarily_unavailable`.
+- **Prerequisites & discovery:** Apply [migration 114](/operations/database/migrations#migration-114)
+  and register an App callback before issuing clients (see
+  [App-owner authorization](/security/authorization-code)). Metadata at
+  `/tenants/{tenantId}/.well-known/openid-configuration` advertises `code` + `S256` only (not
+  implicit tokens, `openid`, or ID tokens).
 
 ## Next steps
 
 - [Authentication guide](/authentication) — the full credential story across surfaces.
 - [Credential lifecycle](/security/credentials) — issue, rotate, revoke, and trace.
 - [Endpoints](/api-reference/endpoints) — where each header applies.
-
-## Studio OIDC Preview
-
-The optional [Studio organization sign-in](/security/studio-sso) uses public GET
-`/api/auth/oidc/config`, same-origin POST `/api/auth/oidc/start`, GET
-`/api/auth/oidc/callback`, and same-origin POST `/api/auth/oidc/complete`. Completion follows the
-existing tenant-selection proof contract; provider tokens and session IDs are omitted from JSON.
-Start/complete require an explicit allowed Studio Origin. Callback redirects are fixed local paths.
-Identity-link management at `/api/security/studio-oidc/identities` and safe configuration reads at
-`/api/security/studio-oidc/config` require platform-super-admin sessions. Missing/foreign origin
-is `403`; missing/invalid completion proof is `401`; unconfigured SSO operations are `404`;
-provider/DB outage is a generic `503` or fixed unavailable callback redirect.
-
-POST `/api/auth/oidc/backchannel-logout` accepts a size-limited `application/x-www-form-urlencoded`
-`logout_token` without browser cookie or Origin. The signed session-required token is its authority:
-RS256, trusted issuer/audience, fresh `iat`, `exp`, `jti`, the logout event, mandatory `sid`, no nonce,
-and an optional matching `sub`. ID tokens and subject-only logout are rejected. A valid or repeated
-notification returns `200`; invalid input/token returns `400`; provider/DB failure returns `503`.
-Forms are limited to 96 KiB, tokens to 64 KiB, and duplicate fields are rejected. Only matching
-provider-session credentials are revoked. See [provider-driven logout](/security/studio-sso#provider-driven-session-logout)
-for retention, delivery and lifecycle limits.
-
-
-## App-owner authorization-code endpoints
-
-`GET /oauth/authorize` and `/portal/oauth/authorize` validate exact registered redirects, mandatory
-S256, nonempty state and the current App/client scope ceiling. Valid unsigned requests redirect to
-local Portal login; a signed-in App owner receives an HTML review page, with no code issued yet.
-`POST` to that same URL submits the page's session-bound proof and approve/deny decision. A successful
-decision returns `303` to the exact callback with code/state or access_denied/state. The proof expires
-in five minutes and can be used once, including denial. Invalid callbacks never receive error redirects.
-
-For `POST /oauth/token` with `grant_type=authorization_code`, supply client authentication, `code`,
-`redirect_uri` and `code_verifier`. A code expires after ten minutes and is bound to its tenant, owner,
-App and client. Invalid bindings, PKCE, expiry or replay return `400 invalid_grant`; missing/bad client
-credentials return `401 invalid_client`. Approval replay returns `409 invalid_request`. Missing code
-binding storage returns sanitized `503 temporarily_unavailable`. Token responses prohibit caching.
-
-Apply the [consumer authorization database migration](/operations/database/migrations#migration-114) explicitly. Register the App callback when issuing a new Studio/Portal client;
-existing blank registrations are refused. See the [complete flow](/security/authorization-code).
-This profile requires a confidential client and its existing App owner; public-client or third-party
-user grants, OIDC login and production deployment are separate qualifications.
-
-OAuth metadata remains at `/tenants/{tenantId}/.well-known/openid-configuration` for compatibility.
-It declares the authorization endpoint, `response_types_supported: ["code"]` and
-`code_challenge_methods_supported: ["S256"]`, with confidential Basic/post token authentication.
-It does not advertise implicit tokens, an `openid` scope or ID-token issuance. The retained discovery
-URL does not establish OIDC login support.
