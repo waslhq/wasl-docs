@@ -1,67 +1,57 @@
 ---
 title: "Governance model"
-description: "Wasl treats governance as a request path, not a separate report"
+description: "How Wasl enforces authentication, Products, Plans, policies, release approvals, and audit logging on every request."
 icon: "shield"
 ---
 
-Wasl treats governance as a request path, not a separate report. A policy decision can be made at
-authoring time, deployment time, subscription time, or call time; the decision is recorded with the
-tenant and identity that produced it.
+Wasl enforces governance **directly on the live request path**, not as an after-the-fact report.
+Every call passes through four clear layers: **who is calling** (App credential), **what they are
+allowed to use** (Product & Plan), **how the request is protected** (policies), and **what gets
+recorded** (traces & immutable audit logs).
 
-## The shared access chain
+## How a request gets authorized
 
-1. An operator authors an artifact and a reviewed revision in Studio.
-2. A revision is deployed to a named fleet after capability and governance checks.
-3. A Product publishes selected APIs, AI routes, event endpoints, or MCP servers.
-4. A Plan defines the public model catalog, quotas, limits, and tool scope.
-5. An App receives an API key or OAuth credential and subscribes to the Product and Plan.
-6. The runtime resolves the credential to the tenant, App, subscription, and permitted surface.
-7. Policies, rate limits, quota and egress checks run on the request path. Audit records are written on the request path too, except on AI and MCP Gateways, which by default write them a moment after the response.
+<Steps>
+  <Step title="Author and deploy">
+    A developer authors a revision in Studio and deploys it to a fleet (optionally gated by
+    [release access rules](/security/tenant-rbac/release-access#bundle-release-access-preview),
+    [two-person release approval](/security/tenant-rbac/release-access#release-approval-preview),
+    and automated preflight checks).
+  </Step>
+  <Step title="Publish a Product and Plan">
+    An administrator packages selected APIs, AI models, Event endpoints, or MCP tools into a
+    **Product** and sets quotas, budgets, or approval rules on a **Plan**.
+  </Step>
+  <Step title="Subscribe an App">
+    A consumer's **App** subscribes to the Product and receives an API key or OAuth credential.
+    The subscription captures an immutable **Plan snapshot** so later Plan edits never silently
+    break existing consumers.
+  </Step>
+  <Step title="Enforce on every call">
+    At runtime, the gateway verifies the credential, checks the App's subscription and Plan limits,
+    runs attached policies (auth, rate limit, schema, guardrails, egress), and records correlation
+    traces and audit entries.
+  </Step>
+</Steps>
 
-Plans are not a convenience alias: the subscription's plan snapshot freezes the consumer contract at
-subscription time. New plan edits affect new subscriptions; existing snapshots remain stable until
-the operator changes the subscription.
+## Policies vs. Products vs. Audit
 
-## Who can release a bundle
+| Layer | Question it answers | Where you configure it |
+| --- | --- | --- |
+| **Policies** | *How is this endpoint protected?* (Auth, rate limits, CORS, schema, WAF, PII masking) | **Design → Bundles → Develop** or **Policy Sets** |
+| **Products & Plans** | *Which consumers can call it, and how much?* (Quotas, token/cost caps, model/tool allowlists) | **Distribution → Products & Apps** |
+| **Release governance** | *Who is allowed to push this to production?* (Release scopes, 2-person approval, AI evals) | **Users → Release access** & **Bundle governance** |
+| **Audit & traces** | *Who changed what, and what happened on request X?* (Hash-chained audit log, correlation IDs) | **Security → Audit log** & **Analytics → Request traces** |
 
-By default, a user's tenant role decides whether they can deploy, roll back or undeploy a bundle.
-Tenant administrators can narrow that with [release access](/security/tenant-rbac/release-access#bundle-release-access-preview)
-(Preview): rules that limit a user to chosen bundles, fleets and actions. Rules can only narrow a
-role, never widen it, and Wasl checks the current rules at every release. A fleet can also
-[require a second person to approve](/security/tenant-rbac/release-access#release-approval-preview) each deploy or rollback,
-and pipelines release as [automation principals](/security/tenant-rbac/release-access#automation-access-preview) with their own
-rules. Changing someone's access does not stop traffic that is already being served.
+## Production posture
 
-## Policy categories
-
-The unified policy engine groups built-in policies across authentication, rate limiting, security and
-validation, traffic management, and AI governance. Attach only the controls the surface needs, then
-test their order and what happens when a dependency is unavailable before production.
-
-## Studio authoring and release checks
-
-**Bundles → Develop** is the bundle and revision authoring workspace for definitions, policy sets
-and outbound Flow attachments. API stage attachments remain on the API. **Bundle actions (⋮) → Bundle governance**
-holds release profiles, evaluation results and waivers, so release review stays separate from
-everyday policy editing. A policy attached in a revision shows how the API is configured; traces and
-logs show what actually ran.
-
-## Audit
-
-Privileged Studio actions write immutable audit rows. AI routes can require passing evaluations before
-deployment or promotion. MCP discovery and calls are filtered by grant and recorded whether allowed
-or denied. Correlation IDs connect gateway, worker, policy, and adapter events; payloads in trace
-timelines are truncated.
-
-## Current versus optional behavior
-
-- Database-backed mode is recommended for production and required by the production profile.
-- Redis is required when a deployment declares clustered mode; a cluster claim without reachable
-  Redis is refused rather than silently running node-local state.
-- MCP served transport retains an Enterprise Preview label; its stateless protocol supports round-robin replicas. Its governed
-  external egress is separately allowlisted.
+- **PostgreSQL** is required for Studio, Portal, and Worker in production.
+- **Persistent Redis** is required by all gateways for shared rate limits, quotas, and AI budgets
+  (multi-replica nodes refuse to start without Redis rather than counting per node).
+- **MCP Gateway** is an Enterprise Preview with a stateless HTTP protocol that scales behind plain
+  round-robin and separately allowlists external MCP servers.
 
 ## Next steps
 
-Read [AI governance](/governance/ai-governance) or [MCP governance](/governance/mcp-governance),
-then verify a real request using [first governed request](/getting-started/first-request).
+Explore [AI governance](/governance/ai-governance), [MCP governance](/governance/mcp-governance),
+or walk through a live call in [First governed request](/getting-started/first-request).

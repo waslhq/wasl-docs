@@ -4,13 +4,34 @@ description: "Produce to and consume from Kafka-compatible brokers over HTTP, SS
 icon: "webhook"
 ---
 
-The **Event Gateway** exposes Kafka-compatible topics over governed HTTP, Server-Sent Events (SSE),
-and long-poll on port `8091` (internal control port `8191`). For a complete end-to-end walkthrough,
-follow [Configure and consume an Event endpoint](/tutorials/event-endpoint).
+The **Event Gateway** lets external apps, partners, and web/mobile clients **publish events into**
+or **stream events out of** your internal Kafka topics over standard HTTP—without exposing Kafka's
+TCP ports to the internet or forcing callers to run a Kafka client. *(Runs on port `8091`, control
+port `8191`.)*
+
+## Why use Event Gateway?
+
+- **No Kafka clients or open broker ports:** External callers and browsers use standard HTTP `POST`,
+  Server-Sent Events (SSE), or long-poll.
+- **Self-service keys & quotas:** Grant each partner an App key, topic permissions, and rate limits
+  through the Developer Portal instead of managing Kafka SASL credentials and ACLs by hand.
+- **Stop bad data at the door:** Validate JSON contracts and redact sensitive fields before a
+  message ever enters Kafka.
+
+**Common use cases:**
+- **Partner webhooks → Kafka:** Receive order or payment events from partners over HTTPS and land
+  them cleanly on an internal `orders.v1` topic.
+- **Live UI updates (SSE):** Stream real-time shipment or status events straight to a web/mobile
+  app using an App key.
+- **Event-driven background jobs:** Accept an event over HTTP and automatically fan it out to a
+  [Worker](/gateways/worker) Flow for durable retries and downstream sync.
+
+*(Need synchronous request/response APIs? Use [API Gateway](/gateways/api). For a complete
+walkthrough, follow [Configure and consume an Event endpoint](/tutorials/event-endpoint).)*
 
 ```mermaid
 flowchart LR
-  Client[Producer / Consumer\nport 8091] --> Policy[App key, Plan &\ncontract validation]
+  Client[Producer / Consumer\nHTTP / SSE] --> Policy[App key, Plan &\ncontract validation]
   Policy --> Kafka[Kafka-compatible\nbroker]
   Policy -. optional fan-out .-> Worker[Worker async job]
 ```

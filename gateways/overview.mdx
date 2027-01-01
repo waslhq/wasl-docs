@@ -1,31 +1,51 @@
 ---
-title: "Gateways"
-description: "How Wasl keeps five data-plane runtimes separate while sharing tenant resolution, Products and Plans, policy enforcement, fleet placement, and deployment records"
+title: "Which gateway do I need?"
+description: "Compare Wasl's five runtimes by real-world use case so you can pick the right gateway in seconds."
 icon: "server"
 ---
 
-Wasl keeps five data-plane runtimes separate while sharing tenant resolution, Products and Plans,
-policy enforcement, fleet placement, deployment records, and correlation IDs.
+Wasl runs five specialized gateways instead of forcing every workload through one proxy. All five
+share the same Studio UI, Developer Portal, App credentials, Products/Plans, and correlation IDs—you
+only deploy the ones you need.
 
-| Runtime | Public surface | Default control port | Best for |
-| --- | --- | ---: | --- |
-| [API Gateway](/gateways/api) | HTTP APIs on `8090` | `8190` | Flows, direct proxies, mocks, and policy-wrapped APIs |
-| [AI Gateway](/gateways/ai) | OpenAI-shaped `/v1/*` on `8092` | `8192` | Governed model-provider routing |
-| [Event Gateway](/gateways/event) | HTTP produce/consume on `8091` | `8191` | Kafka-compatible events, SSE, and long-poll |
-| [Worker](/gateways/worker) | Job API on `8093` | `8193` | Durable async Flow execution, schedules, retries, and DLQ |
-| [MCP Gateway](/gateways/mcp) | Streamable HTTP `/mcp/*` on `8094` | `8194` | Governed agent tools and approved egress (Preview) |
+## Choose by what you want to build
 
-The control ports are internal health and management surfaces. Route consumer traffic through the
-public port and apply the tenant and fleet hostname rules in [Fleets and tenancy](/concepts/fleets-tenancy).
+| If you want to… | Use | Real-world example |
+| --- | --- | --- |
+| **Expose, secure, or compose HTTP APIs** | **[API Gateway](/gateways/api)** | Put API keys, rate limits, and JSON validation in front of a backend—or combine two REST APIs and a database query in a Flow. |
+| **Call LLMs with cost caps & guardrails** | **[AI Gateway](/gateways/ai)** | Let apps call OpenAI, Anthropic, or Gemini through one OpenAI-compatible URL with per-App budgets, PII masking, and automatic fallback. |
+| **Expose Kafka topics over HTTP / SSE** | **[Event Gateway](/gateways/event)** | Let external partners post webhooks into Kafka or let web/mobile apps stream live order updates over SSE without exposing Kafka ports. |
+| **Run scheduled or retryable background jobs** | **[Worker](/gateways/worker)** | Run a nightly CRM-to-database sync, process queued webhooks with automatic retries, and replay failures from a dead-letter queue. |
+| **Give AI agents governed access to tools** | **[MCP Gateway](/gateways/mcp)** | Turn your deployed `GET /orders/{id}` API into a permission-scoped MCP tool for AI agents, or proxy approved external MCP servers. |
 
-## Choose by workload
+<Note>
+**A2A Gateway (Preview)** ([guide](/gateways/a2a)) adds governed Agent Card discovery and
+agent-to-agent messaging on port `8095`.
+</Note>
 
-- Need a request/response API? Start with [API Gateway](/gateways/api).
-- Need an OpenAI-compatible client? Start with [AI Gateway](/gateways/ai), then read [AI governance](/governance/ai-governance).
-- Need streaming or event offsets? Start with [Event Gateway](/gateways/event).
-- Need retries, leases, or dead-letter handling? Start with [Worker](/gateways/worker).
-- Need a curated tool surface for agents? Start with [MCP Gateway](/gateways/mcp), then read [MCP governance](/governance/mcp-governance).
+## Common comparisons
 
-## A2A Preview
+- **API Gateway vs. Event Gateway:** Use **API Gateway** for synchronous request/response APIs
+  (`GET /orders/123`). Use **Event Gateway** when callers produce to or subscribe to **Kafka event
+  streams** over HTTP/SSE.
+- **API Gateway vs. Worker:** Use **API Gateway** when the caller waits for an immediate HTTP
+  response. Use **Worker** when work takes longer, runs on a cron schedule, or needs durable retries
+  and dead-letter queues.
+- **Event Gateway vs. Worker:** They pair together—**Event Gateway** accepts an external HTTP event
+  into Kafka and can automatically trigger a **Worker** job to process it reliably in the background.
+- **AI Gateway vs. MCP Gateway:** **AI Gateway** governs calls *to LLM models* (chat, embeddings,
+  budgets, guardrails). **MCP Gateway** governs *tools that AI agents call* (your APIs, Flows, jobs,
+  or approved external MCP servers).
 
-The [A2A Preview](/gateways/a2a) adds Agent Card discovery and synchronous message/task operations on port 8095. Read its identity and in-memory task limits before testing; it has no internal control port.
+## Default ports reference
+
+| Runtime | Consumer HTTP port | Internal control port (private) |
+| --- | ---: | ---: |
+| [API Gateway](/gateways/api) | `8090` | `8190` |
+| [Event Gateway](/gateways/event) | `8091` | `8191` |
+| [AI Gateway](/gateways/ai) | `8092` | `8192` |
+| [Worker](/gateways/worker) | `8093` | `8193` |
+| [MCP Gateway](/gateways/mcp) | `8094` | `8194` |
+
+Consumer requests route by tenant and fleet hostname (`<tenant>.<fleet>.localhost:<port>`); see
+[Fleets and tenancy](/concepts/fleets-tenancy).
