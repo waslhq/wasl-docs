@@ -6,88 +6,51 @@ icon: "list-check"
 
 ## Test a Worker Flow
 
-Open a Worker bundle and select a saved revision, then choose the Flow's **Test** tab, or for a Canvas
-Flow **Test ▾ → Job on a Worker fleet**. A Canvas Flow can also run a **Studio test** in Studio with the
-selected fleet's configuration; a JavaScript Worker Flow has the Worker job tester and
-[test cases](/build/flow-canvas/release#test-cases), which run in Studio.
-Select an online **Worker fleet**, enter the job's input in **Job payload** (as typed fields in **Form** when the
-Flow declares input fields, or as JSON), then
-choose **Submit job**. This creates a durable job; leaving the panel does not
-cancel it. Inspect the submitted fleet/revision, job ID, status, and correlation,
-then use **Open in Worker** or **Open trace** for diagnosis.
+Open a saved revision in a Worker bundle and open the Flow's **Test** tab (or **Test ▾ → Job on a
+Worker fleet** for Canvas Flows). Save or discard source and sample edits first, select an online
+**Worker fleet**, enter **Job payload** (via typed **Form** fields or **JSON**), and click
+**Submit job**.
 
-Save or discard source, validation and sample-input edits first. The selected Worker fleet needs
-an online runtime and its own target, adapter and secret bindings. Use **Review fleets and runtimes** to inspect
-that configuration; **Reload Worker fleets** refreshes readiness while retaining your payload.
-
-Invalid JSON or a non-object payload prevents submission. If fleet discovery
-fails, use **Reload Worker fleets**; your edited payload remains available.
-A status lookup failure keeps the latest known job. **Refresh** checks that job
-again without submitting another. Changing the payload or fleet marks the result
-as belonging to the earlier request. Changing tenant, bundle, Flow, or revision
-shows only results kept for the new selection. Returning to the same retained session restores
-the payload and last job, refreshes its status, and resumes polling if needed without resubmitting it.
-**Use example** deliberately replaces the current payload with the chosen
-contract example. Job polling stops when the panel closes or the job reaches a
-terminal state; the durable job continues independently.
-
-If submission reports **Job not confirmed**, inspect the Worker job inventory before
-submitting again: the request may have arrived. The panel keeps any earlier job for reference.
-It blocks another submission while its tracked job is active. A failed lookup is not
-a confirmed failed execution.
-
-For a dead-letter job, use **Review recovery in Worker**. The job's **Latest run** shows the error, and **Open run**
-shows the failed step or call. Correct the input or fleet dependency before replay. Replay creates a new job with the original
-payload and target and repeats the whole Flow; completed side effects are not rolled back.
-If a call's outcome is unknown, check the upstream system and record what you found before replay. Follow the replacement
-job to its final status and result. **Open trace** retains the job, Flow, saved revision and fleet;
-**Open Worker job** returns to that job for inspection and recovery.
-
-This Studio action requires a developer or administrator role. Viewers can inspect
-results they are allowed to see, but **Submit job** is disabled with role guidance. **Operator test** uses the saved
-revision. To verify published consumer access in the same panel, choose **Deployed request · App API key**.
-Use an existing scoped key, select the deployed fleet and submit a synthetic payload. The request goes through
-the public Worker endpoint and its key checks, and its status is read the same way, as a consumer would. See [Worker test modes and trusted
-endpoint configuration](/gateways/worker/studio#test-from-studio).
-
-**Request options** in deployed mode expose idempotency and retry settings. **Expected result**
-checks the chosen terminal state and optional exact JSON result. The key is never saved in the retained
-session; reopening requires entering it again for public polling. **HTTP 202** means the job was accepted;
-check its final outcome. If you do not know whether a job was accepted, inspect inventory before using **I checked
-admission; allow a new request**. That acknowledgement does not itself submit work.
+- **Durable execution:** Leaving the panel stops polling but does not cancel the job. Use **Open in
+  Worker** or **Open trace** to diagnose failures, and **Reload Worker fleets** if readiness needs
+  refreshing.
+- **Unconfirmed admission:** If Studio reports **Job not confirmed**, check Worker job inventory
+  before submitting again—the panel blocks duplicate submissions while its tracked job is active.
+- **Dead letters & replay:** Click **Review recovery in Worker** to inspect **Latest run** and
+  **Open run**. Fix the cause before replaying; replay repeats the entire Flow and does not roll
+  back completed writes. For unknown writes, reconcile upstream and record your finding first.
+- **Operator vs. Deployed mode:** **Operator test** pins the saved revision under Developer/Admin
+  RBAC (Viewers are read-only). **Deployed request · App API key** calls the public Worker endpoint
+  with a scoped App key, exposing **Request options** (idempotency/retries) and **Expected result**.
+  Keys stay in memory only; `HTTP 202` confirms admission, not completion. See
+  [Worker test modes](/gateways/worker/studio#test-from-studio).
 
 ## Test a Canvas Flow
 
-A Canvas Flow's **Studio test** (**Test ▾** beside **Save flow**) uses the same run panel as a
-JavaScript Flow, opened as a drawer:
-requests, saved requests, Expect checks, Mock calls, the response with **Logs and calls** under it, and Trace. A direct run
-makes real connector calls in the selected fleet. In **Logs and calls**, inspect a step or iteration's
-size-limited, redacted captures; choosing a step selects it on the canvas. See
-[Canvas testing](/build/flow-canvas/release#test-inspect-and-release). Save module edits before running
-and save the requests you need to retain. Field-mapping preview is local expression verification;
-it does not call the backend or run deployed API policies.
+A Canvas Flow's **Studio test** (**Test ▾** beside **Save flow**) opens the shared run panel as a
+drawer with requests, **Expect** checks, **Mock calls**, response, **Logs and calls**, and
+**Trace**. Direct runs invoke real connectors in the selected fleet; clicking a step in **Logs and
+calls** highlights it on the canvas ([Canvas testing](/build/flow-canvas/release#test-inspect-and-release)).
 
-To keep a test, save it as a [test case](/build/flow-canvas/release#test-cases) (**Test ▾ → Test cases**): a request,
-mocked HTTP, connector, AI or called-Flow steps, and the outcome, response and step results the run should have.
-**Run all** reruns every case of the Flow and shows which checks failed.
+Save reusable runs as [test cases](/build/flow-canvas/release#test-cases) (**Test ▾ → Test cases**)
+combining request inputs, mocked dependencies, and expected outputs, then click **Run all** to
+verify every case.
 
 ## Test one Canvas SQL statement
 
-Use [Canvas SQL quick tests](/build/flow-canvas/connectors#quickly-test-jdbc-sql) to execute the current JDBC
-statement from its expanded editor, including unsaved SQL edits. This is a real operation from
-Studio under write permission, separate from the saved whole-Flow test above. Other steps, Flow
-contracts and API policies are skipped. Explicit test parameters and displayed results are temporary.
-A connection or SQL change invalidates the displayed result. Verify deployed runtime access separately.
+Use [Canvas SQL quick tests](/build/flow-canvas/connectors#quickly-test-jdbc-sql) to run the
+current JDBC SQL directly from the editor (including unsaved SQL). This executes a real database
+call under write permission while skipping other steps, Flow contracts, and API policies. Changing
+the connection or SQL clears the temporary result.
 
 ## AI and MCP single-case checks
 
-AI consumer and MCP tool tests include **Response checks & reusable case**. Use synthetic data and
-export one request/argument case with expected HTTP status and JSON Pointer checks. The case omits
-credentials, deployment placement and responses. Load it, review the current scope,
-then supply a fresh one-time credential. No automatic dispatch occurs on import. AI checks inspect
-the JSON result (size-limited); MCP checks inspect the JSON-RPC envelope. Pending approval is not
-tool completion. Streaming responses are not checked.
+AI consumer and MCP tool testers include **Response checks & reusable case** to import/export one
+synthetic request with expected HTTP status and JSON Pointer checks (omitting credentials, fleet
+placement, and responses).
 
-MCP cases bind arguments to the actual MCP endpoint and an operation `name` (the tool). A case for
-one tool is rejected by a different tool editor. MCP JSON checks fail for invalid or oversized
-JSON and for integers outside JavaScript’s safe range; check those values in the backend instead.
+- Import never dispatches automatically—review the scope and supply a fresh one-time credential.
+- AI checks inspect buffered JSON (not streams); MCP checks inspect the JSON-RPC envelope (pending
+  approval is not completion).
+- MCP cases bind to one specific tool `name` and reject invalid/oversized JSON or integers outside
+  JavaScript's safe range.

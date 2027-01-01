@@ -1,23 +1,23 @@
 ---
 title: "Identity providers, JWT, and OAuth2"
-description: "Configure JWT, OAuth2, JWKS, and OIDC verification in policies and gateways"
+description: "Configure JWT, OAuth2, JWKS, and OIDC verification for gateway traffic and manage Portal signing keys."
 icon: "fingerprint"
 ---
 
-Wasl can verify API keys, JWTs, OAuth2 access tokens, and mTLS identities in policies and at the gateway. The Portal also hosts the `wasl_internal` OAuth authorization server with JWT issuance,
-JWKS, and OIDC discovery. Choose one issuer per integration and document its tenant scope; do not
-mix a development issuer with a production audience.
+Wasl verifies API keys, JWTs, OAuth2 access tokens, and mTLS identities on gateway traffic, and
+Portal hosts the built-in `wasl_internal` OAuth2 Authorization Server (JWT issuance, JWKS, OIDC
+discovery). Keep development and production issuers strictly separated.
 
-These traffic-provider entries do not configure Studio human login. Use the separate
-[Studio organization sign-in Preview](/security/studio-sso) for explicit issuer/subject links.
-Portal human federation remains a separate stage.
+<Note>
+  These providers govern **gateway traffic only**—they do not configure Studio human sign-in (use
+  [Studio organization sign-in (Preview)](/security/studio-sso) for human SSO).
+</Note>
 
 ## Prerequisites
 
 - An identity provider with a stable issuer URL, audience, signing keys, and rotation process.
-- A tenant-admin session to create an identity-provider reference in Studio.
-- A secret reference for client credentials; never paste a client secret into a bundle or policy
-  JSON committed to source control.
+- A tenant-admin session in Studio and secret references for client credentials (never commit raw
+  client secrets).
 
 ## Studio workflow
 
@@ -28,86 +28,65 @@ Portal human federation remains a separate stage.
   <figcaption>Identity Providers configures trusted issuers and token validation for gateway traffic. This empty setup form is separate from Studio human sign-in and does not test a provider request. Select the image to view it at full size.</figcaption>
 </figure>
 
-1. Open **Security → Identity providers** for the target tenant.
-2. Register the issuer, JWKS or introspection endpoint, allowed audiences, and claim-to-subject
-   mapping. Keep the provider reference tenant-scoped and bind it to a fleet only when needed.
-3. Attach the provider to an API, AI route, MCP server, or Portal application through an
-   authentication policy or Product/Plan contract.
-4. Publish a revision and test an allowed and rejected token before deploying to a shared fleet.
+<Steps>
+  <Step title="Register the provider">
+    Open **Security → Identity providers**, register the issuer, JWKS or introspection endpoint,
+    allowed audiences, and claim-to-subject mappings, and bind to a fleet only when needed.
+  </Step>
+  <Step title="Attach to a policy and test">
+    Reference the provider (`providerRef`) in an API, AI route, or MCP auth policy, publish a
+    revision, and verify both an allowed and a rejected token.
+  </Step>
+</Steps>
 
-A saved provider opens in **Provider settings** and **Endpoints**. Use **Edit provider** to change
-configuration and **Save changes** to persist it; **Cancel** preserves the saved provider. Custom
-claim mappings remain visible and are retained when another field is edited. Credential references
-use the same detail layout and keep secret values masked. Provider tests, signing-key rotation and
-credential issuance remain separate actions with their existing authorization requirements.
-
-Reopen the saved provider from the inventory or its detail link and check its provider key, status,
-claim mappings and endpoint URLs. Disabled providers remain unavailable for runtime authentication;
-saving or reopening configuration does not test the issuer or grant consumer access.
+Saved providers open with **Provider settings** and **Endpoints** (use **Edit provider** to update;
+custom claim mappings are preserved). Disabled providers cannot authenticate traffic, and saving a
+provider does not test live reachability.
 
 ## Runtime behavior
 
-JWT verification checks the signature, expiry, and the issuer, audience, algorithm, and claim
-rules configured on the selected tenant provider. Specify the issuer and audience you require;
-optional settings are not an implicit claim that every installation checks the same values. OAuth2 introspection and JWKS refresh follow the provider's configured limits; if the verifier is unavailable, protected routes must refuse requests. Portal client
-credentials produce tokens whose issuer is `PORTAL_BASE_URL`; the signing key is protected by the
-Portal key-encryption configuration. To rotate a tenant's signing key, an operator sends
-`POST /oauth/keys/rotate?tenantId=<tenant>` to the Portal with `Authorization: Bearer <PORTAL_ADMIN_TOKEN>`. Rotation is
-disabled while `PORTAL_ADMIN_TOKEN` is unset, and a developer sign-in never allows it. The previous key stays published
-until tokens signed with it expire. The published keys come from their stored public halves, so they stay published
-even if the Portal's key-encryption key is replaced; issuing new tokens then needs a rotation, which creates a signing
-key under the new key-encryption key. Studio's **Rotate key** dialog shows this command; it does not rotate from the
-browser.
+### JWT verification & Portal key rotation
 
-JWKS refresh, token introspection, and Studio OAuth discovery/tests use direct connections and
-never auto-follow redirects. Ambient JVM proxies do not receive these requests or their client
-credentials. A 3xx endpoint needs a reviewed endpoint update; it is not automatically retried at
-its location. Confirm direct provider reachability and the applicable [egress policy](/security/egress).
+JWT verification enforces signature, expiry, issuer, audience, algorithm, and configured claim
+rules, failing closed when the verifier is unreachable. JWKS refresh, introspection, and discovery
+connect directly without following `3xx` redirects or using ambient JVM proxies (see
+[egress policy](/security/egress)).
 
-For `auth.oauth2` introspection, `active` must be a JSON boolean. If returned, `exp` and `nbf`
-are integer seconds and `iss` is a nonblank string. Expired tokens and a conflicting returned issuer return `401`; not-before uses the configured clock skew. Expiry has no leeway in this path. Missing
-optional claims retain the trusted endpoint's active decision; configured audience and scope rules
-still apply. A malformed or unavailable provider answer maps to a sanitized `503` on API Gateway.
+To rotate a tenant's Portal signing key (`PORTAL_BASE_URL` issuer), call:
 
-External JWT/introspection identity caches expire at the earlier of the configured TTL (including
-`WASL_OAUTH2_MAX_CACHE_TTL_SECONDS`) and returned/verified token expiry. Without expiry, TTL still
-applies. External provider revocation may remain cached until that deadline: set `cacheTokens:
-false` for a fresh decision on every request. Internal Portal ledger mode remains uncached.
-Current managed App/subscription/publication/fleet and captured plan checks remain authoritative
-after cached authentication. API Gateway uses the immutable route owner for entitlement, counters and
-attribution. A conflicting authenticated tenant is denied with `403`; disabling product-plan checks
-does not permit crossing tenants. Revocation applies to later requests and does not cancel work already under way.
+```bash
+curl -sS -X POST "${PORTAL_BASE_URL}/oauth/keys/rotate?tenantId=<tenant>" \
+  -H "Authorization: Bearer ${PORTAL_ADMIN_TOKEN}"
+```
 
-Wasl's tests use a controlled introspection endpoint. Validate your enterprise
-IdP's TLS, claim shape, client authentication, issuance/grants and credential/key rotation separately.
-For `auth.oauth2`, introspection uses the provider's configured `activeClaim`, `subjectClaim`,
-`clientIdClaim`, `scopeClaim`, `tenantClaim` and `audienceClaim`. Defaults are `active`, `sub`,
-`client_id`, `scope`, `tenant_id` and `aud`. Names select top-level JSON fields; dotted paths are
-not traversed. Custom names do not fall back to standard claims. If the issuer uses `username`
-rather than `sub`, select `username` as Subject Claim; the previous hardcoded username extraction
-is not retained. Studio now exposes Audience Claim and preserves it when other fields are edited. Active must be a boolean,
-identity fields must be strings, scope may be a space-delimited string or an array of individual
-strings, and audience may be one literal string or a string array. With the default `aud` mapping,
-the existing `audience` extension remains accepted. `app_id` remains a separate string extension;
-claim mapping does not provision or grant an App. A malformed selected claim is unavailable.
-For local JWT verification in this policy, a custom audience is read only after signature/issuer/
-validity verification; configured expected audiences use any-match semantics.
+Previous public keys remain published until existing tokens expire. Rotation requires
+`PORTAL_ADMIN_TOKEN` (never available to developer logins); Studio's **Rotate key** dialog shows
+this command rather than rotating from the browser.
 
-Select exactly one introspection authentication method:
+### OAuth2 introspection, caching, and claim mappings
+
+- **Introspection contract:** `active` must be a JSON boolean; `exp`/`nbf` integer seconds; `iss` a
+  non-blank string. Expired tokens or wrong issuers return `401` (no expiry leeway); malformed or
+  unreachable provider answers return `503`.
+- **Caching & tenant isolation:** External identity caches expire at the earlier of token expiry or
+  configured TTL (`WASL_OAUTH2_MAX_CACHE_TTL_SECONDS`). Set `cacheTokens: false` to check every
+  request without caching (internal Portal ledger mode is always uncached). Conflicting tenant
+  claims return `403`.
+- **Top-level claim mappings:** Configure `activeClaim` (`active`), `subjectClaim` (`sub`),
+  `clientIdClaim` (`client_id`), `scopeClaim` (`scope`), `tenantClaim` (`tenant_id`), and
+  `audienceClaim` (`aud`). Custom names select top-level JSON fields only and do not fall back to
+  defaults; claim mapping never provisions or grants an App.
+
+Select one introspection authentication method (`private_key_jwt` and mTLS introspection are
+unsupported and rejected with `500` on the route):
 
 | Method | Credential channel |
 | --- | --- |
-| `client_secret_basic` | HTTP Basic; each ID/secret component is form-encoded first |
-| `client_secret_post` | Form body; no Authorization credential header |
-| `none` | Neither header nor form credentials, even if a credential reference is stored |
+| `client_secret_basic` | HTTP Basic (form-encoded ID/secret) |
+| `client_secret_post` | Form body (no `Authorization` header) |
+| `none` | No credentials sent |
 
-Credential bytes are preserved. Basic/POST require the referenced active, unexpired credential.
-`private_key_jwt`, mTLS and unknown introspection modes are unsupported: they are unavailable
-in new provider authoring and never silently become Basic. Existing unsupported provider records are rejected as configuration errors (`500` on the API Gateway route); reconcile them explicitly.
-This is separate from supported inbound consumer mTLS. Changing mappings/authentication can change which requests are accepted; review the provider and affected API policies together. Cached configuration/revocation
-still has the documented refresh window. Tests with two API Gateways cover these methods and mappings; test your enterprise IdP, TLS and rotation yourself.
-
-Example policy using a provider already configured in **Security → Identity providers**:
+Example `auth.jwt` policy using a registered provider:
 
 ```json
 {
@@ -123,26 +102,24 @@ Example policy using a provider already configured in **Security → Identity pr
 
 ## Verify and troubleshoot
 
-- `401`: inspect `Authorization: Bearer <token>`, issuer, audience, expiry, and JWKS reachability.
-- `403`: the token is valid but its tenant, role, plan, or grant is not entitled to the resource.
-- Key rotation failures: verify the new JWKS is reachable before removing the old signing key.
-- Portal token failures: verify `PORTAL_BASE_URL` matches the registered issuer and the Portal key
-  encryption key is present in production.
+- **`401`:** Check `Authorization: Bearer <token>`, issuer, audience, expiry, and JWKS reachability.
+- **`403`:** Valid token, but tenant, role, Plan, or grant is not entitled to the resource.
+- **Rotation / Portal errors:** Confirm the new JWKS is reachable before removing old keys, and
+  verify `PORTAL_BASE_URL` and `PORTAL_KEY_ENCRYPTION_KEY` in production.
 
 <Warning>
-  Use a decoded token only in a protected operator environment; redact it from tickets and traces.
+  Inspect decoded tokens only in a protected operator environment and redact them from tickets and
+  traces.
 </Warning>
 
 ## Security
 
-An identity provider proves who the caller is; it does not grant a Product, Plan, App, MCP grant, or
-fleet deployment by itself. Resolve entitlement after authentication and record only safe subject,
-issuer, and decision metadata in logs and audit records.
+Identity providers verify *who* is calling—they never grant a Product, Plan, App, MCP grant, or
+fleet deployment by themselves. Always enforce entitlements after authentication and log only safe
+subject/issuer metadata.
 
 ## Next steps
 
-Pair this guide with [Products and Plans](/publish/products-plans) and [Portal onboarding](/publish/portal),
-then define [credential rotation](/security/credentials) before enabling production traffic.
-
-`providerRef` is required in provider mode. Configure JWKS and claim rules on the provider rather
-than using unsupported inline policy fields. See the [JWT configuration reference](/policies/configuration-reference#authjwt).
+Pair with [Products and Plans](/publish/products-plans), [Developer Portal](/publish/portal),
+[credential rotation](/security/credentials), and the
+[JWT configuration reference](/policies/configuration-reference#authjwt).
