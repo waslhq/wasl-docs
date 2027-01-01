@@ -11,21 +11,10 @@ independent hardening.
 
 ## Boundary model
 
-```mermaid
-flowchart TB
-  caller[Consumer or operator] --> edge[TLS edge / ingress]
-  edge --> data[Wasl data plane]
-  data --> policy[Identity + tenant + policy checks]
-  policy --> target[Target, provider, adapter, or MCP upstream]
-  control[Studio + Portal control plane] --> data
-  control --> evidence[Audit + trace + evaluation records]
-  secrets[Vault / secret provider] --> control
-  secrets --> data
-  classDef boundary fill:#f4f7f8,stroke:#24343b,color:#142027;
-  classDef sensitive fill:#eef3f5,stroke:#24343b,color:#142027;
-  class edge,data,policy,target boundary;
-  class control,evidence,secrets sensitive;
-```
+<figure>
+  <img src="/images/diagrams/threat-model-boundaries.svg" alt="Wasl security trust boundaries across TLS edge, Wasl data plane, identity and policy checks, guarded egress, Vault secret provider, Studio and Portal control plane, and immutable audit evidence" />
+  <figcaption>Trust boundaries separating external callers, edge TLS, isolated data-plane fleets, guarded egress, external secret providers, and the control plane.</figcaption>
+</figure>
 
 The edge is the first trust boundary; the runtime must not infer trust from an arbitrary client
 header. Supported execution paths enforce their configured policy boundary, including Worker jobs and

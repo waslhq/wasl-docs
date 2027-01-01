@@ -8,24 +8,10 @@ External MCP egress is a separate decision path from served Wasl tools. Wasl fir
 reviews an upstream catalog, then applies identity, Product/Plan, grant, DNS/private-network, and
 drift controls before an agent can call it.
 
-```mermaid
-flowchart TB
-  Register[External server registration] --> Quarantine[Quarantine and catalog discovery]
-  Quarantine --> Review{Operator approves catalog and SSRF posture?}
-  Review -->|no| Blocked[No consumer exposure]
-  Review -->|yes| Snapshot[Approved catalog snapshot]
-  Snapshot --> Product[Product and Plan tool selection]
-  Product --> Grant[Agent grant and allowlist]
-  Grant --> Request[Bearer-authenticated request]
-  Request --> Decision{Identity + entitlement + grant + catalog decision}
-  Decision -->|deny| Blocked
-  Decision -->|allow| Egress[DNS/private-network egress guard]
-  Egress -->|approved destination| Upstream[External MCP server]
-  Upstream --> Evidence[Catalog changes, trace, audit]
-  Evidence --> Drift{Catalog changed?}
-  Drift -->|yes| Quarantine
-  Drift -->|no| Request
-```
+<figure>
+  <img src="/images/diagrams/tutorial-mcp-external.svg" alt="Governed external MCP server egress flow from registration and quarantine through operator catalog and SSRF approval, snapshot and agent grants, guarded egress, and catalog drift re-quarantine" />
+  <figcaption>External MCP egress tutorial flow: quarantine and approve the upstream catalog, grant scoped agent access, enforce DNS/SSRF egress guards, and re-quarantine on catalog drift.</figcaption>
+</figure>
 
 The external path is not a side door. An upstream tool that bypasses catalog review, grant scope, or
 SSRF checks must not be treated as governed.
