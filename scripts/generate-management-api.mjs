@@ -359,7 +359,7 @@ async function main() {
 
   const docsPath = join(root, 'docs.json');
   const docs = JSON.parse(await readFile(docsPath, 'utf8'));
-  const tab = docs.navigation.tabs.find(t => t.tab === 'Reference');
+  const tab = docs.navigation.tabs.find(t => t.tab === 'API Reference' || t.tab === 'Reference');
   for (const group of tab.groups) group.pages = group.pages.filter(p => typeof p !== 'string' || !p.startsWith(`${ROOT}/`));
   const existing = tab.groups.findIndex(g => g.group === GROUP);
   if (existing >= 0) tab.groups[existing] = navigation; else tab.groups.splice(1, 0, navigation);
