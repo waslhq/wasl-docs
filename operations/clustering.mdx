@@ -88,6 +88,20 @@ quotas, and MCP per-server/egress minute limits in Redis.
   </Tab>
 </Tabs>
 
+### Restart an API Gateway behind a load balancer
+
+On `SIGTERM` an API Gateway answers `503` on `/health/ready` and `/__health/ready` (with `"draining": true`), finishes
+the requests it accepted, and only then closes its connections. By default it also refuses new requests with `503` at
+once, so requests your load balancer still sends it fail.
+
+Set `GATEWAY_READINESS_WITHDRAWAL_MS` (`0`–`10000`, default `0`) to keep serving new requests for that time while
+readiness already fails. Choose a value longer than your load balancer needs to notice a failed readiness check. You
+don't need it when something takes the replica out of rotation first, as `preStopSleepSeconds` does in Kubernetes.
+
+Allow the process enough time to stop: the withdrawal time, plus `GATEWAY_SHUTDOWN_DRAIN_SECONDS` (default `30`), plus
+some time to clean up. Studio shows the replica as **Draining** under **Fleets → Runtimes**, and it no longer counts as
+healthy. The MCP, AI and Event Gateways do not read `GATEWAY_READINESS_WITHDRAWAL_MS`.
+
 ## What clustering does not provide & troubleshooting
 
 <AccordionGroup>

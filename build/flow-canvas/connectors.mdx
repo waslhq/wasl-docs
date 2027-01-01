@@ -7,21 +7,23 @@ icon: "plug"
 ## Build an HTTP request
 
 Add a **Call REST API** step, pick a **Connection** (only bundle Target endpoints backed by a
-Target Server with no policy steps or fault rules can be called from a Flow — click **New
-connection…** to choose or create a Target Server without losing edits), and set the **Method** and **Path**:
+Target Server with no policy steps or fault rules can be called from a Flow — click **Create
+connection…** to add one without losing edits), and set the **Method** and **Path**:
 
 ```text
 /customers/{input.customerId}/orders/{state.order.id}
 ```
 
-- **Path variables:** Use **Insert variable** — each `{...}` placeholder is URL-encoded as a single
+- **New connection:** Name it and paste the backend's full URL, such as `https://crm.example.com/v1`. Studio saves the
+  server as a Target Server in the fleet and moves the path to **Path**. You can choose an existing Target Server instead.
+- **Path variables:** Type `{` to choose a variable, or use **Insert variable** — each `{...}` placeholder is URL-encoded as a single
   path segment (`C/100` → `C%2F100`; encode literal braces as `%7B`/`%7D`). Switch to
   **JavaScript** for a dynamic full-path expression.
 - **Query & headers:** Add up to **50** unique **Query parameters** and **Request headers**
   (case-insensitive; remove any custom `Idempotency-Key` header if enabling retry deduplication).
-- **Body & output shape:** For `POST`/`PUT`/`PATCH`, map fields via **Edit mapping**. Click
-  **Describe response from a sample…** and paste example JSON so downstream mapping pickers know
-  the response fields and types.
+- **Body & output shape:** For `POST`/`PUT`/`PATCH`, map fields via **Edit mapping**. To let later
+  steps pick the response's fields, run a test and click **Use the … fields from the last test**, or click
+  **Describe response from a sample…** and paste example JSON.
 
 <Warning>
 Adding **Query parameters** or **Request headers** upgrades the internal Canvas plan to **version
@@ -48,7 +50,7 @@ Add **Call SOAP service**, select your **Connection** and **Path**, and fill the
   single-item lists.
 - **Faults:** Any SOAP fault fails the step (`SOAP_FAULT` → HTTP `502` to caller; malformed XML →
   `SOAP_RESPONSE_INVALID`). Handle known faults in a fallback/error handler via `error.soapFault`
-  (`code`, `message`, `detail`) and `error.httpStatus`. *(WSDL import, SOAP headers, WS-Security,
+  (`code`, `message`, `detail`), `error.reason` and `error.upstreamHttpStatus` (the status the service sent). *(WSDL import, SOAP headers, WS-Security,
   and attachments are not supported; upgrade runtimes before deploying.)*
 
 ## Set up a saved connector connection
