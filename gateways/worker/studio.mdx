@@ -1,126 +1,75 @@
 ---
 title: "Test and monitor Worker jobs in Studio"
-description: "Test a Worker Flow, monitor jobs and review unknown writes in Studio."
+description: "Test a Worker Flow, monitor jobs and dead letters, and review unknown writes in Studio."
 icon: "magnifying-glass"
 ---
 
-Open the Flow from its Worker bundle, use the durable Worker tester, and deploy from the bundle header. Check a job sent to the deployed fleet separately from a test of a saved Draft: look at which revision it ran and how it finished.
+Open any Flow in a Worker bundle to test it durably, then deploy from the bundle header. Always
+verify deployed fleet runs separately from Draft tests by checking both the executed revision and
+final job status.
 
-Canvas Configuration values come from the test fleet you choose; a deployed Worker job reads the same names from the fleet it runs in. The plan stores the names, not the test values. Retries and recovery work the same either way. See [Canvas Configuration values](/build/flow-canvas/inputs#configuration-values).
+Canvas Configuration values resolve from your chosen test fleet during Studio tests and from the
+executing fleet on deployed jobs (the plan stores names, not values; see
+[Configuration values](/build/flow-canvas/inputs#configuration-values)).
 
 ## Test from Studio
 
-Open the saved Flow in a Worker bundle and choose its **Test** tab. JavaScript and Canvas Flows use
-the same tester. The durable tester offers two explicit modes:
+Open the Flow's **Test** tab (shared by JavaScript and Canvas Flows) and choose one of two modes:
 
-- **Operator test · saved revision** uses Studio RBAC and pins the selected saved revision.
-  Save or discard source edits first. Configure targets, connectors and secrets in the selected fleet.
-- **Deployed request · App API key** sends a real public `POST /jobs` to the selected fleet, without
-  pinning the draft revision. It requires an existing App key in the selected tenant, an active
-  deployment and REST Product bundle/fleet access. Status polling uses the public API with that
-  key; it never falls back to your Studio permissions.
+- **Operator test · saved revision:** Uses Studio RBAC and pins the selected saved revision (save
+  or discard edits first; configure targets, connectors, and secrets in the test fleet).
+- **Deployed request · App API key:** Sends a real public `POST /jobs` to the deployed fleet using
+  a Portal App key and approved REST Product bundle access—never falling back to Studio RBAC.
 
-Choose an online Worker fleet and enter the job's input in **Job payload**. When the Flow declares input fields,
-**Form** shows one typed field each (unsaved edits to the input included); **JSON** edits the object directly. A new
-session starts from the Flow's first sample input, or `{}` when it has none. In deployed mode, expand
-**Request options** for an optional idempotency key, maximum failed attempts and shared extra retry
-allowance. A repeat idempotency key identifies the same logical request only within its documented
-principal/fleet/target scope; changed request content can conflict. **Expected result** optionally
-checks a terminal state and an exact JSON result. An accepted job hasn't run yet: keep the returned
-job ID, follow its status, and check which revision it ran and what it returned. The deployment
-revision shown beside the request is what was deployed when you sent it; it doesn't tell you whether the upstream call succeeded.
+### Payload, options, and fleet URL
 
-An administrator opens **Management → Fleets & runtimes → Worker fleet → Overview → Worker URL** to save the trusted public origin (no path/query). This uses `labels.workerGatewayUrl` for configuration-as-code.
-The default allowed hostname is `<tenant-slug>.<fleet-slug>.localhost`. Other destinations require
-an exact host in Studio's `WASL_STUDIO_WORKER_TEST_ALLOWED_HOSTS`; this does not accept browser-supplied
-URLs. `WASL_STUDIO_WORKER_TEST_ALLOW_LOCALHOST=true` enables the explicit local URL resolver on port
-8093 when a fleet URL is absent. Both settings default off/empty. TLS is terminated at your edge, as for
-other traffic. Requests do not follow redirects or use ambient JVM proxies.
-
-Readiness comes from the Worker queue heartbeat for your tenant. Management-agent health and deployment status are reported separately; neither shows that a job actually ran.
-
-Deployed expected-result checks evaluate the actual public response before display redaction; only pass/fail messages are returned for checks. The inline preview is size-limited. A larger result still shows the job's ID and status and explains how to inspect the full operator-visible job. Expected JSON is limited to 16 KiB.
-
-The App key stays in memory and is excluded from retained test state. Enter it again after closing and reopening the test panel
-or changing resource scope to follow a public job. Inspection masks the key and common secret
-fields, but it can't recognise every kind of business secret.
-A status lookup failure preserves the latest known state. If Studio can't tell whether the job was accepted, it blocks another
-submission, including after reopening the panel, until you inspect inventory and explicitly allow a new request. A verified setup failure before dispatch says that no public request was sent; transport failures include a safe diagnostic reference. No resubmission happens
-from **Refresh**, reopening a panel or checking an expected result.
-
-**Latest run** on a job shows why it failed, with **Open run** for the failed step or call. **Open trace** carries job
-context and returns to the same job. Correct a failure's cause before
-replay; replay repeats the entire Flow. Neither mode tests schedules, listeners, high availability or
-exactly-once external writes. See [test and recovery steps](/build/testing-debugging/flows#test-a-worker-flow).
+- **Job payload:** When the Flow declares input fields, **Form** renders typed inputs (or switch to
+  **JSON**). In deployed mode, expand **Request options** for `Idempotency-Key`, max failed
+  attempts, and shared retry allowance, and optionally set **Expected result** (up to 16 KiB JSON).
+- **Trusted Worker URL:** An admin configures the fleet's public origin under **Management → Fleets
+  & runtimes → Worker fleet → Overview → Worker URL** (`labels.workerGatewayUrl`). Default allowed
+  host is `<tenant-slug>.<fleet-slug>.localhost`; other hosts require
+  `WASL_STUDIO_WORKER_TEST_ALLOWED_HOSTS` (or `WASL_STUDIO_WORKER_TEST_ALLOW_LOCALHOST=true` for
+  local port `8093`).
+- **Safety & diagnostics:** App keys stay in memory only and clear on close. If Studio cannot
+  confirm whether a public submission was accepted, it blocks resubmission until you check
+  inventory. Use **Latest run → Open run** and **Open trace** to inspect failures before replaying.
+  See [test and recovery steps](/build/testing-debugging/flows#test-a-worker-flow).
 
 ## Monitor jobs in Studio
 
-**Management → Worker operations** keeps Jobs, Dead Letter Queue and Runtimes together. Without a Worker
-fleet the page shows **Create Worker fleet**, which opens the fleet wizard with the Worker type selected
-(users without write access are sent to Fleets & runtimes); the fleet selector and tabs appear once one
-exists. Select a Worker fleet
-or **All visible Worker fleets**; the URL retains that scope across tabs and trace return.
-Use **Runtimes** to compare fleet, status, and last heartbeat. Select a runtime name to inspect
-capabilities, concurrency, uptime, and process counters. Use **Jobs** or **Dead Letter Queue** to see
-what ran and what needs recovery. Past successes don't show that the Worker is healthy now.
+**Management → Worker operations** combines **Jobs**, **Dead Letter Queue**, and **Runtimes** (if
+no Worker fleet exists yet, click **Create Worker fleet**). Scope to one fleet or **All visible
+Worker fleets**; the URL keeps that filter across tabs.
 
-**Schedules** in the Worker header opens schedule design with the selected fleet; **Monitor jobs**
-returns to monitoring. A schedule's **Job history** action opens its most recent 20 retained
-jobs with status and links to the job inspector. If history is missing, the schedule may still have
-fired; older jobs may have been removed by retention. See [schedule history](/operations/worker-schedules).
-
-The dead-letter table focuses on Job, Run key, Recovery, Last error and Dead-lettered. Open the job to
-inspect target/source, failures and technical details. **Reconcile first** marks an unknown
-upstream write outcome; **Replacement created** links to the new job. **Review failure** is a prompt
-to investigate, not permission to replay. Unknown outcomes and originals with replacements remain
-excluded from bulk replay. Error inspection and review/replay remain available in row actions.
-
-**Run key** is the business key the Flow gave its run, such as an order number (set it under
-[Run log](/build/flow-canvas/release#run-log)). Type it in the search of **Jobs** or **Dead Letter Queue** to find the job. A
-job has no key until the Flow has run, so a message that could not be read has none, and neither do jobs that ran before the
-upgrade that added it.
-
-Jobs and dead letters search retained database history. Open the **Search options** icon inside
-the search field for source, exact bundle and creation-time range; Jobs also includes status and
-exact-ID lookup. A small count indicates active filters. **Reset** clears those filters, including
-job status, while preserving the main search. The job table shows Fleet in the all-fleets view; a scoped job retains its fleet in the inspector. **Load older jobs** continues from a
-stable cursor; retention can remove settled records. **Open job** supports exact-ID lookup.
-Live refresh preserves the open inspector; opening older history pauses inventory replacement.
-The queue snapshot comes from the database for your tenant and fleet, separate from each runtime's
-own counters. Waiting retry is included in queued; oldest queued age includes future scheduled work.
-Expand **Queue details** for oldest queued age, sample time and retention definitions. Refresh time
-stays visible; failed reads do not become zero-count health claims. Bulk replay appears after selecting
-jobs, and still requires review before execution.
-
-The inspector puts outcome, target, friendly fleet/source, duration and result before optional
-**Execution and recovery details**. Every replay uses a review of target/revision, retry settings and
-whole-Flow effects. Bulk results retain per-job errors and replacement links. Unknown writes still
-require individual reconciliation and remain excluded from bulk replay.
+- **Runtimes & Schedules:** Click a runtime to inspect capabilities, concurrency, uptime, and
+  process counters. Use **Schedules** in the header to manage schedules and **Job history** (last
+  20 retained jobs; see [schedule history](/operations/worker-schedules)).
+- **Search & Run keys:** Search retained DB history by job ID or **Run key** (the business key set
+  under [Run log](/build/flow-canvas/release#run-log)), or open **Search options** to filter by
+  source, bundle, status, and time range. Expand **Queue details** for oldest queued age and
+  retention metrics.
+- **Dead-letter states:** **Reconcile first** flags an unknown upstream write; **Replacement
+  created** links to the replayed job; **Review failure** prompts investigation. Unknown writes and
+  replaced originals are excluded from bulk replay.
 
 ### Replay on the corrected revision
 
-If the job failed because of the Flow, fix the Flow and deploy the new revision, then choose **Review and replay**. **Run the
-new job on** offers the revision deployed now, which is selected, and the revision that failed. Both use the original payload.
-With several jobs selected, the choice applies to each job's own bundle. If the bundle is no longer deployed to the fleet, the
-new job runs on the revision that failed.
-
-Through the API, send `{"revision": "deployed"}` with the replay request. Without it, the new job runs on the original
-revision.
+After fixing and deploying a corrected Flow revision, click **Review and replay** and choose **Run
+the new job on**—defaulting to the **currently deployed revision** (or select the original failed
+revision). Both reuse the original payload. Via API, send `{"revision": "deployed"}` with the
+replay request.
 
 ## Review unknown writes in Studio
 
-Dead-lettered jobs with persisted unknown write outcomes offer **Review and replay** in Jobs and
-Dead Letter Queue. Cancelled jobs keep their unknown-outcome record but can't be replayed this way.
-Verify either that the operation was not applied or that upstream deduplication protects replay,
-then enter a non-secret reference, such as an incident or lookup ID. Wasl records what you state; it
-doesn't check it. If the upstream work completed, keep the record and don't replay. Unknown jobs cannot be
-selected for bulk replay; ordinary dead letters keep the existing replay action.
+Dead-lettered jobs with unknown HTTP write outcomes offer **Review and replay** (cancelled jobs
+keep their uncertainty record but cannot be replayed this way).
 
-Replay records the acting principal/reference and inserts a fresh replacement in the same
-transaction as the original link. The original failure remains visible. Job detail shows the
-recorded decision. Persisted uncertainty also prevents a crash-reclaimed job from automatically
-redispatching its Flow. If the Worker crashes before it records the unknown outcome, the job
-can still run again (at-least-once).
+1. Confirm upstream that the write was either **not applied** or is **protected by upstream
+   deduplication** (if the work already completed, keep the record and do not replay).
+2. Enter a non-secret reference (such as an incident or receipt ID) and submit. Wasl records your
+   attestation and creates the replacement job atomically while keeping the original visible.
 
-Unresolved typed unknown-write dead letters also survive routine cleanup so upstream review
-is not silently discarded. Storage retention remains an explicit operator responsibility.
+Persisted unknown-write records survive routine cleanup and prevent crash-reclaimed jobs from
+auto-redispatching. If a Worker crashes *before* persisting the unknown outcome, expired-lease
+recovery remains at-least-once.

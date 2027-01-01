@@ -1,6 +1,6 @@
 ---
 title: "Worker jobs"
-description: "POST /jobs — submit, poll, cancel, and replay durable jobs"
+description: "POST /jobs — submit, poll, cancel, and replay durable Worker jobs, plus signed webhook intake."
 icon: "list-check"
 ---
 
@@ -13,28 +13,22 @@ schedules, listener fan-out, and dead-letter queue (DLQ) handling.
 
 <ParamField body="target" type="object" required>
   Nested target: `{ "bundleName": "worker-demo", "flowName": "echo" }`. An unpinned target must
-  have an active deployment on the Worker fleet, or the request returns `422
-  target_not_deployable` without enqueueing.
+  have an active deployment on the Worker fleet, or the request returns `422 target_not_deployable`.
 </ParamField>
 <ParamField body="payload" type="object">
   The job input passed to the Flow's `input` binding.
 </ParamField>
-
 <ParamField body="scheduledAt" type="string | integer | null">
-  Omit or use `null` for immediate eligibility. Otherwise supply an ISO timestamp with an explicit
-  UTC offset, or an integral epoch-millisecond number. The normalized instant must be between
-  `0001-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z`. A valid past timestamp is immediately
-  eligible. Invalid dates, fractional numbers, unsupported types and out-of-range values return
-  `400` before creating a job or idempotency receipt; an invalid request does not consume its key.
+  Omit or pass `null` to run immediately; otherwise pass an ISO timestamp with explicit UTC offset
+  or integer epoch milliseconds (`0001-01-01T00:00:00Z` to `9999-12-31T23:59:59.999999Z`). Invalid
+  values return `400` without consuming an idempotency key.
 </ParamField>
 
 ## Headers
 
 <ParamField header="Authorization" type="string" required>
-  `Bearer <portal-issued-app-key>`: the Portal App API key value, not an arbitrary OAuth JWT or
-  Studio session cookie. Managed bundle access requires an active REST Product bundle publication
-  and App subscription for the fleet. Operation-only publication does not grant this pathless
-  invocation. Unmanaged bundles retain legacy valid-tenant-key access. Studio has no Worker Product type.
+  `Bearer <portal-issued-app-key>` (App API key secret, not an OAuth JWT or Studio cookie). Managed
+  bundles require an active REST Product bundle publication and App subscription for the fleet.
 </ParamField>
 <ParamField header="Content-Type" type="string">
   `application/json`.
@@ -42,7 +36,7 @@ schedules, listener fan-out, and dead-letter queue (DLQ) handling.
 
 ## Response
 
-An accepted request returns `202 Accepted` with a job identifier and `QUEUED` status.
+Returns `202 Accepted` with the durable job ID and `QUEUED` status.
 
 <ResponseField name="jobId" type="string">The durable job identifier.</ResponseField>
 <ResponseField name="status" type="string">`QUEUED` when accepted.</ResponseField>
@@ -73,89 +67,55 @@ curl -s -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8093/jobs" \
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/jobs/{jobId}` | Poll job status and result. |
-| `POST` | `/jobs/{jobId}/cancel` | Request cancellation of queued or running work. |
-| `POST` | `/jobs/{jobId}/replay` | Replay a dead-lettered job. |
+| `GET` | `/jobs/{jobId}` | Poll job status, `nextRetryAt`, `runKey`, `retryBudget`, and result. |
+| `POST` | `/jobs/{jobId}/cancel` | Request cooperative cancellation of queued or running work. |
+| `POST` | `/jobs/{jobId}/replay` | Replay a dead-lettered job (pass `{"revision": "deployed"}` for the current revision). |
 
 ## Errors
 
 | Code | Meaning |
 | --- | --- |
-| `400` | Malformed input, including an invalid `scheduledAt`; no job or receipt is created. |
+| `400` | Malformed input or invalid `scheduledAt`; no job or receipt is created. |
 | `401` | Missing or invalid App credential. |
-| `403` | Missing tenant identity or denied managed bundle/fleet entitlement. |
-| `409` | Replay is unavailable for the current job state. |
-| `422` | `target_not_deployable` — unpinned target has no active deployment on the Worker fleet. |
+| `403` | Missing tenant identity or denied bundle/fleet entitlement. |
+| `409` | Replay unavailable for current job state, or `IDEMPOTENCY_CONFLICT` / `RECONCILIATION_REQUIRED`. |
+| `422` | `target_not_deployable` — target has no active deployment on this Worker fleet. |
 
-A job failure containing `EXTERNAL_WRITE_OUTCOME_UNKNOWN` is terminal/DLQ for an observed
-HTTP write send IO failure or interruption. It describes what happened while the job ran; it is not
-the status of the submission, and it doesn't mean the upstream rolled back. Reconcile before replay; see
-[unknown write recovery](/gateways/worker/reliability#recover-an-unknown-http-write).
+`EXTERNAL_WRITE_OUTCOME_UNKNOWN` marks a terminal DLQ failure on an observed HTTP write I/O error.
+Reconcile upstream before replay—see [unknown write recovery](/gateways/worker/reliability#recover-an-unknown-http-write).
 
 ## Notes
 
-- The bare localhost URL is a local-runtime shortcut; use the tenant/fleet hostname at the edge.
-- Use Worker when retries, leases, or DLQ semantics matter, or when a client request should not
-  wait for the work.
-- See the [Worker guide](/gateways/worker) and [JDBC Worker tutorial](/tutorials/worker-jdbc).
-
-Cancellation is cooperative for work already running. Once cancellation is acknowledged for an
-active job, a concurrent attempt failure cannot schedule another automatic attempt. Poll for the
-terminal state. Cancellation does not roll back HTTP calls, database writes or published events.
-Observed typed unknown writes remain recorded even when the job finishes `CANCELLED`; inspect
-`outcomeUnknown` and `reconciliationRequired` and reconcile upstream. Cancelled jobs cannot be
-replayed through the DLQ endpoint. Review the outcome before submitting new business work.
-
-
-A graceful Worker drain returns unstarted leases without charging an attempt and preserves running
-job lease renewal. A crash or exhausted drain window can leave an uncertain external effect;
-expired running leases consume an attempt before requeue/DLQ. Delivery remains at least once.
-`job.id` is stable across attempts but changes on DLQ replay; use a stable business idempotency key
-honored by the upstream when a new replay must not repeat an effect. Read [drain and restart](/gateways/worker/operations#drain-and-restart).
+- **Cancellation:** Cooperative for running work; does not roll back external writes. Cancelled
+  jobs retain `outcomeUnknown` / `reconciliationRequired` flags and cannot be replayed via DLQ.
+- **Drain & crashes:** Graceful drain requeues unstarted leases without charging an attempt; crashes
+  rely on expired-lease recovery (at-least-once). Because `job.id` changes on DLQ replay, use a
+  stable business idempotency key upstream ([drain and restart](/gateways/worker/operations#drain-and-restart)).
+- See [Worker](/gateways/worker) and [JDBC Worker tutorial](/tutorials/worker-jdbc).
 
 ## Combined retry budget
 
-Optional body `retryBudget: {"maxRetries": 2}` sets a shared allowance of 0–20 extra executions
-(default 20). Initial callbacks/job runs are free; additional inline `blocks.retry`, managed
-Canvas and whole-Flow Worker attempts each consume one persisted reservation. Existing
-`maxAttempts`, task limits, deadlines and cancellation also apply. `GET /jobs/{jobId}` exposes
-`retryBudget: {"maxRetries": 2, "used": 2}`. Exhaustion/failed reservation verification is terminal.
-While a job is `QUEUED` after a failed attempt, `nextRetryAt` gives the time its next whole-job attempt
-becomes due; it is `null` at other times. `runKey` is the business key the Flow gave its latest run, or `null`. `scheduledAt` stays the start time the submitter requested.
-This is a retry-execution budget, not a count of ordinary I/O, loops or arbitrary external plugin transport retries. Declarative connector extra attempts share this allowance.
+Pass `retryBudget: {"maxRetries": 2}` (`0`–`20`, default `20`) to cap extra executions shared
+across whole-Flow retries, `blocks.retry`, Canvas retries, and declarative connector transport
+retries. `GET /jobs/{jobId}` reports `retryBudget`, `nextRetryAt` (while `QUEUED` for retry),
+`runKey`, and `scheduledAt`.
 
 ## Scoped submission idempotency
 
-Optional `Idempotency-Key` on `POST /jobs` accepts 1–128 ASCII letters, digits, dots, underscores,
-colons or hyphens. Scope is tenant + authenticated App (credential ID for App-less keys) + fleet +
-bundle + Flow + key. A matching retained canonical JSON body returns the original job and current
-status with `202` and `reused: true`, including `replayedAs` when present. A new job returns
-`reused: false`. Changed content returns `409 IDEMPOTENCY_CONFLICT` without enqueueing.
+Send `Idempotency-Key` (`1`–`128` ASCII letters, digits, `.`, `_`, `:`, `-`) on `POST /jobs`
+scoped to tenant + App/credential + fleet + bundle + Flow + key:
 
-Object-key order is ignored; array order, values and all request fields participate. Transport
-correlation headers do not participate; body headers/fields do. An omitted revision is fixed when the
-first job is created: duplicates retain that revision even after deployment changes. Current
-credential and bundle authorization are checked before receipt access; new keys still require a
-valid target. Keyed jobs and replacements are restricted to the submitting App/credential on the
-public get/cancel/replay surface (another principal receives `404`). Unkeyed/legacy jobs retain
-existing target authorization. Studio retains tenant/RBAC operator access.
-
-Receipt and job are committed atomically. New keyed jobs still go through target validation;
-if validation can't run, the request is refused and nothing is stored. If a response is lost,
-retry the same key and request content to resolve the retained result rather than allocating a new
-key. This does not remove database capacity limits or make external effects exactly once.
-
-Receipts have no automatic expiry; routine job cleanup
-preserves receipt/reconciliation chains. At 50,000 receipts per tenant, new keys receive `429`;
-existing keys remain usable. Retention changes require an operator procedure and end the retained
-key guarantee. Wasl stores hashes, not the raw key or a second payload copy. This prevents duplicate
-jobs only; passing a header to an upstream HTTP call has a separate upstream contract.
+- **Duplicate match:** Identical canonical JSON body returns `202` with `reused: true` and the
+  original job (retaining its pinned revision even after redeployment). Changed content returns
+  `409 IDEMPOTENCY_CONFLICT`.
+- **Ownership & limits:** Keyed jobs and replacements are readable/actionable only by the
+  submitting App (`404` for others). Receipts commit atomically with the job, never auto-expire
+  (50,000 per-tenant cap, then `429`), and prevent duplicate jobs—not exactly-once external writes.
 
 ## Reconcile an unknown write before replay
 
-`GET /jobs/{jobId}` exposes `outcomeUnknown` and `reconciliationRequired`. A typed unknown-write
-DLQ job returns `409 RECONCILIATION_REQUIRED` when replay is requested without an attestation.
-Verify the operation upstream, then submit a JSON object (maximum 4096 bytes):
+Replaying an `outcomeUnknown` DLQ job without attestation returns `409 RECONCILIATION_REQUIRED`.
+After verifying upstream, submit a JSON body (≤ 4,096 bytes) to `POST /jobs/{jobId}/replay`:
 
 ```json
 {
@@ -166,25 +126,16 @@ Verify the operation upstream, then submit a JSON object (maximum 4096 bytes):
 }
 ```
 
-`outcome` must be `not_applied` or `upstream_deduplicated`; `reference` must be a non-secret,
-nonblank 1–256 character reference without control characters. Wasl records what the caller
-states; it doesn't check the upstream. If the work completed, keep the original as a record
-and do not replay. Reconciliation, replacement insertion and original replay linkage
-commit atomically. A concurrent/second replay returns `409`; the original uncertainty/failure is
-retained. The replacement gets a fresh allowance and preserves its public owner restriction.
-Original job detail exposes the recorded `reconciliation` reference, actor and replacement ID.
-
-A crash before the unknown outcome is recorded,
-adapter writes and successful writes followed by later errors still require independent upstream
-idempotency/reconciliation. Persisted known uncertainty prevents expired-lease redispatch.
-
-Unresolved typed unknown-write dead letters also survive routine cleanup so upstream review
-is not silently discarded. Storage retention remains an explicit operator responsibility.
+`outcome` must be `not_applied` or `upstream_deduplicated`, and `reference` must be `1`–`256`
+non-secret printable characters. Reconciliation, replacement creation, and linkage commit
+atomically; concurrent replays return `409`. Unresolved unknown-write dead letters survive routine
+cleanup.
 
 ## Signed webhook intake (Preview)
 
-`POST /webhooks/{bundle}/{flow}` uses the existing Worker listener on 8093. Enable it in a deployed
-Flow YAML revision with:
+Enable `POST /webhooks/{bundle}/{flow}` on port `8093` by adding a logical Secret (≥ 32 random
+UTF-8 bytes, granted to `worker-source:<bundle>/<flow>` in **Management → Configuration**) in the
+deployed Flow YAML:
 
 ```yaml
 webhook:
@@ -192,31 +143,16 @@ webhook:
     secret: orders.webhookSigningKey
 ```
 
-Only `signingKey: {secret: name}` is accepted. Create a logical Secret containing an unpredictable
-UTF-8 value of at least 32 bytes, with a different key per source. An administrator allows the exact
-`worker-source:<bundle>/<flow>` consumer in the executing fleet. Missing/revoked grants, unavailable
-sources, raw values and retired references are refused before any job or idempotency receipt is created.
-Use Flow YAML source; no separate webhook editor is added. Connector YAML triggers remain unsupported.
-
-This is a Wasl HMAC profile plus a Portal API key. It does not claim native GitHub/Stripe/vendor
-signature compatibility. An approved sender/proxy must supply both credential types. Use edge HTTPS.
-Bundle and Flow selectors accept 1–128 ASCII letters, digits, underscore and hyphen. The validated
-bearer credential supplies the tenant/principal; current bundle entitlement and Worker fleet
-ownership/type apply. The server selects its own registered fleet and current active revision.
-The entire body is Flow input, never target/fleet/retry controls.
-
-Send one of each header:
+This Wasl HMAC profile requires **both** a Portal API key and HMAC headers (it does not verify
+vendor-native GitHub/Stripe signatures):
 
 | Header | Value |
 | --- | --- |
-| Authorization | Bearer Portal API key |
-| Webhook-Id | Stable ID: 1–128 ASCII letters, digits, dots, underscores, colons or hyphens |
-| Webhook-Timestamp | Unix seconds, within 300 seconds in either direction |
-| Webhook-Signature | v1= followed by 64 hexadecimal HMAC-SHA256 characters |
-| Content-Type | application/json |
-
-Sign the exact body bytes, prefixed by `eventId.timestamp.`. The resolved UTF-8 secret is the HMAC
-key. Comparison is constant time. A sender can calculate the header using Python's standard library:
+| `Authorization` | `Bearer <portal-api-key>` |
+| `Webhook-Id` | Stable event ID (`1`–`128` ASCII `[A-Za-z0-9._:-]`) |
+| `Webhook-Timestamp` | Unix seconds within ±300 seconds |
+| `Webhook-Signature` | `v1=` + 64-hex HMAC-SHA256 of `<eventId>.<timestamp>.<rawBodyBytes>` |
+| `Content-Type` | `application/json` (single JSON object, max nesting 80, ≤ `WORKER_PAYLOAD_MAX_BYTES`) |
 
 ```python
 import hashlib, hmac
@@ -226,51 +162,16 @@ def sign(secret, event_id, timestamp, body_bytes):
     return "v1=" + hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
 ```
 
-Resends keep ID and body bytes but may sign a fresh timestamp. Changed whitespace/field order
-changes the retained fingerprint. Synchronize clocks. The body must be one JSON object with unique
-keys, no trailing document and nesting at most 80. WORKER_PAYLOAD_MAX_BYTES bounds raw bytes
-(default 262144). Rejection statuses include 400 malformed input, 401 invalid authentication/signature
-or timestamp, 404 absent/unconfigured source, 413 oversize, 415 wrong media type, 422 unavailable
-fleet/deployment, and 503 unavailable source, secret or job storage. HTTP concurrency and per-tenant rate
-limits still apply.
-
-202 returns jobId, status and reused. Receipt and job commit atomically, scoped to tenant, App
-(or credential), server fleet, bundle, Flow and event ID. Identical retained bytes return the original
-job; changed bytes under the same ID return 409 IDEMPOTENCY_CONFLICT. New events pin the current
-revision; redeployment does not repin an existing receipt. Current authentication, bundle/fleet
-entitlement, active deployment and HMAC checks still precede reuse. Undeployment disables delivery,
-including repeats. Changing App/credential can create a different receipt namespace.
-
-The 50,000-per-tenant receipt cap applies, and cleanup keeps receipts and recovery records. No automatic
-receipt expiry or retention-management UI is added. Only a generated correlation header is stored;
-bearer and signature headers are not persisted. Event ID is retained as sourceRef: use identifiers,
-not secrets. Payload remains application data under the normal access/retention model.
-
-Execution uses revision-pinned integration policies and the existing Worker retry/DLQ contract.
-Configure business schema validation explicitly. Duplicate detection doesn't guarantee
-exactly-once downstream effects after crashes or later Flow failures.
-
-To set up the signing key, open **Management → Configuration**, create a Secret, bind its value in the
-executing Worker fleet, and allow the exact `worker-source:<bundle>/<flow>` consumer. Deploy the
-Flow revision containing the `signingKey` binding. The inbound Portal App key is a separate
-credential; it does not grant access to the signing Secret. Existing installations must complete
-the reviewed configuration upgrade before serving these bindings; see [unified configuration](/security/secrets).
-
-For a managed Secret, update its fleet binding to rotate the key, then verify a fresh new-key
-signature succeeds and an old-key signature fails on every serving Worker. Managed binding
-rotation and exact grant revocation are rechecked on new requests without restarting Workers,
-including requests for retained event IDs. Coordinate sender cutover: this Preview does not offer
-a multi-key overlap window. Revoking the exact Secret grant blocks intake; restoring it can allow
-a retained receipt to be returned without executing its job again.
-
-Test caching, availability and rotation of the secret provider you
-use before production. Environment-backed deployment configuration changes require restart.
-Vendor-specific signature formats and your production edge TLS are not covered; test them separately.
-
+- **Deduplication & status codes:** Returns `202` (`jobId`, `status`, `reused`). Identical bytes
+  under the same `Webhook-Id` reuse the original job; changed bytes return `409 IDEMPOTENCY_CONFLICT`.
+  Rejections include `400`, `401`, `404`, `413`, `415`, `422`, and `503`. The 50,000-receipt tenant
+  cap applies.
+- **Rotation:** Updating a managed Secret binding or revoking its `worker-source:<bundle>/<flow>`
+  grant takes effect on new requests without restarting Workers (no multi-key overlap window;
+  environment-backed secrets require restart). See [unified configuration](/security/secrets).
 
 ## Verify from Studio
 
-The Worker Flow tester offers **Deployed request · App API key** for the real public submission
-and status paths described here. It omits an explicit revision and uses the selected deployment,
-checks that the key belongs to the Studio tenant, and keeps a short, redacted result preview.
-The Studio operator mode remains separate. See [test modes and endpoint configuration](/gateways/worker/studio#test-from-studio).
+Use **Deployed request · App API key** in the Worker Flow tester to exercise the real public
+`POST /jobs` and polling paths (separate from Operator test mode). See
+[test modes and endpoint configuration](/gateways/worker/studio#test-from-studio).

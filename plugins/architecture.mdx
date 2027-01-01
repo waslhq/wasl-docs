@@ -1,11 +1,12 @@
 ---
 title: "Plugin architecture and lifecycle"
-description: "Manifest, runtime lifecycle, scopes, trust, compatibility, and failure recovery"
+description: "Manifest identity, runtime lifecycle, scopes, trust, compatibility, and failure recovery for Wasl adapters."
 icon: "layer-group"
 ---
 
-An adapter plugin is a signed `.wasl-adapter` bundle with a manifest, implementation, capabilities,
-configuration schema, compatibility range, and optional listener/connection/discovery/telemetry SPIs.
+An adapter plugin is a signed `.wasl-adapter` bundle containing a manifest, implementation (Java or
+declarative `connector.yaml`), capabilities, configuration schema, compatibility range, and
+optional listener/connection/discovery/telemetry SPIs.
 
 ```mermaid
 flowchart TB
@@ -25,9 +26,9 @@ flowchart TB
 
 ## Manifest identity
 
-The `id` in the Marketplace listing and manifest must match. Include stable name/version/vendor,
-implementation class or declarative kind, capabilities, configuration schema, and
-`compatibility.engineRange`.
+The `id` in the Marketplace listing and manifest must match, declaring stable name, version,
+vendor, implementation class or declarative kind, capabilities, schema, and
+`compatibility.engineRange`:
 
 ```json
 {
@@ -41,87 +42,61 @@ implementation class or declarative kind, capabilities, configuration schema, an
 ```
 
 <Note>
-  This is an example range and implementation class; publish only values you have tested for your plugin.
+  Publish only engine ranges and implementation classes you have verified for your plugin.
 </Note>
 
 ## Runtime lifecycle
 
-Studio installs into the shared store and accepts the artifact in its local registry after verification.
-The install, its archive and an uploaded archive are kept in PostgreSQL, so a plugin installed, upgraded or uninstalled
-through one Studio replica is loaded or removed on every other replica within a few seconds, and an archive uploaded
-through one replica can be installed through another. A Studio started with an empty disk loads every installed plugin
-again from the database. Check runtime pickup separately; remote runtimes may not have loaded the plugin yet.
-With signed pull distribution, a runtime can discover verified expanded plugin bundles without a
-local archive. Every scan rechecks the nested publisher signature, content digests and compatibility.
-When a local archive exists, it remains authoritative; a valid extracted cache cannot hide a rejected
-archive. Verify an actual deployed connector call after pickup, including fleet configuration and
-publisher trust. See [verify pull distribution](/operations/fleets/runtimes#verify-pull-distribution).
-Configuration is then resolved per scope/fleet/environment. Connection test validates the configured
-backend. A deployed revision that references the configured alias is the point at which listener/Flow
-use becomes active; Studio does not expose a separate plugin enable/disable toggle.
-
-Java loaders keep private verified snapshots while retired calls/listeners drain, so lazy classes and
-resources remain available after installed files are replaced. Authors must give calls time limits and
-make `close()` idempotent. Stopping a listener releases its resources; restarting recreates it from the
-current installation. Local uninstall prevents new use in that installation unless a supported global fallback remains.
-For API Gateway/Worker pulled replicas, `.pull-owned/` receipts identify exact scoped installations
-managed by the agent. Verified upgrade uses the existing installation transaction, refreshes Flow and
-control-test registries, and drains only the replaced installation's call leases. Authoritative
-removal verifies owned digests, marks the receipt withdrawn, removes owned archives/expanded files,
-and refreshes registries. A restart cannot load a withdrawn generation; unfinished removal retries.
-A failed inventory database read rejects the whole snapshot. Omitted legacy inventory, malformed
-records and offline cached intent never authorize deletion. Download access is withdrawn separately;
-content-addressed ZIP blobs remain cached and cannot activate without fresh eligible signed intent.
-
-The native poll interval is 60 seconds. Verify a real call on every Gateway replica and a Worker job;
-Studio's Installed label is not remote activation proof. Existing source listeners require graceful
-stop/restart. Pre-existing local/shared installs and older additive pull caches without receipts are
-preserved; use an empty dedicated runtime store or an explicit drained reseed. Modified files,
-symlinks and invalid ownership records block destructive cleanup. Global fallback remains supported.
-A graceful process shutdown retires adapter factories and their idle reapers.
+- **Control-plane sync:** Studio stores installs and uploaded archives in PostgreSQL, so installing,
+  upgrading, or uninstalling on one Studio replica converges across all replicas within seconds
+  (and fresh Studio disks reload from PostgreSQL).
+- **Signed pull distribution:** Remote API Gateway and Worker replicas poll every 60 seconds,
+  verify nested publisher signatures, digests, and compatibility on each scan, and track agent-owned
+  installs via `.pull-owned/` receipts (local archives stay authoritative over cached extracts).
+  See [verify pull distribution](/operations/fleets/runtimes#verify-pull-distribution).
+- **Activation & draining:** A plugin becomes active when a deployed revision references its
+  configured fleet alias. Java classloaders keep private verified snapshots while retired calls
+  drain (authors must bound call timeouts and make `close()` idempotent). Upgrades drain replaced
+  call leases; authoritative removal verifies digests, marks receipts withdrawn, and cleans up
+  owned files.
+- **Verification:** Studio's *Installed* label is not remote activation proof—test a real call on
+  every Gateway replica and Worker job, and gracefully restart bootstrapped listeners when
+  replacing or removing their plugin.
 
 ## Trust, maturity, and compatibility
 
-- **Trust tier:** `core`, `verified`, `community`, or planned/catalog-only. It describes provenance
-  and signing, not operational maturity.
-- **Maturity:** `production`, `beta`, `preview`, `roadmap`, or `unspecified`. It describes how fully
-  the plugin has been tested, not who signed the artifact.
-- **Compatibility:** declared mismatches or malformed ranges block by default. An explicit
-  `WASL_ADAPTER_COMPATIBILITY=warn` enables warning-only behavior (`off` skips the check); old manifests without
-  constraints remain accepted by the compatibility gate.
+- **Trust tier:** `core`, `verified`, `community`, or `planned`—describes provenance and signing,
+  not operational maturity.
+- **Maturity:** `production`, `beta`, `preview`, `roadmap`, or `unspecified`—describes testing
+  completeness, not who signed the artifact.
+- **Compatibility:** Mismatched or malformed `engineRange` values fail closed by default. Set
+  `WASL_ADAPTER_COMPATIBILITY=warn` for warnings or `off` to skip (legacy manifests without a range
+  remain accepted).
 
 ## Failure recovery
 
-The installer verifies a staged copy (size-limited) before replacing the previous installation. Caught
-replacement failures restore the previous files and registry. A hidden local `.lifecycle/` journal
-repairs interrupted swaps on the next scan/install. A rejected install that was cleaned up
-keeps its specific validation error. The installer reports **Plugin recovery incomplete** only
-when local cleanup or registry restoration fails; preserve that failed journal for operator repair. History and distribution mirrors remain best effort; this is not a power-loss or distributed
-transaction guarantee.
-Do not rescan or delete artifacts blindly. Record the plugin ID, version, scope, fleet, and runtime
-in the audit event.
+The installer validates a staged copy before swapping files and restores the previous installation
+if replacement fails. A hidden `.lifecycle/` journal repairs interrupted swaps on the next scan or
+install.
+
+If local cleanup or registry restoration fails, Studio reports **Plugin recovery incomplete**—
+preserve the `.lifecycle/` journal for operator repair instead of deleting artifacts blindly, and
+record the plugin ID, version, scope, fleet, and runtime in your incident audit.
 
 ## Security
 
-Plugins run code in the runtime's process and can reach configured adapters/targets. Signature and
-trust controls reduce provenance risk; they do not sandbox a trusted plugin's business behavior.
-Use least-privilege fleet secrets, operator review, and an isolated test fleet for third-party code.
-Trust verification uses the requested installation tenant; global installs use the default certificate
-store. Removing trust blocks subsequent scans/new loader verification, but does not stop already
-executing host code. Rescan affected runtimes and coordinate drain/redeployment.
+Plugins run inside the runtime JVM and can reach configured backends. Signature and trust checks
+verify provenance—they do not sandbox a trusted plugin's code. Use least-privilege fleet secrets,
+operator review, and an isolated test fleet for third-party plugins.
 
-Packages require exactly one root manifest, JSON ≤1 MiB, at most 10,000 entries, depth ≤32 and
-compressed/expanded contents ≤512 MiB. Duplicate/trailing manifest JSON, unsafe paths and filesystem
-symlinks are rejected. A hard JVM kill can leave private temporary loader snapshots for crash cleanup.
+- Trust verification uses the tenant certificate store (or default store for global installs).
+  Removing trust blocks future loads without stopping already-running code—rescan and drain.
+- Package bounds: single root manifest, JSON ≤ 1 MiB, ≤ 10,000 entries, depth ≤ 32, compressed and
+  expanded size ≤ 512 MiB; unsafe paths and symlinks are rejected.
 
 ## Next steps
 
-Read [Marketplace operations](/plugins/marketplace) to install safely, or [Adapter SDK/TCK](/plugins/adapter-sdk) to
-build a plugin without depending on Wasl internals.
-
-Declarative packages contain manifest plus connector YAML rather than a Java implementation JAR.
-REST, GraphQL and SOAP share guarded HTTP transport. The SOAP template is installable in Marketplace
-as OCI-signed **Preview** `0.1.0-rc.1`, with explicit acknowledgment and scoped publisher trust.
-The package declares example echo envelopes; customer provider contracts need separately trusted
-variants. Local source packaging remains unsigned. See
-[protocol and retry limits](/plugins/adapters#declarative-connectors).
+Follow [Marketplace operations](/plugins/marketplace) to install plugins, or
+[Adapter SDK and TCK](/plugins/adapter-sdk) to build custom plugins. Declarative packages (including
+the OCI-signed **Preview** SOAP template `0.1.0-rc.1`) share guarded HTTP transport without Java
+JARs—see [declarative connectors](/plugins/adapters#declarative-connectors).
