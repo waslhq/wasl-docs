@@ -81,7 +81,7 @@ REST steps or bundle target defaults.
     SAP target, and yield its output. Repeat for an **Oracle** case (`oracle`).
   </Step>
   <Step title="Reject unknown values and wire the response">
-    In **Otherwise**, add a **Validate condition** step with condition `false`, status `422`, and code
+    In **Otherwise**, add a **Throw error** step with status `422` and code
     `BILLING_SYSTEM_UNSUPPORTED`. Set **Response → Return value** to `billingResult` and click
     **Save flow**.
   </Step>
@@ -100,6 +100,7 @@ REST steps or bundle target defaults.
 | **Call connector** | Connector, Fleet, Connection, operation fields | Uses [adapter helpers](/build/flow-js-adapters); inspect the raw result before mapping. |
 | **Validate condition** | Boolean expression, rejection status, code, optional caller message (≤ 300 chars) | Rejects the invocation when false; use for required fields or business rules. |
 | **Call SOAP service** | Connection, path, operation, namespace, request fields | Sends a SOAP envelope and returns the response element as JSON ([guide](/build/flow-canvas/connectors#call-a-soap-service)). |
+| **Create payload** | A JSON, XML or text template with variables | Produces JSON, or XML or plain text ([guide](/build/flow-canvas/control#create-a-payload)). |
 | **Data mapping** | Destination fields, source values, transformations | Produces an object for later steps or the last one ([guide](/build/mappings)). |
 | **JavaScript module** | Script resource and named export | Calls a synchronous [Flow module](/build/flow-modules) with JSON input. |
 | **JavaScript** | Function body | Returns a JSON value (not a top-level Flow script). |
@@ -108,7 +109,8 @@ REST steps or bundle target defaults.
 | **For each** | Array expression, max items, optional batching & failed-item handling, body, yield | Runs sequentially with `item` and `index`; returns an array of yielded values ([Loops](/build/flow-canvas/control#loops)). |
 | **While / Until** | Condition, max iterations, body, yield | Repeats with `previous` and `index`; returns an array of yielded values. |
 | **Parallel** | Read-only branches, max concurrency | Joins branch results into an object keyed by branch ID (fail-fast). |
-| **Response** (API) or **Result** (Worker), always last | Response expression and HTTP status (default `200`) | Returns the final JSON payload. |
+| **Response** (API) or **Result** (Worker) | Response expression, HTTP status (default `200`) and response headers | Sends the reply and ends the Flow. Every Flow ends with one; add another to [end a path early](/build/flow-canvas/control#end-the-flow-early). |
+| **Throw error** | Error code, status `400`–`599`, optional caller message (≤ 300 chars) | Stops the Flow with an error, at the end of a branch, loop body or error handler. |
 
 Drag nodes to arrange layout and use step ordering controls to change execution order. Open any
 condition, loop, branch, or error handler to edit its nested body; use breadcrumbs to return.
