@@ -1,53 +1,135 @@
 ---
-title: "Build and integrate"
-description: "Use these pages to author a deployable Wasl artifact, connect it to fleet configuration, and verify what the runtime will execute"
-icon: "wrench"
+title: "Integrations overview"
+description: "Build enterprise integrations (ESB & iPaaS) in Wasl with Flow Canvas, Flow JS, message mediation, payload transforms, and signed connectors."
+icon: "diagram-project"
 ---
 
-Use these pages to author a deployable Wasl artifact, connect it to fleet configuration, and verify
-what the runtime will execute.
+**Wasl Integrations** brings enterprise service bus (ESB) and iPaaS capabilities directly into the
+same Studio bundles and deployment pipelines as your APIs. You author integration logic once,
+connect to backend systems through signed adapters, and run it on **API Gateway** (synchronous) or
+**Worker** (asynchronous)—without operating a separate ESB platform.
 
-- [Bundles and APIs](/build/bundles-apis) — bundle layout, APIs, direct proxy, mock APIs, imports, and
-  draft and released revisions.
-- [Flow Canvas](/build/flow-canvas) — visual tasks, conditions, loops, parallel reads, and test inspection.
-- [Reusable Flow modules](/build/flow-modules) — synchronous exports shared by Canvas and module entries.
-- [Flow(JS)](/build/flow-js) — bindings, validation, target calls, modules, errors, and debugging.
-- [Flow JS adapter recipes](/build/flow-js-adapters) — complete JDBC, Kafka, Redis, cache-aside, and database-to-event examples.
-- [Target servers](/build/target-servers) — tenant catalog vs fleet bindings, health, TLS, and secret
-  references.
-- [Deployments](/build/deployments) — preflight, deploy, promote, rollback, undeploy, history, and runtime
-  observation.
-- [OpenAPI import](/build/openapi-import) — import validation, generated artifacts, targets, and follow-up
-  review.
-- [Studio tour](/getting-started/studio-tour) — where the operator workflow lives in the Studio navigation.
+```mermaid
+flowchart LR
+  Trigger[HTTP · Schedule · Queue · Poll] --> Flow[Flow Canvas or Flow JS\nMap · Branch · Loop]
+  Flow --> Systems[REST · SOAP · SQL · Kafka · SaaS]
+```
 
-## Start in the bundle
+## Choose your integration style
 
-Open the bundle's **Develop** tab, choose the intended API or Flow in the explorer, configure it, use its Test controls, and
-choose **Deploy** in the bundle header when the source is ready. See the
-[integration lifecycle](/getting-started/integration-lifecycle#configure-and-verify-directly) for
-what each check covers. Studio keeps these direct actions available without first-use walkthroughs.
+| What you need | Where to start | Runs on |
+| --- | --- | --- |
+| **Forward HTTP traffic with policies** (auth, rate limits, caching) | [Bundles and APIs](/build/bundles-apis) or [OpenAPI import](/build/openapi-import) | API Gateway |
+| **Mediate or transform messages without code** | Message policies (`message.extract`, `message.assign`, `message.check`, `message.transform`, `message.xslt`, `integration.call`) in the [Policy catalog](/policies/catalog) | API Gateway |
+| **Orchestrate services, map fields, and call connectors visually** | [Flow Canvas](/build/flow-canvas) & [Canvas field mapping](/build/mappings) | API Gateway or Worker |
+| **Write custom integration logic in JavaScript** | [Flow JS](/build/flow-js), [Reusable modules](/build/flow-modules), & [Integration utilities](/build/integration-utilities) | API Gateway or Worker |
+| **Connect to SQL, Kafka, Redis, queues, SOAP, or SaaS** | [Connectors & adapters](/plugins/adapters) & [Target servers](/build/target-servers) | API Gateway or Worker |
+| **Run scheduled, queued, or long-running background jobs** | [Worker](/gateways/worker) & [Worker schedules](/operations/worker-schedules) | Worker |
 
-## The build loop
+## Core integration capabilities
 
-1. Author bundle resources in Studio for one tenant.
-2. Bind environment-specific targets, adapters, identity providers, and secrets to a fleet.
-3. Create a reviewed revision.
-4. Preflight and deploy the revision to a runtime fleet.
-5. Publish the surface through a Product and Plan.
-6. Verify with an App credential and a trace before promotion.
+### 1. Visual and code orchestration
 
-The loop is intentionally database-driven. A file appearing on disk does not mean a runtime
-will serve it.
+Every Flow inside a bundle uses one of two editors (chosen per Flow):
+
+- **[Flow Canvas](/build/flow-canvas) (GA):** Visual builder with branching (`If / Else`), loops
+  (`For each`), parallel reads, error paths, retries, circuit breakers, and starter templates
+  (CRM-to-DB sync, Order webhook, SOAP-to-JSON, Ticket triage, Batch CSV import, Employee onboarding).
+- **[Flow JS](/build/flow-js) (GA):** Full GraalJS JavaScript authoring with reusable
+  [Flow modules](/build/flow-modules), `http` target calls, `adapters` connector calls, and
+  `blocks` (retry, circuit breaker, auth).
+
+### 2. Message mediation and protocol transformation
+
+Wasl supports classic ESB mediation both inside Flows and directly in the API policy chain:
+
+- **Visual field mapping:** Map, normalize, and compute nested fields visually in
+  [Canvas field mapping](/build/mappings), or execute retained
+  [mapping resources](/build/mapping-resources) via `flow.map`.
+- **Built-in payload utilities ([`flow.utils`](/build/integration-utilities)):** Exact `decimal`
+  arithmetic (prices, tax, totals without floating-point drift), timezone-aware `date` parsing,
+  `csv` parse/stringify, `xml` parse/stringify (DTD/XXE disabled), in-memory `data` operations
+  (`project`, `groupBy`, `indexBy`, `uniqueBy`, `chunk`, `leftJoin`), and `encoding` (`base64`, `sha256`).
+- **Policy-level mediation:** Transform or validate messages on API Gateway without writing a Flow
+  using [`message.extract`](/policies/reference/message-extract),
+  [`message.assign`](/policies/reference/message-assign),
+  [`message.check`](/policies/reference/message-check),
+  [`message.transform`](/policies/reference/message-transform) (`mapping`, `xml-to-json`,
+  `json-to-xml`), [`message.xslt`](/policies/reference/message-xslt) (bounded standalone XSLT 1.0),
+  [`security.soap-validation`](/policies/reference/security-soap-validation), and
+  [`integration.call`](/policies/reference/integration-call) (invoke a Flow mid-request during
+  `proxy.request` before calling the backend).
+
+### 3. Enterprise connectors and adapters
+
+Backend connectivity ships as hot-reloadable, signed plugins configured per fleet so the same
+immutable revision promotes cleanly from `dev` to `staging` to `prod`. See the
+[Adapter and connector catalog](/plugins/adapters) for exact supported profiles:
+
+| Maturity | Available connectors |
+| --- | --- |
+| **Production** *(qualified 0.1.0 profiles)* | [JDBC](/plugins/jdbc) (PostgreSQL 17.10; transactions & inbox/outbox in Preview), [Kafka](/plugins/kafka) (3.9.2 single broker), [Redis](/plugins/redis) (7.4.11 standalone) |
+| **Beta** *(real drivers, bounded pools, circuit breakers)* | [MongoDB](/plugins/mongodb), [RabbitMQ](/plugins/rabbitmq), [Object Storage / S3](/plugins/object-storage), [OpenSearch](/plugins/opensearch), [pgvector](/plugins/pgvector), [AWS SQS/SNS](/plugins/aws-messaging), [MQTT](/plugins/mqtt), [Declarative connectors](/plugins/declarative) (`connector.yaml`) |
+| **Preview** | SOAP 1.1/1.2 envelope template and Tier 1 SaaS connectors: [Salesforce](/plugins/salesforce), [Microsoft Graph](/plugins/microsoft-graph), [ServiceNow](/plugins/servicenow), [Slack](/plugins/slack), [HubSpot](/plugins/hubspot), [Atlassian](/plugins/atlassian), [Google Workspace](/plugins/google-workspace), [Stripe](/plugins/stripe), [OAuth REST template](/plugins/oauth-rest-template) |
+| **Custom** | Build signed Java adapters with the [Adapter SDK & TCK](/plugins/adapter-sdk) or zero-code [Declarative connectors](/plugins/declarative) |
+
+### 4. Triggers, testing, and fleet promotion
+
+1. Author APIs, Flows, mappings, and policies inside a bundle Draft in Studio (**Develop** tab).
+2. Bind environment-specific [Target servers](/build/target-servers), connector connections, and
+   [Secrets](/security/secrets) per fleet—never hardcode URLs or credentials.
+3. Verify locally with module fixtures, [HTTP dependency simulation](/build/testing-debugging/flows),
+   or a durable test job on a Worker fleet.
+4. Preflight and [deploy](/build/deployments) the sealed revision to an API Gateway or Worker fleet,
+   then inspect end-to-end [request traces](/operations/traces).
+
+## Common integration patterns
+
+| Pattern | How to build it in Wasl |
+| --- | --- |
+| **API composition (fan-out / aggregation)** | Attach a Flow Canvas or Flow JS orchestration to an API Gateway route, call multiple targets or adapters (including parallel reads in Canvas), merge results, and return one JSON response. |
+| **Legacy SOAP / XML modernization** | Expose a REST/JSON endpoint on API Gateway, validate and map the request, call the SOAP backend via the SOAP template or `flow.utils.xml` / `message.xslt`, and return clean JSON. |
+| **Database & ERP synchronization** | Run a scheduled [Worker](/gateways/worker) Flow that reads changed records, computes exact decimals, and upserts via [JDBC](/plugins/jdbc) or HTTP targets. |
+| **Event-driven backend processing** | Accept partner webhooks on [Event Gateway](/gateways/event) or listen directly to Kafka, RabbitMQ, MQTT, or SQS from Worker, processing events durably with DLQ replay. |
+| **Mid-proxy enrichment** | Keep a fast `direct-proxy` API and attach [`integration.call`](/policies/reference/integration-call) at `proxy.request` to run a lookup or validation Flow before forwarding upstream. |
+
+## Coming from Apigee X or a traditional ESB?
+
+| Apigee X / ESB concept | Wasl equivalent |
+| --- | --- |
+| **Organization** | [Tenant](/concepts/fleets-tenancy) |
+| **Environment / Environment Group** | [Fleet](/concepts/fleets-tenancy) |
+| **API Proxy / Proxy Revision** | [Bundle API & Revision](/build/bundles-apis) |
+| **Shared Flow** | [Policy Sets](/policies/shared-policies) or [Reusable Flow modules](/build/flow-modules) |
+| **Key Value Map (KVM)** | Fleet-scoped [Values & Secrets](/security/secrets) |
+| **ServiceCallout / AssignMessage / ExtractVariables** | [`integration.call`](/policies/reference/integration-call), [`message.assign`](/policies/reference/message-assign), [`message.extract`](/policies/reference/message-extract) |
+| **Application Integration / ESB Mediation Flow** | [Flow Canvas](/build/flow-canvas) or [Flow JS](/build/flow-js) |
+| **Batch / Scheduled Integration Engine** | [Worker](/gateways/worker) (schedules, message listeners, retries, DLQ) |
+
+## Scope and current boundaries
+
+- **Bounded in-memory payload utilities:** `flow.utils` handles up to 10,000 CSV rows and 1 MiB text
+  inputs. Page large datasets through connectors in bounded Worker jobs rather than streaming
+  multi-gigabyte files in one call.
+- **Whole-job retries on Worker:** Worker persists job state and retries failed jobs from the start.
+  It does not provide per-step durable checkpoints, human-approval pauses, or automatic compensating
+  rollbacks—design external writes to be idempotent.
+- **SOAP template boundaries:** The Preview SOAP template supports SOAP 1.1/1.2 envelopes, native
+  TLS, and auth, without WSDL import, WS-Security, or binary attachments.
 
 ## Next steps
 
-Follow [Bundles and APIs](/build/bundles-apis) for a synchronous API, or jump to the [HTTP API tutorial](/tutorials/http-api)
-for the complete publish path.
-
-## Continue building
-
-- [Canvas field mapping](/build/mappings) for visual transformations inside a Flow.
-- [Existing mapping resources](/build/mapping-resources) for retained rule files and `flow.map`.
-- [Integration utilities](/build/integration-utilities) for decimals, dates, CSV, XML, and encoding.
-- [Test and debug flows](/build/testing-debugging) for fixtures and deployed verification.
+<CardGroup cols={2}>
+  <Card title="Build visually with Flow Canvas" icon="diagram-project" href="/build/flow-canvas">
+    Start from a working integration template with connectors and visual field mapping.
+  </Card>
+  <Card title="Write integrations in Flow JS" icon="code" href="/tutorials/flow-js-integration">
+    Build an end-to-end database integration with validation, mapping, and fleet deployment.
+  </Card>
+  <Card title="Browse the adapter catalog" icon="plug" href="/plugins/adapters">
+    Inspect connector maturity, supported profiles, and fleet configuration steps.
+  </Card>
+  <Card title="Build an Event-to-Worker pipeline" icon="list-check" href="/tutorials/event-worker">
+    Connect Kafka events to durable background Worker jobs with retries and DLQ handling.
+  </Card>
+</CardGroup>
