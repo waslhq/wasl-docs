@@ -1,0 +1,159 @@
+---
+title: "Install on a Linux server"
+description: "Install, upgrade, and remove Studio, the gateways, and the Worker on Linux servers without Kubernetes."
+icon: "hard-drive"
+---
+
+The installer checks your server, prepares the database, generates the secrets, and starts Wasl as
+systemd services. Run it again with a newer archive to upgrade.
+
+## Before you start
+
+| You need | Notes |
+| --- | --- |
+| A 64-bit Intel, AMD, or ARM Linux server with systemd | You need root access. |
+| The Wasl archive for its processor | `wasl-<version>-jre-linux-x64.tar.gz` for Intel and AMD, or `wasl-<version>-jre-linux-aarch64.tar.gz` for ARM. Java is included. |
+| PostgreSQL with an empty database | Used by Studio, the Portal, and the Worker. The database user must own it. |
+| Redis that saves to disk (`appendonly yes`) | Used by every gateway. |
+| A [license key](/operations/license) | For production use. |
+
+The installer does not install PostgreSQL or Redis.
+
+## Install Studio and an API Gateway
+
+<Steps>
+  <Step title="Create the database">
+    ```bash
+    sudo -u postgres psql -c "CREATE USER wasl PASSWORD 'choose-one'" -c "CREATE DATABASE wasl OWNER wasl"
+    ```
+  </Step>
+  <Step title="Extract the archive and run the installer">
+    ```bash
+    tar -xzf wasl-<version>-jre-linux-x64.tar.gz
+    cd wasl-<version>
+    sudo ./install.sh
+    ```
+
+    It asks what to run on this server and where PostgreSQL and Redis are. Nothing changes until every
+    check has passed.
+  </Step>
+  <Step title="Sign in to Studio">
+    The installer prints Studio's address. The user is `superadmin`. Show its generated password with:
+
+    ```bash
+    sudo cat /etc/wasl/administrator-password
+    ```
+
+    [Change the password](/security/studio-sessions#change-your-password) after you sign in, then delete
+    that file.
+  </Step>
+</Steps>
+
+**Check:** `wasl status` shows `studio` and `gateway` as active and healthy, and the gateway appears in
+**Management → Fleets & runtimes**. The installer registered it for you.
+
+<Note>
+Studio sign-in works over HTTPS, or on `localhost`. To open Studio from another computer, put a proxy with
+a certificate in front of port `9090`, or run `ssh -L 9090:localhost:9090 <server>` and open
+`http://localhost:9090`.
+</Note>
+
+<Accordion title="Install without questions">
+```bash
+sudo POSTGRES_PASSWORD='choose-one' ./install.sh --yes --components "studio gateway" \
+  --postgres-url jdbc:postgresql://localhost:5432/wasl --postgres-user wasl \
+  --redis-host localhost --license /root/wasl-license.key
+```
+
+Add `--check` to check the server and your answers without changing anything. `./install.sh --help` lists
+every option.
+</Accordion>
+
+## Add a gateway or Worker on another server
+
+<Steps>
+  <Step title="Get the command from Studio">
+    Open **Management → Fleets & runtimes → [fleet] → Runtimes → Register runtime** and choose **Linux
+    server**. The command includes the registration key.
+  </Step>
+  <Step title="Copy the encryption key">
+    Copy the value of `WASL_SECRET_ENCRYPTION_KEY` from `/etc/wasl/wasl.env` on Studio's server. The
+    installer asks for it.
+  </Step>
+  <Step title="Run the command">
+    Run it in the extracted archive on the other server.
+  </Step>
+</Steps>
+
+A registration key is for one runtime type, so run the installer once for each type.
+
+| Component | Also needs |
+| --- | --- |
+| `gateway`, `event-gateway` | `--redis-host` |
+| `ai-gateway` | `--redis-host`, and `--ai-hosts` with the model providers it may call |
+| `mcp-gateway` | `--redis-host`, and `--mcp-hosts` with the tool servers it may call |
+| `worker` | `--postgres-url` and `--postgres-user` |
+
+Keep the control ports `8190`–`8194` closed to other networks. See the [port reference](/reference/ports).
+
+## Files and settings
+
+| Path | Holds | After an upgrade | After removal |
+| --- | --- | --- | --- |
+| `/opt/wasl` | The program | Replaced | Removed |
+| `/opt/wasl/drivers` | [Database drivers you add](/plugins/jdbc#add-a-database-driver) | Kept | Removed |
+| `/etc/wasl` | Settings, secrets, and the license key | Kept | Kept |
+| `/var/lib/wasl` | Each component's registration and waiting records | Kept | Kept |
+
+`/etc/wasl/wasl.env` applies to every component, and `/etc/wasl/<component>.env` to one. After a change,
+restart the component:
+
+```bash
+sudo wasl restart gateway
+```
+
+<Warning>
+Back up the database and `/etc/wasl` together. Without the encryption key in `wasl.env`, saved secrets
+cannot be read.
+</Warning>
+
+## Daily commands
+
+| To | Run |
+| --- | --- |
+| See what runs and whether it is healthy | `wasl status` |
+| Follow a log | `wasl logs gateway -f` |
+| Start, stop, or restart | `sudo wasl restart gateway` |
+| Check the database version | `sudo wasl migrate status` |
+
+## Upgrade
+
+1. Back up the database and `/etc/wasl`.
+2. Read [Migrations](/operations/database/migrations) for steps the new release needs.
+3. Extract the new archive and run `sudo ./install.sh` in it. Start with Studio's server.
+
+The installer stops the services on that server, replaces the program, upgrades the database, and starts the
+services again. Your settings, secrets, and data stay.
+
+## Remove Wasl
+
+```bash
+sudo /opt/wasl/install.sh --uninstall
+```
+
+Settings, data, and the database stay. Delete them yourself when you no longer need them.
+
+## If the installer stops
+
+| Message | What to do |
+| --- | --- |
+| PostgreSQL cannot be used | Check the address, user, and password. |
+| This database belongs to a Wasl installation | Use an empty database, or set `WASL_SECRET_ENCRYPTION_KEY` to that installation's value. |
+| Redis does not persist | Set `appendonly yes` in Redis and restart it. |
+| Port is in use | Stop the other program, or install the component on another server. |
+| A component did not start | Correct the setting named in the log lines it shows, and run the installer again. |
+| Java in this archive does not run here | Use the archive for this server's processor. |
+
+## Next steps
+
+Deploy [your first API](/quickstart), and review [production safety](/operations/production).
