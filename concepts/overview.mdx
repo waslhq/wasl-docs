@@ -1,61 +1,50 @@
 ---
-title: "Understand Wasl"
-description: "What Wasl does, how its pieces fit together in plain English, and a real-world example across all five runtimes."
+title: "Core concepts"
+description: "How Wasl unifies API management, enterprise integration (ESB & iPaaS), AI and MCP gateways, event streaming, and background jobs on one control plane."
 icon: "layer-group"
 ---
 
-Modern teams rarely just run REST APIs anymore. The same organization needs to secure HTTP APIs,
-put cost caps and guardrails on LLM calls, let partners publish events into Kafka, run nightly
-background syncs, and give AI agents safe access to internal tools.
+Modern organizations rarely operate REST APIs in isolation. The same platform team needs to secure
+HTTP APIs, orchestrate and transform data across enterprise backends, govern LLM traffic, expose
+Kafka streams to partners, run durable background syncs, and give AI agents controlled tool access.
 
-**Wasl puts all five workloads under one shared control plane** so you configure authentication,
-rate limits, Products, Plans, App keys, secrets, and request traces **once**—instead of maintaining
-five different gateways and portals.
+**Wasl unifies these workloads under one control plane.** Authentication, policies, Products, Plans,
+App credentials, fleet secrets, and distributed traces are configured once—while each traffic type
+runs on an isolated, purpose-built runtime.
 
-## A real-world example: Acme Commerce
+## Example architecture: Acme Commerce
 
-Imagine an e-commerce team using Wasl for their order platform:
-
-| What Acme needs | Wasl runtime | Why Wasl helps |
+| Requirement | Wasl capability | How it works |
 | --- | --- | --- |
-| Serve `GET /orders/{id}` to mobile apps and partners | **[API Gateway](/gateways/api)** | Enforces API keys, rate limits, and JSON validation—or combines two backends in a Flow. |
-| Classify support tickets with OpenAI/Anthropic | **[AI Gateway](/gateways/ai)** | Gives each app an OpenAI-compatible key with daily spend caps, PII masking, and provider failover. |
-| Accept partner order webhooks into Kafka & stream live order updates to browsers | **[Event Gateway](/gateways/event)** | Lets external callers use standard HTTP/SSE without exposing Kafka ports or managing Kafka ACLs. |
-| Sync new orders to an ERP database every night and retry failures | **[Worker](/gateways/worker)** | Runs durable, PostgreSQL-backed background jobs with cron schedules, retries, and dead-letter replay. |
-| Let an internal AI support agent look up orders safely | **[MCP Gateway](/gateways/mcp)** | Projects the already-deployed `GET /orders/{id}` API as a governed MCP tool with per-agent permissions. |
+| Expose `GET /orders/{id}` to mobile apps and partners | **[API Gateway](/gateways/api)** | Enforces API keys, rate limits, and schema validation in front of upstream services. |
+| Combine CRM, pricing, and ERP calls or modernize SOAP/XML | **[Integrations (ESB & iPaaS)](/build/overview)** | Runs visual [Flow Canvas](/build/flow-canvas), [Flow JS](/build/flow-js), message mediation policies, and [connectors](/plugins/adapters) on API Gateway (sync) or Worker (async). |
+| Route support ticket classification to OpenAI/Anthropic | **[AI Gateway](/gateways/ai)** | Exposes an OpenAI-compatible endpoint with per-App spend caps, PII masking, and provider failover. |
+| Accept partner order webhooks into Kafka & stream updates | **[Event Gateway](/gateways/event)** | Provides schema-checked HTTP produce and SSE consume without exposing Kafka ports. |
+| Sync orders to an ERP database nightly with retries | **[Worker](/gateways/worker)** | Runs PostgreSQL-backed durable jobs from cron schedules, queues, or webhooks with dead-letter replay. |
+| Let an internal AI support agent look up orders safely | **[MCP Gateway](/gateways/mcp)** | Publishes the deployed `GET /orders/{id}` API as a permission-scoped MCP tool. |
 
-Every one of those five services uses the **same Studio UI**, the **same Developer Portal**, the
-**same App credentials**, and the **same correlation IDs** for tracing.
+Every capability shares the **same Studio UI**, **same Developer Portal**, **same App credentials**,
+and **same correlation IDs** for end-to-end tracing.
 
-## Why separate control plane and runtimes?
+## Control plane vs. data plane
 
-- **Studio & Portal (Control plane):** Where your team designs APIs, manages secrets, deploys
-  revisions, and where consumers get API keys. If Studio restarts for maintenance, live traffic
-  keeps flowing.
-- **Five specialized runtimes (Data plane):** Each workload runs in its own isolated process, so a
-  30-second LLM call or a heavy batch sync can never slow down your sub-millisecond REST APIs.
+- **Studio & Portal (Control plane):** Where teams author APIs and Flows, manage fleet secrets,
+  deploy sealed revisions, and publish Products. Control-plane maintenance never interrupts live
+  gateway traffic.
+- **Specialized runtimes (Data plane):** Each gateway runs in its own process, so long-running LLM
+  requests or batch syncs never degrade sub-millisecond API latency.
 
-## Enterprise integration (ESB & iPaaS) built in
-
-You do not need a separate Enterprise Service Bus alongside Wasl. Inside any bundle, you can build
-integrations with **[Flow Canvas](/build/flow-canvas)** (visual), **[Flow JS](/build/flow-js)**
-(code), **message mediation policies** (`message.extract`, `message.assign`, `message.transform`,
-`message.xslt`, `integration.call`), **payload utilities** (CSV, XML, exact decimals, dates), and
-signed **[connectors](/plugins/adapters)** (JDBC, Kafka, Redis, RabbitMQ, MongoDB, S3, SOAP, and
-Preview SaaS connectors). Synchronous integrations run on **API Gateway**; scheduled and
-event-driven integrations run durably on **Worker**.
-
-## Deep-dive concept guides
+## Explore core architecture
 
 <CardGroup cols={2}>
-  <Card title="Enterprise integration (ESB & iPaaS)" icon="diagram-project" href="/concepts/integration-esb">
-    How Flow Canvas, Flow JS, message mediation, and enterprise connectors work across API Gateway and Worker.
-  </Card>
   <Card title="Platform model" icon="server" href="/concepts/platform-model">
     How Studio, Portal, revisions, and the five data-plane runtimes work together.
   </Card>
+  <Card title="Integrations overview (ESB & iPaaS)" icon="diagram-project" href="/build/overview">
+    Visual and code orchestration, message mediation, payload transforms, and enterprise connectors.
+  </Card>
   <Card title="Fleets and tenancy" icon="users" href="/concepts/fleets-tenancy">
-    How organizations, environments (fleets), RBAC roles, and routing hostnames work.
+    How tenants, environments (fleets), RBAC roles, and routing hostnames isolate workloads.
   </Card>
   <Card title="Governance model" icon="shield" href="/concepts/governance">
     How Products, Plans, Apps, policies, release approvals, and audit logs protect every call.
@@ -64,5 +53,5 @@ event-driven integrations run durably on **Worker**.
 
 ## Next steps
 
-Pick the right runtime in [Which gateway do I need?](/gateways/overview), or build your first
-governed API in the [20-minute quickstart](/quickstart).
+Compare runtimes in [Gateways overview](/gateways/overview), or build your first governed API in
+the [20-minute quickstart](/quickstart).
