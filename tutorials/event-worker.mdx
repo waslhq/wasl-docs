@@ -8,15 +8,10 @@ This journey turns a broker topic into a governed HTTP event endpoint and a dura
 listener. It covers source discovery, contracts, subscriptions, listener placement, retries, DLQ,
 and following one event across both with a correlation ID.
 
-```mermaid
-flowchart TB
-  Client[Authorized HTTP client] --> Endpoint[Deployed Event endpoint]
-  Endpoint --> Broker[Kafka-compatible topic]
-  Broker --> Listener[Worker listener on deployed revision]
-  Listener --> Job[Durable Worker job]
-  Job --> Outcome[Success or retry and dead letter]
-  Endpoint -. optional separate fan-out .-> Job
-```
+<figure>
+  <img src="/images/diagrams/tutorial-event-worker.svg" alt="Event Gateway to Worker tutorial flow from authorized HTTP client through Event endpoint, Kafka topic, Worker listener, and durable job to success, retry, or dead letter" />
+  <figcaption>Event-to-Worker tutorial flow: HTTP events land on a Kafka topic, trigger a deployed Worker listener into durable lease-backed jobs, with optional separate fan-out.</figcaption>
+</figure>
 
 The Event Gateway owns broker-facing HTTP and subscription semantics. The Worker owns listener
 execution and durable job state. Exactly one Worker process should own a listener group for a given
