@@ -5,7 +5,47 @@ icon: "sliders"
 ---
 
 Runtime configuration is environment-driven. The names below are safe public references; values,
-tokens, keys, hostnames, and provider credentials belong in a deployment secret manager. Use the `.env.example` shipped with your Wasl version to check release-specific settings.
+tokens, keys, hostnames, and provider credentials belong in a deployment secret manager. Use the
+`.env.example` shipped with your Wasl version to check release-specific settings.
+
+## Minimal `.env` starter
+
+<Tabs>
+  <Tab title="Studio (Control plane)">
+    ```properties
+    WASL_PROFILE=production
+    POSTGRES_URL=jdbc:postgresql://postgres:5432/wasl
+    POSTGRES_USER=wasl
+    POSTGRES_PASSWORD=<secret>
+    REDIS_URL=redis://redis:6379
+    WASL_SECRET_ENCRYPTION_KEY=<64-hex-key>
+    WASL_INTERNAL_TOKEN=<shared-studio-portal-token>
+    WASL_CONTROL_PLANE_PUBLIC_URL=https://studio.example.com
+    ```
+  </Tab>
+  <Tab title="Gateway (API / AI / Event / MCP)">
+    ```properties
+    WASL_PROFILE=production
+    GATEWAY_CLUSTER_MODE=true
+    WASL_CONTROL_PLANE_URL=https://studio.example.com
+    WASL_RUNTIME_TOKEN=<issued-by-studio-register-runtime>
+    REDIS_URL=redis://redis:6379
+    CONTROL_BIND_ADDRESS=127.0.0.1
+    CONTROL_AUTH_TOKEN=<private-control-token>
+    ```
+  </Tab>
+  <Tab title="Worker">
+    ```properties
+    WASL_PROFILE=production
+    POSTGRES_URL=jdbc:postgresql://postgres:5432/wasl
+    POSTGRES_USER=wasl
+    POSTGRES_PASSWORD=<secret>
+    WASL_CONTROL_PLANE_URL=https://studio.example.com
+    WASL_RUNTIME_TOKEN=<issued-by-studio-register-runtime>
+    WASL_SECRET_ENCRYPTION_KEY=<64-hex-key>
+    ```
+  </Tab>
+</Tabs>
 
 ## Safety and ports
 
@@ -294,7 +334,7 @@ The [run log](/operations/analytics#find-a-deployed-run) needs the [run log data
 | `WASL_FLOW_RUN_RETENTION_DAYS` | Studio. `30`. Runs older than this are removed hourly (1–365). |
 | `WASL_FLOW_RUN_MAX_PER_FLOW` | Studio. `10000`. Newest runs kept per tenant, fleet, bundle and Flow (100–1000000). |
 
-## Logging
+## Logging and observability
 
 `LOG_EXPORT_SINKS` accepts `stdout`, `file`, `http`, `elasticsearch`, `datadog`, `loki`, and `otlp`.
 Runtime prefixes are `API_GATEWAY_`, `AI_GATEWAY_`, `EVENT_GATEWAY_`, `WORKER_`, and `MCP_GATEWAY_`.
@@ -305,10 +345,31 @@ Raw HTTP retries use `LOG_EXPORT_RETRY_MAX` (default 3 additional retries), and 
 `LOG_EXPORT_DEADLETTER_DIR` when dead-letter export is enabled, up to `LOG_EXPORT_DEADLETTER_MAX_BYTES` per sink. Gateways write a
 [request record](/operations/log-export#request-records) for every request unless `LOG_EXPORT_REQUEST_RECORDS=off`.
 
-## Next steps
+### OpenTelemetry and alerting channels
 
-Apply variables through the [production safety](/operations/production) and [egress](/security/egress)
-guides, then use [Ports](/reference/ports) to verify the resulting network exposure.
+| Variable | Purpose |
+| --- | --- |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_SERVICE_NAME` | OTLP trace export endpoint and service name (see [Request traces](/operations/traces)). |
+| `OTEL_TRACES_SAMPLER` / `OTEL_TRACES_SAMPLER_ARG` | Sampling strategy and ratio for OpenTelemetry export. |
+| `ALERT_SLACK_WEBHOOK_URL` / `ALERT_PAGERDUTY_ROUTING_KEY` | Built-in Slack and PagerDuty alert dispatch destinations. |
+| `ALERT_WEBHOOK_URL` / `ALERT_WEBHOOK_HEADERS` | Generic HTTP webhook destination for alerts. |
+| `ALERT_EMAIL_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_FROM` / `_TO` | SMTP settings for email alerts (see [Alerts](/operations/alerts)). |
+
+## TLS, mTLS, and runtime tuning
+
+| Variable | Purpose |
+| --- | --- |
+| `HTTPS_PORT` | Opt-in native TLS listener port (edge TLS termination is recommended in Kubernetes). |
+| `TLS_KEYSTORE_PATH` / `TLS_KEYSTORE_PASS` / `TLS_KEYSTORE_TYPE` | Keystore for native runtime TLS. |
+| `TLS_TRUSTSTORE_PATH` / `TLS_TRUSTSTORE_PASS` / `TLS_TRUSTSTORE_TYPE` | Truststore for verifying mTLS client certificates. |
+| `GATEWAY_MTLS_ENABLED` / `GATEWAY_MTLS_REQUIRED` | Enable or require native peer client certificate verification. |
+| `GATEWAY_TRUSTED_CERT_PROXY_CIDRS` | Trusted proxy CIDRs allowed to forward verified client certificate headers (`trustProxyHeader=true`). |
+| `GATEWAY_VIRTUAL_THREADS` | Enable Java 25 virtual threads (default `true`). |
+| `GATEWAY_MAX_BODY_BYTES` / `FLOW_EXECUTION_TIMEOUT_MS` | Request body ceiling (oversized returns `413`) and per-execution Flow JS wall-clock ceiling. |
+| `JETTY_MIN_THREADS` / `JETTY_MAX_THREADS` / `GRAAL_CONTEXT_POOL_DEPTH` | HTTP server thread bounds and GraalJS context pool depth. |
+| `WORKER_MAX_CONCURRENT_JOBS` / `WORKER_PAYLOAD_MAX_BYTES` | Worker concurrency cap and maximum job/webhook payload size (default `262144` bytes). |
+
+## Studio deployed testing controls
 
 ### Studio deployed AI consumer testing
 
@@ -357,3 +418,8 @@ to true so boolean `x-debug-session` / `x-enable-trace` headers enable detail. U
 `WASL_PROFILE=production` they are always ignored. Prefer a debug capture
 in [Request traces](/operations/traces#record-a-debug-capture); the local switch is not a session
 token, access grant or production capture authorization.
+
+## Next steps
+
+Apply variables through the [production safety](/operations/production) and [egress](/security/egress)
+guides, then use [Ports](/reference/ports) to verify the resulting network exposure.
