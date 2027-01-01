@@ -56,6 +56,19 @@ them.
 Log export can drop records (see [delivery limits](#levels-buffering-and-delivery-limits)), so do not bill
 from these records. Use [App usage](/operations/analytics), which Wasl counts separately and never drops.
 
+## Flow diagnostic records
+
+Two Flow events help you find why an integration failed. Search them by the request's `correlationId`. Values under
+`meta` are strings, and none of them holds payloads.
+
+| `event` | When | Useful fields |
+| --- | --- | --- |
+| `CANVAS_STEP_COMPLETED` | A Canvas step finished, failed, or recovered | `meta.componentName` (step ID), `statusCode` (what the service answered, for a failed call), `meta.errorCode` (reason, such as `UPSTREAM_TIMEOUT`), `meta.attempt`, `meta.soapFaultCode` (standard SOAP codes only, such as `Client` or `Server`) |
+| `FLOW_ADMISSION_REJECTED` | A Flow was refused with `503` `FLOW_CAPACITY_EXCEEDED` | `meta.admissionLimit` (`PROCESS`, `TENANT`, `FLOW`, or `INTERRUPTED`), `meta.activeSlots`, `meta.maxSlots`, `latencyMs` (time it waited) |
+
+`meta.admissionLimit` tells you which budget was full: `PROCESS` is `WASL_FLOW_MAX_ACTIVE_EXECUTIONS`, `TENANT` is
+`WASL_FLOW_MAX_ACTIVE_PER_TENANT`, and `FLOW` is one Flow's share. See [Limits](/build/flow-canvas/limits).
+
 ## Configure one runtime or all runtimes
 
 A runtime-specific value overrides the global value, which overrides the default.

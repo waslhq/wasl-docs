@@ -1,17 +1,17 @@
 ---
 title: "Triggers, inputs and values"
-description: "Entry triggers, inputs, Configuration values, task results, variables, and schemas in a Canvas Flow."
+description: "Entry triggers, inputs, Configuration values, step results, variables, and schemas in a Canvas Flow."
 icon: "sliders"
 ---
 
 ## Entry triggers and inputs
 
-API and Schedule triggers connect directly to your first task without an extra Input card. Select
+API and Schedule triggers connect directly to your first step without an extra Input card. Select
 a trigger to inspect its **Properties** (method/path or schedule timing, enabled state, target
 revision, and fleet), or open **Input variables → Edit flow inputs** for the shared contract.
 
-- **Adding triggers:** Save pending Flow and contract edits first. **API trigger** opens the API
-  editor with this Flow selected; **Schedule trigger** creates a paused schedule inline in
+- **Adding triggers:** Studio saves your unsaved Canvas changes first. Save changes made in the Flow's settings
+  yourself. **API trigger** opens the API editor with this Flow selected and suggests `POST` on a path named after the Flow; **Schedule trigger** creates a paused schedule inline in
   **Properties**. Save APIs and schedules separately from **Save flow**, then deploy.
 - **Integration call entries:** APIs that invoke this Flow via an [`integration.call`](/policies/reference/integration-call)
   policy appear as **Integration call** cards and under the Flow's **Usage → API entry points**.
@@ -30,7 +30,7 @@ start paused.
   without running the Flow.
 - **Advanced mode:** Accepts 5-field cron and aliases; switching modes keeps your expression.
   Complex cron rules stay in Advanced unless you explicitly click **Replace with a basic schedule**.
-- **Draft safety:** Unsaved schedule edits stay in Properties when you click another task, and
+- **Draft safety:** Unsaved schedule edits stay in Properties when you click another step, and
   Studio prompts before discarding them on navigation.
 
 <figure>
@@ -69,46 +69,46 @@ to the bundle:
 | Allowed password consumer | `target:billing-sap-demo` | `target:billing-oracle-demo` |
 
 Each URL must be an origin (`https://sap.example.com`) with no path or query; set paths on the
-REST tasks or bundle target defaults.
+REST steps or bundle target defaults.
 
 <Steps>
-  <Step title="Add the Condition task">
-    Add a **Condition** named **Route billing system** with output `billingResult`.
+  <Step title="Add the If / Else step">
+    Add an **If / Else** step named **Route billing system** with output `billingResult`.
   </Step>
   <Step title="Add SAP and Oracle branches">
     Name the first case **SAP** with condition **Configuration → billing_system equals `sap`**
-    (`flow.config.get("billing_system") === "sap"`), add a **Call REST API** task pointing to the
+    (`flow.config.get("billing_system") === "sap"`), add a **Call REST API** step pointing to the
     SAP target, and yield its output. Repeat for an **Oracle** case (`oracle`).
   </Step>
-  <Step title="Reject unknown values and wire Result">
-    In **Default**, add a **Check** with condition `false`, status `422`, and code
-    `BILLING_SYSTEM_UNSUPPORTED`. Set **Result → Return value** to `billingResult` and click
+  <Step title="Reject unknown values and wire the response">
+    In **Otherwise**, add a **Validate condition** step with condition `false`, status `422`, and code
+    `BILLING_SYSTEM_UNSUPPORTED`. Set **Response → Return value** to `billingResult` and click
     **Save flow**.
   </Step>
   <Step title="Test across values">
     Run with `billing_system` set to `sap`, switch only the Value to `oracle` and re-run, then
-    verify an unsupported value stops at the Check. For localhost fixtures, allow the destination
+    verify an unsupported value stops there. For localhost fixtures, allow the destination
     under [outbound egress controls](/security/egress).
   </Step>
 </Steps>
 
-## Tasks and returned values
+## Steps and returned values
 
-| Task | Configure | Output and behavior |
+| Step | Configure | Output and behavior |
 | --- | --- | --- |
 | **Call REST API** | Connection, method, path, query/header fields, optional mapped body | Requires a successful response and returns its parsed JSON body (not the full HTTP envelope). |
 | **Call connector** | Connector, Fleet, Connection, operation fields | Uses [adapter helpers](/build/flow-js-adapters); inspect the raw result before mapping. |
-| **Check** | Boolean expression, rejection status, code, optional caller message (≤ 300 chars) | Rejects the invocation when false; use for required fields or business rules. |
+| **Validate condition** | Boolean expression, rejection status, code, optional caller message (≤ 300 chars) | Rejects the invocation when false; use for required fields or business rules. |
 | **Call SOAP service** | Connection, path, operation, namespace, request fields | Sends a SOAP envelope and returns the response element as JSON ([guide](/build/flow-canvas/connectors#call-a-soap-service)). |
-| **Data mapping** | Destination fields, source values, transformations | Produces an object for later tasks or Result ([guide](/build/mappings)). |
-| **Transform** | Script resource and named export | Calls a synchronous [Flow module](/build/flow-modules) with JSON input. |
-| **JavaScript** | Task function body | Returns a JSON value (not a top-level Flow script). |
-| **Mapping** | Name of an existing mapping resource | Runs the retained resource mapping engine. |
-| **Condition** | Ordered Boolean cases, default branch, branch yields | Runs the first matching branch and yields its value into the named output. |
+| **Data mapping** | Destination fields, source values, transformations | Produces an object for later steps or the last one ([guide](/build/mappings)). |
+| **JavaScript module** | Script resource and named export | Calls a synchronous [Flow module](/build/flow-modules) with JSON input. |
+| **JavaScript** | Function body | Returns a JSON value (not a top-level Flow script). |
+| **Mapping file** | Name of an existing mapping resource | Runs the retained resource mapping engine. |
+| **If / Else** | Ordered Boolean cases, default branch, branch yields | Runs the first matching branch and yields its value into the named output. |
 | **For each** | Array expression, max items, optional batching & failed-item handling, body, yield | Runs sequentially with `item` and `index`; returns an array of yielded values ([Loops](/build/flow-canvas/control#loops)). |
 | **While / Until** | Condition, max iterations, body, yield | Repeats with `previous` and `index`; returns an array of yielded values. |
 | **Parallel** | Read-only branches, max concurrency | Joins branch results into an object keyed by branch ID (fail-fast). |
-| **Result** | Response expression and HTTP status (default `200`) | Returns the final JSON payload. |
+| **Response** (API) or **Result** (Worker), always last | Response expression and HTTP status (default `200`) | Returns the final JSON payload. |
 
 Drag nodes to arrange layout and use step ordering controls to change execution order. Open any
 condition, loop, branch, or error handler to edit its nested body; use breadcrumbs to return.
@@ -122,14 +122,16 @@ source in your Flow:
   edit its name, type, and fields in a focused popup (**Apply**, then **Save flow**; **Cancel**
   reverts only the popup). Up to **100** local variables are supported (fresh per run). Shared
   schema resources are read-only here—use **Open flow schema** for advanced editing.
-- **Auto-named task outputs:** New steps get readable names from their step name, connection,
+- **Inputs from a test:** After you enter a request body in **Studio test**, **Add … fields from the test request** under
+  **Inputs** declares its new fields as optional inputs with their types.
+- **Auto-named step outputs:** New steps get readable names from their step name, connection,
   connector, or type (`fetchCustomer`, `crmResponse`, `jdbcResult`). Studio keeps the name in sync
   until an expression reads `state.<name>` or you rename it manually.
 - **System variables & Request headers:** **System variables** exposes execution IDs and URL path
   parameters (`URL path → accountId`, always text). **Request headers** reads case-insensitive
   inbound headers (e.g., `x-customer-id` or `request.headers.accept`; empty if absent, so verify
-  required headers with a **Check** step).
-- **Task outputs & field suggestions:** Expanding a task output shows declared fields or
+  required headers with a **Validate condition** step).
+- **Step outputs & field suggestions:** Expanding a step output shows declared fields or
   suggestions (JDBC row arrays, Redis payloads, visual mapping outputs). These aid authoring only—
   they do not validate connector responses at runtime. Inside connector checks/output mappings,
   `result` holds the raw helper envelope.

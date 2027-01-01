@@ -38,22 +38,27 @@ are in **Preview**. Visual field mapping is built into Canvas; existing
 <Steps>
   <Step title="Create the Flow">
     Open **Design → Bundles → [bundle]** in an editable **Draft** revision. Beside **Flows**, select
-    **+**, enter a name, and pick **Editor: Canvas**. Start from a blank **Input → Result** graph or
+    **+**, enter a name, and pick **Editor: Canvas**. Start from a blank graph, which has an input and a last step, or
     pick a [template](#start-from-a-template).
   </Step>
-  <Step title="Add tasks and connect backends">
-    Use **Steps / Connectors** in the toolbar to add tasks (HTTP requests,
-    connectors, data mappings, conditions, loops, or checks). A new task goes after the selected step, or at the end of the
-    selected branch or failure path; with nothing selected it goes before **Result**. The bottom of the menu says where. Point connector and HTTP tasks to a
+  <Step title="Add steps and connect backends">
+    Use **Steps / Connectors** in the toolbar to add steps (HTTP requests,
+    connectors, data mappings, conditions, loops, or checks). A new step goes after the selected step, or at the end of the
+    selected branch or failure path; with nothing selected it goes before the last step. The bottom of the menu says where.
+    Type to search by what you want to do (`if`, `loop`, `code`, `call api`) and press `Enter` to add the first match.
+    The search also knows the words of other products, such as `choice`, `scatter gather` and `payload`; see
+    [names in other products](/build/flow-canvas/terms). Point connector and HTTP steps to a
     named Target Server or connection that exists in your target fleet.
   </Step>
-  <Step title="Map outputs and Result">
-    Give each task a clear output variable name, then map **Result** to the response payload callers
-    should receive. Run the Flow once first: the mapping editor then shows real values from your services.
+  <Step title="Map outputs and the last step">
+    Give each step a clear output variable name, then map the last step to what callers should
+    receive. It is called **Response** in an API bundle and **Result** in a Worker bundle. Run the Flow once first: the mapping editor then shows real values from your services, and keeps
+    them while you edit.
   </Step>
   <Step title="Test in Studio or on a Worker fleet">
-    Open **Test ▾** beside **Save flow**, choose a fleet, provide a synthetic payload, and click
-    **Run** (or **Save and run** when you have unsaved edits).
+    Select **Test** beside **Save flow**, choose a fleet, provide a synthetic payload, and click
+    **Run** (or **Save and run** when you have unsaved edits). **Body** names the fields your steps read that the
+    payload doesn't have yet; **Add to body** adds them. The arrow beside **Test** lists the other ways to test.
 
     - In an **API Gateway** bundle, use **Studio test** (and **Mock calls** if backends aren't ready).
     - In a **Worker** bundle, switch between **Studio test** and **Job on a Worker fleet** to run a
@@ -74,7 +79,7 @@ plans without editing or running them.
 
 ### Start from a template
 
-When creating a Canvas Flow, **Start from** offers working starter Flows for common integrations:
+When you create a Canvas Flow, **Template** offers a **Blank Flow** and working Flows for common integrations:
 
 | Template | Bundle | What it does |
 | --- | --- | --- |
@@ -97,13 +102,13 @@ and returns normalized JSON.
   <a href="/images/studio/flow-canvas.jpg" aria-label="Open screenshot at full size: Canvas draft with variable counts and REST request properties">
     <img src="/images/studio/flow-canvas.jpg" alt="Canvas draft with variable counts and REST request properties" width="1432" height="735" />
   </a>
-  <figcaption>Synthetic order Flow in an editable Draft, showing a selected REST task, variable counts and HTTP request Properties with named request fields. Saving source is separate from deployment. Canvas keeps its documented limits. Select the image to view it at full size.</figcaption>
+  <figcaption>Synthetic order Flow in an editable Draft, showing a selected REST step, variable counts and HTTP request Properties with named request fields. Saving source is separate from deployment. Canvas keeps its documented limits. Select the image to view it at full size.</figcaption>
 </figure>
 
 <Steps>
   <Step title="Add a Data mapping step">
     In an editable Canvas Draft, open **Steps / Connectors**, add **Data mapping** before
-    **Result**, and open its mapping editor.
+    **Response**, and open its mapping editor.
   </Step>
   <Step title="Map three fields">
     Add the following mappings (if no input schema is defined yet, choose **Custom expression…** for
@@ -115,13 +120,13 @@ and returns normalized JSON.
     | `displayName` | `input.name` | Trim whitespace |
     | `countryCode` | `input.country` | Uppercase |
   </Step>
-  <Step title="Name the task output">
-    Return to the canvas. In **Properties → Task output**, click the variable chip, set **Name** to
+  <Step title="Name the step output">
+    Return to the canvas. In **Properties → Step output**, click the variable chip, set **Name** to
     `customer`, and click **Apply**.
   </Step>
-  <Step title="Wire Result and run a test">
-    Select **Result** and set **Return value** to **Variable → customer · JSON** (`state.customer`).
-    Save the Flow, open **Test ▾**, set method to `POST`, and run with:
+  <Step title="Wire the response and run a test">
+    Select **Response** and set **Return value** to **customer · JSON** (`state.customer`).
+    Save the Flow, select **Test**, set method to `POST`, and run with:
 
     ```json
     {"customerId": "C-42", "name": " Sara ", "country": "sa"}
@@ -133,7 +138,7 @@ and returns normalized JSON.
 
 <Tip>
 Visual mapping defaults missing/null strings to `""` and does not automatically reject an absent
-`customerId`. Add a **Check** step (for example **is present** on `input.customerId`, or
+`customerId`. Add a **Validate condition** step (for example **is present** on `input.customerId`, or
 `typeof input.customerId === 'string' && input.customerId.trim().length > 0`) to enforce required
 fields. For expression preview context, wrap inputs as `{"input": {...}, "state": {}}`; see the
 [typed mapping guide](/build/mappings#choose-fields-with-type-and-sample-guidance).
@@ -184,7 +189,7 @@ plan:
 </figure>
 
 Canvas opens expanded with **Variables** on the left, the graph in the center, and **Properties** on
-the right. **Test ▾** and the settings gear (**Outbound call policies**, **Modules**, **Used by**)
+the right. **Test** and the settings gear (**Outbound call policies**, **Modules**, **Used by**)
 open as drawers on the right without hiding the graph.
 
 - **Name steps clearly:** Click the pencil icon in Properties to give steps and branches
@@ -196,10 +201,16 @@ open as drawers on the right without hiding the graph.
   shows how many problems are left. You can't run or deploy the Flow until they are fixed.
 - **Fix problems:** Select any item in **Problems** to jump straight to that field. A JavaScript expression must be a
   single expression (no statements, trailing `;`, or trailing `//` comments). A warning does not block anything: for
-  example, Studio warns when **Result** still returns the request and nothing your steps fetched.
+  example, Studio warns when the last step still returns the request and nothing your steps fetched.
 - **Duplicate a step:** Select a step and choose **Duplicate step** beside its name. The copy goes right after it, with
   its own name and output variable, and includes everything inside its branches and error handler. Check the copy's
   deduplication key if the step has one: with the same key, the service may treat the second call as a repeat.
+- **Step menu:** Right-click a step on the graph or in **Steps** to add a step after it, or to rename, duplicate, move or
+  remove it.
+- **Move or remove a step:** Use **Move earlier**, **Move later** and **Remove step** in Properties, or press `Delete` to
+  remove the selected step. **Undo** brings it back.
+- **Fill an empty branch:** Select **Add a step** under the branch on the graph.
+- **Undeclared inputs:** Once the Flow has declared inputs, **Problems** warns about a step that reads one you have not declared.
 - **Undo & Discard:** **Undo** reverses one action at a time (including plan upgrades); **Discard**
   reloads the last saved Flow.
 
@@ -213,8 +224,8 @@ open as drawers on the right without hiding the graph.
       from the toolbar or resized by dragging their dividers (or arrow keys/`Home`/`End` when
       focused). **Reset panel sizes** restores defaults.
     - **Zoom & minimap:** The graph opens at **100%** centered on the entry point. Below **60%**
-      zoom, cards show only enlarged step names for readability. **Toggle minimap** appears
-      automatically when a Flow overflows the viewport.
+      zoom, cards show only enlarged step names for readability. Use **Toggle minimap** for
+      an overview of a large Flow.
     - **Recovery drafts:** Routine edits show **Unsaved changes** inline; open **Unsaved change
       details** to inspect or download a browser recovery copy.
   </Accordion>
@@ -244,6 +255,8 @@ open as drawers on the right without hiding the graph.
       [Start a Flow from Canvas](/plugins/kafka#start-a-flow-from-canvas)), or **Event endpoint**
       fan-out from **Triggers**. When a Flow has a trigger, **Input of the last triggered run** in
       the Test drawer loads a recent triggered payload.
+    - **Shortcuts** (`⌘` on a Mac, `Ctrl` elsewhere): `S` saves the Flow, `Enter` runs the Studio test (and saves first
+      if needed), `Z` and `Shift+Z` undo and redo, and `D` duplicates the selected step. `Delete` removes it.
     - **Keyboard navigation:** Use `Tab` to reach **Canvas navigation**, `Left`/`Right`/`Home`/`End`
       to switch tabs, `Up`/`Down` in **Steps** to select nested steps, and `Enter`/`Space` on
       focused connections or search results.

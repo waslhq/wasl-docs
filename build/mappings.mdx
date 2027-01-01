@@ -1,13 +1,13 @@
 ---
 title: "Field mapping in Flow Canvas"
-description: "Map fields visually inside Canvas tasks, preview chained transformations, and shape connector outputs and Flow results."
+description: "Map fields visually inside Canvas steps, preview chained transformations, and shape connector outputs and Flow results."
 icon: "arrows-turn-to-dots"
 ---
 
 Visual field mapping lives inside [Canvas Flows](/build/flow-canvas) (in [Flow JS](/build/flow-js),
 map fields in code or call `flow.map(name, input)` for retained
-[mapping resources](/build/mapping-resources)). Use a **Data mapping** task, a connector's output
-mapping, or **Result** to shape JSON payloads.
+[mapping resources](/build/mapping-resources)). Use a **Data mapping** step, a connector's output
+mapping, or the Flow's last step to shape JSON payloads.
 
 Canvas source pickers also list non-sensitive fleet **Configuration** Values (saving
 `flow.config.get("name")` references; Secrets stay on target/connector auth fields). Browser
@@ -24,14 +24,15 @@ previews do not resolve fleet bindings—run the Flow in a fleet to verify live 
 </figure>
 
 <Steps>
-  <Step title="Add a Data mapping task">
+  <Step title="Add a Data mapping step">
     In an editable Canvas Draft, add **Data mapping** and name its output (for example `customer`).
   </Step>
   <Step title="Map fields and transformations">
-    Add destination fields, choose each source from the value picker, and attach transformations.
+    Click a variable in **Variables** to add a field that copies it, or drag it onto a source. **Add all fields of** adds
+    every field of an input or a step output at once. Then attach transformations and rename the output fields.
   </Step>
-  <Step title="Preview, wire Result, and test">
-    Check **Preview mapping** with sample JSON, set **Result** to `state.customer`, save the Flow,
+  <Step title="Preview, wire the response, and test">
+    Check **Preview mapping** with sample JSON, set the last step to `state.customer`, save the Flow,
     and run a Studio test.
   </Step>
 </Steps>
@@ -62,9 +63,9 @@ right (stacking on narrow screens).
 - **Searchable source picker:** Filter by field path, declared type, or producing step name.
   Choices display their producer and sample preview within the current step's visible scope.
 - **Output chips & type hints:** Click an output chip to edit its field name (**Apply** /
-  **Cancel**); click **{}** on literals to switch to variables. Declared task/Flow output types
+  **Cancel**); click **{}** on literals to switch to variables. Declared step/Flow output types
   show advisory mismatch warnings (for example copying `"12.50"` into a number field)—runtime
-  contracts and **Check** steps remain responsible for actual validation.
+  contracts and **Validate condition** steps remain responsible for actual validation.
 - **Sample context:** **Preview mapping → Sample context (JSON)** lets you supply synthetic
   `input`, `state`, `result`, or `item` examples. **No sample supplied** (or `string · no sample
   value`) means no example was provided; **Missing in sample** means the field is absent from the
@@ -77,11 +78,11 @@ right (stacking on narrow screens).
 
 Tab to a source picker, type to filter, select with `Down`/`Up` + `Enter`, and press `Escape` to
 dismiss. Use `Left`/`Right` and `Home`/`End` to switch **Field mapping / JavaScript** tabs;
-**Back to canvas** restores focus to the originating task.
+**Back to canvas** restores focus to the originating step.
 
 ## Chain transformations
 
-Click **Add function** to chain up to **12** ordered operations per row (for example **Default when
+Click **Add function** and choose one to chain up to **12** ordered operations per row (for example **Default when
 missing → Trim whitespace → Uppercase**, or **Filter array by field → Sum array (decimal)**).
 Expand any stage to edit arguments or reorder with **Earlier** / **Later**. Incomplete rows appear
 in **Problems** (saveable, but blocked from running or deploying until fixed).
@@ -111,7 +112,7 @@ in **Problems** (saveable, but blocked from running or deploying until fixed).
 Pick `flow.utils.uuid()` (new random UUID) or `flow.utils.isoNow()` (current ISO-8601 UTC
 timestamp) under **System variables** and chain transformations such as **Format date** after them.
 
-- **Validation note:** Number conversion turns empty text and `null` into `0`—add a **Check** step
+- **Validation note:** Number conversion turns empty text and `null` into `0`—add a **Validate condition** step
   before converting. Sample preview parses dates in `UTC` only (run the Flow for other time zones).
 - **CSV/XML options:** For headerless CSV, explicit columns, or XML querying, use
   [integration utilities](/build/integration-utilities) in a script or Transform module.
@@ -119,7 +120,7 @@ timestamp) under **System variables** and chain transformations such as **Format
 ## Select the right context
 
 - `input`: caller payload
-- `state.<name>`: output of an earlier task or local variable
+- `state.<name>`: output of an earlier step or local variable
 - `item` / `index`: current **For each** element and index
 - `result`: raw connector result inside connector checks and output mappings
 
