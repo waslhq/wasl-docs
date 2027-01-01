@@ -103,20 +103,78 @@ handler sees `error.httpStatus` and `error.flowCode`, never the subflow's body).
 | Retries | None (runs once; use a fallback or error handler) |
 | Parallel / simulation | Disallowed inside Parallel branches and Studio HTTP simulation |
 
-## Set variables, validate, log and wait
+## Create a payload, set variables, validate, log and wait
 
 Add these from **Steps / Connectors** (disallowed inside Parallel branches):
 
 | Step | What it does | Limits |
 | --- | --- | --- |
+| **Create payload** | Writes JSON, XML or text from a template with variables. See [Create a payload](#create-a-payload). | 1,048,576 characters. |
 | **Set variable** | Updates a declared local variable (create it first with **Create local variable**). | Value must match type (`null` clears); branch changes stay local unless yielded. |
 | **Validate schema** | Checks any value against a JSON Schema (hand-authored or **Generate from a sample**). | Fails with configured code (default `VALIDATION_FAILED`) and `4xx` (default `422`), listing failing paths/rules without values. |
-| **Log** | Writes `info`, `warn`, or `error` to the Flow log and timeline. | Never log secrets or personal data. |
+| **Log** | Writes a message, named fields and optionally the payload. See [Log a message](#log-a-message). | 20 fields; keep secrets and personal data out of the message. |
 | **Delay** | Pauses before the next step. | `1`–`10,000` ms; counts toward timeout and stops on cancellation. |
 
 ```json
 {"code":"ORDER_INVALID","issues":[{"path":"$/id","keyword":"required"},{"path":"$/qty","keyword":"minimum"}]}
 ```
+
+### Create a payload
+
+Use **Create payload** to write a message the way it should look, for example an XML body for a partner. To shape an
+object field by field, use [Data mapping](/build/mappings) instead.
+
+1. Add **Create payload** and choose a **Format**: **JSON**, **XML** or **Text**.
+2. Type the template. Type `{` or choose **Insert variable** to add a variable.
+3. Use the step's output as the body of a later request or of the **Response**.
+
+```xml
+<order id="{input.orderId}">
+  <quantity>{input.qty}</quantity>
+</order>
+```
+
+| Format | Where a variable can go | A missing value | Output |
+| --- | --- | --- | --- |
+| **JSON** | Without quotes it keeps its type: a number stays a number and an object goes in whole. Inside quotes it becomes text. | `null`, or nothing inside quotes | JSON that later steps can read by field |
+| **XML** | In element text or a quoted attribute | Empty | Text |
+| **Text** | Anywhere | Empty | Text |
+
+In JSON and XML, quotes, `<` and `&` in a value are escaped, so a value cannot change the structure. Text is not escaped.
+
+- **Content type:** XML and text are sent as JSON text unless you set the header. Add `Content-Type`, such as
+  `application/xml`, to the request or **Response** that sends the payload. **Problems** reminds you.
+- **Mistakes in the template** show in **Problems** while you type, with the line.
+- **Values that do not fit:** a value XML cannot hold, such as a control character, fails the step and the caller gets
+  `422`.
+
+<Note>
+  Upgrade API Gateways and Workers before you deploy a Flow that uses **Create payload**. On an older runtime the step
+  fails.
+</Note>
+
+### Log a message
+
+1. Choose a **Level**: `debug`, `info`, `warn` or `error`.
+2. Write the **Message**. Type `{` or select **Insert variable** to add a variable, for example
+   `Order {input.orderId} received`. Use the full path: `{orderId}` is written as text, and **Problems** warns about it.
+3. Under **Fields**, add values you want to find later, such as `orderId`. Fields stay readable when **Mask in run log**
+   is set; the message is then left out of recorded runs.
+4. Select **Include payload** to add the Flow input. It is off by default.
+
+A Studio test shows the line under **Logs and calls**. A recorded run shows it under **Console** in **Analytics →
+Integrations**. The runtime also writes it to its own log:
+
+```text
+[FLOW-JS][INFO][orders/take-order 7f3c] Order SO-7 received orderId=SO-7 payload={"orderId":"SO-7","card":"[REDACTED]"}
+```
+
+- **Hidden values:** names listed in **Mask in run log**, and names such as `password` or `token`, show as `[REDACTED]`
+  in fields, in the payload and in any object in the message. Other message text is written as it is.
+- **`debug` lines** appear in Studio tests. A deployed Flow skips them unless the runtime has
+  `WASL_FLOW_LOG_LEVEL=debug`. See [Environment variables](/reference/environment).
+- **Size:** a field holds up to 2,000 characters and a payload 16,384. One run logs up to 262,144 characters of fields and
+  payloads; later values show `[omitted: log limit]`.
 
 ## Retry and recover technical errors
 
@@ -178,6 +236,54 @@ On Worker, a failed run retries as a whole only when a transient dependency erro
 possible write** (non-GET/HEAD/OPTIONS HTTP without deduplication key, connector write, or called
 Flow). All other failures go straight to the DLQ. See [Worker](/gateways/worker).
 
+### Handle any failure in one place
+
+Give the Flow an **Error handler** to decide what the caller gets when a step fails and nothing else handles it.
+
+1. Choose **Steps / Connectors → Flow control → Error handler**. You can also clear the selection and choose **Add error
+   handler** in **Properties**. It appears beside the Flow with a **Response** that answers `500`.
+2. Select that **Response** and set the status and body. Variables now lists **Error details**, such as `error.code`.
+3. To do something first, such as log the failure or notify a service, add steps above the **Response**.
+4. Run a test that fails. The result names the step that failed and says that the error handler answered.
+
+It must end with **Response** or **Throw error**, and a Flow has one. It also covers failures inside branches, loops,
+Parallel, and the error handlers of steps.
+
+| `error` field | What it holds |
+| --- | --- |
+| `code`, `reason` | What went wrong, for example `CANVAS_STEP_FAILED` and `UPSTREAM_STATUS` |
+| `stepId`, `stepName` | The step that failed |
+| `upstreamHttpStatus` | The status the called service answered with, if it answered |
+| `status` | The status the caller would get without the handler |
+| `category` | `technical`, or `business` for a refusal |
+
+<Warning>
+  Another step's output may not exist when the handler starts. Save what it needs with **Set variable** on the main line,
+  and read that variable in the handler. **Problems** reports a mapping that uses another step's output.
+</Warning>
+
+What the run is recorded as depends on how the handler ends:
+
+| The handler ends with | The run is recorded as |
+| --- | --- |
+| A **Response** below `400` | **Succeeded**. A Flow that records failures only keeps no run for it, so log the failure if you need it. |
+| A **Response** of `400` or above | The original failure, with the step that failed |
+| **Throw error** | Your error: **Rejected** for `4xx`, **Failed** for `5xx` |
+
+- **Refusals:** a `4xx` from **Validate condition**, **Validate schema**, a service reply or **Throw error** goes to the
+  caller as it is. Select **Also handle refusals** to handle those too.
+- **Timeouts and cancellation:** the handler does not run after the Flow's time limit or after the caller disconnects.
+- **Unknown writes:** if a write was sent and no answer came back, the run stays **Failed** even when the handler answers
+  with success, so that someone checks the write.
+- **Worker:** while the job will be retried, the handler waits. It runs on the last attempt. A status of `400` or above
+  sends the job to the DLQ; a lower one completes it.
+- **If the handler itself fails,** the caller gets the standard error for the first failure.
+
+<Note>
+  Upgrade API Gateways and Workers before you deploy a Flow with an error handler. An older runtime ignores the handler
+  and answers with the standard error.
+</Note>
+
 ### Undo earlier steps when a later one fails
 
 Canvas does not auto-rollback completed steps. To compensate earlier steps in a Worker Flow:
@@ -207,4 +313,4 @@ Canvas does not auto-rollback completed steps. To compensate earlier steps in a 
 Managed step retries, declarative connector transport retries, `blocks.retry`, and parallel
 branches share a persisted allowance of **20 extra executions** (lowerable via
 `retryBudget.maxRetries` `0`–`20`). Exhausting the allowance stops immediately without triggering
-recoverable error handlers. See [retry bindings](/reference/flow/blocks#shared-automatic-retry-allowance).
+a step's fallback or error handler; the Flow's own error handler still runs. See [retry bindings](/reference/flow/blocks#shared-automatic-retry-allowance).

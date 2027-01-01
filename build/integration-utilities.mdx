@@ -1,6 +1,6 @@
 ---
 title: "FlowJS integration utilities"
-description: "Use exact decimals, dates, collections, CSV, XML, and text encoding without adding a connector."
+description: "Use exact decimals, dates, collections, CSV, XML, templates, and text encoding without adding a connector."
 icon: "toolbox"
 ---
 
@@ -17,6 +17,7 @@ when transformation belongs naturally in your script. Type `flow.utils.` in Stud
 | `date` | `parse`, `format`, `add` | Convert source dates and explicit time zones. |
 | `csv` | `parse`, `stringify` | Exchange tabular text. |
 | `xml` | `parse`, `stringify` | Read and write an explicit XML element tree. |
+| `payload` | `json`, `xml`, `text` | Write a payload from a template, with values escaped. |
 | `encoding` | `base64Encode`, `base64Decode`, `sha256` | Encode UTF-8 text or compute a checksum. |
 
 Helpers leave input data unchanged and return ordinary JavaScript values. They do not need a
@@ -118,6 +119,18 @@ response.content = flow.utils.xml.stringify({
 Children are ordered strings or elements. DTDs and external entities are disabled. Comments and
 processing instructions are omitted; this is a semantic tree codec, not a byte-preserving XML
 editor, XPath engine, or signature canonicalizer.
+
+## Payload templates
+
+Pass the fixed text and the values in turn. Each value is escaped for where it lands.
+
+```javascript
+const body = flow.utils.payload.json('{"id": "', input.orderId, '", "qty": ', input.qty, '}');
+const xml = flow.utils.payload.xml('<order id="', input.orderId, '"/>');
+```
+
+`json` returns parsed JSON; `xml` and `text` return text. The rules match the Canvas step:
+[Create a payload](/build/flow-canvas/control#create-a-payload).
 
 ## Encoding and limits
 
