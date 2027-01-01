@@ -298,9 +298,13 @@ ${chips ? `<div class="chips">${chips}</div>` : ''}${lead ? `<p class="descripti
     ['Build and run', [['build/overview', 'Build an integration'], ['operations/troubleshooting', 'Troubleshooting'], ['operations/runbook', 'Operations runbook']]],
     ['Reference', [['api-reference/management/overview', 'Management API'], ['api-reference/introduction', 'Gateway requests'], ['reference/release-notes', 'Release notes'], ['reference/documentation-map', 'Documentation map']]]
   ].map(([name, links]) => `<div><h2>${name}</h2>${links.filter(([route]) => routeExists(route)).map(([route, label]) => `<a href="${escape(pageLink(route))}">${label}</a>`).join('')}</div>`).join('');
+  const ogImage = siteUrl ? `${siteUrl}${url('/logo/og-card.png')}` : url('/logo/og-card.png');
+  const ogUrl = siteUrl ? `<meta property="og:url" content="${escape(`${siteUrl}${base}/${page.route}/`)}">` : '';
   return `<!doctype html>
 <html lang="en" data-base="${escape(base)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} | ${escape(config.name)} Docs</title><meta name="description" content="${description}">${canonical}
+<meta name="theme-color" content="#2E6BFF"><meta property="og:type" content="website"><meta property="og:site_name" content="${escape(config.name)} Docs"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}">${ogUrl}<meta property="og:image" content="${escape(ogImage)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}"><meta name="twitter:image" content="${escape(ogImage)}">
 <link rel="icon" href="${url(config.favicon)}"><link rel="preload" href="${url('/assets/fonts/roboto-latin-wght-normal.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${url('/pagefind/pagefind-component-ui.css')}">
 <link rel="stylesheet" href="${url('/assets/site.css')}"><script src="${url('/assets/theme.js')}"></script>

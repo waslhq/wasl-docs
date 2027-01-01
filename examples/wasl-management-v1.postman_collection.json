@@ -1,0 +1,4896 @@
+{
+  "info": {
+    "name": "Wasl Management API (v1.0.0)",
+    "description": "Manage Wasl releases, publishing, configuration and gateways from CI, scripts and tools.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://studio.example.com/mgmt/v1",
+      "type": "string"
+    },
+    {
+      "key": "tenant",
+      "value": "acme",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "wasl_at_replace_me",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Session",
+      "description": "The caller's identity.",
+      "item": [
+        {
+          "name": "Identify the caller",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/whoami",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "whoami"
+              ]
+            },
+            "description": "Returns the principal behind the token, its tenant and when the token expires."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bundles",
+      "description": "Bundles and their placements.",
+      "item": [
+        {
+          "name": "List bundles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/bundles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "bundles"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Lists bundles the caller may read. For an automation principal, only bundles its rules name."
+          }
+        },
+        {
+          "name": "Get a bundle",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/bundles/:bundle",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "bundles",
+                ":bundle"
+              ],
+              "variable": [
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                }
+              ]
+            },
+            "description": "Get a bundle"
+          }
+        },
+        {
+          "name": "List a bundle's active placements",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/bundles/:bundle/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "bundles",
+                ":bundle",
+                "deployments"
+              ],
+              "variable": [
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                }
+              ]
+            },
+            "description": "One entry per fleet where a revision of this bundle is deployed."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Revisions",
+      "description": "Saved, versioned bundle source.",
+      "item": [
+        {
+          "name": "List revisions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/bundles/:bundle/revisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "bundles",
+                ":bundle",
+                "revisions"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                }
+              ]
+            },
+            "description": "List revisions"
+          }
+        },
+        {
+          "name": "Copy a revision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"etag-from-read\"",
+                "description": "The `ETag` from the revision read or preflight this write is based on.",
+                "disabled": false
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/bundles/:bundle/revisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "bundles",
+                ":bundle",
+                "revisions"
+              ],
+              "variable": [
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                }
+              ]
+            },
+            "description": "Creates a new editable revision from a saved source revision. Send the source revision's\n`ETag` in `If-Match`. Retrying with the same `Idempotency-Key` and body returns the original\nresult. People need bundle authoring access; automation principals need a `bundle-source`\nrule naming the bundle.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceRevision\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Import a revision from a source archive",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/bundles/:bundle/revisions:import",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "bundles",
+                ":bundle",
+                "revisions:import"
+              ],
+              "query": [
+                {
+                  "key": "description",
+                  "value": "",
+                  "description": "The new revision's description. Defaults to \"Imported archive\".",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                }
+              ]
+            },
+            "description": "Creates the next revision of an existing bundle from a bundle source archive: the zip that\nStudio's bundle download produces, with `bundle.yaml` at its root. The archive's\n`bundle.yaml` must name this bundle (or no bundle) and keep the bundle's type; it is\nvalidated like any revision. The new revision is not deployed: preflight and deploy it as\nusual, so release access and release approval still decide. Archives are limited to 10 MiB,\n5,000 entries and 100 MiB expanded. Retrying with the same `Idempotency-Key`, archive and\ndescription returns the original result. People need bundle authoring access; automation\nprincipals need a `bundle-source` rule naming the bundle.\n"
+          }
+        },
+        {
+          "name": "Get a revision",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/bundles/:bundle/revisions/:revision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "bundles",
+                ":bundle",
+                "revisions",
+                ":revision"
+              ],
+              "variable": [
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                },
+                {
+                  "key": "revision",
+                  "value": "<revision>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The `ETag` is the reviewed-source token to send in `If-Match` on writes from this revision."
+          }
+        },
+        {
+          "name": "Compare two revisions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/bundles/:bundle/revisions/:revision/diff",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "bundles",
+                ":bundle",
+                "revisions",
+                ":revision",
+                "diff"
+              ],
+              "query": [
+                {
+                  "key": "base",
+                  "value": "",
+                  "description": "The revision to compare against.",
+                  "disabled": false
+                }
+              ],
+              "variable": [
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                },
+                {
+                  "key": "revision",
+                  "value": "<revision>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Compare two revisions"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fleets",
+      "description": "Placement and configuration scopes that serve deployments.",
+      "item": [
+        {
+          "name": "List fleets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "For an automation principal, only fleets its rules name (or all, for a `*` rule)."
+          }
+        },
+        {
+          "name": "Get a fleet",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                }
+              ]
+            },
+            "description": "Get a fleet"
+          }
+        },
+        {
+          "name": "List placements in a fleet",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "deployments"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                }
+              ]
+            },
+            "description": "Every bundle placement in the fleet, with runtime status. This lists the tenant's placements\nin the fleet, not only bundles in the caller's rules.\n"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Deployments",
+      "description": "Preflight, deploy, promote, roll back and undeploy a bundle revision in a fleet.",
+      "item": [
+        {
+          "name": "Check a release before running it",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/bundles/:bundle/revisions/:revision/deployment:preflight",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "bundles",
+                ":bundle",
+                "revisions",
+                ":revision",
+                "deployment:preflight"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                },
+                {
+                  "key": "revision",
+                  "value": "<revision>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Runs the release checks for this revision in this fleet without changing anything. Returns\n`ready`, each check, the fleet's current revision and an `ETag` to send in `If-Match` when you\ndeploy. Preflight for `rollback` needs the caller's rollback rule.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"deploy\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Deploy or promote a revision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"etag-from-read\"",
+                "description": "The `ETag` from the revision read or preflight this write is based on.",
+                "disabled": false
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/bundles/:bundle/revisions/:revision/deployment",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "bundles",
+                ":bundle",
+                "revisions",
+                ":revision",
+                "deployment"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                },
+                {
+                  "key": "revision",
+                  "value": "<revision>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Records this revision as the one the fleet should serve, replacing the current one.\nPromotion is the same call against the next fleet. Send the preflight `ETag` in `If-Match`\nand the observed current revision (0 when none) in `expectedCurrentRevision`. When the fleet\nrequires release approval, an approved request for this exact bundle, fleet, revision,\naction and source digest is consumed. The response is 202: the fleet applies it\nasynchronously.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedCurrentRevision\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Undeploy a revision from a fleet",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/bundles/:bundle/revisions/:revision/deployment",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "bundles",
+                ":bundle",
+                "revisions",
+                ":revision",
+                "deployment"
+              ],
+              "query": [
+                {
+                  "key": "reason",
+                  "value": "",
+                  "description": "Recorded in the audit log.",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                },
+                {
+                  "key": "revision",
+                  "value": "<revision>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Removes this revision's placement from the fleet. Release approval is never required."
+          }
+        },
+        {
+          "name": "Get a bundle's deployment in a fleet",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/bundles/:bundle/deployment",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "bundles",
+                ":bundle",
+                "deployment"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                }
+              ]
+            },
+            "description": "The active placement with its rollout state and per-runtime status."
+          }
+        },
+        {
+          "name": "Roll back to the previous revision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/bundles/:bundle/deployment:rollback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "bundles",
+                ":bundle",
+                "deployment:rollback"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                }
+              ]
+            },
+            "description": "Restores the revision that was deployed before the current one. Both expected revisions are\nchecked against the fleet's history; a mismatch answers 409. Answers 202 like deploy.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedFromRevision\": 1,\n  \"expectedToRevision\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List deployment history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/bundles/:bundle/deployment/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "bundles",
+                ":bundle",
+                "deployment",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                }
+              ]
+            },
+            "description": "List deployment history"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Release approvals",
+      "description": "Independent two-person approval for deploy and rollback.",
+      "item": [
+        {
+          "name": "List release approval requests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/bundles/:bundle/releaseApprovals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "bundles",
+                ":bundle",
+                "releaseApprovals"
+              ],
+              "query": [
+                {
+                  "key": "open",
+                  "value": "false",
+                  "description": "Only pending or approved requests that have not expired.",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                }
+              ]
+            },
+            "description": "List release approval requests"
+          }
+        },
+        {
+          "name": "Request release approval",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/bundles/:bundle/releaseApprovals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "bundles",
+                ":bundle",
+                "releaseApprovals"
+              ],
+              "variable": [
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                }
+              ]
+            },
+            "description": "Asks a second person to approve one deploy or rollback of an exact revision in a fleet. The\nrequest is bound to the server-computed source digest. Callers can never decide their own\nrequests, and automation principals can never decide any.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fleet\": \"string\",\n  \"revision\": 1,\n  \"action\": \"deploy\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Withdraw your own request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/bundles/:bundle/releaseApprovals/:approval:withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "bundles",
+                ":bundle",
+                "releaseApprovals",
+                ":approval:withdraw"
+              ],
+              "variable": [
+                {
+                  "key": "bundle",
+                  "value": "<bundle>",
+                  "description": "Bundle name."
+                },
+                {
+                  "key": "approval",
+                  "value": "<approval>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Withdraw your own request"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Products",
+      "description": "API Products, their Plans and the runtime surfaces they publish.",
+      "item": [
+        {
+          "name": "List products",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List products"
+          }
+        },
+        {
+          "name": "Create a product",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "products"
+              ]
+            },
+            "description": "Needs tenant administrator access and Products authoring access.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"string\",\n  \"slug\": \"string\",\n  \"description\": \"string\",\n  \"visibility\": \"string\",\n  \"status\": \"string\",\n  \"productType\": \"string\",\n  \"metadata\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get a product",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/products/:product",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "products",
+                ":product"
+              ],
+              "variable": [
+                {
+                  "key": "product",
+                  "value": "<product>",
+                  "description": "Product ID or slug."
+                }
+              ]
+            },
+            "description": "Get a product"
+          }
+        },
+        {
+          "name": "Update a product",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/products/:product",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "products",
+                ":product"
+              ],
+              "variable": [
+                {
+                  "key": "product",
+                  "value": "<product>",
+                  "description": "Product ID or slug."
+                }
+              ]
+            },
+            "description": "Fields you omit keep their current values.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"string\",\n  \"slug\": \"string\",\n  \"description\": \"string\",\n  \"visibility\": \"string\",\n  \"status\": \"string\",\n  \"productType\": \"string\",\n  \"metadata\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete a product",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/products/:product",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "products",
+                ":product"
+              ],
+              "variable": [
+                {
+                  "key": "product",
+                  "value": "<product>",
+                  "description": "Product ID or slug."
+                }
+              ]
+            },
+            "description": "Delete a product"
+          }
+        },
+        {
+          "name": "List a product's plans",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/products/:product/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "products",
+                ":product",
+                "plans"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "product",
+                  "value": "<product>",
+                  "description": "Product ID or slug."
+                }
+              ]
+            },
+            "description": "List a product's plans"
+          }
+        },
+        {
+          "name": "Create a plan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/products/:product/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "products",
+                ":product",
+                "plans"
+              ],
+              "variable": [
+                {
+                  "key": "product",
+                  "value": "<product>",
+                  "description": "Product ID or slug."
+                }
+              ]
+            },
+            "description": "Sets the product's plan. A product has one plan, named `Default`: when it already exists,\nthis updates it and returns it.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"string\",\n  \"approvalRequired\": true,\n  \"quota\": {},\n  \"scope\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update a plan",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/products/:product/plans/:plan",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "products",
+                ":product",
+                "plans",
+                ":plan"
+              ],
+              "variable": [
+                {
+                  "key": "product",
+                  "value": "<product>",
+                  "description": "Product ID or slug."
+                },
+                {
+                  "key": "plan",
+                  "value": "<plan>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Update a plan",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"string\",\n  \"approvalRequired\": true,\n  \"quota\": {},\n  \"scope\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete a plan",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/products/:product/plans/:plan",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "products",
+                ":product",
+                "plans",
+                ":plan"
+              ],
+              "variable": [
+                {
+                  "key": "product",
+                  "value": "<product>",
+                  "description": "Product ID or slug."
+                },
+                {
+                  "key": "plan",
+                  "value": "<plan>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Delete a plan"
+          }
+        },
+        {
+          "name": "List what a product publishes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/products/:product/publications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "products",
+                ":product",
+                "publications"
+              ],
+              "variable": [
+                {
+                  "key": "product",
+                  "value": "<product>",
+                  "description": "Product ID or slug."
+                }
+              ]
+            },
+            "description": "Also lists the bundles, APIs and proxies that could be published.\n"
+          }
+        },
+        {
+          "name": "Replace what a product publishes",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/products/:product/publications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "products",
+                ":product",
+                "publications"
+              ],
+              "variable": [
+                {
+                  "key": "product",
+                  "value": "<product>",
+                  "description": "Product ID or slug."
+                }
+              ]
+            },
+            "description": "Replace what a product publishes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"publications\": [\n    {}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Developers",
+      "description": "Consumer developers who own Apps.",
+      "item": [
+        {
+          "name": "List developers",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/developers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "developers"
+              ],
+              "query": [
+                {
+                  "key": "portal",
+                  "value": "",
+                  "description": "Only those of this portal.",
+                  "disabled": true
+                },
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List developers"
+          }
+        },
+        {
+          "name": "Create a developer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/developers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "developers"
+              ]
+            },
+            "description": "Studio generates a temporary password and returns it once as `temporaryPassword`; a password\nin the request is refused.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"string\",\n  \"fullName\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Apps",
+      "description": "Consumer Apps and their credentials.",
+      "item": [
+        {
+          "name": "List Apps",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/apps",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "apps"
+              ],
+              "query": [
+                {
+                  "key": "portal",
+                  "value": "",
+                  "description": "Only those of this portal.",
+                  "disabled": true
+                },
+                {
+                  "key": "source",
+                  "value": "",
+                  "description": "Who created the App.",
+                  "disabled": true
+                },
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List Apps"
+          }
+        },
+        {
+          "name": "Create an App",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/apps",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "apps"
+              ]
+            },
+            "description": "An App created with a credential returns the credential's secret once. Store it; it is never shown again.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"appName\": \"string\",\n  \"userId\": \"string\",\n  \"displayName\": \"string\",\n  \"description\": \"string\",\n  \"callbackUrl\": \"string\",\n  \"notes\": \"string\",\n  \"portalId\": \"string\",\n  \"status\": \"string\",\n  \"mcpGateway\": true,\n  \"credential\": {\n    \"type\": \"api_key\",\n    \"products\": [\n      {}\n    ],\n    \"scopes\": [\n      \"string\"\n    ],\n    \"expiresInDays\": 1\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get an App with its credentials and products",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/apps/:app",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "apps",
+                ":app"
+              ],
+              "variable": [
+                {
+                  "key": "app",
+                  "value": "<app>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Get an App with its credentials and products"
+          }
+        },
+        {
+          "name": "Update an App",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/apps/:app",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "apps",
+                ":app"
+              ],
+              "variable": [
+                {
+                  "key": "app",
+                  "value": "<app>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Update an App",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"appName\": \"string\",\n  \"userId\": \"string\",\n  \"displayName\": \"string\",\n  \"description\": \"string\",\n  \"callbackUrl\": \"string\",\n  \"notes\": \"string\",\n  \"portalId\": \"string\",\n  \"status\": \"string\",\n  \"mcpGateway\": true,\n  \"credential\": {\n    \"type\": \"api_key\",\n    \"products\": [\n      {}\n    ],\n    \"scopes\": [\n      \"string\"\n    ],\n    \"expiresInDays\": 1\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete an App",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/apps/:app",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "apps",
+                ":app"
+              ],
+              "variable": [
+                {
+                  "key": "app",
+                  "value": "<app>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Delete an App"
+          }
+        },
+        {
+          "name": "Issue a credential",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/apps/:app/credentials",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "apps",
+                ":app",
+                "credentials"
+              ],
+              "variable": [
+                {
+                  "key": "app",
+                  "value": "<app>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The response carries the secret once.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"api_key\",\n  \"products\": [\n    {}\n  ],\n  \"scopes\": [\n    \"string\"\n  ],\n  \"expiresInDays\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Revoke a credential",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/apps/:app/credentials/:credential",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "apps",
+                ":app",
+                "credentials",
+                ":credential"
+              ],
+              "variable": [
+                {
+                  "key": "app",
+                  "value": "<app>",
+                  "description": ""
+                },
+                {
+                  "key": "credential",
+                  "value": "<credential>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Revoke a credential"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Portals",
+      "description": "Developer portals and their access and subscription requests.",
+      "item": [
+        {
+          "name": "List portals",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/portals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "portals"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List portals"
+          }
+        },
+        {
+          "name": "Get a portal",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/portals/:portal",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "portals",
+                ":portal"
+              ],
+              "variable": [
+                {
+                  "key": "portal",
+                  "value": "<portal>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Get a portal"
+          }
+        },
+        {
+          "name": "List developer access requests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/portals/:portal/accessRequests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "portals",
+                ":portal",
+                "accessRequests"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "portal",
+                  "value": "<portal>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "List developer access requests"
+          }
+        },
+        {
+          "name": "Approve a developer access request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/portals/:portal/accessRequests/:request:approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "portals",
+                ":portal",
+                "accessRequests",
+                ":request:approve"
+              ],
+              "variable": [
+                {
+                  "key": "portal",
+                  "value": "<portal>",
+                  "description": ""
+                },
+                {
+                  "key": "request",
+                  "value": "<request>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Approve a developer access request"
+          }
+        },
+        {
+          "name": "Reject a developer access request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/portals/:portal/accessRequests/:request:reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "portals",
+                ":portal",
+                "accessRequests",
+                ":request:reject"
+              ],
+              "variable": [
+                {
+                  "key": "portal",
+                  "value": "<portal>",
+                  "description": ""
+                },
+                {
+                  "key": "request",
+                  "value": "<request>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Reject a developer access request",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List product subscription requests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/portals/:portal/subscriptionRequests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "portals",
+                ":portal",
+                "subscriptionRequests"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "portal",
+                  "value": "<portal>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "List product subscription requests"
+          }
+        },
+        {
+          "name": "Approve a subscription request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/portals/:portal/subscriptionRequests/:subscription:approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "portals",
+                ":portal",
+                "subscriptionRequests",
+                ":subscription:approve"
+              ],
+              "variable": [
+                {
+                  "key": "portal",
+                  "value": "<portal>",
+                  "description": ""
+                },
+                {
+                  "key": "subscription",
+                  "value": "<subscription>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Approve a subscription request"
+          }
+        },
+        {
+          "name": "Reject a subscription request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/portals/:portal/subscriptionRequests/:subscription:reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "portals",
+                ":portal",
+                "subscriptionRequests",
+                ":subscription:reject"
+              ],
+              "variable": [
+                {
+                  "key": "portal",
+                  "value": "<portal>",
+                  "description": ""
+                },
+                {
+                  "key": "subscription",
+                  "value": "<subscription>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Reject a subscription request",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Target servers",
+      "description": "The backend connections a fleet resolves for bundle targets.",
+      "item": [
+        {
+          "name": "List target servers",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/targetServers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "targetServers"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                }
+              ]
+            },
+            "description": "List target servers"
+          }
+        },
+        {
+          "name": "Create a target server",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/targetServers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "targetServers"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                }
+              ]
+            },
+            "description": "The alias must exist in the tenant target catalog. Changing a target that consumes a secret needs an administrator.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"alias\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get a target server",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/targetServers/:target",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "targetServers",
+                ":target"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "target",
+                  "value": "<target>",
+                  "description": "Target server alias."
+                }
+              ]
+            },
+            "description": "Get a target server"
+          }
+        },
+        {
+          "name": "Replace a target server",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"etag-from-read\"",
+                "description": "The generation `ETag` from the last read.",
+                "disabled": false
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/targetServers/:target",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "targetServers",
+                ":target"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "target",
+                  "value": "<target>",
+                  "description": "Target server alias."
+                }
+              ]
+            },
+            "description": "Replace a target server",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"alias\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete a target server",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/targetServers/:target",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "targetServers",
+                ":target"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "target",
+                  "value": "<target>",
+                  "description": "Target server alias."
+                }
+              ]
+            },
+            "description": "Needs an administrator.\n"
+          }
+        },
+        {
+          "name": "Test connectivity to a target server",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/targetServers/:target:test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "targetServers",
+                ":target:test"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "target",
+                  "value": "<target>",
+                  "description": "Target server alias."
+                }
+              ]
+            },
+            "description": "Test connectivity to a target server"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Configuration",
+      "description": "Fleet Values and Secrets. Secret material is write-only.",
+      "item": [
+        {
+          "name": "List values",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/values",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "values"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                }
+              ]
+            },
+            "description": "List values"
+          }
+        },
+        {
+          "name": "Get a value",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/values/:name",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "values",
+                ":name"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "name",
+                  "value": "<name>",
+                  "description": "Value or Secret name, for example `orders.region`."
+                }
+              ]
+            },
+            "description": "Get a value"
+          }
+        },
+        {
+          "name": "Create or replace a value",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"etag-from-read\"",
+                "description": "The generation `ETag` from the last read. Omit it to create; the call then fails if the name exists.",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/values/:name",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "values",
+                ":name"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "name",
+                  "value": "<name>",
+                  "description": "Value or Secret name, for example `orders.region`."
+                }
+              ]
+            },
+            "description": "Send `If-Match` with the current `ETag` to replace; without it the call only creates.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"string\",\n  \"schema\": {},\n  \"source\": \"managed\",\n  \"sourceRef\": \"string\",\n  \"providerId\": \"string\",\n  \"value\": \"string\",\n  \"keepCurrentValue\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List what uses a value",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/values/:name/usage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "values",
+                ":name",
+                "usage"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "name",
+                  "value": "<name>",
+                  "description": "Value or Secret name, for example `orders.region`."
+                }
+              ]
+            },
+            "description": "List what uses a value"
+          }
+        },
+        {
+          "name": "Check whether a value is ready for runtimes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/values/:name/readiness",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "values",
+                ":name",
+                "readiness"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "name",
+                  "value": "<name>",
+                  "description": "Value or Secret name, for example `orders.region`."
+                }
+              ]
+            },
+            "description": "Check whether a value is ready for runtimes"
+          }
+        },
+        {
+          "name": "List secrets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/secrets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "secrets"
+              ],
+              "query": [
+                {
+                  "key": "consumer",
+                  "value": "",
+                  "description": "Only secrets granted to this consumer resource.",
+                  "disabled": true
+                },
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                }
+              ]
+            },
+            "description": "Secret material is never returned.\n"
+          }
+        },
+        {
+          "name": "Get a secret",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/secrets/:name",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "secrets",
+                ":name"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "name",
+                  "value": "<name>",
+                  "description": "Value or Secret name, for example `orders.region`."
+                }
+              ]
+            },
+            "description": "Secret material is never returned.\n"
+          }
+        },
+        {
+          "name": "Create or replace a secret",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"etag-from-read\"",
+                "description": "The generation `ETag` from the last read. Omit it to create; the call then fails if the name exists.",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/secrets/:name",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "secrets",
+                ":name"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "name",
+                  "value": "<name>",
+                  "description": "Value or Secret name, for example `orders.region`."
+                }
+              ]
+            },
+            "description": "Needs an administrator. The material in `value` is stored encrypted and never returned.\nSend `If-Match` with the current `ETag` to replace; without it the call only creates.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"string\",\n  \"schema\": {},\n  \"source\": \"managed\",\n  \"sourceRef\": \"string\",\n  \"providerId\": \"string\",\n  \"value\": \"string\",\n  \"keepCurrentValue\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List what uses a secret",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/secrets/:name/usage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "secrets",
+                ":name",
+                "usage"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "name",
+                  "value": "<name>",
+                  "description": "Value or Secret name, for example `orders.region`."
+                }
+              ]
+            },
+            "description": "List what uses a secret"
+          }
+        },
+        {
+          "name": "Check whether a secret is ready for runtimes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/secrets/:name/readiness",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "secrets",
+                ":name",
+                "readiness"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "name",
+                  "value": "<name>",
+                  "description": "Value or Secret name, for example `orders.region`."
+                }
+              ]
+            },
+            "description": "Check whether a secret is ready for runtimes"
+          }
+        },
+        {
+          "name": "List which resources may consume a secret",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/secrets/:name/grants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "secrets",
+                ":name",
+                "grants"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "name",
+                  "value": "<name>",
+                  "description": "Value or Secret name, for example `orders.region`."
+                }
+              ]
+            },
+            "description": "Needs an administrator.\n"
+          }
+        },
+        {
+          "name": "Allow a resource to consume a secret",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/secrets/:name/grants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "secrets",
+                ":name",
+                "grants"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "name",
+                  "value": "<name>",
+                  "description": "Value or Secret name, for example `orders.region`."
+                }
+              ]
+            },
+            "description": "Needs an administrator.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resourceId\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Stop a resource consuming a secret",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/secrets/:name/grants:revoke",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "secrets",
+                ":name",
+                "grants:revoke"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "name",
+                  "value": "<name>",
+                  "description": "Value or Secret name, for example `orders.region`."
+                }
+              ]
+            },
+            "description": "Needs an administrator.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resourceId\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reports",
+      "description": "Traffic, error, latency, cache and developer reports from the analytics rollups.",
+      "item": [
+        {
+          "name": "List the available reports",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/reports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "reports"
+              ]
+            },
+            "description": "List the available reports"
+          }
+        },
+        {
+          "name": "Run a report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/reports/:report",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "reports",
+                ":report"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "24h",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "fleet",
+                  "value": "",
+                  "description": "Only this fleet.",
+                  "disabled": true
+                },
+                {
+                  "key": "bundle",
+                  "value": "",
+                  "description": "Only this bundle.",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "report",
+                  "value": "<report>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Reads the request rollups: minute rows for the last 25 hours, hour rows up to the rollup\nretention (90 days by default) and day rows (13 months by default) beyond it, so a range past the\nhour retention counts whole UTC days. `90d` is bucketed by day and `365d` by week. Counts are\nexact; percentiles are interpolated from a fixed latency histogram. Any role may run reports.\n"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Audit",
+      "description": "The tenant's audit log of privileged actions.",
+      "item": [
+        {
+          "name": "Read the audit log",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/auditLogs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "auditLogs"
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "",
+                  "description": "For example deployment, rbac, secret.",
+                  "disabled": true
+                },
+                {
+                  "key": "eventType",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "actor",
+                  "value": "",
+                  "description": "The acting user or principal ID.",
+                  "disabled": true
+                },
+                {
+                  "key": "startTime",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "endTime",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageSize",
+                  "value": "100",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Newest first. Needs a tenant administrator and always covers only the token's tenant. Secret\nvalues never appear in audit entries.\n"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Data erasure",
+      "description": "Erase an App's or a developer's request analytics, keeping usage counts under pseudonyms.",
+      "item": [
+        {
+          "name": "Erase an App's request analytics",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/apps/:app:eraseAnalytics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "apps",
+                ":app:eraseAnalytics"
+              ],
+              "variable": [
+                {
+                  "key": "app",
+                  "value": "<app>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Deletes the App's request log rows from the analytics store and its debug-captured requests from PostgreSQL,\nand replaces the App, subscription and credential IDs in the hourly usage summary and its adjustments with pseudonyms, finalized hours included, so every\ncount is kept. Needs a tenant administrator; automation principals are always refused. Audited\nas `ANALYTICS_APP_ERASURE`. Repeating an erasure is safe. When the analytics store is not\nconfigured, PostgreSQL is still erased and `clickHouse.state` is `not_configured`; when it is\nconfigured but unavailable the answer is 503 and nothing is changed. An App that no longer exists\ncan still be erased by its ID.\n"
+          }
+        },
+        {
+          "name": "Erase the request analytics of all of a developer's Apps",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/developers/:developer:eraseAnalytics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "developers",
+                ":developer:eraseAnalytics"
+              ],
+              "variable": [
+                {
+                  "key": "developer",
+                  "value": "<developer>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The App erasure for every App the developer owns and every credential issued to the developer,\nin one erasure. Needs a tenant administrator; automation principals are always refused. Audited\nas `ANALYTICS_DEVELOPER_ERASURE`. A developer with no record and no Apps answers 404.\n"
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI routes",
+      "description": "AI Gateway routes and their releases to AI Gateway fleets.",
+      "item": [
+        {
+          "name": "List AI routes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/aiRoutes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "aiRoutes"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Every AI route in the tenant with its current source revision and fleet deployments."
+          }
+        },
+        {
+          "name": "Create an AI route",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/aiRoutes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "aiRoutes"
+              ]
+            },
+            "description": "Creates the route as source revision 1. Nothing is served until a revision is deployed to an\nAI Gateway fleet. Needs write permission and an AI release rule that allows editing.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"string\",\n  \"name\": \"string\",\n  \"routeType\": \"string\",\n  \"providers\": [\n    {}\n  ],\n  \"defaultProvider\": \"string\",\n  \"fallbackProviders\": [\n    \"string\"\n  ],\n  \"plugins\": [\n    {\n      \"id\": \"string\"\n    }\n  ],\n  \"pluginConfigs\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get an AI route",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/aiRoutes/:route",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "aiRoutes",
+                ":route"
+              ],
+              "variable": [
+                {
+                  "key": "route",
+                  "value": "<route>",
+                  "description": "AI route ID, lowercase, for example `support-chat`."
+                }
+              ]
+            },
+            "description": "The latest source revision. Provider credentials are never returned."
+          }
+        },
+        {
+          "name": "Change an AI route",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"etag-from-read\"",
+                "description": "The route's `ETag` (its source revision) from the last read.",
+                "disabled": false
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/aiRoutes/:route",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "aiRoutes",
+                ":route"
+              ],
+              "variable": [
+                {
+                  "key": "route",
+                  "value": "<route>",
+                  "description": "AI route ID, lowercase, for example `support-chat`."
+                }
+              ]
+            },
+            "description": "Saves a new source revision. Fields you send replace the stored ones; fields you leave out are\nkept. Send the route's `ETag` in `If-Match`; a stale one answers 412. Deployed revisions are\nunchanged until you deploy the new one.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"string\",\n  \"name\": \"string\",\n  \"routeType\": \"string\",\n  \"providers\": [\n    {}\n  ],\n  \"defaultProvider\": \"string\",\n  \"fallbackProviders\": [\n    \"string\"\n  ],\n  \"plugins\": [\n    {\n      \"id\": \"string\"\n    }\n  ],\n  \"pluginConfigs\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete an AI route",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/aiRoutes/:route",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "aiRoutes",
+                ":route"
+              ],
+              "variable": [
+                {
+                  "key": "route",
+                  "value": "<route>",
+                  "description": "AI route ID, lowercase, for example `support-chat`."
+                }
+              ]
+            },
+            "description": "Needs an administrator. Undeploy the route from every fleet first, or the call answers 409."
+          }
+        },
+        {
+          "name": "List where an AI route is deployed",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/aiRoutes/:route/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "aiRoutes",
+                ":route",
+                "deployments"
+              ],
+              "variable": [
+                {
+                  "key": "route",
+                  "value": "<route>",
+                  "description": "AI route ID, lowercase, for example `support-chat`."
+                }
+              ]
+            },
+            "description": "The revision each AI Gateway fleet is set to serve."
+          }
+        },
+        {
+          "name": "Review an AI route release",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/aiRoutes/:route/revisions/:revision/deployment:preflight",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "aiRoutes",
+                ":route",
+                "revisions",
+                ":revision",
+                "deployment:preflight"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "route",
+                  "value": "<route>",
+                  "description": "AI route ID, lowercase, for example `support-chat`."
+                },
+                {
+                  "key": "revision",
+                  "value": "<revision>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Runs the release review Studio shows: provider and evaluation checks, price checks for App\nPlans with dollar caps, authentication warnings, the change from the deployed revision and\nthe Apps affected. Changes nothing. The `ETag` is the review fingerprint; deploy or roll back\nwith it in `If-Match`. Review `rollback` for a revision older than the deployed one.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"deploy\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Deploy or promote an AI route revision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"etag-from-read\"",
+                "description": "The `ETag` from the release preflight for this exact revision and action.",
+                "disabled": false
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/aiRoutes/:route/revisions/:revision/deployment",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "aiRoutes",
+                ":route",
+                "revisions",
+                ":revision",
+                "deployment"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "route",
+                  "value": "<route>",
+                  "description": "AI route ID, lowercase, for example `support-chat`."
+                },
+                {
+                  "key": "revision",
+                  "value": "<revision>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Sets the fleet to serve this revision. Promotion is the same call against the next fleet.\nSend the preflight `ETag` in `If-Match`: if anything the review covered has changed since,\nthe call answers 412 and you review again. Blocked reviews answer 422.\n"
+          }
+        },
+        {
+          "name": "Undeploy an AI route from a fleet",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/aiRoutes/:route/deployment",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "aiRoutes",
+                ":route",
+                "deployment"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "route",
+                  "value": "<route>",
+                  "description": "AI route ID, lowercase, for example `support-chat`."
+                }
+              ]
+            },
+            "description": "The fleet stops serving the route."
+          }
+        },
+        {
+          "name": "Roll an AI route back",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"etag-from-read\"",
+                "description": "The `ETag` from the release preflight for this exact revision and action.",
+                "disabled": false
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/aiRoutes/:route/deployment:rollback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "aiRoutes",
+                ":route",
+                "deployment:rollback"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "route",
+                  "value": "<route>",
+                  "description": "AI route ID, lowercase, for example `support-chat`."
+                }
+              ]
+            },
+            "description": "Sets the fleet to serve an earlier revision. Review it first with preflight `action: rollback`\nfor that revision and send the `ETag` in `If-Match`.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "MCP",
+      "description": "MCP Gateway servers, the agents that call them and their tool grants.",
+      "item": [
+        {
+          "name": "List MCP servers",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpServers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpServers"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Every MCP server in the tenant. `tools` is projected from the selected APIs as deployed to the\nserver's `apiFleet`.\n"
+          }
+        },
+        {
+          "name": "Create an MCP server",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpServers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpServers"
+              ]
+            },
+            "description": "Creates the server and serves it at once at `POST /mcp/{slug}` on its MCP fleet: there is no\nseparate release step. Its tools are the selected `apis` as deployed to `apiFleet`. Needs write\npermission.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"string\",\n  \"name\": \"string\",\n  \"description\": \"string\",\n  \"apiFleet\": \"string\",\n  \"mcpFleet\": \"string\",\n  \"apis\": [\n    {\n      \"bundle\": \"string\",\n      \"ref\": \"string\"\n    }\n  ],\n  \"governance\": {},\n  \"prompts\": [\n    {}\n  ],\n  \"resources\": [\n    {}\n  ],\n  \"resourceTemplates\": [\n    {}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get an MCP server",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpServers/:server",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpServers",
+                ":server"
+              ],
+              "variable": [
+                {
+                  "key": "server",
+                  "value": "<server>",
+                  "description": "MCP server slug, for example `support-tools`."
+                }
+              ]
+            },
+            "description": "Get an MCP server"
+          }
+        },
+        {
+          "name": "Change an MCP server",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"etag-from-read\"",
+                "description": "The server's `ETag` (its configuration revision) from the last read.",
+                "disabled": false
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpServers/:server",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpServers",
+                ":server"
+              ],
+              "variable": [
+                {
+                  "key": "server",
+                  "value": "<server>",
+                  "description": "MCP server slug, for example `support-tools`."
+                }
+              ]
+            },
+            "description": "Fields you send replace the stored ones; fields you leave out are kept. Send the server's `ETag`\nin `If-Match`; a stale one answers 412. The change is served at once.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"string\",\n  \"name\": \"string\",\n  \"description\": \"string\",\n  \"apiFleet\": \"string\",\n  \"mcpFleet\": \"string\",\n  \"apis\": [\n    {\n      \"bundle\": \"string\",\n      \"ref\": \"string\"\n    }\n  ],\n  \"governance\": {},\n  \"prompts\": [\n    {}\n  ],\n  \"resources\": [\n    {}\n  ],\n  \"resourceTemplates\": [\n    {}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete an MCP server",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpServers/:server",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpServers",
+                ":server"
+              ],
+              "variable": [
+                {
+                  "key": "server",
+                  "value": "<server>",
+                  "description": "MCP server slug, for example `support-tools`."
+                }
+              ]
+            },
+            "description": "Stops serving the server. Needs write permission."
+          }
+        },
+        {
+          "name": "Get how clients connect to an MCP server",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpServers/:server/connection",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpServers",
+                ":server",
+                "connection"
+              ],
+              "variable": [
+                {
+                  "key": "server",
+                  "value": "<server>",
+                  "description": "MCP server slug, for example `support-tools`."
+                }
+              ]
+            },
+            "description": "The endpoint, protocol and credential schemes an MCP client uses, and whether the server's MCP\nfleet has an online runtime. Contains no credentials.\n"
+          }
+        },
+        {
+          "name": "List MCP agents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpAgents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpAgents"
+              ],
+              "query": [
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Direct agent identities and Product Apps that call MCP servers, with whether each is ready to\ncall tools.\n"
+          }
+        },
+        {
+          "name": "Create an MCP agent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpAgents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpAgents"
+              ]
+            },
+            "description": "Registers a direct agent identity. It can call no tools until you grant it a server. Product\nApps are agents already and are managed through Apps and Plans.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"agentId\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get an MCP agent",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpAgents/:agent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpAgents",
+                ":agent"
+              ],
+              "variable": [
+                {
+                  "key": "agent",
+                  "value": "<agent>",
+                  "description": "MCP agent ID. For a Product App, its App ID."
+                }
+              ]
+            },
+            "description": "The agent with its server grants, or for a Product App its MCP subscriptions."
+          }
+        },
+        {
+          "name": "Delete an MCP agent",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpAgents/:agent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpAgents",
+                ":agent"
+              ],
+              "variable": [
+                {
+                  "key": "agent",
+                  "value": "<agent>",
+                  "description": "MCP agent ID. For a Product App, its App ID."
+                }
+              ]
+            },
+            "description": "Deletes a direct agent and its grants. A Product App answers 409."
+          }
+        },
+        {
+          "name": "Freeze an MCP agent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpAgents/:agent:freeze",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpAgents",
+                ":agent:freeze"
+              ],
+              "variable": [
+                {
+                  "key": "agent",
+                  "value": "<agent>",
+                  "description": "MCP agent ID. For a Product App, its App ID."
+                }
+              ]
+            },
+            "description": "Denies every tool call from the agent within seconds. Grants are kept."
+          }
+        },
+        {
+          "name": "Unfreeze an MCP agent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpAgents/:agent:unfreeze",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpAgents",
+                ":agent:unfreeze"
+              ],
+              "variable": [
+                {
+                  "key": "agent",
+                  "value": "<agent>",
+                  "description": "MCP agent ID. For a Product App, its App ID."
+                }
+              ]
+            },
+            "description": "Restores the agent's access under its existing grants. A revoked agent has no grants left; a\nrevoked Product App needs an active MCP Product plan first, or the call answers 409.\n"
+          }
+        },
+        {
+          "name": "Revoke an MCP agent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpAgents/:agent:revoke",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpAgents",
+                ":agent:revoke"
+              ],
+              "variable": [
+                {
+                  "key": "agent",
+                  "value": "<agent>",
+                  "description": "MCP agent ID. For a Product App, its App ID."
+                }
+              ]
+            },
+            "description": "In one step, freezes the agent and removes all its grants (for a Product App, its MCP\nsubscriptions). Unfreezing later does not restore them.\n"
+          }
+        },
+        {
+          "name": "List an agent's server grants",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpAgents/:agent/grants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpAgents",
+                ":agent",
+                "grants"
+              ],
+              "variable": [
+                {
+                  "key": "agent",
+                  "value": "<agent>",
+                  "description": "MCP agent ID. For a Product App, its App ID."
+                }
+              ]
+            },
+            "description": "List an agent's server grants"
+          }
+        },
+        {
+          "name": "Set an agent's grant on a server",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpAgents/:agent/grants/:server",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpAgents",
+                ":agent",
+                "grants",
+                ":server"
+              ],
+              "variable": [
+                {
+                  "key": "agent",
+                  "value": "<agent>",
+                  "description": "MCP agent ID. For a Product App, its App ID."
+                },
+                {
+                  "key": "server",
+                  "value": "<server>",
+                  "description": "MCP server slug, for example `support-tools`."
+                }
+              ]
+            },
+            "description": "Creates or replaces which of the server's tools the agent may call. Deny wins over allow.\nA Product App's tool access comes from its Plan, so it answers 409.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"ALLOWLIST\",\n  \"allowed\": [\n    \"string\"\n  ],\n  \"denied\": [\n    \"string\"\n  ],\n  \"approvalRequired\": [\n    \"string\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Remove an agent's grant on a server",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/mcpAgents/:agent/grants/:server",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "mcpAgents",
+                ":agent",
+                "grants",
+                ":server"
+              ],
+              "variable": [
+                {
+                  "key": "agent",
+                  "value": "<agent>",
+                  "description": "MCP agent ID. For a Product App, its App ID."
+                },
+                {
+                  "key": "server",
+                  "value": "<server>",
+                  "description": "MCP server slug, for example `support-tools`."
+                }
+              ]
+            },
+            "description": "Remove an agent's grant on a server"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Event endpoints",
+      "description": "Event Gateway endpoints, their published revisions and fleet releases.",
+      "item": [
+        {
+          "name": "List Event endpoints",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/eventEndpoints",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "eventEndpoints"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "source",
+                  "value": "",
+                  "description": "Only endpoints on this Event source.",
+                  "disabled": true
+                },
+                {
+                  "key": "pageSize",
+                  "value": "50",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pageToken",
+                  "value": "",
+                  "description": "The `nextPageToken` from the previous page.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List Event endpoints"
+          }
+        },
+        {
+          "name": "Create an Event endpoint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/eventEndpoints",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "eventEndpoints"
+              ]
+            },
+            "description": "Creates the endpoint as a draft. Nothing is served until you publish a revision and deploy it to\nan Event Gateway fleet. Needs an administrator.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpointId\": \"string\",\n  \"sourceId\": \"string\",\n  \"contractId\": \"string\",\n  \"displayName\": \"string\",\n  \"description\": \"string\",\n  \"accessMode\": \"produce\",\n  \"backendTopicPattern\": \"string\",\n  \"protocolModes\": [\n    \"string\"\n  ],\n  \"governanceMode\": \"string\",\n  \"policies\": {},\n  \"fanout\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get an Event endpoint",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/eventEndpoints/:endpoint",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "eventEndpoints",
+                ":endpoint"
+              ],
+              "variable": [
+                {
+                  "key": "endpoint",
+                  "value": "<endpoint>",
+                  "description": "Event endpoint ID, for example `orders`."
+                }
+              ]
+            },
+            "description": "The editable draft, with the latest published revision and whether the draft differs from it."
+          }
+        },
+        {
+          "name": "Change an Event endpoint's draft",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"etag-from-read\"",
+                "description": "The endpoint's `ETag` from the last read.",
+                "disabled": false
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/eventEndpoints/:endpoint",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "eventEndpoints",
+                ":endpoint"
+              ],
+              "variable": [
+                {
+                  "key": "endpoint",
+                  "value": "<endpoint>",
+                  "description": "Event endpoint ID, for example `orders`."
+                }
+              ]
+            },
+            "description": "Fields you send replace the stored ones; fields you leave out are kept. Send the `ETag` in\n`If-Match`; a stale one answers 412. Fleets keep serving their deployed revision until you\npublish and deploy the change. Needs an administrator.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpointId\": \"string\",\n  \"sourceId\": \"string\",\n  \"contractId\": \"string\",\n  \"displayName\": \"string\",\n  \"description\": \"string\",\n  \"accessMode\": \"produce\",\n  \"backendTopicPattern\": \"string\",\n  \"protocolModes\": [\n    \"string\"\n  ],\n  \"governanceMode\": \"string\",\n  \"policies\": {},\n  \"fanout\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete an Event endpoint",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/eventEndpoints/:endpoint",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "eventEndpoints",
+                ":endpoint"
+              ],
+              "variable": [
+                {
+                  "key": "endpoint",
+                  "value": "<endpoint>",
+                  "description": "Event endpoint ID, for example `orders`."
+                }
+              ]
+            },
+            "description": "Deletes the endpoint, its revisions and its consumer subscriptions. Undeploy it from every fleet\nfirst, or the call answers 409. Needs an administrator.\n"
+          }
+        },
+        {
+          "name": "Publish the draft as a revision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"etag-from-read\"",
+                "description": "The endpoint's `ETag` from the last read.",
+                "disabled": false
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/eventEndpoints/:endpoint:publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "eventEndpoints",
+                ":endpoint:publish"
+              ],
+              "variable": [
+                {
+                  "key": "endpoint",
+                  "value": "<endpoint>",
+                  "description": "Event endpoint ID, for example `orders`."
+                }
+              ]
+            },
+            "description": "Freezes the draft you reviewed as the next immutable revision. Send the draft's `ETag` in\n`If-Match`; if the draft changed since, the call answers 412. Needs an administrator.\n"
+          }
+        },
+        {
+          "name": "Archive an Event endpoint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/eventEndpoints/:endpoint:archive",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "eventEndpoints",
+                ":endpoint:archive"
+              ],
+              "variable": [
+                {
+                  "key": "endpoint",
+                  "value": "<endpoint>",
+                  "description": "Event endpoint ID, for example `orders`."
+                }
+              ]
+            },
+            "description": "Marks the endpoint archived. Needs an administrator."
+          }
+        },
+        {
+          "name": "List an Event endpoint's published revisions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/eventEndpoints/:endpoint/revisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "eventEndpoints",
+                ":endpoint",
+                "revisions"
+              ],
+              "variable": [
+                {
+                  "key": "endpoint",
+                  "value": "<endpoint>",
+                  "description": "Event endpoint ID, for example `orders`."
+                }
+              ]
+            },
+            "description": "List an Event endpoint's published revisions"
+          }
+        },
+        {
+          "name": "List where an Event endpoint is deployed",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/eventEndpoints/:endpoint/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "eventEndpoints",
+                ":endpoint",
+                "deployments"
+              ],
+              "variable": [
+                {
+                  "key": "endpoint",
+                  "value": "<endpoint>",
+                  "description": "Event endpoint ID, for example `orders`."
+                }
+              ]
+            },
+            "description": "The revision each Event Gateway fleet is pinned to."
+          }
+        },
+        {
+          "name": "Get an Event endpoint's AsyncAPI document",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/eventEndpoints/:endpoint/asyncapi",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "eventEndpoints",
+                ":endpoint",
+                "asyncapi"
+              ],
+              "variable": [
+                {
+                  "key": "endpoint",
+                  "value": "<endpoint>",
+                  "description": "Event endpoint ID, for example `orders`."
+                }
+              ]
+            },
+            "description": "Get an Event endpoint's AsyncAPI document"
+          }
+        },
+        {
+          "name": "Deploy, promote or roll back an Event endpoint revision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "",
+                "description": "A UUID. Retrying with the same key and body returns the original outcome for 24 hours.",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/eventEndpoints/:endpoint/revisions/:revision/deployment",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "eventEndpoints",
+                ":endpoint",
+                "revisions",
+                ":revision",
+                "deployment"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "endpoint",
+                  "value": "<endpoint>",
+                  "description": "Event endpoint ID, for example `orders`."
+                },
+                {
+                  "key": "revision",
+                  "value": "<revision>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Pins the Event Gateway fleet to this published revision. Name the revision the fleet serves now\nin `expectedCurrentRevision` (0 when nothing is deployed); if it differs, the call answers 409.\nPromotion deploys the same revision to the next fleet; rollback deploys an earlier one. Every\nactive runtime in the fleet must support Event releases (otherwise 409 `FLEET_NOT_READY`). Needs\nan administrator.\n",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedCurrentRevision\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Undeploy an Event endpoint from a fleet",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:{tenant}/fleets/:fleet/eventEndpoints/:endpoint/revisions/:revision/deployment",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tenants",
+                ":{tenant}",
+                "fleets",
+                ":fleet",
+                "eventEndpoints",
+                ":endpoint",
+                "revisions",
+                ":revision",
+                "deployment"
+              ],
+              "variable": [
+                {
+                  "key": "fleet",
+                  "value": "<fleet>",
+                  "description": "Fleet slug, for example `prod-eu`."
+                },
+                {
+                  "key": "endpoint",
+                  "value": "<endpoint>",
+                  "description": "Event endpoint ID, for example `orders`."
+                },
+                {
+                  "key": "revision",
+                  "value": "<revision>",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Stops the fleet serving the endpoint. The path revision must be the one the fleet serves now, or\nthe call answers 409. Needs an administrator.\n"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -89,6 +89,8 @@ test('page shell escapes metadata, uses prefixed assets and keeps chrome outside
   const html = renderPage(config, page, [page], '/docs', 'https://docs.example.com');
   assert.ok(html.includes('API &lt;script&gt;'));
   assert.ok(html.includes('href="https://docs.example.com/docs/build/api/"'));
+  assert.ok(html.includes('property="og:image" content="https://docs.example.com/docs/logo/og-card.png"'));
+  assert.ok(html.includes('name="twitter:card" content="summary_large_image"'));
   assert.ok(html.includes('src="/docs/pagefind/pagefind-component-ui.js"'));
   const indexed = html.match(/<article data-pagefind-body>([\s\S]*?)<\/article>/)[1];
   assert.ok(indexed.includes('Content'));
