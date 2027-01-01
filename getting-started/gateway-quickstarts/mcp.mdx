@@ -1,40 +1,43 @@
 ---
 title: "Quickstart: MCP Gateway"
-description: "Discover a governed served-tool catalog through stateless Streamable HTTP"
+description: "Expose a deployed API as a permission-controlled tool for AI agents and list the available tools."
 icon: "plug"
 ---
 
-Use this page to expose one deployed Wasl capability as a served MCP tool, grant it to an App or
-agent, and discover it through the stateless HTTP surface. Do not send `initialize` or
-`Mcp-Session-Id`.
+The [MCP Gateway](/gateways/mcp) turns your existing APIs into Model Context Protocol (MCP) tools
+that AI agents can discover and call—while enforcing OAuth permissions and per-tool access control.
+In this quickstart, you publish one deployed API as an MCP tool server and fetch its tool list.
 
 ## Set it up in Studio and Portal
 
 <Steps>
-  <Step title="Expose a served tool in Studio">
-    1. Deploy the backing API to its API Gateway fleet with an `auth.oauth2` policy that accepts
-       the delegated audience (see [Cross-plane dispatch](/gateways/mcp/operations#cross-plane-dispatch)).
-       MCP calls the API with that bearer, so an API that only verifies API keys rejects every
-       tool call; Studio marks such operations **API key only**.
-    2. Open **Navigation → Design → MCP tool servers → Create MCP server**, enter a server slug,
-       select the API fleet and deployed API operations, and choose the **MCP runtime fleet**
-       that serves the endpoint. Studio generates the tool schemas. You can change the MCP fleet
-       later under **Configuration**.
-    3. Verify the server slug and published tool names. Served MCP is a stateless `2026-07-28`
-       surface, so the binding must be valid on every request.
+  <Step title="Expose a deployed API as an MCP tool">
+    1. Deploy the backing API to an API Gateway fleet with an `auth.oauth2` policy that accepts the
+       delegated audience (see [Cross-plane dispatch](/gateways/mcp/operations#cross-plane-dispatch)).
+       MCP forwards that OAuth bearer token to the API, so an API that only checks API keys rejects
+       every tool call (Studio marks those operations **API key only**).
+    2. Open **Design → MCP tool servers → Create MCP server**, enter a server slug, pick the API
+       fleet and deployed operations, and select the **MCP runtime fleet** that will serve it.
+       Studio generates the tool schemas automatically.
+    3. Confirm the server slug and generated tool names.
   </Step>
-  <Step title="Publish the intended tool scope">
-    In **Distribution → Products**, add the MCP server to a Product. In the active Plan, select only the
-    tool names needed for the test. Create an App subscription and, where applicable, an agent grant
-    for that server/tool scope.
+  <Step title="Choose which tools consumers can access">
+    Under **Distribution → Products**, add the MCP server to a Product. In the active Plan, select
+    only the tool names this consumer should see. Create an App subscription and, if applicable, an
+    agent grant for that server and tool scope.
   </Step>
-  <Step title="Issue a Portal bearer">
-    Open the intended Portal, create or select the subscribed App, and issue the OAuth/App bearer
-    accepted by the MCP policy. Keep it outside source control.
+  <Step title="Issue an OAuth bearer token in Portal">
+    Open the Portal, select or create the subscribed App, and issue the OAuth bearer token accepted
+    by your MCP policy. Keep the token out of source control.
   </Step>
 </Steps>
 
-## List tools
+## List available tools
+
+<Note>
+  Wasl's MCP Gateway is stateless (protocol `2026-07-28`): every request carries its protocol version
+  and capabilities, so you do not call `initialize` or send `Mcp-Session-Id`.
+</Note>
 
 ```bash
 MCP_TOKEN="<portal-issued-oauth-access-token>"
@@ -55,15 +58,16 @@ curl -sS -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8094/mcp/<server-s
   }'
 ```
 
-Expected result: the entitlement-filtered `tools/list` catalog. An empty catalog is a denial
-signal: verify the grant, Plan selectors, backing deployment, and freeze/revoke state.
+You should receive a `tools/list` response containing only the tools granted to this token. An
+empty list means access was denied—check the agent grant, Plan tool selection, backing API
+deployment, and whether the App or grant is frozen or revoked.
 
-The sample above is for local command-line use and sends no `Origin`. For browser clients, configure
-an exact HTTP(S) origin in `MCP_ALLOWED_ORIGINS`; empty configuration denies presented origins with
-HTTP 403. Portal application examples use the MCP serving fleet's configured public URL and are
-unavailable when that URL cannot be resolved. See [MCP browser origins](/gateways/mcp/operations#browser-origins-and-service-measurements).
+The `curl` example above sends no browser `Origin` header. For browser-based MCP clients, add the
+exact HTTP(S) origin to `MCP_ALLOWED_ORIGINS` (an empty allowlist rejects browser origins with
+`403`). See [MCP browser origins](/gateways/mcp/operations#browser-origins-and-service-measurements).
 
 ## Next steps
 
-Read [Served MCP tools](/api-reference/mcp/served-tools), use the [Bruno collection](/reference/bruno-collection),
-or follow [Publish MCP tools](/tutorials/mcp-served) for grants, calls, and access changes.
+Read [Served MCP tools](/api-reference/mcp/served-tools), try the
+[Bruno collection](/reference/bruno-collection), or follow
+[Publish MCP tools](/tutorials/mcp-served) for tool calls, agent grants, and access revocation.

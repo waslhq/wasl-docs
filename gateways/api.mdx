@@ -4,13 +4,27 @@ description: "Serve HTTP APIs on port 8090 through policies and the Flow, proxy,
 icon: "code"
 ---
 
-The **API Gateway** serves your HTTP APIs on port `8090`. Every request resolves the tenant and
-fleet, runs pre-flow policies, executes the API's Flow, proxy, or mock, and returns the response
-through post-flow policies.
+The **API Gateway** sits in front of your HTTP services so you can secure, rate-limit, transform,
+or compose APIs without rewriting authentication and governance code inside every backend. *(Runs on
+port `8090`, control port `8190`.)*
+
+## Why use API Gateway?
+
+- **One security & quota layer:** Enforce API keys, OAuth 2.0, JWT, mTLS, CORS, JSON Schema
+  validation, WAF, and shared Redis rate limits before traffic touches your backends.
+- **Build or proxy:** Forward requests straight to an existing service (**Direct proxy**), return a
+  **Mock** before the backend exists, or orchestrate multiple APIs and databases in a **Flow**
+  (visual Canvas or JavaScript).
+- **Zero-edit promotion:** Promote the exact same sealed revision from `dev` to `prod` while each
+  fleet supplies its own backend URLs and Secrets.
+
+**Common use cases:** Partner-facing REST APIs, backend-for-frontend (BFF) aggregation, legacy SOAP
+to JSON modernization, and API monetization with Products & Plans. *(Need long-running async work or
+cron schedules? Use [Worker](/gateways/worker).)*
 
 ```mermaid
 flowchart LR
-  Req[HTTP request\nport 8090] --> Match[Resolve tenant,\nfleet & route]
+  Req[HTTP request] --> Match[Resolve tenant,\nfleet & route]
   Match --> Pre[PreFlow\npolicies]
   Pre --> Exec[Flow / Proxy /\nMock]
   Exec --> Post[PostFlow\npolicies]

@@ -1,43 +1,58 @@
 ---
 title: "Quickstart: AI Gateway"
-description: "Send one governed chat completion through an approved provider, deployed route, public model alias and App key."
+description: "Call an AI model through Wasl's OpenAI-compatible endpoint using a Wasl App key instead of raw provider keys."
 icon: "sparkle"
 ---
 
-This is the short path for an existing installation. Follow [Connect an AI application](/tutorials/ai-application)
-for complete configuration, permissions, approval, streaming, diagnostics and cleanup.
+The [AI Gateway](/gateways/ai) gives your apps one OpenAI-compatible endpoint for providers like
+OpenAI, Anthropic, and Gemini—with built-in API keys, spending caps, and safety guardrails. In
+this quickstart, you connect a provider, deploy a chat route, and send your first prompt.
+
+This is the short path on an existing installation. Follow
+[Connect an AI application](/tutorials/ai-application) for full setup, permissions, streaming,
+diagnostics, and cleanup.
 
 ## Configure and publish
 
-1. Select the tenant and a healthy AI Gateway fleet. In **AI providers**, create a profile with an
-   approved base URL and stored secret reference. Obtain approval and **Test connection**. The
-   reference must also resolve on the executing AI runtime.
-2. In **AI routes**, choose **Create route** for a Chat route. On **Providers**, add a provider target
-   that uses that profile and a chat-compatible discovered model. On **Develop**, keep the
-   **Verify App** policy on Request (a route without it is refused with `401` and cannot be
-   published), then add the guardrails you need. Token quotas belong to the Product Plan.
-3. If binding an AI System, register/review it and complete the evaluations required for the exact
-   route revision/model. Run **Test → Test provider** with a small prompt and output bound.
-4. Open the route's **Deploy** or **Manage deployment** action, select the revision and AI fleet, then **Review release**.
-   Resolve blockers and apply the reviewed revision. A provider-only test is not deployment proof.
-5. In **Distribution → Products**, create an AI Gateway Product for that fleet. Under **Published AI
-   models**, use **Add model** for the deployed route and select its provider model IDs (the exact
-   IDs in the deployed revision). Grant them under Plan **Consumer model access**, enter explicit
-   limits and activate the Product. See [choose models consumers can list](/gateways/ai/models#choose-models-consumers-can-list-and-use).
-6. Expose the Product in the intended Portal. Create a consumer App, select the Product and active
-   Plan, complete approval if required, and issue a temporary App API key. Save its secret, not Key ID.
+<Steps>
+  <Step title="Connect an AI provider">
+    Select your tenant and a healthy AI Gateway fleet. Under **AI providers**, create a profile with
+    an approved base URL and a stored secret reference for the provider key, get it approved, and
+    click **Test connection**. The secret reference must also resolve on the executing AI runtime.
+  </Step>
+  <Step title="Create a chat route">
+    Under **AI routes**, click **Create route** for a Chat route. On **Providers**, attach your
+    provider profile and a chat-compatible model. On **Develop**, keep **Verify App** on Request
+    (routes without it return `401` and cannot be published) and add any guardrails you want.
+  </Step>
+  <Step title="Test and deploy the route">
+    If you bind an AI System, register it and finish any required evaluations for the route revision.
+    Run **Test → Test provider** with a small prompt, then click **Deploy** (or **Manage
+    deployment**), pick the AI fleet, **Review release**, resolve blockers, and apply.
+  </Step>
+  <Step title="Publish models and issue an App key">
+    Under **Distribution → Products**, create an AI Gateway Product for that fleet. Add the deployed
+    route's exact provider model IDs under **Published AI models**, grant them under Plan **Consumer
+    model access** with explicit token or spending limits, activate the Product, and expose it in
+    Portal. See [choose models consumers can list](/gateways/ai/models#choose-models-consumers-can-list-and-use).
 
-Before relying on a dollar cap, configure reviewed model/operation rates under
-**Management → AI pricing & budgets** and select the intended books on the route. Product Plan token
-and spending limits apply per App + Plan across its API keys; they do not set the model's prices.
-Follow [pricing and allowance setup](/governance/ai-governance/pricing#prices-plan-allowances-and-app-keys)
-and the [two-model calculation](/governance/ai-governance/pricing#worked-example-two-models-and-cached-input).
+    In Portal, create a consumer App, subscribe to the Plan (approve if required), and issue a
+    temporary App API key. Save the key secret, not the Key ID.
+  </Step>
+</Steps>
+
+<Note>
+  Before relying on a dollar cap, configure model prices under **Management → AI pricing & budgets**
+  and select the pricing book on the route. Plan limits apply per App and Plan across its keys; they
+  do not set model prices. See
+  [pricing and allowance setup](/governance/ai-governance/pricing#prices-plan-allowances-and-app-keys)
+  and the [two-model calculation](/governance/ai-governance/pricing#worked-example-two-models-and-cached-input).
+</Note>
 
 ## Make the request
 
-Use the connection examples on the route's **Overview**, or the code samples on the route's Portal
-page. With **Verify App**, the App key value can be sent as bearer; it is not a provider key or an
-OAuth access token. Send a model ID returned by `GET /v1/models` for that App.
+Send the Wasl App key as a Bearer token (never the upstream provider key) and pass a model ID
+returned by `GET /v1/models` for that App.
 
 ```bash
 WASL_AI_BASE_URL="https://<public-ai-host>/v1"
@@ -52,26 +67,32 @@ curl --silent --show-error --include "${WASL_AI_BASE_URL}/chat/completions" \
   -d '{"model":"<model-id-from-/v1/models>","messages":[{"role":"user","content":"Say hello in one sentence."}],"max_tokens":64}'
 ```
 
-Expected: an OpenAI-shaped `chat.completion` response with usable `choices` and provider-reported
-usage when available. In Studio, also run **Run consumer test** for this fleet and App, then open
-**Investigate request**. Distinguish selected placement from observed serving revision/provider.
-For private/local consumer-test URLs, configure Studio's exact-host allowance as described in the
+You should receive an OpenAI-shaped `chat.completion` response with `choices` and usage counts.
+In Studio, you can also run **Run consumer test** for this fleet and App, then open
+**Investigate request** to verify which revision and provider served the call. For private or local
+consumer-test URLs, configure Studio's host allowance as shown in the
 [full tutorial](/tutorials/ai-application#before-you-begin).
 
 ## Verify rejection and clean up
 
-Repeat without the App key and expect `401`. Try a model ID the Product does not publish and expect
-`404 model_not_found`; unknown and unauthorized model IDs intentionally share that error.
-A `403 model_not_in_plan` concerns a backing provider/model restriction. For `429`, check route
-and Plan budgets; for `503 plan_usage_unavailable`, inspect accounting/required price availability.
+Repeat the call without the App key and confirm `401`. Try a model ID the Product does not publish
+and confirm `404 model_not_found` (unknown and unauthorized models share this error).
 
-Revoke the temporary key when done, verify a fresh request is rejected, and unset
+| Result | Check |
+| --- | --- |
+| `401` | Send the App key secret in `Authorization: Bearer`. |
+| `403 model_not_in_plan` | Check the backing provider/model restriction on the Plan. |
+| `404 model_not_found` | Use a model ID returned by `GET /v1/models` for this App. |
+| `429` | Check route and Plan token or spending budgets. |
+| `503 plan_usage_unavailable` | Check usage accounting and required pricing configuration. |
+
+Revoke the temporary key when done, confirm a fresh request is rejected, and unset
 `WASL_APP_API_KEY`. See [the complete AI tutorial](/tutorials/ai-application) for streaming,
-rollback and safe removal of owned resources.
+rollback, and cleanup.
 
-## Native operations
+## Native operations (Preview)
 
-This quickstart uses Chat completions. To use **Responses** or **Decisions**, choose that operation
-on the route. Responses uses an approved OpenAI profile; Decisions uses OpenAI `gpt-6-luna` or a TypeSafe Jev profile. Follow the same release and App access journey. TypeSafe is Decisions-only; prefer a pinned discovered Jev model. Both are in Preview
-in Wasl. Use the [native payload examples and limits](/api-reference/ai/responses), not the chat body
-above. Source edits create new revisions while live deployments stay pinned until a reviewed release.
+This quickstart uses Chat completions. To try **Responses** (OpenAI) or **Decisions** (OpenAI
+`gpt-6-luna` or TypeSafe Jev), select that operation on the route and follow the same deploy and
+App access steps. Both operations are in Preview; use the
+[native payload examples and limits](/api-reference/ai/responses) instead of the chat body above.

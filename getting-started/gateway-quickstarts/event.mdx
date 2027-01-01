@@ -1,38 +1,48 @@
 ---
 title: "Quickstart: Event Gateway"
-description: "Produce one contract-checked event through a deployed Event endpoint"
+description: "Publish a JSON event to a Kafka topic over standard HTTP with schema validation and an App key."
 icon: "webhook"
 ---
 
-Use this page to create one Event endpoint in Studio, publish it through Portal, and produce a
-contract-checked record. The payload must satisfy the endpoint's configured contract.
+The [Event Gateway](/gateways/event) lets apps send and receive Kafka messages over plain HTTP—no
+Kafka client libraries or direct broker credentials needed—while checking every message against a
+JSON schema. In this quickstart, you expose a Kafka topic as an HTTP endpoint and send your first
+validated event.
+
+Follow the [complete Event tutorial](/tutorials/event-endpoint) if you still need a broker, topic,
+or starter schema.
 
 ## Set it up in Studio and Portal
 
-Follow the [complete Event tutorial](/tutorials/event-endpoint) if any resource below is missing.
-It supplies the contract and common policy values used by this quickstart, with advanced JSON when needed.
+<Steps>
+  <Step title="Connect a Kafka topic and activate a schema">
+    1. As a tenant admin, open **Design → Events → Clusters**, register and test the broker, and
+       click **Discover** to find its topic. Open **Topics & sources** and choose **Activate source**.
+    2. Under **Contracts**, open **Edit message schema**, validate and apply the tutorial's JSON
+       schema (requiring `eventId`, `orderId`, and `status`), then save and **Activate** it.
+       Draft 7 and 2020-12 support `const`, `additionalProperties`, local `$ref`, and composition;
+       see [schema limits](/gateways/event/limits#contract-and-governance-limits).
+  </Step>
+  <Step title="Create and deploy the Event endpoint">
+    1. Create endpoint `orders-status-demo`, attach the activated source and schema, choose
+       **Publish + consume** and **Enforce**, and set the record limit, redacted fields, and
+       payload-size controls. Leave Worker fan-out off.
+    2. Click **Publish revision** to lock an immutable version, then **Deploy to fleet** on your
+       Event fleet. Later edits stay in the draft until you publish and deploy again.
+  </Step>
+  <Step title="Publish in Portal and get an App key">
+    1. Under **Distribution → Products**, create an active Event Gateway Product for this fleet and
+       endpoint with explicit Plan limits, and expose it in your Portal.
+    2. In Portal, create an App and subscribe to the Product/Plan. Approve the request under
+       **Distribution → Portals → your Portal → Product Requests** if required.
+    3. Issue a temporary API key and save its secret privately. On the endpoint's Portal page, open
+       **Connect to this endpoint** to pick the deployed fleet, your approved Event subscription,
+       and **Produce** or **SSE consume**. Start a consumer first if you want to watch the first
+       message arrive live.
+  </Step>
+</Steps>
 
-1. As a tenant administrator, open **Design → Events → Clusters**, register/test the
-   broker, **Discover** its pre-provisioned topic, then open **Topics & sources** and choose
-   **Activate source** from its row actions.
-2. In **Contracts**, use **Edit message schema**, validate/apply the schema, then save and **Activate** the tutorial's JSON contract requiring `eventId`,
-   `orderId` and `status`. Draft 7 and explicitly declared 2020-12 support `const`,
-   `additionalProperties`, local references and composition; see [schema limits](/gateways/event/limits#contract-and-governance-limits).
-3. Create endpoint `orders-status-demo`, select the source/contract, **Publish + consume** and
-   **Enforce**, and set the tutorial's record limit, redacted fields and payload-size controls. Leave Worker fanout off.
-4. Open the endpoint, choose **Publish revision**, then **Deploy to fleet** and place it on the Event fleet.
-   Publishing creates an immutable revision; later edits stay in the draft until you publish and deploy again.
-5. In **Distribution → Products**, create an active Event Gateway Product for this fleet and endpoint,
-   with explicit Plan limits. Expose it in the intended named Portal.
-6. In that Portal, create an App and request the Product/Plan. Complete required approval through
-   **Distribution → Portals → the intended Portal → Product Requests** before expecting access.
-7. Issue a temporary API key and retain the secret privately. On the Event endpoint's Portal page,
-   use **Connect to this endpoint**: choose the **Deployed fleet**, your **Approved Event subscription**
-   and the **Operation** (**Produce** or **SSE consume**). The code samples then use that Event
-   subscription; it is not the Product-subscription ID. Start the consumer before publishing if you
-   want it to receive this first record.
-
-## Produce a record
+## Send an event
 
 ```bash
 EVENT_KEY="<app-api-key-secret>"
@@ -43,7 +53,8 @@ curl -sS -X POST "http://<tenant-slug>.<fleet-slug>.localhost:8091/events/orders
   -d '{"eventId":"demo-001","orderId":"order-123","status":"created"}'
 ```
 
-Expected result: `200 OK` and a produced-record acknowledgment; inspect `207` partial results if Worker fan-out is enabled.
+You should receive `200 OK` with a broker acknowledgment confirming the event was written (or `207`
+if Worker fan-out is enabled and partially failed).
 
 ## If it does not work
 
@@ -51,12 +62,13 @@ Expected result: `200 OK` and a produced-record acknowledgment; inspect `207` pa
 | --- | --- |
 | `401` or `403` | Confirm the App key and Event Product/Plan subscription. |
 | `404` | Confirm the endpoint is published and deployed to the hostname's fleet. |
-| `400` | Make the whole body match the supported event contract; check the configured byte limit. |
-| `409` | Publish the endpoint; if it was archived, also restore deployment explicitly. |
-| `504` | Broker outcome can be unknown; reconcile before retrying the write. |
+| `400` | Check that the JSON body matches the active schema and stays under the byte limit. |
+| `409` | Publish the endpoint; if it was archived, restore its deployment explicitly. |
+| `504` | Broker outcome may be unknown; verify whether the record landed before retrying. |
 
 ## Next steps
 
-Continue with [poll, SSE, commits and cleanup](/tutorials/event-endpoint#6-connect-the-consumer-before-producing).
-Read [Produce a record](/api-reference/event/produce), use the [Bruno collection](/reference/bruno-collection),
-or build the complete [Event-to-Worker journey](/tutorials/event-worker) for consumers, listeners, retries, and DLQ.
+Continue with [poll, SSE, commits, and cleanup](/tutorials/event-endpoint#6-connect-the-consumer-before-producing).
+Read [Produce a record](/api-reference/event/produce), try the
+[Bruno collection](/reference/bruno-collection), or build the
+[Event-to-Worker journey](/tutorials/event-worker) for consumers, listeners, retries, and DLQ.

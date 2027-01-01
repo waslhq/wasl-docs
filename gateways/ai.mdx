@@ -4,13 +4,27 @@ description: "Route OpenAI-shaped model requests through approved providers, AI 
 icon: "sparkle"
 ---
 
-The **AI Gateway** runs on port `8092` (internal control port `8192`). It accepts OpenAI-shaped
-requests and enforces approved provider profiles, AI route guardrails, consumer Product/Plan caps,
-and App credentials before calling upstream models.
+The **AI Gateway** gives all your apps one OpenAI-compatible endpoint to call LLM providers
+(OpenAI, Anthropic, Gemini, Azure OpenAI, Vertex, Bedrock) with centralized API keys, spend caps,
+PII redaction, prompt guardrails, and automatic provider failover. *(Runs on port `8092`, control
+port `8192`.)*
+
+## Why use AI Gateway?
+
+- **Never hand out raw provider keys:** Apps use Wasl App keys—you approve providers once and
+  revoke or cap any app in seconds.
+- **Prevent runaway LLM bills:** Enforce per-App token quotas, daily/monthly dollar caps, and
+  shared operator budgets before every billable call.
+- **Swap models without redeploying apps:** Switch or weight traffic across OpenAI, Anthropic, and
+  Gemini behind one model alias with built-in PII masking and prompt-injection protection.
+
+**Common use cases:** Internal AI copilots, customer support classification, multi-provider failover,
+and department-level AI cost chargeback. *(Want to give AI agents access to your own internal APIs?
+Use [MCP Gateway](/gateways/mcp).)*
 
 ```mermaid
 flowchart LR
-  Client[App / OpenAI SDK\nport 8092] --> Auth[App key & Plan\nquotas & budgets]
+  Client[App / OpenAI SDK] --> Auth[App key & Plan\nquotas & budgets]
   Auth --> Route[AI Route\nguardrails & fallback]
   Route --> Provider[Approved Provider\nOpenAI · Anthropic · Gemini]
 ```

@@ -4,9 +4,24 @@ description: "Deploy Worker Flows, submit and monitor durable PostgreSQL-backed 
 icon: "clock"
 ---
 
-Use **Worker** (port `8093`, control port `8193`) for work that outlives an HTTP request: data
-syncs, scheduled imports, Kafka/Event handlers, and retryable integrations. Worker runs Flows
-separately from request-serving gateways and persists durable job state in PostgreSQL.
+**Worker** runs your Canvas and JavaScript Flows in the background as **durable, PostgreSQL-backed
+jobs**—so work that takes longer than an HTTP request, runs on a schedule, or needs automatic
+retries and dead-letter recovery never blocks your APIs. *(Runs on port `8093`, control port
+`8193`.)*
+
+## Why use Worker?
+
+- **Survives crashes and retries automatically:** Job state is persisted in PostgreSQL with leases,
+  configurable retry backoff, and a dead-letter queue (DLQ) for manual inspection and replay.
+- **Multiple triggers, same Flow:** Trigger the same Flow from a cron schedule, a Kafka/MQTT/SQS/
+  RabbitMQ message, a SaaS polling trigger (e.g. Salesforce/ServiceNow), an [Event Gateway](/gateways/event)
+  fan-out, or an explicit `POST /jobs` call.
+- **Isolated from live APIs:** Heavy batch imports or slow downstream databases cannot degrade
+  synchronous API Gateway latency.
+
+**Common use cases:** Nightly CRM-to-ERP database syncs, CSV batch imports, reliable webhook
+processing, and AI ticket triage pipelines. *(Need a caller to wait for an immediate HTTP response?
+Use [API Gateway](/gateways/api).)*
 
 ## In this section
 

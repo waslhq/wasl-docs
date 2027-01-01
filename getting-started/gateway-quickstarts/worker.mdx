@@ -1,42 +1,56 @@
 ---
 title: "Quickstart: Worker"
-description: "Run one durable Flow job from Studio and distinguish saved-revision tests from fleet deployment"
+description: "Run a background Flow job that survives crashes, inspect its output, and deploy it to a Worker fleet."
 icon: "microchip"
 ---
 
-Use this task guide to run a first durable job as an authenticated Studio operator.
+The [Worker](/gateways/worker) runs background tasks that take too long for an HTTP request—like
+database syncs, scheduled jobs, or webhook processing—with automatic retries and failure tracking.
+In this quickstart, you create a small background job in Studio, run a test, and deploy it for
+normal traffic.
 
-## Prepare and run
+## Create and test a background job
 
-1. Select your tenant in Studio with Developer or Admin access. Have a healthy Worker enrolled in
-   the intended fleet and PostgreSQL available for job storage.
-2. Open **Design → Bundles**, create a **Worker** bundle named `worker-demo`, and add a Flow named
-   `echo` with **JavaScript** implementation.
-3. Replace the complete generated entry script and save:
+<Steps>
+  <Step title="Create a Worker bundle and Flow">
+    1. Sign in to Studio with Developer or Admin access, with an online Worker in your target fleet
+       and PostgreSQL available for job storage.
+    2. Open **Design → Bundles**, create a **Worker** bundle named `worker-demo`, and add a
+       **JavaScript** Flow named `echo`.
+    3. Replace the starter script with the code below and save:
 
 ```javascript
 response.json({received: job.payload || {}, failedAttempts: job.attempt});
 ```
+  </Step>
+  <Step title="Run an operator test from Studio">
+    1. Open **Test** in **Operator test · saved revision** mode, select your Worker fleet, enter
+       `{"hello":"world"}`, and click **Submit job**.
+    2. Wait for the status to reach `SUCCEEDED`. You should see
+       `{"received":{"hello":"world"},"failedAttempts":0}`.
+    3. Click **Open in Worker** and **Open trace** to inspect the job record and execution trace.
+  </Step>
+</Steps>
 
-4. Open **Test** in **Operator test · saved revision** mode, select the Worker fleet, enter `{"hello":"world"}`, and choose **Submit job**.
-5. Retain the job/correlation IDs and wait for `SUCCEEDED`. Expect
-   `{"received":{"hello":"world"},"failedAttempts":0}`. Use **Open in Worker** and **Open trace**
-   to inspect the execution.
-
-The operator Worker test creates a real durable job pinned to the selected saved revision; it can
-run an undeployed Draft. Canvas Test runs directly in Studio. Neither proves deployment.
+<Note>
+  An operator test runs a real durable job pinned to the selected saved revision (even an undeployed
+  Draft), and Canvas Test runs directly inside Studio. Neither proves a fleet deployment—deploy the
+  bundle before sending real traffic.
+</Note>
 
 ## Deploy for normal use
 
-Choose **Deploy** in the bundle header, select the Worker fleet, review **Deployment
-readiness**, and deploy. Deployment seals the revision. Verify rollout in **Management → Deployments**,
-then submit an unpinned target through a [schedule](/operations/worker-schedules) or the approved
-public [Worker API](/api-reference/worker/jobs). You can use **Deployed request · App API key** in the same Studio tester after configuring the fleet's trusted Worker URL and scoped App access. It uses the public submit and status calls and doesn't pin a draft revision. Check which revision the job ran and its result.
+Click **Deploy** in the bundle header, select the Worker fleet, review **Deployment readiness**,
+and deploy. Deployment locks the revision and rolls it out to your Workers; verify status under
+**Management → Deployments**.
 
-Public submission uses a Portal App API key in `Authorization: Bearer <key>`. Studio has no Worker
-Product type. Managed access uses REST Product **bundle** publication and App subscriptions;
-unmanaged bundles retain valid-tenant-key legacy access. Review [Worker access](/gateways/worker)
-before enabling consumer submission.
+Once deployed, trigger jobs through a [Worker schedule](/operations/worker-schedules), the public
+[Worker API](/api-reference/worker/jobs), or **Deployed request · App API key** in the Studio
+tester (after configuring the fleet's Worker URL and App access).
+
+Public submission uses a Portal App API key in `Authorization: Bearer <key>`. Studio has no
+separate Worker Product type—manage consumer access by publishing the bundle in a REST Product and
+subscribing an App. Review [Worker access](/gateways/worker) before enabling external submission.
 
 ## If it does not work
 
@@ -44,11 +58,11 @@ before enabling consumer submission.
 | --- | --- |
 | No online Worker | Fleet assignment, enrollment, and heartbeat. |
 | `401` or `403` on public submission | App key state and approved bundle/fleet access. |
-| `422 target_not_deployable` | Active bundle deployment on the same Worker fleet. |
-| Job retries or enters DLQ | Job error, classification, trace, and connection health. |
+| `422 target_not_deployable` | Confirm the bundle is deployed to that Worker fleet. |
+| Job retries or enters DLQ | Inspect the job error, trace, and downstream connection health. |
 
 ## Clean up and next steps
 
-Disable test schedules, drain or cancel outstanding work, and undeploy the test bundle when finished.
-Complete the [JDBC Worker tutorial](/tutorials/worker-jdbc) for a live adapter call, retry, and terminal
-failure, or the [Event-to-Worker tutorial](/tutorials/event-worker) for broker-backed processing.
+Disable test schedules, drain or cancel pending jobs, and undeploy `worker-demo` when finished.
+Next, try the [JDBC Worker tutorial](/tutorials/worker-jdbc) for database calls and retries, or
+the [Event-to-Worker tutorial](/tutorials/event-worker) for Kafka-driven background processing.

@@ -1,33 +1,37 @@
 ---
 title: "Quickstart: API Gateway"
-description: "Call a deployed bundle API through a tenant/fleet hostname with an App API key"
+description: "Put an API key in front of an HTTP endpoint and make your first authorized call."
 icon: "code"
 ---
 
-Use this page to create a minimal API through Studio, make it available to a developer in Portal,
-and confirm the data plane, entitlement, and Flow response path. The [first governed API](/quickstart)
-provides the exact starter script. For other goals, choose [Direct proxy with policies](/tutorials/direct-proxy)
-or [Flow JS database integration](/tutorials/flow-js-integration).
+The [API Gateway](/gateways/api) sits in front of your HTTP endpoints to handle API keys, rate
+limits, and routing. In this quickstart, you create a small test endpoint in Studio, publish it
+to developers in Portal, and call it with an App API key.
+
+For the exact starter script, see [Build your first governed API](/quickstart). For other patterns,
+try [Direct proxy with policies](/tutorials/direct-proxy) or
+[Flow JS database integration](/tutorials/flow-js-integration).
 
 ## Set it up in Studio and Portal
 
 <Steps>
   <Step title="Create and deploy the API in Studio">
-    1. Select the tenant, then open **Design → Bundles**.
+    1. Select your tenant, then open **Design → Bundles**.
     2. Create a bundle, add `GET /orders/{id}`, and attach a Flow that returns test JSON.
-    3. Attach `auth.apikey` at **Proxy Request**, inspect the effective chain and save the Draft.
-    4. In the bundle header, choose **Deploy**, select the API fleet, review automatic
-       **Deployment readiness**, resolve blockers and deploy the exact revision.
+    3. Attach `auth.apikey` at **Proxy Request**, check the policy chain, and save the Draft.
+    4. In the bundle header, click **Deploy**, pick your API fleet, resolve any
+       **Deployment readiness** checks, and deploy the revision.
   </Step>
-  <Step title="Publish it from Studio">
+  <Step title="Publish it as a Product">
     1. Open **Distribution → Products** and create an API Product for the bundle operation.
     2. Add an active Plan with a small request limit.
-    3. On the Product page, choose **Expose** next to the Portal developers will use.
+    3. On the Product page, click **Expose** next to the Portal developers will use.
   </Step>
-  <Step title="Create the consumer App in Portal">
-    1. Open the intended Portal URL and sign in. Use `?portal=<slug>` for a managed portal.
-    2. Open the Product, choose its Plan, and create an App or use an assigned App.
-    3. Complete subscription approval if required, generate an API key and copy its secret to a private shell.
+  <Step title="Create a consumer App in Portal">
+    1. Open the Portal URL and sign in (append `?portal=<slug>` for a named portal).
+    2. Open the Product, choose its Plan, and create an App (or pick an assigned App).
+    3. Complete subscription approval if required, generate an API key, and copy its secret to a
+       private shell.
   </Step>
 </Steps>
 
@@ -40,7 +44,7 @@ curl -sS "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
   -H "x-api-key: ${APP_API_KEY}"
 ```
 
-Expected result: the JSON response written by the deployed Flow, for example:
+You should get back the JSON written by your Flow, for example:
 
 ```json
 { "id": "123", "status": "accepted", "source": "flow" }
@@ -50,16 +54,17 @@ Expected result: the JSON response written by the deployed Flow, for example:
 
 | Result | Check |
 | --- | --- |
-| `401` | Use the key secret, not its identifier; confirm App and credential are active. |
-| `403` | Confirm the App subscription and frozen Plan selector allow this API. |
+| `401` | Send the key secret, not its Key ID; confirm the App and key are active. |
+| `403` | Confirm the App subscription and Plan allow this API operation. |
 | `404` | Confirm the revision is deployed to the fleet in the hostname. |
 
-## Finish the check
+## Verify rejection and clean up
 
-Repeat the request without `x-api-key` and verify rejection before the Flow. Revoke the temporary
-key, unset `APP_API_KEY` and undeploy only your exercise bundle when finished.
+Repeat the request without `x-api-key` and confirm the gateway rejects it before running the Flow.
+When you are done, revoke the temporary key, unset `APP_API_KEY`, and undeploy your test bundle.
 
 ## Next steps
 
-Read the [API Gateway reference](/api-reference/api/gateway), import the [Bruno collection](/reference/bruno-collection),
-or follow the full [HTTP API tutorial](/tutorials/http-api) for targets, policies, traces, and rollback.
+Read the [API Gateway reference](/api-reference/api/gateway), import the
+[Bruno collection](/reference/bruno-collection), or follow the full
+[HTTP API tutorial](/tutorials/http-api) for targets, policies, traces, and rollback.
