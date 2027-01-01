@@ -139,6 +139,12 @@ check that the entire output was deployed at the built prefix and clear stale HT
 Deploy each build atomically where supported. The preview server binds loopback and is for local
 verification; use your static host or web server for production.
 
+## The public site
+
+Every push to `main` runs **Publish documentation** (`.github/workflows/publish.yml`), which tests, builds and publishes
+the site to https://docs.waslhq.com with GitHub Pages. To go back, revert the change on `main`. The domain is set under
+**Settings → Pages**; its DNS record is a `CNAME` from `docs` to `waslhq.github.io`.
+
 ## Prepare a checked hosting artifact
 
 Run **Build hosting artifact** from GitHub Actions once this workflow is on the default branch.
