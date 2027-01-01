@@ -1,53 +1,54 @@
 ---
 title: "Build and integrate"
-description: "Use these pages to author a deployable Wasl artifact, connect it to fleet configuration, and verify what the runtime will execute"
+description: "Design APIs, visual and code integrations (ESB / iPaaS), message transformations, and backend connectors in Studio."
 icon: "wrench"
 ---
 
-Use these pages to author a deployable Wasl artifact, connect it to fleet configuration, and verify
-what the runtime will execute.
+Use the **Build** section to create APIs and **enterprise integrations (ESB / iPaaS)** inside
+versioned Studio bundles—whether you are proxying an HTTP service, orchestrating multiple backends,
+transforming CSV/XML/JSON payloads, or running scheduled database syncs.
 
-- [Bundles and APIs](/build/bundles-apis) — bundle layout, APIs, direct proxy, mock APIs, imports, and
-  draft and released revisions.
-- [Flow Canvas](/build/flow-canvas) — visual tasks, conditions, loops, parallel reads, and test inspection.
-- [Reusable Flow modules](/build/flow-modules) — synchronous exports shared by Canvas and module entries.
-- [Flow(JS)](/build/flow-js) — bindings, validation, target calls, modules, errors, and debugging.
-- [Flow JS adapter recipes](/build/flow-js-adapters) — complete JDBC, Kafka, Redis, cache-aside, and database-to-event examples.
-- [Target servers](/build/target-servers) — tenant catalog vs fleet bindings, health, TLS, and secret
+New to Wasl's integration model? Start with
+[Enterprise integration (ESB & iPaaS)](/concepts/integration-esb) for the big picture.
+
+## Choose your integration style
+
+| What you need | Where to start | Runs on |
+| --- | --- | --- |
+| **Forward HTTP traffic with policies** (auth, rate limits, caching) | [Direct proxy](/build/bundles-apis) or [OpenAPI import](/build/openapi-import) | API Gateway |
+| **Transform or validate payloads without code** | Message policies (`message.extract`, `message.assign`, `message.transform`, `message.xslt`, `integration.call`) in the [Policy catalog](/policies/catalog) | API Gateway |
+| **Orchestrate services, map fields, and call connectors visually** | [Flow Canvas](/build/flow-canvas) & [Canvas field mapping](/build/mappings) | API Gateway or Worker |
+| **Write custom integration logic in JavaScript** | [Flow JS](/build/flow-js), [Reusable modules](/build/flow-modules), & [Integration utilities](/build/integration-utilities) | API Gateway or Worker |
+| **Connect to SQL, Kafka, Redis, queues, SOAP, or SaaS** | [Plugins & adapters](/plugins/adapters) & [Target servers](/build/target-servers) | API Gateway or Worker |
+| **Run scheduled, queued, or long-running background jobs** | [Worker bundles & schedules](/gateways/worker) | Worker |
+
+## In this section
+
+- **[Bundles and APIs](/build/bundles-apis)** — bundle layout, APIs, direct proxy, mock APIs,
+  imports, and draft vs. sealed revisions.
+- **[Flow Canvas](/build/flow-canvas)** — visual orchestration with branching, loops, parallel
+  reads, connectors, starter templates, and inline testing.
+- **[Flow JS](/build/flow-js)** & **[Reusable Flow modules](/build/flow-modules)** — GraalJS
+  bindings, target calls, [adapter recipes](/build/flow-js-adapters), and shared transformation
+  modules.
+- **[Canvas field mapping](/build/mappings)**, **[Existing mapping resources](/build/mapping-resources)**,
+  and **[Integration utilities](/build/integration-utilities)** — visual mapping plus exact decimals,
+  dates, CSV, XML, joins, and encoding.
+- **[Target servers](/build/target-servers)** & **[Plugins & adapters](/plugins/adapters)** —
+  environment-specific backend endpoints, database/broker/SaaS connectors, TLS, and secret
   references.
-- [Deployments](/build/deployments) — preflight, deploy, promote, rollback, undeploy, history, and runtime
-  observation.
-- [OpenAPI import](/build/openapi-import) — import validation, generated artifacts, targets, and follow-up
-  review.
-- [Studio tour](/getting-started/studio-tour) — where the operator workflow lives in the Studio navigation.
-
-## Start in the bundle
-
-Open the bundle's **Develop** tab, choose the intended API or Flow in the explorer, configure it, use its Test controls, and
-choose **Deploy** in the bundle header when the source is ready. See the
-[integration lifecycle](/getting-started/integration-lifecycle#configure-and-verify-directly) for
-what each check covers. Studio keeps these direct actions available without first-use walkthroughs.
+- **[Test and debug](/build/testing-debugging)** & **[Deployments](/build/deployments)** — module
+  fixtures, HTTP dependency mocking, preflight checks, promotion, and rollback.
 
 ## The build loop
 
-1. Author bundle resources in Studio for one tenant.
-2. Bind environment-specific targets, adapters, identity providers, and secrets to a fleet.
-3. Create a reviewed revision.
-4. Preflight and deploy the revision to a runtime fleet.
-5. Publish the surface through a Product and Plan.
-6. Verify with an App credential and a trace before promotion.
+1. Author your APIs, Flows, mappings, and policies inside a bundle Draft in Studio (**Develop** tab).
+2. Bind environment-specific target servers, connector connections, and secrets to your fleet.
+3. Test locally in Studio (with fixtures or mocked HTTP dependencies) and seal a revision.
+4. Preflight and deploy the revision to an API Gateway or Worker fleet.
+5. Publish the surface through a Product and Plan in Portal, then verify with an App key and trace.
 
-The loop is intentionally database-driven. A file appearing on disk does not mean a runtime
-will serve it.
-
-## Next steps
-
-Follow [Bundles and APIs](/build/bundles-apis) for a synchronous API, or jump to the [HTTP API tutorial](/tutorials/http-api)
-for the complete publish path.
-
-## Continue building
-
-- [Canvas field mapping](/build/mappings) for visual transformations inside a Flow.
-- [Existing mapping resources](/build/mapping-resources) for retained rule files and `flow.map`.
-- [Integration utilities](/build/integration-utilities) for decimals, dates, CSV, XML, and encoding.
-- [Test and debug flows](/build/testing-debugging) for fixtures and deployed verification.
+Deployment is database-driven: saving a draft never changes live traffic until you deploy a sealed
+revision to a fleet. See the [integration lifecycle](/getting-started/integration-lifecycle#configure-and-verify-directly)
+or jump straight into the [HTTP API tutorial](/tutorials/http-api) or
+[Flow JS database integration tutorial](/tutorials/flow-js-integration).
