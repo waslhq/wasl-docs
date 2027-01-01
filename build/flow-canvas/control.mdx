@@ -14,6 +14,36 @@ In **Expected value**, type the value itself: `active` is offered as text, `42` 
 Press `Enter` to take it. To compare with a variable, pick it from the list or type its full path, such as
 `input.status`.
 
+### End the Flow early
+
+Two steps end a Flow before its last step. Add them at the end of an **If / Else** branch, a loop body or an error
+handler, from **Steps / Connectors → Flow control**.
+
+| Step | What the caller gets | The run is recorded as |
+| --- | --- | --- |
+| **Response** (**Result** in a Worker bundle) | The body, HTTP status and response headers you set | By its status: **Succeeded** below `400`, **Rejected** for `4xx`, **Failed** for `5xx` |
+| **Throw error** | Your error code, a status from `400` to `599` and an optional message | **Rejected** for `4xx`, **Failed** for `5xx` |
+
+```json
+{"code":"OUT_OF_STOCK","message":"The item is out of stock."}
+```
+
+- No later step runs. Writes that already completed are not undone.
+- A path that ends this way has no result to choose, and the canvas does not draw it joining the steps after it.
+- In a loop, **Response** ends the whole Flow. **Throw error** fails that item, so **Skip it and continue** records it
+  and goes on.
+- A **Parallel** branch can throw an error but cannot respond.
+- To stop on the main line when something is wrong, use **Validate condition**.
+
+To send **response headers**, select any **Response** step and choose **+ Add** beside **Response headers**. A
+`Content-Type` such as `application/xml` sends a text body as it is; otherwise the body is sent as JSON. The gateway sets
+`Content-Length` and the connection headers itself.
+
+<Note>
+  Upgrade API Gateways and Workers before you deploy a Flow that uses these steps or response headers. An older runtime
+  cannot run it.
+</Note>
+
 ### Loops
 
 - **For each:** Requires an array and a maximum of `1`–`10,000` items (non-arrays or oversized
@@ -50,7 +80,7 @@ first 100 iterations, then failures plus a loop summary. For > 10,000 items or l
 
 **Parallel** runs 2–8 read-only branches (concurrency `1`–`4`) in isolated contexts, joining
 results by branch ID. Allowed inside branches: **Call REST API (`GET`)**, **Data mapping**,
-**Validate condition**, **JavaScript module** (with restricted bindings), **If / Else**, and loops.
+**Validate condition**, **Throw error**, **JavaScript module** (with restricted bindings), **If / Else**, and loops.
 
 Adapters, JavaScript steps, resource mappings, HTTP writes, and nested Parallel steps are
 disallowed inside parallel branches. A branch failure cancels siblings on a best-effort basis but
@@ -159,8 +189,7 @@ Canvas does not auto-rollback completed steps. To compensate earlier steps in a 
   </Step>
   <Step title="Call undo operations in reverse order">
     Inside the error handler, call undo endpoints last-step-first using distinct keys (such as
-    `'undo-' + input.orderId`) with retries, then end with a **Validate condition** (`false`) so the job moves
-    to the DLQ under a clear rejection code.
+    `'undo-' + input.orderId`) with retries, then end with **Throw error** so the job moves to the DLQ under a clear error code.
   </Step>
   <Step title="Enable Retry the Worker job first">
     Turn on **Retry the Worker job first** so transient outages retry the whole job before running
@@ -171,7 +200,7 @@ Canvas does not auto-rollback completed steps. To compensate earlier steps in a 
 
 - Undo calls are ordinary steps: if one fails, the job enters the DLQ for manual completion.
 - Pair with a **Run key** (`input.orderId`) and [dead-letter alerts](/build/flow-canvas/release#failure-alerts)
-  (**Validate condition** rejections are recorded as **Rejected**, not failed).
+  (a **Validate condition**, or a **Throw error** with a `4xx` status, is recorded as **Rejected**, not failed).
 
 ## Shared retry allowance
 
