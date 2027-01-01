@@ -1,58 +1,155 @@
 ---
-title: "Gateway requests"
-description: "Every HTTP surface of the WASL data planes — API, AI, Event, Worker, and MCP"
+title: "API Reference"
+description: "Complete reference for calling Wasl's five gateway runtimes, automating Studio via the Management API, and looking up platform configuration."
 icon: "book-open"
 ---
 
-This reference documents the consumer-facing HTTP surfaces of the Wasl data planes. Each gateway is
-an independent process with its own public port. Routing, credentials, and entitlement follow the
-individual surface's contract. Supported consumer execution paths require their configured
-authentication; health endpoints and constrained Preview paths have different rules.
+Wasl exposes two HTTP API surfaces plus quick-lookup platform tables:
 
-## Base URLs
+<CardGroup cols={3}>
+  <Card title="Gateway APIs" icon="server" href="/api-reference/endpoints">
+    Call deployed APIs, AI models, Kafka events, Worker jobs, and MCP tools across the five data-plane runtimes.
+  </Card>
+  <Card title="Management API" icon="code" href="/api-reference/management/overview">
+    Automate bundles, revisions, deployments, fleets, Products, Apps, and secrets across 111 `/mgmt/v1` endpoints.
+  </Card>
+  <Card title="Platform lookup" icon="book" href="/reference/overview">
+    Look up default ports, environment variables, supported capabilities, Bruno collections, and terminology.
+  </Card>
+</CardGroup>
 
-Public traffic is reached on the tenant/fleet hostname, not a bare `localhost`:
+## Make your first gateway request
 
+Every consumer call targets a tenant and fleet hostname with an App credential issued in the
+Developer Portal:
+
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -sS "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123" \
+      -H "x-api-key: ${WASL_APP_KEY}"
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch('http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123', {
+      headers: { 'x-api-key': process.env.WASL_APP_KEY }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+    console.log(await res.json());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os, requests
+
+    res = requests.get(
+        "http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123",
+        headers={"x-api-key": os.environ["WASL_APP_KEY"]},
+        timeout=15,
+    )
+    res.raise_for_status()
+    print(res.json())
+    ```
+  </Tab>
+  <Tab title="Java">
+    ```java
+    var req = HttpRequest.newBuilder(
+        URI.create("http://<tenant-slug>.<fleet-slug>.localhost:8090/orders/123"))
+        .header("x-api-key", System.getenv("WASL_APP_KEY"))
+        .GET().build();
+    var res = HttpClient.newHttpClient().send(req, HttpResponse.BodyHandlers.ofString());
+    System.out.println(res.statusCode() + " " + res.body());
+    ```
+  </Tab>
+</Tabs>
+
+**Example `401 Unauthorized` response** (missing or invalid credential):
+
+```json
+{
+  "error": "Unauthorized",
+  "message": "Invalid or missing API key",
+  "status": 401,
+  "statusCode": 401,
+  "policyFailure": true,
+  "correlationId": "corr-01J9X8Z2A4B6C8D0"
+}
 ```
-http://<tenant-slug>.<fleet-slug>.localhost:<port>/<path>
-```
 
-| Gateway | Public port | Example base |
-| --- | --- | --- |
-| API Gateway | `8090` | `http://<tenant-slug>.<fleet-slug>.localhost:8090` |
-| Event Gateway | `8091` | `http://<tenant-slug>.<fleet-slug>.localhost:8091` |
-| AI Gateway | `8092` | `http://<tenant-slug>.<fleet-slug>.localhost:8092/v1` |
-| Worker | `8093` | `http://<tenant-slug>.<fleet-slug>.localhost:8093` |
-| MCP Gateway | `8094` | `http://<tenant-slug>.<fleet-slug>.localhost:8094` |
+## Automate Studio with the Management API
 
-The fleet segment is optional when the tenant has a default fleet. Internal control ports
-(`8190`–`8194`) are private health/management surfaces — these pages never document them as
-consumer ingress.
+Use **`/mgmt/v1`** with a Studio personal access token (`wasl_pat_…`) or automation token
+(`wasl_at_…`) to inspect or deploy resources from scripts and CI/CD:
 
-<Note>
-  Management surfaces (Studio `/api/*`, Portal) are not part of this catalog. Auth for those
-  Studio management uses its login/tenant-selection session cookie. Operator tokens apply only to
-  the specific control or Portal administration endpoints that require them.
-</Note>
+<Tabs>
+  <Tab title="cURL">
+    ```bash
+    curl -sS "https://studio.example.com/mgmt/v1/whoami" \
+      -H "Authorization: Bearer ${WASL_STUDIO_TOKEN}"
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```javascript
+    const res = await fetch('https://studio.example.com/mgmt/v1/whoami', {
+      headers: { Authorization: `Bearer ${process.env.WASL_STUDIO_TOKEN}` }
+    });
+    console.log(await res.json());
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import os, requests
 
-## Reference layout
+    res = requests.get(
+        "https://studio.example.com/mgmt/v1/whoami",
+        headers={"Authorization": f"Bearer {os.environ['WASL_STUDIO_TOKEN']}"},
+        timeout=15,
+    )
+    print(res.json())
+    ```
+  </Tab>
+  <Tab title="Java">
+    ```java
+    var req = HttpRequest.newBuilder(URI.create("https://studio.example.com/mgmt/v1/whoami"))
+        .header("Authorization", "Bearer " + System.getenv("WASL_STUDIO_TOKEN"))
+        .GET().build();
+    var res = HttpClient.newHttpClient().send(req, HttpResponse.BodyHandlers.ofString());
+    System.out.println(res.body());
+    ```
+  </Tab>
+</Tabs>
 
-- [Endpoints](/api-reference/endpoints) — the complete endpoint catalog across all gateways.
-- [Authentication](/api-reference/authentication) — credential headers, status codes, and error shapes.
-- **API Gateway** — tenant/fleet routing and `x-api-key` traffic.
-- **AI Gateway** — chat, embeddings, models, and separately documented Responses, jobs, and feedback Preview paths.
-- **Event Gateway** — HTTP produce and consume (SSE + long-poll).
-- **Worker** — durable job submission, status, cancel, and replay.
-- **MCP Gateway** — stateless Streamable HTTP served tools.
+**Tools & specs:** [Download OpenAPI 3.1 (`management-v1.openapi.json`)](/examples/management-v1.openapi.json) ·
+[Import Bruno collection](/reference/bruno-collection) ·
+[CI/CD recipes](/api-reference/management/tasks).
+
+## Gateway base URLs
+
+Consumer traffic targets a tenant and fleet hostname on the runtime's public port (the fleet
+segment is optional for a tenant's default fleet; internal control ports `8190`–`8194` stay
+private):
+
+| Gateway | Public port | Auth header | Reference |
+| --- | --- | --- | --- |
+| **API Gateway** | `8090` | `x-api-key` or `Authorization: Bearer` | [API Gateway requests](/api-reference/api/gateway) |
+| **Event Gateway** | `8091` | `x-api-key` | [Produce](/api-reference/event/produce) · [Consume](/api-reference/event/consume) |
+| **AI Gateway** | `8092` | `Authorization: Bearer` | [Chat completions](/api-reference/ai/chat-completions) · [Models](/api-reference/ai/models) |
+| **Worker** | `8093` | `Authorization: Bearer` | [Worker jobs](/api-reference/worker/jobs) |
+| **MCP Gateway** | `8094` | `Authorization: Bearer` | [Served MCP tools](/api-reference/mcp/served-tools) |
+
+## API conventions at a glance
+
+| Convention | Behavior |
+| --- | --- |
+| **Authentication** | Send the full secret credential, never a Key ID or Studio session cookie. See [Authentication](/api-reference/authentication). |
+| **Tracing** | Every response includes `x-correlation-id`; pass it when looking up a trace in **Analytics → Request traces**. |
+| **Idempotency** | Send `Idempotency-Key` on Management API write calls (24h receipt) and Worker `POST /jobs` submissions to safely retry without duplicating work. |
+| **Errors** | Gateway errors return JSON with `error`, `message`, `status`, and `correlationId` (or RFC 9457 Problem JSON when `GATEWAY_PROBLEM_JSON_ERRORS=true`). AI routes return OpenAI-shaped error objects. |
+| **Rate limits** | Exceeding a Plan limit returns `429 Too Many Requests`—back off and honor retry hints rather than retrying in a tight loop. |
 
 ## What is supported
 
-The AI Gateway exposes a scoped OpenAI-compatible surface — it is not a claim of universal OpenAI
-equivalence. [Responses](/api-reference/ai/responses) is a constrained Preview; images, audio,
-realtime, batch/files, and fine-tuning are outside the declared surface. Read the Preview access limits for [jobs](/api-reference/ai/jobs) and [feedback](/api-reference/ai/feedback). MCP served traffic uses stateless Streamable HTTP revision `2026-07-28`; the
-governed egress path remains dual-era for approved upstreams.
-
-## Next steps
-
-Start with [Endpoints](/api-reference/endpoints) to find a surface, or read [Authentication](/api-reference/authentication)
-before your first call. For guidance-style content, see the [Documentation](/introduction) tab.
+Supported endpoints, provider/model compatibility, and Preview boundaries are tracked in
+[Platform capabilities and support matrix](/reference/surfaces) and the
+[Runtime API index](/reference/wire-surfaces).
