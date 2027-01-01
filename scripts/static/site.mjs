@@ -50,7 +50,7 @@ const BANNER_ART = `<svg class="banner-art" viewBox="0 0 560 240" fill="none" ar
 <g class="art-node-detail"><path d="M98 48h12M106 42v12M99 208l5-5 5 5-5 5-5-5M479 36v12m8-12v12M487 196h8v12h-8z"/></g>
 <rect x="292" y="72" width="96" height="96" rx="26" class="art-hub-outer"/>
 <rect x="300" y="80" width="80" height="80" rx="20" class="art-hub"/>
-<g class="art-mark" transform="translate(316 96) scale(1.5)" stroke-width="2.3" stroke-linecap="round"><path d="M6 8v16M26 8v16M14.6 11.6h-1.6a4.4 4.4 0 0 0 0 8.8h1.6M17.4 11.6h1.6a4.4 4.4 0 0 1 0 8.8h-1.6M13.4 16h5.2"/></g>
+<g class="art-mark" transform="translate(316 96) scale(1.5)"><path d="M3 5h16.2v4.2c0 3-2 4.4-5 4.4h-1c-4.7 0-7 3.6-7 8.6V27H3V5Z"/><path d="M29 27H12.8v-4.2c0-3 2-4.4 5-4.4h1c4.7 0 7-3.6 7-8.6V5H29v22Z"/></g>
 </svg>`;
 
 const METHOD = /^(GET|POST|PUT|PATCH|DELETE|ANY)\s+(\/\S*)\s*(?:[—–-]\s*)?(.*)$/;
