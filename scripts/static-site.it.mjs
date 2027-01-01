@@ -21,7 +21,7 @@ test('built site serves every page, anchor and local asset, with no maintainer f
   const origin = `http://127.0.0.1:${server.address().port}`;
   const files = new Map();
   const urls = new Set([`${basePath}/`, `${basePath}/pagefind/pagefind.js`,
-    `${basePath}/assets/mermaid/mermaid.esm.min.mjs`]);
+    `${basePath}/logo/og-card.png`]);
   for (const page of pages) {
     const html = await readFile(join(out, page.route, 'index.html'), 'utf8');
     files.set(`${basePath}/${page.route}`, html);

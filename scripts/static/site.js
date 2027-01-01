@@ -39,7 +39,6 @@ document.querySelector('#theme-toggle').addEventListener('click', () => {
   const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = theme;
   try { localStorage.setItem('wasl-docs-theme', theme); } catch { /* Optional preference. */ }
-  renderDiagrams();
 });
 const menu = document.querySelector('#menu-toggle');
 menu.addEventListener('click', () => {
@@ -77,36 +76,6 @@ if ('IntersectionObserver' in window) {
   }, { rootMargin: '-10% 0px -65% 0px' });
   for (const heading of document.querySelectorAll('.prose h2[id], .prose h3[id]')) observer.observe(heading);
 }
-const diagrams = document.querySelectorAll('code.language-mermaid');
-let mermaidMod = null;
-let diagramRenderSeq = 0;
-async function renderDiagrams() {
-  if (!diagrams.length) return;
-  try {
-    if (!mermaidMod) mermaidMod = (await import(`${base}/assets/mermaid/mermaid.esm.min.mjs`)).default;
-    mermaidMod.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
-      theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'neutral' });
-    for (const code of diagrams) {
-      try {
-        const { svg } = await mermaidMod.render(`diagram-${diagramRenderSeq++}`, code.textContent);
-        let view = code.parentElement.previousElementSibling;
-        if (!view || !view.classList.contains('mermaid-diagram')) {
-          view = document.createElement('div');
-          view.className = 'mermaid-diagram';
-          code.parentElement.before(view);
-        }
-        view.innerHTML = svg;
-        code.parentElement.hidden = true;
-      } catch {
-        if (!code.parentElement.previousElementSibling?.classList.contains('diagram-status')) {
-          const status = document.createElement('p'); status.className = 'diagram-status';
-          status.textContent = 'Diagram source shown below.'; code.parentElement.before(status);
-        }
-      }
-    }
-  } catch { /* Keep the readable diagram source if the renderer fails to load. */ }
-}
-renderDiagrams();
 
 // Close mobile navigation after following a page link. Escape remains keyboard-accessible.
 document.querySelector('#sidebar').addEventListener('click', event => { if (event.target.closest('a') && menu.getAttribute('aria-expanded') === 'true') menu.click(); });

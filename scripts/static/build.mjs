@@ -42,12 +42,6 @@ for (const [pkg, file] of [['roboto', 'roboto-latin-wght-normal.woff2'], ['robot
   ['google-sans', 'google-sans-latin-wght-normal.woff2'], ['roboto-mono', 'roboto-mono-latin-wght-normal.woff2']]) {
   await cp(join(root, `node_modules/@fontsource-variable/${pkg}/files`, file), join(out, 'assets/fonts', file));
 }
-await mkdir(join(out, 'assets/mermaid/chunks'), { recursive: true });
-await cp(join(root, 'node_modules/mermaid/dist/mermaid.esm.min.mjs'),
-  join(out, 'assets/mermaid/mermaid.esm.min.mjs'));
-await cp(join(root, 'node_modules/mermaid/dist/chunks/mermaid.esm.min'),
-  join(out, 'assets/mermaid/chunks/mermaid.esm.min'), { recursive: true,
-    filter: path => !path.endsWith('.map') });
 const home = `${base}/introduction/`;
 await writeFile(join(out, 'index.html'), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${escape(home)}"><title>WASL Docs</title></head><body data-pagefind-ignore="all"><a href="${escape(home)}">Read WASL documentation</a></body></html>`);
 await writeFile(join(out, '404.html'), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | WASL Docs</title><link rel="stylesheet" href="${base}/assets/site.css"></head><body data-pagefind-ignore="all"><main><h1>Page not found</h1><p>This documentation page does not exist.</p><a href="${escape(home)}">Return to documentation</a></main></body></html>`);
