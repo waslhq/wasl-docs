@@ -10,18 +10,12 @@ reusable attachments. Definitions alone never execute until attached.
 
 ## The request lifecycle
 
-```mermaid
-flowchart TB
-  Ingress[Incoming API request] --> ProxyRequest[proxy.request attachments]
-  ProxyRequest --> Flow[Flow execution]
-  Flow --> TargetRequest[target.request for a matching call]
-  TargetRequest --> Backend[Target or adapter]
-  Backend --> TargetResponse[target.response]
-  TargetResponse --> FlowResult[Flow continues or returns]
-  FlowResult --> ProxyResponse[proxy.response]
-  ProxyResponse --> Client[Client response]
-  Client --> PostClient[post.client reserved stage]
-```
+<figure>
+  <a href="/images/diagrams/policy-execution-lifecycle.svg" aria-label="Open full-size diagram: Wasl policy execution lifecycle">
+    <img src="/images/diagrams/policy-execution-lifecycle.svg" alt="Wasl policy execution lifecycle across proxy.request, target.request, Flow or Backend, target.response, proxy.response, and async post.client" width="920" height="300" />
+  </a>
+  <figcaption>Policy execution lifecycle: requests traverse proxy.request and target.request to the Flow or backend, responses return through target.response and proxy.response, and post.client runs asynchronously after delivery.</figcaption>
+</figure>
 
 The engine runs policies **in the order you attach them** — it does not auto-sort authentication,
 validation, and rate limits. Always place authentication **before** policies that depend on
