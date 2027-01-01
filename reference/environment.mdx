@@ -12,6 +12,8 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 | Variable | Purpose |
 | --- | --- |
 | `WASL_PROFILE` | Selects the production contract or another explicitly supported profile. `production` also makes Studio, the Portal and the Worker refuse to start without their database (gateways have none) and makes rate limits and quotas refuse requests when Redis fails. |
+| `WASL_BOOTSTRAP_ADMIN_PASSWORD` | Temporary initial password for first activation of the seeded `superadmin` account. Remove after changing the password in **Profile settings**. |
+| `PORTAL_KEY_ENCRYPTION_KEY` / `PORTAL_ADMIN_TOKEN` | Portal OAuth Authorization Server: 64-hex AES-256-GCM key for private keys at rest and admin token gating key rotation (required in production). |
 | `WASL_DEV_INSECURE` | Development-only umbrella; refused when a runtime requires the database. Keep unset in production. |
 | `WASL_SECRET_ENCRYPTION_KEY` | External 64-hex secret-at-rest key required by production gates. |
 | `WASL_SECRET_ENCRYPTION_FALLBACK_KEYS` | Earlier secret-at-rest keys, comma-separated, still used to read values stored under them. See [Change the encryption key](/security/secrets#change-the-encryption-key). |
@@ -30,6 +32,12 @@ tokens, keys, hostnames, and provider credentials belong in a deployment secret 
 
 | Variable | Purpose |
 | --- | --- |
+| `POSTGRES_URL` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | JDBC connection URL (`jdbc:postgresql://...`) and credentials for Studio, Portal, and Worker (gateways have no database access). |
+| `REDIS_URL` (`REDIS_HOST`, `REDIS_PORT`, `REDIS_SENTINELS`, `REDIS_MASTER_NAME`) | Persistent Redis connection for gateways, Studio, and distributed rate limits/quotas/circuits. |
+| `WASL_ADMISSION_REDIS_PERSISTENCE` | Set to `external` on managed Redis instances that hide the `CONFIG` command so gateways accept external persistence. |
+| `WASL_LICENSE` | Studio only: the path of your license key file. Unset means the Developer Edition. See [License](/operations/license). |
+| `WASL_RUNTIME_TOKEN` / `WASL_ENROLLMENT_KEY` | Runtime agent credential or one-time enrollment key issued by Studio **Register runtime** so a gateway can join its fleet and pull deployments. |
+| `WASL_TELEMETRY_DIR` / `WASL_EVIDENCE_DIR` | Local disk journal directories where gateways buffer analytics/telemetry and audit evidence before shipping to Studio. |
 | `GATEWAY_CLUSTER_MODE` | Declare shared Redis state for multi-replica data-plane operation. |
 | `WASL_CONTROL_PLANE_URL` | Studio's address for a runtime's agent. The API, AI, Event and MCP Gateways have no database access: they take configuration from Studio, send analytics, audit and usage records to Studio and count rates and quotas in Redis, and refuse to start without this address or without a reachable Redis that persists. There is no setting that connects a gateway to the database (`WASL_TOPOLOGY` is removed). See [gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview). |
 | `WASL_CONTROL_PLANE_PUBLIC_URL` | Studio. The address runtimes reach Studio at; the **Register runtime** commands use it. Default `http://localhost:<STUDIO_PORT>`. |

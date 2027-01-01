@@ -1,228 +1,156 @@
 ---
 title: "Platform upgrade notes"
-description: "Upgrade notes for Portal, Worker, AI, configuration, policy and analytics changes, in release order."
+description: "Upgrade notes for Portal, Worker, AI, configuration, policy, and analytics changes, in release order."
 icon: "list"
 ---
 
+Apply each migration fragment explicitly before upgrading the affected runtimes, take a backup,
+review the dry-run plan, and run `VERIFY_SCHEMA.sql`. Fresh consolidated installations include all
+schema fragments below.
+
 ## Portal request diagnostics (migration 116)
 
-Before installing the Portal/API Gateway build with App readiness and request diagnostics, apply
-fragment **116** after the earlier required migrations. Plan its usage-table index creation for a
-maintenance window. Restart Portal and API Gateway after the upgrade. Old requests keep an empty
-correlation ID, and mixed runtime versions provide partial ID coverage. Downgrade keeps the
-added fields and indexes. See [database upgrade details](/operations/database/migrations#portal-request-diagnostics-116).
+Apply fragment **116** before installing the Portal/API Gateway build with App readiness and
+request diagnostics (plan usage-table index creation for a maintenance window), then restart both.
+Older requests retain an empty correlation ID; downgrade keeps the added fields and indexes. See
+[database upgrade details](/operations/database/migrations#portal-request-diagnostics-116).
 
 ## Portal developer workspace (migration 117)
 
-Apply **117_portal_developer_workspace.sql** explicitly before upgrading Portal. It adds personal request templates, notification preferences and read receipts in a tenant/developer/managed-portal scoped table. The consolidated fresh-install schema includes it. Restart Portal after the upgrade. Variable values and secret credential values are not stored in these documents. The down fragment retains the table and its personal data for re-upgrade; older binaries simply do not use it. See [Portal workspace features](/publish/portal/testing#saved-request-collections).
+Apply **117_portal_developer_workspace.sql** before upgrading Portal and restart afterward. It adds
+a tenant/developer/managed-portal table for personal request templates, notification preferences,
+and read receipts (never storing secret values). Downgrade retains the table and user data. See
+[Portal workspace features](/publish/portal/testing#saved-request-collections).
 
 ## Worker retry and recovery upgrade
 
-Apply fragment **118_worker_retry_recovery.sql** explicitly before upgrading Worker or Studio.
-It adds columns for the shared retry allowance, unknown outcomes and job owners, and tables for
-idempotency receipts and reconciliation records. Use the existing migration status/dryrun/apply procedure and
-`VERIFY_SCHEMA.sql`; fresh consolidated installation contains the same schema. Worker verifies
-required columns/tables at startup. No production boot-time column upgrade is introduced.
+Apply **118_worker_retry_recovery.sql** before upgrading Worker or Studio (Worker checks required
+columns and tables on startup). It adds shared retry allowance, unknown-outcome, and job-owner
+columns plus idempotency receipt and reconciliation tables.
 
-Normal cleanup retains jobs referenced by receipts or reconciliation chains. Receipts have no
-automatic expiry; each tenant can hold at most 50,000, after which new keys are refused. Plan
-storage before enabling keyed submission. Deleting a receipt ends deduplication for its key; this
-release adds no automatic expiry or deletion UI.
-
-The paired downgrade keeps the columns and recovery records and removes only the schema-version
-marker. Re-upgrade preserves them. An older runtime does not enforce the new retry/reconciliation
-contract and must not be advertised as doing so. See [Worker jobs](/api-reference/worker/jobs).
-
-Unresolved typed unknown-write dead letters also survive routine cleanup so upstream review
-is not silently discarded. Storage retention remains an explicit operator responsibility.
+- Routine cleanup preserves jobs referenced by receipts, reconciliation chains, or unresolved
+  unknown-write DLQ entries. Receipts have no automatic expiry (50,000 per-tenant cap).
+- Downgrade keeps the columns and records while removing the version marker; older runtimes do not
+  enforce the new contract. See [Worker jobs](/api-reference/worker/jobs).
 
 ## Worker source acknowledgment (119)
 
-Apply `119_worker_source_admission.sql` explicitly before upgrading Worker; migration118
-remains required. The fresh consolidated schema includes both. Fragment119 preserves opaque
-polling checkpoints and adds target binding/lease fields and ordered listener watermarks.
-Check that each configured polling alias still points to the intended target before its first
-upgraded lease binds the checkpoint. Worker probes the required columns before accepting work.
+Apply `119_worker_source_admission.sql` (requires migration 118) before upgrading Worker. It
+preserves polling checkpoints and adds target binding/lease fields and ordered listener watermarks.
+Verify each polling alias points to the intended target before its first upgraded lease.
 
-Downgrade retains checkpoints and watermarks. Stop upgraded source intake before a rollback;
-older runtimes do not follow the new acknowledgment and lease rules. Job cleanup preserves
-source watermarks. Deleting them removes deduplication protection, so review retired sources
-before any reset. Read [Worker source acknowledgment](/gateways/worker/reliability#source-acknowledgment-and-checkpoints).
+Stop upgraded source intake before rolling back; downgrade retains checkpoints and watermarks.
+Cleanup preserves watermarks—review retired sources before deleting them. See
+[Worker source acknowledgment](/gateways/worker/reliability#source-acknowledgment-and-checkpoints).
 
 ## Worker metric snapshot upgrade
 
-Apply fragment **120_worker_runtime_metrics.sql** explicitly before upgrading Worker or Studio. It adds nullable metric snapshots and sample timestamps to the Worker registry; old Workers remain live but do not publish counters. Take a backup, review the migration runner plan, apply pending fragments, and run `VERIFY_SCHEMA.sql`. Downgrade retains the telemetry columns. See [Worker runtime counters](/gateways/worker/operations#retention-and-runtime-counters).
+Apply **120_worker_runtime_metrics.sql** before upgrading Worker or Studio to add nullable metric
+snapshots and sample timestamps to the Worker registry. Older Workers stay live without publishing
+counters; downgrade retains the columns. See
+[Worker runtime counters](/gateways/worker/operations#retention-and-runtime-counters).
 
 ## AI accounting and shared-state recovery
 
-Upgrade every AI Gateway replica, its matching core libraries and any standalone audit replay CLI.
-No new database migration is required; the existing AI audit, hash-chain and governed ledger schema
-must already be installed. Older replicas retain the weighted-routing outage behavior and the audit
-spool overwrite/settlement gaps. Older replayers can discard new settlement metadata, so do not use
-them on a volume containing new recovery records. Keep replica spools on separate persistent volumes.
+No new database migration is required, but upgrade every AI Gateway replica, matching core
+libraries, and any standalone audit replay CLI together (keep replica spools on separate persistent
+volumes; do not run older replayers against new recovery records).
 
-After upgrade, verify that requests are refused while Redis is down and served again after it
-recovers, then recover one record from a short database outage and check its audit, allowed usage and reservation release together. New receipts use the
-same timestamp precision as stored audit rows. Historical duplicate or mismatched receipts and missing
-or overwritten records are not repaired automatically. Legacy JSONL records still replay their
-audit row but lack the linkage needed to finish an old reservation automatically.
-
-See [AI accounting recovery](/operations/ai-investigation#recover-accounting-after-a-database-interruption)
-for verification and remaining durability limits. The rolling-restart test used the same
-build on both nodes; test a mixed-version rollout and your production ingress yourself.
+After upgrading, verify requests fail closed while Redis is down and recover once Redis returns,
+then test recovering one record from a brief DB outage. Historical mismatched records are not
+auto-repaired. See [AI accounting recovery](/operations/ai-investigation#recover-accounting-after-a-database-interruption).
 
 ## AI route release scopes
 
-The AI extension reuses migration 111; no new migration is required. Upgrade every Studio instance
-before configuring typed AI rules under **Users → Release access**. Older Studio binaries ignore
-AI release rules and cannot parse them. Existing bundle rules remain unchanged and do
-not grant AI actions, including wildcard bundle rules. Users already in scoped mode need explicit
-AI permissions; users in role mode retain their current role access.
+Reuses migration 111—upgrade every Studio replica before configuring typed AI rules under
+**Users → Release access** (older Studio binaries cannot parse them). Existing bundle rules do not
+grant AI actions.
 
-Export policies before rollback and coordinate all Studio replicas. Do not discard AI rules to make
-an older binary accept a policy. Verify permitted and denied route/action/fleet combinations using
-the user's own session, including final submission after permission revocation. Route deletion now
-requires removing all authoritative AI fleet deployments first. Generic deployed AI placement
-requires an exact positive revision and the same provider/evaluation prerequisites as route release.
-See [AI release permissions](/security/tenant-rbac/release-access#ai-route-release-access-preview).
+Export policies before any rollback and verify permitted/denied route actions with a real user
+session. Route deletion requires removing all active AI fleet deployments first. See
+[AI release permissions](/security/tenant-rbac/release-access#ai-route-release-access-preview).
 
 ## AI pricing and budgets (122)
 
-Apply **122_ai_finops_foundation.sql** explicitly before upgrading Studio and all AI Gateway/Worker
-processes that execute AI routes. Fresh consolidated installations include it. Keep the price
-and spending records on downgrade, and disable metered configurations before starting
-older binaries. Without the financial tables, new metered requests are refused; runtimes do not create
-the tables themselves or fall back to counting spend in memory. Review
-[pricing, budget and retained-exposure limits](/governance/ai-governance/pricing#metered-pricing-and-budgets)
-before enabling hard budgets. On a historically hand-migrated database, `apply` records the
-migrations it already has instead of rerunning them; review its dry run before applying.
+Apply **122_ai_finops_foundation.sql** before upgrading Studio, AI Gateway, and Worker processes
+that run AI routes. Without these tables, metered requests fail closed (no in-memory fallback).
+Disable metered configurations before downgrading; keep price/spend records. See
+[metered pricing and budgets](/governance/ai-governance/pricing#metered-pricing-and-budgets).
 
 ## Unified configuration (124–128)
 
-Fragments **124–128** add typed bindings, dependencies, encrypted versions/provider history,
-consumer lifecycle, fleet-member records and a cutover lock and journal. Review the dry run before
-applying; `apply` records, rather than replays, migrations an existing consolidated database already has.
-The schema does not convert credentials, infer grants or move deployments.
-
-Use the [reviewed offline cutover procedure](/security/secrets#upgrade-existing-configuration). Its prepare step
-rehearses a restore into a disposable database; explicit source, catalog and placement steps retain
-original revisions. Stop old binaries and ingress before apply. Normal data-plane startup refuses
-pending migration; a matching verification run is temporary and does not authorize public traffic.
-Open repeats the readiness checks. To recover, restore the previous release, settings, database and
-source together. The procedure's synthetic checks do not replace testing your vendor, IAM and release
-images.
-
-Configuration readiness follows the fleet registry lifecycle: a `registered` reader needs a heartbeat newer than 90 seconds, current process identity and active fleet membership. Registration alone does not mean the runtime is serving. A recently active registered runtime blocks offline cutover; a stale or revoked runtime cannot confirm a binding.
+Fragments **124–128** add typed bindings, dependencies, encrypted version history, consumer
+lifecycle, fleet-member records, and cutover state. Follow the
+[reviewed offline cutover procedure](/security/secrets#upgrade-existing-configuration): stop old
+binaries and ingress before applying, rehearse restore in a disposable DB, and verify fleet
+heartbeats (registered readers require a heartbeat newer than 90 seconds).
 
 ## Shared Policy Sets (129–131)
 
-Apply `129_shared_api_policies.sql`, `130_shared_policy_lifecycle.sql` and
-`131_policy_set_workspace.sql` before upgrading Studio and the API Gateway, then run
-`VERIFY_SCHEMA.sql`. Fresh consolidated installations include them. They add shared policy
-releases, fleet hooks and their history, and the Policy Set drafts and fleet deployments used by
-**Design → Policy Sets**. The downgrade fragments for 129 and 131 refuse to run while
-shared policy releases, hook history, Policy Set source or deployment history exist; preserve them
-first. See
-[shared policies](/policies/shared-policies#upgrade-recovery-and-audit) for the reader
-capabilities each feature requires. Upgrade or drain every API Gateway before deploying a
-Policy Set or fleet hook.
+Apply `129_shared_api_policies.sql`, `130_shared_policy_lifecycle.sql`, and
+`131_policy_set_workspace.sql` before upgrading Studio and API Gateway. Upgrade or drain every API
+Gateway before deploying a Policy Set or fleet hook. Downgrade for 129/131 refuses while shared
+releases, hook history, or Policy Set data exist. See
+[shared policies](/policies/shared-policies#upgrade-recovery-and-audit).
 
 ## Native Product operations and captures (132–133)
 
-Apply fragments **132** and **133** explicitly before the Studio/Portal/API Gateway upgrade. Preserve
-existing Product scope and reservation data. Upgrade every Studio and Portal and drain old API Gateways
-before setting the API behavior rollout flag. New Product rules need every API Gateway to report
-the capability with a current build and process, and older Studio and Portal versions cannot change
-the new rule rows. API Gateways must keep enforcing consumer access while those rules exist, and a
-newly enrolled API Gateway must report the Product capability. Removing the last rule clears that requirement.
+Apply fragments **132** and **133** before upgrading Studio, Portal, and API Gateway, and drain old
+API Gateways before enabling the API behavior rollout flag. New Product rules require every live
+API Gateway to report that capability; downgrade refuses while typed Product rules or active
+capture sessions remain.
 
-Creating a capture session fixes the set of API Gateway processes it covers. Restarting a reader requires a new
-session; a saved session does not imply it was adopted or recorded. Confirm the normal API outcome,
-API Gateway heartbeats and recorded session events. Downgrade refuses while typed Product
-rules remain, and capture downgrade refuses active sessions. Stop each API Gateway, or wait for its heartbeat to expire, before
-replacing binaries. See [Products](/publish/products-plans/access#native-api-path-and-method-access) and
-[Request traces](/operations/traces#record-a-debug-capture) for the exact limits.
+Capture sessions bind to the exact API Gateway processes running at creation time (restarting a
+reader requires a new session). See
+[Products](/publish/products-plans/access#native-api-path-and-method-access) and
+[Request traces](/operations/traces#record-a-debug-capture).
 
 ## Resource authoring access (134)
 
-Apply `134_studio_authoring_access.sql` explicitly before Studio upgrade, then verify the schema.
-Fresh core/full bootstrap includes it. Upgrade every Studio replica before configuring
-[Users → Authoring access](/security/tenant-rbac/authoring-access#resource-authoring-access): older binaries ignore
-these restrictions. The migration creates no permission grants and rewrites no source. Absent
-restrictions preserve current tenant-role access. Source mutations require a working permissions
-database; degraded/file-only Studio cannot bypass this requirement. Data-plane traffic is unchanged.
-
-Preserve/export restrictions before recovery. Marker-only rollback retains them; do not run an older
-Studio that ignores them. Bundle release scopes, Policy Set fleet/global-hook controls and Product/App
-consumer access are separate from source authoring restrictions.
+Apply `134_studio_authoring_access.sql` and upgrade every Studio replica before configuring
+[Users → Authoring access](/security/tenant-rbac/authoring-access#resource-authoring-access)
+(older binaries ignore restrictions). Absent rules keep current role access; source writes require
+a healthy permissions database. Export restrictions before recovery; data-plane traffic is unaffected.
 
 ## Request analytics summaries (140)
 
-Apply `140_request_rollups.sql` before upgrading any runtime or Studio, then run
-`VERIFY_SCHEMA.sql`. Fresh consolidated installations include it. It adds the per-minute summary
-tables that every runtime writes and Studio analytics read, and removes two tables the previous
-release used for the same purpose. Their contents are not converted: API metrics, error, latency,
-cache and target views and custom reports start empty after the upgrade and fill from new traffic.
-Stored traces, Developer analytics, App usage and AI request history are kept.
-
-A runtime that starts without the migration serves traffic normally but records no request
-analytics, and logs that once. Upgrade Studio and every runtime together: an older runtime writes
-only to the removed tables, so its traffic would be missing from the new views.
-
-The downgrade fragment recreates the removed tables empty and drops the summaries. Analytics
-history from either side of the change is not carried across. See
+Apply `140_request_rollups.sql` and upgrade Studio and every runtime together. It replaces two
+older rollup tables with per-minute summary tables without migrating historical rows (traces,
+Developer analytics, App usage, and AI history remain intact). A runtime started without the
+migration serves traffic normally without recording request analytics. See
 [how request metrics are recorded](/operations/analytics#how-request-metrics-are-recorded).
 
 ## Consumer limit storage (141)
 
-Apply `141_consumer_admission_slices.sql` before upgrading any runtime that validates Portal
-credentials, with traffic to those runtimes stopped, then run `VERIFY_SCHEMA.sql`. Fresh
-consolidated installations include it.
+Apply `141_consumer_admission_slices.sql` with traffic to Portal-validating runtimes stopped, then
+upgrade all those runtimes together:
 
-API-key and Plan limits are still decided by the database and still never exceeded across
-replicas. What changes is how accepted requests are stored and sent:
+- Accepted requests are counted in short time slices (1/1000 of the window) instead of one row per
+  request; slots release up to one slice late (never early).
+- Existing counts are preserved and grouped to the next whole second without resetting active
+  windows; only accepted requests count toward limits.
+- Gateways batch pending limit checks and flush App usage asynchronously (250 ms default; a crash
+  loses at most that interval of usage records, never limit counts).
 
-- Accepted requests are stored as a count for each short time slice (one thousandth of the limit's
-  window) instead of one row for each request. A used slot is released up to one slice later than
-  its exact time, never earlier: up to 3.6 seconds for an hourly limit, 60 ms for a per-minute one.
-- Only accepted requests count towards a limit. Usage analytics recorded before the upgrade are no longer
-  added to an active window.
-- Existing counts are kept and grouped to the next whole second, so active windows are not
-  reset by the upgrade.
-- Each gateway sends the limit checks that are waiting to the database together. A request's result
-  is the same as if it had been sent alone.
-- App usage is written a moment after the response (250 ms by default). A normal stop writes what
-  is waiting; a process that is killed loses at most that interval of usage records, never limit counts.
-
-Upgrade every runtime that validates Portal credentials together. The downgrade fragment restores
-one row for each accepted request and the earlier functions; downgrade the runtimes first. See
-[limits and quotas](/publish/products-plans) and the
-[runtime settings](/reference/environment#portal-credential-checks-and-usage).
+Downgrade runtimes before running the down fragment. See [limits and quotas](/publish/products-plans)
+and [runtime settings](/reference/environment#portal-credential-checks-and-usage).
 
 ## Management API idempotency receipts (142)
 
-Apply `142_management_api_idempotency.sql` before relying on `Idempotency-Key` with the
-[Management API](/api-reference/management/overview), then run `VERIFY_SCHEMA.sql`. Fresh
-consolidated installations include it. It adds one table, `management_idempotency_receipts`, and
-changes nothing else. Receipts are kept for 24 hours and removed as new ones are written.
-
-Without the table, the Management API still serves every request; only requests that carry
-`Idempotency-Key` answer `503` with `IDEMPOTENCY_UNAVAILABLE`. The down script drops the table;
-downgrade Studio first.
+Apply `142_management_api_idempotency.sql` before using `Idempotency-Key` on the
+[Management API](/api-reference/management/overview). Receipts expire after 24 hours; without the
+table, requests carrying `Idempotency-Key` return `503 IDEMPOTENCY_UNAVAILABLE`. Downgrade Studio
+before running the down script.
 
 ## Studio personal access tokens (143)
 
-Apply `143_studio_personal_access_tokens.sql` before upgrading Studio, then run `VERIFY_SCHEMA.sql`.
-Studio refuses to start without it, including on installations where nobody issues a token. Fresh
-consolidated installations include it. It adds one table, `studio_personal_access_tokens`, and
-changes no existing access. Upgrade all Studio replicas before people issue tokens: an older
-replica does not accept them on the Management API.
+Apply `143_studio_personal_access_tokens.sql` before upgrading Studio—Studio refuses to start
+without it even if no tokens are issued. Upgrade all Studio replicas before issuing tokens so every
+replica accepts them on the Management API.
 
 ## Bundle artifact digests (no migration)
 
-From this release, bundle artifacts leave out Studio's own records in `bundle.yaml` (see
-[pull distribution](/operations/fleets/runtimes#verify-pull-distribution)), so Studio announces a new digest for
-revisions that are already deployed. Upgrade the runtimes that receive bundles (API Gateways, Workers and MCP Gateways)
-before Studio. An upgraded runtime accepts a revision it already holds under either digest. An older runtime does not
-recognise the new digest and reports the revision as failed instead of applying a rollback or a redeploy to it, until it
-is upgraded.
+Bundle artifacts now exclude Studio bookkeeping keys in `bundle.yaml` (see
+[pull distribution](/operations/fleets/runtimes#verify-pull-distribution)), changing digests for
+already-deployed revisions. Upgrade bundle-receiving runtimes (API Gateways, Workers, MCP Gateways)
+**before** Studio so they accept both old and new digests during rollout.
