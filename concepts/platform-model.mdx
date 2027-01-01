@@ -11,17 +11,12 @@ Wasl cleanly separates **management** (where you design, configure, and publish)
 Because each runtime is an independent process, slow LLM responses, long-lived event streams, and
 heavy background jobs never share a failure domain with synchronous HTTP APIs.
 
-```mermaid
-flowchart TB
-  Studio[Studio — design & deploy] --> PG[(PostgreSQL)]
-  Portal[Developer Portal — Apps & keys] --> PG
-  PG --> Fleet[Named Fleet\ne.g. dev · prod-eu]
-  Fleet --> API[API Gateway\nHTTP APIs & Flows]
-  Fleet --> AI[AI Gateway\nLLM routing & caps]
-  Fleet --> Event[Event Gateway\nHTTP/SSE for Kafka]
-  Fleet --> Worker[Worker\nAsync jobs & cron]
-  Fleet --> MCP[MCP Gateway\nAgent tools]
-```
+<figure>
+  <a href="/images/diagrams/control-data-plane.svg" aria-label="Open full-size diagram: Control plane vs. data plane separation">
+    <img src="/images/diagrams/control-data-plane.svg" alt="Control plane vs data plane separation showing Studio, Developer Portal, and PostgreSQL pulling config and signed artifacts to isolated gateway fleets and Workers with persistent Redis" width="920" height="300" />
+  </a>
+  <figcaption>Control plane vs. data plane separation: Studio and Portal write sealed revisions and entitlements to PostgreSQL; gateways pull configuration without direct database access, so Studio maintenance never interrupts live traffic.</figcaption>
+</figure>
 
 ## Control plane (Management)
 

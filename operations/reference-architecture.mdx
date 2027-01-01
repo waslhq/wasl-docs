@@ -29,40 +29,12 @@ links to the pages that configure each part. Features marked Preview, and the li
 
 One region with three availability zones. Each box is a separate network zone with its own firewall rules.
 
-```mermaid
-flowchart TB
-  Clients[Consumers, partners, agents] --> Edge
-  subgraph Edge[Edge zone]
-    WAF[WAF and L7 load balancer, TLS 1.3, mTLS for partners]
-  end
-  subgraph DP[Data-plane zone: Kubernetes or OpenShift namespace per fleet]
-    API[API Gateway x3+]
-    AI[AI Gateway x2+]
-    Worker[Worker x2+]
-    Event[Event Gateway x1]
-    MCP[MCP Gateway x1, Preview]
-  end
-  subgraph State[State zone]
-    PGB[PgBouncer] --> PG[(PostgreSQL primary + 2 standbys)]
-    Redis[(Redis with Sentinel, AOF on)]
-    Kafka[(Kafka, 3+ brokers)]
-  end
-  subgraph Mgmt[Management zone]
-    Studio[Studio]
-    Portal[Portal and OAuth server]
-    Vault[Vault or cloud secret manager, KMS/HSM]
-    SIEM[SIEM, metrics, alerting]
-  end
-  WAF --> API & AI & Event & MCP & Worker
-  WAF -->|developer ingress| Portal
-  Worker --> PGB
-  API & AI & Event & MCP --> Redis
-  Event & Worker --> Kafka
-  Studio --> PGB
-  Portal --> PGB
-  DP -.runtime agents pull desired state.-> Studio
-  DP -.logs and metrics.-> SIEM
-```
+<figure>
+  <a href="/images/diagrams/kubernetes-topology.svg" aria-label="Open full-size diagram: Wasl production Kubernetes reference topology">
+    <img src="/images/diagrams/kubernetes-topology.svg" alt="Wasl production Kubernetes reference topology across Edge, Data Plane, State, and Management zones" width="920" height="360" />
+  </a>
+  <figcaption>Production Kubernetes reference topology across three availability zones: Edge TLS/mTLS termination, isolated fleet data-plane pods, encrypted State zone (PostgreSQL HA, Redis Sentinel, Kafka), and internal Management/Observability zone.</figcaption>
+</figure>
 
 | Zone | Components | Network rules |
 | --- | --- | --- |
