@@ -8,17 +8,10 @@ Use the Helm chart at `helm/wasl` (in the Wasl application repository) to deploy
 and your data-plane runtimes. Installing the chart starts the platform — after installation, use
 Studio to deploy bundle/route revisions to fleets and publish consumer access.
 
-```mermaid
-flowchart TB
-  Ingress[Ingress + TLS] --> Studio[Studio x3\n9090 UI · 9092 ingest]
-  Ingress --> Portal[Portal\n9091]
-  Ingress --> GW[Gateways StatefulSet\nAPI · AI · Event · MCP]
-  GW -->|poll config / push telemetry| Studio
-  GW --> Redis[(Redis\nrate limits & snapshots)]
-  Studio --> PG[(External PostgreSQL)]
-  Portal --> PG
-  Worker[Worker] --> PG
-```
+<figure>
+  <img src="/images/diagrams/kubernetes-deployment-flow.svg" alt="Kubernetes Helm deployment showing Ingress + TLS routing to Gateways, Studio, and Portal, with Gateways using Persistent Redis and Studio, Portal, and Worker using External PostgreSQL HA" />
+  <figcaption>Helm deployment topology: Ingress terminates TLS, Gateways remain DB-free using Redis and Studio's config feed, and Studio, Portal, and Worker connect to PostgreSQL.</figcaption>
+</figure>
 
 ## Prepare infrastructure
 

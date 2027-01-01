@@ -8,24 +8,10 @@ MCP governance answers two questions separately: which tools can Wasl serve to a
 external MCP servers may Wasl call on an agent's behalf. Both paths are deny-by-default and auditable.
 The served MCP Gateway remains an Enterprise Preview surface.
 
-```mermaid
-flowchart TB
-  Agent[Agent App and credential] --> Gateway[MCP Gateway]
-  Gateway --> Identity[Identity tenant and entitlement]
-  Identity --> Decision{Product Plan and grant allow?}
-  Decision -->|no| Deny[Typed denial and audit row]
-  Decision -->|yes| Catalog[Grant-filtered catalog]
-  Catalog --> Served[Served capability]
-  Catalog --> Review[External catalog review drift and SSRF approval]
-  Served --> Dispatch[Dispatch by binding]
-  Dispatch --> API[API or Flow through API Gateway]
-  Dispatch --> Worker[Async Worker job]
-  Dispatch --> Event[Event Gateway publish]
-  Review --> ExternalDispatch[Approved external dispatch]
-  ExternalDispatch --> External[External server egress]
-  Dispatch --> Records[Usage correlation trace and audit]
-  External --> Records
-```
+<figure>
+  <img src="/images/diagrams/mcp-governance-flow.svg" alt="MCP governance flow from Agent App through MCP Gateway, Plan and grant allow decision, to served Wasl capabilities or approved external MCP egress, recording usage, trace, and audit" />
+  <figcaption>MCP governance evaluates identity, tenant, Plan, and explicit tool grants before dispatching to served Wasl capabilities or approved external MCP servers.</figcaption>
+</figure>
 
 External dispatch is not a side door: it reaches the gateway only after identity, Product/Plan and
 grant checks, then an approved catalog snapshot, drift decision, and SSRF egress check. A catalog

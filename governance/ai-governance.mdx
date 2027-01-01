@@ -8,18 +8,10 @@ Wasl's AI Gateway separates the model-provider call from the governance record a
 request is only useful when a reviewer can answer: what system was this for, which route and model
 were used, who could call it, what controls ran, and which evaluations support the deployment?
 
-```mermaid
-flowchart TB
-  Caller[Consumer app] --> Auth[Auth and tenant]
-  Auth --> Plan[Plan and frozen model catalog]
-  Plan --> Route[AI route revision]
-  Route --> Controls[Request controls]
-  Controls --> Provider[Approved provider]
-  Provider --> Response[Response and correlation]
-  Route -. evaluation required .-> Eval[Evaluation and independent review]
-  Eval -. governs .-> System[AI System registry]
-  Response --> Audit[Trace, audit and cost records]
-```
+<figure>
+  <img src="/images/diagrams/ai-governance-flow.svg" alt="AI governance control chain from Consumer App through Plan and frozen model catalog, AI route revision, request controls, approved provider, and trace, audit, and cost ledger" />
+  <figcaption>AI governance links Consumer Apps, frozen Plan model catalogs, independently reviewed AI route revisions, runtime guardrails, and the audit and cost ledger.</figcaption>
+</figure>
 
 ## In this section
 
@@ -57,26 +49,10 @@ remain separate from operator release scopes.
 The registry applies an explicit, non-linear transition graph; status is not a one-way checklist.
 `retired` is terminal and cannot be revived:
 
-```mermaid
-stateDiagram-v2
-  [*] --> draft
-  draft --> under_review
-  draft --> retired
-  under_review --> draft
-  under_review --> approved
-  under_review --> retired
-  approved --> under_review
-  approved --> active
-  approved --> suspended
-  approved --> retired
-  active --> suspended
-  active --> retired
-  suspended --> active
-  suspended --> approved
-  suspended --> under_review
-  suspended --> retired
-  retired --> [*]
-```
+<figure>
+  <img src="/images/diagrams/ai-system-lifecycle.svg" alt="AI System lifecycle state machine showing transitions between draft, under_review, approved, active, suspended, and retired" />
+  <figcaption>AI System registry lifecycle: authoring in draft, evaluation under review, approval, active serving, reversible suspension, and terminal retirement.</figcaption>
+</figure>
 
 `draft` and `under_review` can move back for correction. An approved system can activate, be
 suspended, return to review, or retire; a suspended system can be restored to approved/active or
