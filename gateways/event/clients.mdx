@@ -1,127 +1,94 @@
 ---
 title: "Clients and Studio checks"
-description: "Generated clients, the Studio round-trip setup and repeatable checks for Event endpoints."
+description: "Generated clients, the Studio round-trip setup, and repeatable checks for Event endpoints."
 icon: "code"
 ---
 
 ## Generated clients
 
-Studio **Client examples / Use endpoint** and Portal **Connect to this endpoint** offer a deployed-fleet selector.
-In Studio, choose **Operation** and **Language** to show one example at a time, then **Copy**.
-Choose **AsyncAPI document** in Operation for raw JSON copy and download. **Review App access**
-returns to the endpoint's access setup. The examples
-use its registered Event Gateway URL when configured, with explicit tenant and fleet headers.
-With several placements, choose the intended fleet before copying. No deployment means the
-endpoint is not ready to serve. Portal selects the originating App's approved Event subscription
-when available. In Studio's **App access**, choose the intended **App to check**; **Use endpoint**
-carries that App and its approved subscription into the client examples. Ready access requires an
-approved subscription, an active App and a known active credential. If Studio can't read the App's state,
-access is shown as unknown; choose **Retry App access**, **Review App credential** or **Review App access**
-as appropriate. An explicitly selected unavailable App stays unknown even if another App is usable.
+Studio **Client examples / Use endpoint** and Portal **Connect to this endpoint** generate
+ready-to-run snippets scoped to a deployed fleet and approved Event subscription.
 
-Each operation is a separate example. Before running Produce, save a JSON value satisfying the
-attached contract as `payload.json`; no generic business payload is assumed to satisfy arbitrary
-schemas. Supply the approved App API key privately. Node 18+ and Python 3.9+ standard-library examples
-check HTTP status and content type, distinguish named terminal quota events from records, and handle
-Base64 values and tombstones. Node uses a 60-second total request limit; Python uses a 60-second
-socket timeout. Neither reconnects automatically. Replace example printing with your durable,
-idempotent processing before using the examples for business work. The cURL example is raw inspection only and does not create checkpoints.
+- **Fleet and App selection:** Choose the deployed fleet before copying (an undeployed endpoint
+  cannot serve traffic). In Studio **App access**, pick **App to check** so **Use endpoint**
+  carries that App and its approved subscription into the examples. If Studio cannot read App
+  state, access shows as unknown—use **Retry App access** or **Review App credential**.
+- **AsyncAPI export:** Choose **AsyncAPI document** in the **Operation** selector to copy or
+  download the raw JSON spec.
+- **Language examples:** Save a contract-valid JSON payload as `payload.json` before running
+  Produce and supply your App API key privately. Node 18+ and Python 3.9+ standard-library examples
+  check HTTP status and content type, distinguish terminal quota events from records, handle Base64
+  values and tombstones, and enforce a 60-second timeout without auto-reconnecting. The cURL
+  example is for quick inspection only.
+- **Offset checkpoints:** Node and Python SSE/long-poll examples write `processed-offsets.json`
+  (scoped to URL, tenant, fleet, and subscription) only after processing succeeds, with next
+  offsets set to `processed + 1`. The Commit example verifies broker acknowledgment (`ok: true`)
+  without deleting the file. `WASL_LAST_EVENT_ID` resumes a single partition only; multi-partition
+  recovery may require operator reset. See [consume and commit semantics](/api-reference/event/consume).
 
-Node and Python SSE/long-poll examples save `processed-offsets.json` only after successful processing, with
-next offsets equal to processed offsets plus one. The file is scoped to the endpoint URL, tenant,
-fleet and subscription. The separate Commit example requires an existing matching checkpoint and checks broker
-acknowledgement (`ok: true`); it does not discard the checkpoint file. Node examples refuse offsets outside JavaScript's safe
-integer range. An explicit `WASL_LAST_EVENT_ID` can resume one successfully processed partition;
-it is not a complete checkpoint for a multi-partition topic. Lost responses or a multi-partition
-recovery may require operator reconciliation/reset. See [consume and commit semantics](/api-reference/event/consume).
-
-Portal contract-loading failures show a stage-specific error and **Retry**; an endpoint-not-found
-result is distinct. Retry after correcting access or connectivity while retaining the selected
-endpoint context.
+<Note>
+  Portal contract-loading failures show a stage-specific error with **Retry** (distinct from
+  endpoint-not-found) and keep your selected endpoint context.
+</Note>
 
 ## Studio round-trip setup
 
-Supply a payload matching the attached contract in **Test endpoint**. When the endpoint's
-contract is a JSON Schema, the payload field starts with a sample of its required fields (every
-top-level field if none are required), using each field's `const`, first example, default or first
-`enum` value where present. Review and edit the sample before running; it is built from the
-endpoint's current contract, not the deployed revision. Studio sends the JSON
-unchanged, including closed objects, arrays and scalar values. It primes the consumer before
-producing, then matches the consumed record against the acknowledged **topic, partition and offset**.
-An unrelated backlog record cannot pass the round-trip. A missing or malformed broker receipt is
-an incomplete verification, even if produce returned success; do not retry automatically.
-The result displays the broker position and whether that exact record was matched.
+**Test endpoint** verifies an end-to-end produce-and-consume cycle against your deployed Event
+Gateway.
 
-If the broker acknowledgement times out, or Studio loses the produce HTTP response, the result
-shows **Delivery outcome: Unknown — reconcile before retrying**. The event may still be delivered.
-Reconcile your application event ID before another produce; Wasl does not deduplicate these writes.
-The response includes `produce.outcome: "unknown"` and `produce.retrySafe: false`; the saved run
-retains the `produce_outcome_unknown` failure status. Raw broker responses, event bodies and keys
-are not saved in that result. A confirmed rejection and a partial Worker handoff remain separate
-outcomes. See [commit recovery](/api-reference/event/consume#long-poll-and-commit-example) for
-consumer checkpoint handling.
+- **Sample payloads:** When a JSON Schema contract is attached, Studio pre-fills required fields
+  (or top-level fields if none are required) from the current draft contract using `const`,
+  example, default, or `enum` values. Review the payload before running—Studio sends it unchanged.
+- **Exact record matching:** Studio primes a consumer before producing, then matches the consumed
+  record against the acknowledged **topic, partition, and offset**. Unrelated backlog records never
+  pass the check, and missing broker receipts count as incomplete verification.
+- **Unknown delivery outcomes:** If broker acknowledgment times out or the HTTP response drops,
+  Studio reports **Delivery outcome: Unknown — reconcile before retrying**
+  (`produce.outcome: "unknown"`, `produce.retrySafe: false`). Reconcile your application event ID
+  before retrying; Wasl does not deduplicate these writes. See
+  [commit recovery](/api-reference/event/consume#long-poll-and-commit-example).
 
-**Test endpoint** needs a trusted fleet Event URL. An administrator opens
-**Fleets → selected Event fleet → Overview → Event Gateway URL** and saves the address
-(`labels.eventGatewayUrl`). Its host must match the tenant/fleet local hostname or an explicit
-Studio allowance. For local testing, prefer `http://<tenant-slug>.<fleet-slug>.localhost:8091`.
-The prerequisite error points to this field and the expected local hostname. For an isolated local setup with a registered
-`http://localhost:8091` URL, set `WASL_STUDIO_EVENT_TEST_ALLOWED_HOSTS=localhost` on Studio and
-restart it. This approves that exact host for the Studio tester; it does not configure consumer
-routing or Kafka connectivity. Use a narrow approved host in shared installations.
+### Trusted Event Gateway URLs
 
-When the fleet sets a **Consume URL** (produce on its own replicas), **Test endpoint** sends produce
-to the Event Gateway URL and its consume priming and read to the Consume URL; the same host checks
-apply to both. A produce-only replica answers consume with `421 CONSUME_NOT_SERVED_HERE`: send SSE,
-long-poll and commit to the consume address.
+Configure a trusted Event URL under **Fleets → selected Event fleet → Overview → Event Gateway
+URL** (`labels.eventGatewayUrl`):
 
-With no registered URL, `WASL_STUDIO_EVENT_TEST_ALLOW_LOCALHOST=true` enables the explicit local
-resolver, which derives `http://<tenant-slug>.<fleet-slug>.localhost:8091`. It does not override
-an existing untrusted registered URL. Keep remote public URLs and fleet routing consistent with
-operator configuration. A `412` test prerequisite failure is not a passed data-plane round-trip.
+- **Local testing:** Prefer `http://<tenant-slug>.<fleet-slug>.localhost:8091`. For a bare
+  `http://localhost:8091` URL, set `WASL_STUDIO_EVENT_TEST_ALLOWED_HOSTS=localhost` on Studio and
+  restart. With no registered URL, `WASL_STUDIO_EVENT_TEST_ALLOW_LOCALHOST=true` derives the
+  tenant/fleet localhost address.
+- **Separate Consume URL:** When the fleet configures a dedicated **Consume URL**, **Test
+  endpoint** sends produce calls to the Event Gateway URL and consume/priming calls to the Consume
+  URL. Produce-only replicas reject consume calls with `421 CONSUME_NOT_SERVED_HERE`.
+- **Prerequisites:** A `412` prerequisite error is never a passed data-plane round-trip.
 
 ## Repeatable checks in Studio
 
-Use the existing **Test endpoint** dialog after publication and placement. Choose a healthy placed
-fleet, then either select **Create test access** or paste an App key for this run or batch. Use a
-dedicated test subscription: round-trip checks initialize and read its consumer group, and accepted
-records can trigger Worker fan-out. Studio never commits offsets in this test.
+Open **Test endpoint** after publishing and placing the endpoint, choose a healthy fleet, and use
+a dedicated test subscription (round-trip checks initialize its consumer group and can trigger
+Worker fan-out, though Studio never commits offsets).
 
-**Create test access** is available to tenant admins. It uses the same consumer path as any client:
+### Create test access (tenant admins)
 
-- Studio keeps one dedicated App per tenant, **Studio test access**, owned by a developer at the
-  reserved `studio-test-access@wasl.invalid` address, which cannot receive mail.
-- It subscribes that App to an active Product that publishes this endpoint. Studio chooses
-  automatically when exactly one Product and Plan fit, and otherwise asks you to choose. With
-  no suitable Product, add the endpoint to a Product first.
-- It issues an App API key that expires after 60 minutes and selects the App's approved
-  subscription in the dialog.
+Instead of pasting a key manually, tenant admins can click **Create test access**:
 
-The key stays in the open dialog for later runs, is never displayed and is cleared when you close
-it. Each new test access revokes the App's earlier keys, so another operator's open test may need
-to create access again. Audit records `STUDIO_TEST_ACCESS_ISSUED` with the App, Product, Plan and
-key ID, never the key. Studio never reactivates a paused or revoked test subscription; review it
-under **Distribution → Apps**. Plan quotas and consumer analytics apply to the test App like any other App.
+- Studio maintains one dedicated **Studio test access** App per tenant (owned by the reserved
+  `studio-test-access@wasl.invalid` address).
+- It subscribes that App to an active Product publishing the endpoint (auto-selecting when only one
+  Product/Plan matches) and issues a 60-minute API key.
+- The key stays hidden in the open dialog, clears when you close it, and revokes earlier keys on
+  each new issuance (logged as `STUDIO_TEST_ACCESS_ISSUED`). Normal Plan quotas and analytics apply.
 
-**Expected HTTP status** and optional JSON Pointer checks evaluate the test result Studio recorded
-(a small summary), not the event payload. Examples are `/produce/kafkaAccepted`,
-`/consume/recordMatched` and `/prepare/ok`. A consumer-initialization rejection is distinct from a
-produce rejection. Expected 4xx responses can pass the checks; an uncertain write, partial fan-out
-or incomplete successful delivery blocks further batch dispatch instead of becoming a green delivery result.
+### Assertions and reusable test cases
 
-Portable Event cases use JSON object payloads; single runs retain the existing array/scalar support. Expand **Reusable test cases** to add the current request or import a portable case. Review up to
-ten selected snapshots, acknowledge real requests and run them sequentially. One key applies to the
-batch. The key is not exported or stored; cases contain synthetic request data and expectations,
-without fleet, subscription identity or runtime results. Download a case to reuse it later.
-**Stop remaining cases** stops future dispatch; an active request can still complete. There is no
-rollback or automatic retry. Closing the dialog or changing its account, tenant, endpoint or test
-context clears session results. Studio checks the reviewed endpoint timestamp before each dispatch;
-this is not immutable release isolation during a running request.
-
-A manual subscription takes a **Subscription ID** and an optional **Gateway consumer group** directly in its form. Resource row actions provide **Copy ID** without using machine identities as the primary name.
-
-The endpoint flow shows placement, a runtime heartbeat snapshot and the date of the last passing test
-with a trace link. An old passing test doesn't show that delivery still works after configuration,
-subscription, cluster or contract changes. Refresh and rerun. SSE/reconnect and explicit commit remain separate
-client checks described in the [consume reference](/api-reference/event/consume); batch tests do not
-claim streaming failover, checkpoint correctness or Worker completion.
+- **Status & JSON Pointer checks:** Configure **Expected HTTP status** and JSON Pointer assertions
+  against Studio's recorded test summary (for example `/produce/kafkaAccepted`,
+  `/consume/recordMatched`, `/prepare/ok`). Expected `4xx` rejections can pass; unknown writes or
+  partial fan-out stop batch dispatch.
+- **Reusable test cases:** Expand **Reusable test cases** to save or import up to 10 portable JSON
+  object cases (synthetic payloads and expectations only—no keys, fleet, or subscription IDs).
+  Click **Stop remaining cases** to halt queued requests; active requests may still complete.
+- **Manual subscriptions & freshness:** Manual subscriptions accept a **Subscription ID** and
+  optional **Gateway consumer group**, with **Copy ID** in row actions. Always rerun tests after
+  configuration, cluster, or contract changes; batch tests do not validate SSE reconnects, commit
+  correctness, or Worker completion (see [consume reference](/api-reference/event/consume)).

@@ -1,112 +1,86 @@
 ---
 title: "Run the Event Gateway"
-description: "Replicas, backpressure, rolling restarts, reconnect timeouts and metrics."
+description: "Replicas, backpressure, rolling restarts, reconnect timeouts, and metrics."
 icon: "server"
 ---
 
 ## Replicas, backpressure and rolling restarts
 
-The bundled Helm chart supports exactly one Event Gateway consume owner with autoscaling disabled
-in every profile. Redis does not remove this limit. Its upgrades use `Recreate`, so plan for a
-consume gap while the old process terminates and the replacement becomes ready. Produce can run on
-a separate pool that rolls one replica at a time and refuses consume with `421`
-(`eventGateway.producePool`; see [Kubernetes placement](/operations/kubernetes#add-runtimes-and-replicas-deliberately)),
-so upgrades refuse no produce request. Retain
-processed-record checkpoints and verify consume and explicit commit after reconnecting. The chart
-does not elect or fence subscription owners; manual Pod replacement and network partitions need
-separate operating controls. Do not add an external HPA or another Event process behind its Service.
-See [Kubernetes placement limits](/operations/kubernetes#add-runtimes-and-replicas-deliberately).
+The bundled Helm chart runs **one** Event Gateway consume owner with autoscaling disabled (`Recreate`
+upgrades, causing a brief consume gap while the pod replaces). Produce can run on a separate
+rolling pool (`eventGateway.producePool`, returning `421` on consume; see
+[Kubernetes placement](/operations/kubernetes#add-runtimes-and-replicas-deliberately)) so produce
+stays available during upgrades.
 
-In topologies you operate and have tested, produce can use multiple active Event nodes. Consume buffers and HTTP readers are local to a node;
-keep one active HTTP node per subscription consumer group and route its SSE, long-poll and commit
-requests there. Kafka partition assignment does not forward HTTP requests between Wasl nodes.
-An ordinary round-robin pool can split ownership or send a commit to a node that does not own its
-partitions. Use an explicit active/passive handoff for the supported consume model.
+In custom topologies, multiple nodes may serve produce, but consume buffers and HTTP readers are
+node-local: route all SSE, long-poll, and commit traffic for a consumer group to **one** active
+HTTP node. Never round-robin consume across nodes.
 
-For a planned node restart:
+### Planned node restart
 
-1. Stop ingress sending new requests to the selected node. Pause new consume requests for subscriptions
-   assigned to it; retain application checkpoints for every partition.
-2. Finish processing delivered records and confirm their next-offset commits on the current owner.
-   Resolve an unknown commit outcome against Kafka before handing off; do not send an older checkpoint
-   after a newer one. Stop the old HTTP readers.
-3. Gracefully stop the node. Ensure its old consumer session has closed before directing that
-   subscription to the replacement. A restarted passive node should receive no consume warm-up,
-   SSE, long-poll or commit request for that subscription until it becomes the intended owner.
-4. Reconnect on the replacement with a capped backoff while Kafka assigns partitions. Resume from
-   Kafka's confirmed commits. `Last-Event-ID` changes one partition only; it cannot replace a
-   complete multi-partition checkpoint. After a crash, expect uncommitted records to be replayed.
-5. Verify produce, consumption and a confirmed checkpoint on the replacement. Restart the old node,
-   check readiness and dependencies, then proceed to the next handoff.
+<Steps>
+  <Step title="Drain ingress and finish commits">
+    Remove the node from ingress, pause new consume reads, finish processing delivered records,
+    confirm next-offset commits on the current owner (reconciling any unknown commit against Kafka
+    first), and close old HTTP readers.
+  </Step>
+  <Step title="Stop the node and hand off">
+    Send `SIGTERM` (`GATEWAY_SHUTDOWN_DRAIN_SECONDS`, default `30`s router drain plus pool cleanup).
+    Confirm the old consumer session has closed before routing that subscription to the replacement.
+  </Step>
+  <Step title="Reconnect and verify">
+    Reconnect clients with capped backoff to resume from Kafka's confirmed commits (`Last-Event-ID`
+    covers one partition only). Verify produce, consume, and a confirmed commit before restarting
+    the old node as passive.
+  </Step>
+</Steps>
 
-SIGTERM starts router drain. The router has a `GATEWAY_SHUTDOWN_DRAIN_SECONDS` deadline (default 30);
-client/pool cleanup adds time, so this is not a hard total process-exit bound. Readiness alone does
-not prove Kafka availability or complete ingress removal. A broken SSE connection cannot move its
-existing socket to another node. Reconcile uncertain produce outcomes before retrying.
+### Backpressure and session caps
 
-A slow consumer pauses Kafka fetching while continuing polls for membership, rebalances, seeks
-and commits. The local delivery queue holds at most 1,000 records; the remainder of one fetched
-poll batch can wait beside it. The private authenticated
-`GET /control/events/consumer-sessions` snapshot reports `bufferSize`, `pendingPollRecords` and
-`paused`. The snapshot also separates `reservedSessions` (including construction) from
-`activeSessions`. `EVENT_GATEWAY_MAX_CONSUMER_SESSIONS` defaults to 500 per process; concurrent
-opens reserve slots before construction, and a full process returns `503`. A value of `0` disables
-that cap. This does not add tenant fairness or a fleet-wide session budget. These are record/session
-counts, not a total JVM byte-memory bound. Kafka fetch buffers and
-payload sizes still affect memory. Advanced `max.poll.records` overrides affect the pending batch;
-keep them consistent with the workload and monitor Kafka lag.
-
-We test this with two Event JVMs, three Apache Kafka 3.9.2 brokers, SCRAM-SHA-512 over TLS,
-a three-partition topic with replication factor 3 and minimum in-sync replicas 2, and shared
-PostgreSQL/Redis. It exercises one broker down at a time, explicit consume handoffs, graceful
-restarts, crash replay, full-buffer recovery and shared quota accounting. Broker/controller
-traffic in that disposable fixture uses PLAINTEXT on an isolated Docker network. That test doesn't cover
-multiple hosts or zones, sustained load, mixed-version upgrades, zero-error rollout or
-exactly-once delivery. Test those in your own deployment.
+- **Slow consumers:** Event Gateway pauses Kafka fetching while continuing group polls and commits.
+  Each local delivery queue holds up to **1,000** records (plus the remainder of one poll batch).
+- **Session limits:** `EVENT_GATEWAY_MAX_CONSUMER_SESSIONS` defaults to **500** per process (`0`
+  disables; full processes return `503`). Inspect `bufferSize`, `pendingPollRecords`, `paused`,
+  `reservedSessions`, and `activeSessions` via private `GET /control/events/consumer-sessions`.
+  These are record/session caps, not JVM memory bounds—align `max.poll.records` with payload sizes.
+- **Tested scope:** Verified with two Event JVMs, three Kafka 3.9.2 brokers (SCRAM-SHA-512/TLS,
+  RF=3, min ISR=2), and shared PostgreSQL/Redis across single-broker outages, handoffs, crash
+  replay, and full buffers. Multi-zone, mixed-version, and sustained-load behavior must be tested
+  in your environment.
 
 ## While Studio or Redis is unreachable
 
-The Event Gateway has no database access. API keys, subscriptions, endpoint definitions and fleet placements come from
-the configuration Studio sends; while Studio is unreachable the gateway keeps serving its last configuration for up to
-`WASL_CONTROL_PLANE_MAX_DISCONNECT` (see
+Event Gateway has no database access and caches its last Studio configuration for up to
+`WASL_CONTROL_PLANE_MAX_DISCONNECT` during Studio outages (see
 [gateways without database access](/operations/runtime-registration#gateways-without-database-access-preview)).
-Quotas are counted in Redis: while Redis is unreachable, requests that need a quota check are refused with `503` (see
-[rate and quota counting on Redis](/operations/clustering#rate-and-quota-counting-on-redis)). Policy denials and other
-audit events are saved in the gateway's evidence folder before the response and sent to Studio; while that folder is
-full, requests that would create evidence are answered `503`.
+
+Quota-checked requests return `503` while Redis is unreachable (see
+[rate and quota counting on Redis](/operations/clustering#rate-and-quota-counting-on-redis)).
+Audit events spool to disk before responses are sent; if the evidence folder fills, requests that
+generate evidence return `503`.
 
 ## Request timeout after reconnect
 
-Older builds could stall a request immediately after an SSE reconnect because concurrent stream
-open/close audit writes shared the Event catalog connection. Interleaved transactions could leave
-an idle PostgreSQL transaction holding the tenant audit-chain lock; another replica then waited
-while writing its audit row. The reproduced timeout affected batch produce after SSE had connected,
-not the Kafka reconnect seek.
+Older builds could stall batch produce after an SSE reconnect because stream open/close audit
+writes shared the Event catalog database connection and could hold PostgreSQL's `audit_chain_heads`
+lock. Current Event Gateways have no database access (audit events spool to Studio, quotas live in
+Redis, and Worker fan-out routes through Studio), so this lock contention cannot occur.
 
-Current Event Gateways have no database access, so this failure cannot occur: audit events go to Studio as evidence,
-quota counters are in Redis, and Worker fan-out jobs are handed to Studio. For upgrades from the affected releases,
-follow the [upgrade procedure](/operations/deployment-upgrades/event#event-audit-transaction-isolation).
-
-For a timeout, record the HTTP method/path and whether response headers arrived. A client socket
-timeout is different from HTTP `503` with `reconnect_seek_timeout`. On an affected older build, operators can inspect PostgreSQL
-`pg_stat_activity` and `pg_blocking_pids(pid)` for an idle transaction blocking `audit_chain_heads`.
-Keep the request and audit records. A timed-out produce may have reached Kafka: reconcile
-application event IDs before retrying. Keep processed offsets unchanged for unobserved records.
-
-Removing this connection sharing does not establish a zero-error reconnect or latency guarantee.
+- For upgrades from affected builds, follow
+  [Event audit transaction isolation](/operations/deployment-upgrades/event#event-audit-transaction-isolation).
+- When investigating any timeout, distinguish client socket timeouts from HTTP `503`
+  (`reconnect_seek_timeout`), reconcile application event IDs before retrying timed-out produces,
+  and never advance offsets for unobserved records.
 
 ## Request and stream metrics
 
-On the private control metrics endpoint, `event_gateway_requests_total{operation,status}` records
-one outcome per HTTP request for SSE and commit: `success` below 400, `denied` for 4xx, and `error`
-for 5xx. An SSE `200` means the stream was opened, not that records were delivered or processed. Later
-stream termination increments `event_gateway_sse_closed_total{reason}` once instead of adding a
-second request outcome. Use the `reason` label (a fixed set of values) to distinguish quota exhaustion/unavailability,
-subscription revocation, replacement, consumer failure and disconnects. Commit `200` requires
-broker acknowledgement; it still doesn't mean your application processed the records. Keep these counters
-separate from record-delivery and business-outcome measures.
+On the private control metrics endpoint:
 
-Studio request analytics count an SSE stream once, when it ends, with the status it was opened
-with. A consumer that disconnects ends its stream normally, so the stream counts as `200`, not as
-an error. Its duration is how long the consumer stayed connected (up to the 30-minute stream limit),
-so slow-endpoint detection leaves streams out.
+- **`event_gateway_requests_total{operation,status}`:** Records one outcome per HTTP request
+  (`success` `< 400`, `denied` `4xx`, `error` `5xx`). An SSE `200` means the stream opened—not that
+  records were delivered; Commit `200` confirms broker receipt—not application processing.
+- **`event_gateway_sse_closed_total{reason}`:** Increments once when an SSE stream ends, using a
+  fixed `reason` label (quota exhaustion, revocation, replacement, consumer failure, disconnect).
+- **Studio analytics:** Counts an SSE stream once when it ends using its opening status (normal
+  client disconnects count as `200`, not errors) and excludes long-lived streams (up to 30 minutes)
+  from slow-endpoint detection.

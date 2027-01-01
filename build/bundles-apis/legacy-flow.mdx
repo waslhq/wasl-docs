@@ -1,10 +1,11 @@
 ---
 title: "Legacy Flow API authoring"
-description: "Author Flow-backed APIs with the legacy Flow API model."
+description: "Author Flow-backed APIs, manage bundle explorer resources, and configure endpoint policy lanes in Studio."
 icon: "file-code"
 ---
 
-## Legacy Flow API authoring
+Use this guide when authoring Flow-backed APIs with the legacy Flow API model in Studio. For new
+APIs, start with [Bundles and APIs](/build/bundles-apis) or [OpenAPI import](/build/openapi-import).
 
 <figure>
   <a href="/images/studio/bundles-inventory-console.jpg" aria-label="Open screenshot at full size: Bundle inventory with Search options and row action menus">
@@ -13,158 +14,113 @@ icon: "file-code"
   <figcaption>Local October 27, 2026 dark-theme service list with synthetic bundles and collapsed navigation. Search holds bundle type and row spacing; the header menu holds imports. Existing resource names, revisions and deployments are unchanged by this layout.</figcaption>
 </figure>
 
-1. Open **Bundles** and choose **Create bundle** with a stable name.
-2. Add a Flow. An OpenAPI document is imported from the bundle list and creates [proxy endpoints](/build/openapi-import).
-3. In **API endpoints**, define method, path, operation name, and Flow reference.
-4. Add policies at the API or bundle scope. Prefer a Policy Set for a repeated baseline.
-5. Add bundle targets for backend names used by Flow source.
-6. Save the selected Draft and test in Studio. Use **Save as new revision** for a separate revision.
+## Create a Flow-backed API
 
-The bundle list keeps **Import OpenAPI specification** and **Import bundle archive** in the
-**Import** menu beside Create bundle. Type and row spacing are inside the
-filter icon in Search; type/search remain in the URL when reopening or returning from a bundle.
-Choose **Comfortable** or **Compact** in **Row spacing**. The browser retains that preference after
-reload; multi-line values can still make a row taller. Names remain navigable, base paths are plain
-monospace, and row action menus keep their existing Open/Delete behavior.
-Descriptions remain available from the bundle name's hover text and the bundle Overview.
+<Steps>
+  <Step title="Create the bundle and Flow">
+    Open **Bundles**, click **Create bundle**, and give it a stable name. Add a Flow, or use the
+    **Import** menu beside **Create bundle** to import an [OpenAPI specification](/build/openapi-import)
+    or bundle archive.
+  </Step>
+  <Step title="Define the API endpoint and policies">
+    Under **API endpoints**, configure the HTTP method, path, operation name, and linked Flow
+    (**Run a flow → Use existing flow**). Attach policies at the API or bundle scope (prefer a
+    Policy Set for repeated baselines) and define bundle targets for any backend names used by the
+    Flow.
+  </Step>
+  <Step title="Save and test the Draft">
+    Save the editable Draft and run a Studio test. Use **Save as new revision** to fork a separate
+    revision before making breaking changes.
+  </Step>
+</Steps>
 
-For a new direct-proxy API, **Target** preselects the target when the bundle has exactly
-one. With multiple targets, focus the selector to browse the available aliases or type to filter.
-Existing API target selections are preserved when editing.
+<Note>
+  A Studio test is a design-time check—it may use a default fleet or test context and does not prove
+  consumer Product/Plan entitlements.
+</Note>
 
-The Studio test is a design-time check. It may use a default fleet or test context and does not
-prove a consumer Product/Plan entitlement.
+## Bundle workspace and explorer
 
-The toolbar beside the **Overview** and **Develop** tabs holds the bundle's actions. On **Develop**
-it shows the revision selector and last-updated time on the left; the Draft or Sealed state,
-**Edit as new revision** (sealed revisions), the overflow **Bundle actions (⋮)** menu and **Deploy**
-are on the right. On **Overview** the action menu and **Deploy** remain available. Use the
-**Explorer** icon at the left of the Develop toolbar to show or hide the resource list. On narrow
-screens it opens over the editor and closes when you select a resource; Escape also closes it. On
-wider screens its divider supports dragging and keyboard resizing. The **Bundle actions (⋮)** menu contains **Compare
-revisions**, **Save as new revision** (editable Drafts), **Bundle governance** and **Download bundle**.
-Each explorer folder (Policies, API endpoints, Target endpoints, Flows, Policy Sets, Resources) offers an add control on editable revisions. **Flows** lists every Flow file in the revision, marking Canvas Flows with a diagram icon and JavaScript Flows with a code icon. Creation and flow attachment controls are hidden for sealed revisions and viewers; choose **Edit as new revision** to make changes. Inspection links remain available.
-The API Gateway Bundle header provides **Overview**, **Develop** and **MCP**. API
-endpoints have one flow workspace, with no endpoint tab bar. Choose an API from the explorer to
-see request processing downward and response processing upward: PreFlow, shared conditional flows
-and PostFlow. Existing baseline policies appear inside PreFlow and retain their original ordering
-and persistence. The implementation destination opens its Flow or Target endpoint; static responses
-use **Properties**. A Flow can invoke targets conditionally or more than once.
+The bundle header provides **Overview**, **Develop**, and **MCP** tabs alongside revision controls:
 
-Open a saved target from **Target endpoints**, or choose its PreFlow, named flow or PostFlow in the
-explorer. It uses the same canvas and attachment controls. **Connection** in the flow heading opens the backend binding
-and request defaults. Select **+** at the exact segment to open **Add policy step**. One searchable
-list offers **Configured policies** from this revision, **Call shared Policy Set** when sets exist, and
-**New policy · *category*** groups for creating a definition. New policy configuration appears inside
-that dialog. Creating a definition retains the endpoint draft; save flows to persist its attachment.
-Click a policy name to open its definition. Its adjacent menu offers condition, replace, move and
-detach actions for that occurrence. Conditional flow editing owns the shared name and condition.
-Unsaved changes retain the existing save/discard and revision guards.
+- **Toolbar controls:** On **Develop**, the left side shows the revision selector and last-updated
+  time; the right side shows Draft/Sealed state, **Edit as new revision** (for sealed revisions),
+  the **Bundle actions (⋮)** menu (**Compare revisions**, **Save as new revision**, **Bundle
+  governance**, **Download bundle**), and **Deploy**.
+- **Explorer drawer:** Click the **Explorer** icon on the left to toggle folders (**Policies**,
+  **API endpoints**, **Target endpoints**, **Flows**, **Policy Sets**, **Resources**). Canvas Flows
+  show a diagram icon; JavaScript Flows show a code icon.
+- **Sorting and search:** Resources sort in natural order (`2` before `10`), and routes sharing a
+  path sort by HTTP method. Use **Search bundle** to filter, or hover/focus a row for its full name
+  and action menu.
+- **Bundle list preferences:** Filter by bundle type or choose **Comfortable** / **Compact** row
+  spacing from the Search filter icon. Preferences persist in your browser, and type/search filters
+  stay in the URL.
 
-The list offers only policies and types that can run at the selected request/response stage. Flow
-rows show both the configured name and policy type. Search by policy name or type, then choose a
-configured policy to attach it or a type to configure a new one.
+## Endpoint policy lanes and targets
 
-On a saved Target endpoint, choose **Backend authentication → Configure** directly below its flow
-lanes. The Target Request policy chooser also offers **Configure backend authentication**, and the
-new-policy catalog includes a backend-authentication action. Choose a configured fleet within the
-editor, then select **Basic Authentication**, **Bearer token**, or **API key**. Passwords and tokens
-reference allowed Secrets. Administrators can create and explicitly allow a Secret for this target
-without leaving the task. An administrator is required to save credentials here; sealed revisions
-remain inspect-only.
+Selecting an API or saved Target endpoint opens its single flow workspace with request lanes
+flowing downward and response lanes flowing upward: **PreFlow**, shared first-match **conditional
+flows**, and **PostFlow**.
 
-**Save authentication** updates the shared target binding immediately for the chosen fleet, including
-deployed consumers; it does not save or deploy a Bundle revision. The editor identifies that scope
-before saving. Other connection settings are preserved, and concurrent edits require reload instead
-of silently overwriting saved configuration. Backend authentication is not an ordered or conditional
-policy step. Wasl's **auth.basic** policy continues to verify incoming App credentials and cannot be used
-to encode backend credentials.
+- **Adding policies:** Click **+** on any segment to open **Add policy step**. Search by name,
+  canonical type, or familiar terms (such as `AssignMessage`, `ExtractVariables`, `RaiseFault`,
+  `JSONToXML`, `SpikeArrest`) to attach an existing policy, call a shared Policy Set, or create a
+  new policy compatible with that stage.
+- **Editing policies:** Click a policy name to open its definition in the central editor (with
+  saved YAML below). Use its adjacent menu to edit conditions, replace, move, or detach it.
+- **Assign Message (`message.assign`):** Supports JSON/text/XML payload replacement (size-limited),
+  JSON field edits, header set/remove, and target path/method/query updates (direct-proxy Target
+  Request only, keeping the configured backend origin). Sealed revisions show a read-only summary
+  alongside full JSON/YAML.
+- **Target endpoint flows:** Shared target flows apply to every consuming direct-proxy API; legacy
+  `directProxy.targetFlows` apply only to that API. Endpoint flows require upgraded API Gateways
+  (`apiBehaviorVersion: 1` and `api.proxy-flows.v1`; see [platform upgrades](/operations/deployment-upgrades/platform)).
+  Streaming APIs support request policies only; `postClientFlow` allows only Message Logging.
 
-Shared target endpoint flows apply to every consuming direct-proxy API. An older API-local
-`directProxy.targetFlows` configuration opens the same diagram within that API's target view and
-applies only to that API. Historical direction-specific flows keep their existing editor and format.
-If an operator enables the rollout while a target editor is open, choose **Refresh readiness** to recheck availability while retaining the unsaved target settings and policy attachments. Deployment separately requires the unified-configuration cutover to be open.
+### Backend authentication on Target endpoints
 
-Endpoint flows can be saved only after every API Gateway has been upgraded to run them (see
-[upgrades](/operations/deployment-upgrades/platform)). Streaming APIs support request
-policies only; response policies need buffered delivery. API endpoints now own `proxyFlows` with PreFlow, shared first-match conditional flows and PostFlow. Existing flat/inherited policies run before the segmented chain in each direction. Repeated segmented references remain distinct occurrences. API `postClientFlow` allows only Message Logging after the response is committed. Returned backend 4xx/5xx responses can run normal response segments; classified execution faults leave that chain. Proxy flows require `apiBehaviorVersion: 1` and API Gateways that support `api.proxy-flows.v1`.
+On a saved Target endpoint, open **Backend authentication → Configure** (or choose **Configure
+backend authentication** in the Target Request policy chooser). Select a fleet and configure
+**Basic Authentication**, **Bearer token**, or **API key** backed by allowed Secrets.
 
-**Properties** opens API configuration in the central editor. Selecting an existing policy or target
-uses that same space, with its saved YAML below; it does not open an extra column alongside the Flow
-or Canvas. The explorer and bundle/revision header stay in place. Policies opened from an API
-attachment retain the stage label. Every resource uses the same header: its name, its kind (such as
-**Flow**, **Proxy endpoint**, **Target endpoint** or the policy type) and any pending save or error. The
-explorer shows where you are; select the previous API or Flow there to return to it.
-Clean embedded inspectors omit a separate Close footer; existing forms show save/discard controls
-when they have unsaved changes. **Discard changes** confirms before dropping an edited form.
-Opening a policy or target also reveals and selects its matching explorer entry.
-**Properties** holds operation configuration. **Fault rules** opens the error response editor.
-To expose operations as tools, deploy the Bundle to an API Gateway fleet and open **MCP →
-Expose as MCP tools**. In the MCP server form, choose the deployed API fleet and select the
-operations to expose. Saving creates the MCP server configuration. Deploy the server to an MCP
-Gateway fleet and grant consumers access through a Product and Plan before testing with an App
-credential.
+<Note>
+  **Save authentication** updates the shared fleet target binding immediately—including for deployed
+  consumers—without saving or deploying a bundle revision. Only administrators can save credentials
+  here. Wasl's `auth.basic` policy verifies incoming App credentials and cannot encode backend
+  credentials.
+</Note>
 
-The explorer's **+** beside Policies opens a searchable catalog with categories, policy names and descriptions. Choose a type, name
-it and configure its required fields. A saved policy opens its configuration directly; **Attached to**
-expands its consumers. Search accepts task descriptions and familiar names such as **AssignMessage**,
-**ExtractVariables**, **RaiseFault**, **JSONToXML** and **SpikeArrest**. These are discovery terms for
-Wasl canonical types; review their actual fields and stages.
+## Additional workspace behavior
 
-Use **Assign Message** (`message.assign`) for payload replacement, JSON field changes, header set/remove
-and target path/method/query changes. Payloads support JSON and text/XML replacement (size-limited). Target
-URL changes run only in direct-proxy target request policies and keep the configured backend origin.
-These advanced options require upgraded API Gateway readers and the specialist behavior capability.
-On a sealed revision, Assign Message opens a compact read-only summary of the saved payload, header
-and URL assignments. Full configuration JSON and saved YAML remain available.
+<AccordionGroup>
+  <Accordion title="Inspecting properties, YAML source, and MCP exposure">
+    - **Properties & Fault rules:** Use **Properties** for operation settings and **Fault rules**
+      for error responses. Validate request bodies with the Flow's input contract (**Settings →
+      Input and output** or Canvas **Variables**) or `security.jsonschema` /
+      `security.request-validation`.
+    - **Inline YAML editing:** Expand the saved YAML panel and click **Edit source** (after saving
+      or discarding form drafts). **Save source** validates and persists your exact YAML.
+    - **Deep links:** Develop URLs preserve the selected revision, API/Flow/resource, and open
+      policy or target. Pending form edits block deployment and revision switching.
+    - **Expose as MCP tools:** Deploy the bundle to an API Gateway fleet, open **MCP → Expose as
+      MCP tools**, pick the API fleet and operations, and deploy the resulting server to an MCP
+      fleet with a Product and Plan.
+  </Accordion>
 
-Develop links include the selected revision and API/Flow/resource, plus an inspected policy/target when open.
-Reloading or opening the link restores that selection from the permitted bundle inventory. A verified trace link identifies the policy file in its recorded revision independently of its display name. A missing
-resource or revision produces a visible message. Switching resources retains the bundle context;
-save or discard the current form before replacing it. Pending changes block deployment, and an
-in-flight form save blocks revision switching.
-
-There is no separate request/response schema definition on the API: validate bodies with the Flow's
-input contract (**Settings → Input and output**, or **Variables** on a Canvas) or a `security.jsonschema` / `security.request-validation` policy. The collapsible source panel shows saved YAML behind the selected API, policy or target.
-**Edit source** opens an inline editor after form drafts are saved or discarded. **Save source**
-validates and saves exactly what you edited; if it fails, your draft stays. The saved preview does not
-include unsaved form changes. On short screens it starts collapsed. Flows have **Code** and **Settings**
-(Worker Flows add **Test**); **+** in the Code tab's file list adds a helper script.
-
-Open APIs or Flows from the explorer and use their Test controls. Resource source has syntax validation; execution testing stays with its consumer. The header's **Deploy** action retains preflight and release checks. The bundle header has no first-use walkthrough or progress checklist; Draft/Sealed behavior is unchanged. The Details authentication notice describes directly declared policies only. An unresolved policy reference or set does not mean the API is public; inspect its effective policies and test a real call. An App subscription alone does not require a key.
-
-The explorer lists API paths, Flows, target aliases and policy resources in natural name order
-(for example, `2` before `10`). API routes with the same path are ordered by method. Long API paths
-and Flow names wrap in the resource list; hover or focus a resource to identify its complete name.
-Use **Search bundle** to narrow the explorer before opening a resource. Resource action menus
-appear on hover or keyboard focus; touch layouts keep them visible.
-
-In **Create API → Run a flow → Use existing flow**, **Linked Flow** is searchable and naturally
-ordered. Type part of the filename, then choose a matching result; Down/Enter also selects it.
-The selector uses Flows from the selected bundle revision and retains the exact YAML or JSON
-file reference. Searching or sorting the list does not rename a Flow or update an API binding;
-the API's save action persists a selected link.
-
-Bundle creation and asset authoring require a developer or administrator role. The
-overview and explorer show create, edit and bundle-default actions only when
-that role can edit the selected Draft. Deleting bundle assets additionally requires
-administrator access. Viewers can inspect permitted assets; a Sealed
-revision offers source, governance and resource inspection. Authors use **Save as new
-revision** before changing its assets. Copying does not deploy or modify the old revision.
-API Flow test execution and Worker test submission require developer or administrator access,
-even on a Draft. Viewers can inspect results they are allowed to see; execution controls explain the required role.
-
-When you open **Create API** while the selected revision is still loading, you can enter fields,
-but saving stays unavailable until loading finishes. The open form becomes ready automatically
-and keeps your entries. If loading fails or the selected bundle/revision changes, copy your draft
-before closing and reload the intended revision.
-
-If an API save reports that another editor changed the revision, the editor keeps your edits.
-Copy them before closing, reload the selected revision, compare current content, and save with
-fresh context. Unsaved API/policy/target form edits do not survive a page reload automatically; the browser warns before leaving them.
-
-Choose **Run a flow** when the operation must execute Flow JS or Canvas adapter steps. A mock
-operation returns its configured response without running a Flow. An explicit execution mode
-selects the behavior; legacy APIs without a mode can infer mock behavior from an enabled mock
-response. For older bundles with conflicting settings, save the API in an editable revision
-and deploy it before retesting. Use a fresh trace to confirm the expected Flow and adapter events.
+  <Accordion title="Roles, concurrency, and execution mode">
+    - **RBAC:** Developers and administrators can create, edit, and run Flow/Worker tests on
+      Drafts; deleting bundle assets requires administrator access. Viewers have read-only access,
+      and sealed revisions require **Save as new revision** before editing.
+    - **Concurrent edits:** If another editor updates the revision while you are editing, Studio
+      keeps your draft in place—copy your changes, reload the revision, compare, and save again.
+      Unsaved form changes do not survive a page reload.
+    - **Direct-proxy target preselection:** For a new direct-proxy API, **Target** preselects the
+      only target in the bundle when there is just one; otherwise focus the selector to browse or
+      filter.
+    - **Flow vs. Mock execution:** Choose **Run a flow** to execute Flow JS or Canvas steps; a mock
+      operation returns its static response without running a Flow. For legacy bundles with
+      conflicting settings, save an explicit execution mode in a new revision, deploy, and confirm
+      with a fresh trace.
+  </Accordion>
+</AccordionGroup>
