@@ -307,7 +307,7 @@ ${chips ? `<div class="chips">${chips}</div>` : ''}${lead ? `<p class="descripti
 <script type="module" src="${url('/pagefind/pagefind-component-ui.js')}"></script><script type="module" src="${url('/assets/site.js')}"></script></head>
 <body><a class="skip-link" href="#content">Skip to content</a>
 <header class="header" id="site-header"><div class="header-inner"><button id="menu-toggle" class="icon-button" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Menu">${icon('menu')}</button><a class="brand" href="${url('/introduction/')}" aria-label="${escape(config.name)} Docs home">
-<img class="logo-light" src="${url(config.logo.light)}" alt=""><img class="logo-dark" src="${url(config.logo.dark)}" alt=""><span class="brand-name">${escape(config.name)}</span></a><span class="brand-section">Documentation</span>
+<img class="logo-light" src="${url(config.logo.light)}" alt="${escape(config.name)}"><img class="logo-dark" src="${url(config.logo.dark)}" alt="${escape(config.name)}"></a><span class="brand-section">Documentation</span>
 <button id="open-search" class="search-trigger" type="button" aria-haspopup="dialog" aria-controls="search-dialog" aria-expanded="false">${icon('search')}<span>Search documentation</span><kbd>/</kbd></button>
 <div class="header-actions"><a class="icon-button" href="https://github.com/waslhq/wasl-docs" aria-label="${escape(config.name)} docs on GitHub">${icon('github')}</a><button id="theme-toggle" class="icon-button" type="button" aria-label="Toggle color theme">${icon('sun', 'icon icon-sun')}${icon('moon', 'icon icon-moon')}</button></div></div>
 <div class="product-band"><nav class="product-tabs" aria-label="Documentation sections">${tabs}</nav></div></header>
