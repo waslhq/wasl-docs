@@ -1,10 +1,11 @@
 ---
 title: "Approve and test AI providers"
-description: "Manage reusable provider profiles, credentials, model discovery, and the difference between profile checks and runtime tests."
+description: "Manage reusable AI providers, credentials, model discovery, and the difference between provider checks and runtime tests."
 icon: "cloud-check"
 ---
 
-A provider profile is an approved reusable connection to a model service. A route chooses a profile
+An AI provider is an approved, reusable connection to a model service. The API and some settings call it a provider
+*profile* (`profileId`). A route chooses a provider
 and model; a Product explicitly publishes deployed provider-native model IDs and, if you want, one shared name per route. Keeping these separate lets you govern
 credentials centrally without exposing physical provider details as the consumer contract.
 
@@ -13,21 +14,18 @@ governance mode, fleet scope and tested models remain separate facts. **Governan
 list explains enforce/observe/off and the always-enforced kill switch; expand it when needed.
 Metadata is readable and status labels retain their original meanings.
 
-## Create a profile
+## Create an AI provider
 
-1. Open **Design → AI providers** in Studio, choose **Create provider profile** and enter a recognizable profile ID.
-2. Choose the provider adapter and its approved base URL.
+1. Open **Design → AI providers** in Studio, choose **Create AI provider** and select the **Provider type**.
+2. Enter a **Name**. Studio suggests the **ID** from it; the ID cannot change later.
 3. Select a logical **Secret** for Credential, such as `openai.apiKey`. An administrator allows
    `ai-profile:<profile-id>` to consume it in each executing fleet. Bind Base URL and Timeout to
    typed literals or Configuration values.
-4. Restrict allowed fleets as appropriate.
-5. Save and obtain approval. Confirm the profile is active and approved before using it on a route.
+4. Under **Available in**, restrict the fleets that may use it.
+5. Save and obtain approval. Confirm the provider is active and approved before using it on a route.
 
-**Create provider profile** opens its form in a side panel. Profile identity,
-provider type, URL, **Credential** and fleet scope remain the primary configuration.
-**Advanced · region and lifecycle** holds secondary metadata/status. Save, reload the provider list
-and reopen the profile to verify persisted values. Pending saves disable dismissal; errors retain
-the form. Profile creation and connection testing remain separate from approval and runtime proof.
+The address, timeout, region and status are under **More settings**; the built-in providers need no address. If a save
+fails, the form keeps what you entered. Creating and testing a provider remain separate from approval and runtime proof.
 
 A profile stores only logical bindings. Studio tests require you to choose a fleet; the
 same exact profile/fleet grant applies to the serving operation. A successful Studio test cannot prove
@@ -174,7 +172,7 @@ Continue with [the AI application tutorial](/tutorials/ai-application), or
 Provider selection marks Azure, Vertex, Bedrock and TypeSafe **Preview**. This label does not cover every model or native operation. Native Responses
 and Decisions remain Preview even with an approved profile. Credential references must resolve in
 Studio and each serving runtime through the same logical `{secret: name}` binding and exact
-profile/fleet permission, never a raw credential or direct environment reference. Optional region/lifecycle controls are under Advanced. See [native operations](/gateways/ai/models#native-operations-preview).
+profile/fleet permission, never a raw credential or direct environment reference. Address, timeout, region and status are under **More settings**. See [native operations](/gateways/ai/models#native-operations-preview).
 
 ## Native consumer model IDs
 
