@@ -23,11 +23,10 @@ an approved secret/environment reference available to the executing process, not
 the consumer App. The provider can charge for tests; use a model and request budget approved by
 your organization.
 
-For a local/private fleet URL, Studio's deployed consumer tester also requires an exact-host
-allowance. For `http://localhost:8092`, start Studio with
-`WASL_STUDIO_AI_TEST_ALLOWED_HOSTS=localhost` and restart it. If the URL uses `127.0.0.1`, allow
-that exact hostname instead. This setting is separate from provider egress and the Portal proxy
-allowlist. A missing allowance returns `412` before a request reaches the AI runtime.
+Studio can test a gateway on its own machine without any setting. For a fleet URL on another private
+host, add that exact hostname to `WASL_STUDIO_AI_TEST_ALLOWED_HOSTS` and restart Studio; without it the
+test returns `412` before a request reaches the AI runtime. This setting is separate from provider
+egress and the Portal proxy allowlist.
 
 This guide uses chat completions. Check [AI compatibility](/gateways/ai) before choosing an endpoint
 or model. A model appearing in provider discovery doesn't mean it supports every kind of request.
@@ -69,7 +68,7 @@ model. Manual model IDs remain visibly unqualified.
 Start with one provider and one model. On **Develop**, policies sit on Request, Response and Provider
 targets; choose **+** to add one, configure it in the drawer and **Save**:
 
-- **Authentication:** keep the **Verify App** policy on Request. With its API key strategy, use
+- **Authentication:** every new route starts with the **Verify App** policy on Request; keep it. With its API key strategy, use
   `x-api-key` as **Header Name**; the issued App key is also accepted in `Authorization: Bearer`.
   It does not need an OAuth token and stores no literal keys on the route. A route without
   Verify App is refused with `401` and cannot be published in a Product.
@@ -146,8 +145,8 @@ Follow [consumer onboarding](/publish/consumer-onboarding) for account and appro
 
 ## 5. Prove the consumer path
 
-Return to the route and select the intended fleet. Open **Run consumer test**, supply the temporary
-App key, choose `<published-provider-model-id>`, and use the same short synthetic prompt. Run the test.
+Return to the route and select the intended fleet. Open **Test → Test deployed route**, paste the temporary
+App key, choose `<published-provider-model-id>` under **Model**, and use the same short synthetic prompt. Run the test.
 
 **Check:** success, fleet, serving revision, runtime, token usage, and configured cost. Open
 **Investigate request** for attempts, policy decisions, accounting, and trace/provenance links.
@@ -208,7 +207,8 @@ billing cap to test denial.
 | `404 model_not_found` | Published model ID, Product publication, Plan model entitlement, and fleet. |
 | `403 model_not_in_plan` | Backing provider/model violates the Plan restriction. |
 | Quota/cost denial | Remaining subscription terms, price availability, and requested output bound. |
-| `503 plan_usage_unavailable` | Accounting availability or price required to reserve a dollar cap. |
+| `503 plan_usage_unavailable` | Accounting availability. |
+| `503 plan_price_missing` | The Plan limits cost and the model has no price. Set one under **Management → AI pricing & budgets**. |
 | Provider timeout | Attempt timeline, deployed revision, timeout, and fallback settings. |
 
 For a release regression, review a rollback and repeat consumer validation after it applies.

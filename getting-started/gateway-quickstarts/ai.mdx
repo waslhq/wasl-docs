@@ -22,8 +22,8 @@ diagnostics, and cleanup.
   </Step>
   <Step title="Create a chat route">
     Under **AI routes**, click **Create route** for a Chat route. On **Providers**, attach your
-    AI provider and a chat-compatible model. On **Develop**, keep **Verify App** on Request
-    (routes without it return `401` and cannot be published) and add any guardrails you want.
+    AI provider and a chat-compatible model. Every new route starts with the **Verify App**
+    policy; keep it (routes without it return `401` and cannot be published). Add any guardrails you want on **Develop**.
   </Step>
   <Step title="Test and deploy the route">
     If you bind an AI System, register it and finish any required evaluations for the route revision.
@@ -68,10 +68,8 @@ curl --silent --show-error --include "${WASL_AI_BASE_URL}/chat/completions" \
 ```
 
 You should receive an OpenAI-shaped `chat.completion` response with `choices` and usage counts.
-In Studio, you can also run **Run consumer test** for this fleet and App, then open
-**Investigate request** to verify which revision and provider served the call. For private or local
-consumer-test URLs, configure Studio's host allowance as shown in the
-[full tutorial](/tutorials/ai-application#before-you-begin).
+In Studio, you can also open **Test → Test deployed route**, click **Create test access** and run the test, then open
+**Investigate request** to verify which revision and provider served the call.
 
 ## Verify rejection and clean up
 
@@ -84,7 +82,8 @@ and confirm `404 model_not_found` (unknown and unauthorized models share this er
 | `403 model_not_in_plan` | Check the backing provider/model restriction on the Plan. |
 | `404 model_not_found` | Use a model ID returned by `GET /v1/models` for this App. |
 | `429` | Check route and Plan token or spending budgets. |
-| `503 plan_usage_unavailable` | Check usage accounting and required pricing configuration. |
+| `503 plan_usage_unavailable` | Check usage accounting and retry. |
+| `503 plan_price_missing` | Set a price for the model; the Plan limits cost. |
 
 Revoke the temporary key when done, confirm a fresh request is rejected, and unset
 `WASL_APP_API_KEY`. See [the complete AI tutorial](/tutorials/ai-application) for streaming,
