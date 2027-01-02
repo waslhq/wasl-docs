@@ -15,7 +15,8 @@ icon: "sliders"
 | Native TLS/mTLS | Required trust/certificate references | Valid and invalid certificate cases from the intended network path. |
 | Gateway shared state | Redis and clustering configuration | All replicas share the intended state and fail as documented during outage. |
 
-Use the Workbench's **Target Servers** and **Adapters** tabs and its shared **Configuration** link.
+Each is one tab of the fleet: **Target servers**, **Plugins** and **Configuration**. **Plugins** lists the
+installed plugins and whether each has connections in this fleet; click one to add or test its connections.
 Identity Providers retain their Security workspace. Avoid placing passwords in Flow source or
 copying development connection values into production.
 
@@ -60,13 +61,13 @@ deployment names each runtime that blocks it and why. Bring it back, remove it f
 it ([Event releases](/gateways/event/releases)). **Open Events** leads to
 Event authoring; use the endpoint's **Test endpoint** action to check serving behavior.
 
-An administrator saves **Event Gateway URL** on the Event fleet's **Overview**. The setting is
-`labels.eventGatewayUrl`; existing unrelated labels are retained. For local testing use
+An administrator saves the **Event Gateway URL** on the Event fleet's **Configuration** tab: **Public address**
+is the setting `labels.eventGatewayUrl`; existing unrelated labels are retained. For local testing use
 `http://<tenant-slug>.<fleet-slug>.localhost:8091`. Studio still checks trusted hosts, and custom
 hosts require an explicit operator allowance. The field does not weaken that validation.
 Generated client examples use this address with tenant/fleet routing headers.
 
-**Consume URL** (`labels.eventGatewayConsumeUrl`) is optional. Set it when produce runs on its own
+**Consume address** (`labels.eventGatewayConsumeUrl`) is optional. Set it when produce runs on its own
 replicas ([produce pool](/operations/kubernetes#add-runtimes-and-replicas-deliberately)) and SSE,
 long-poll and commit go to the consume owner at another address: AsyncAPI documents add a `consume`
 server, connection snippets send consume there, and **Test endpoint** primes and reads from it. Left
@@ -74,7 +75,7 @@ empty, consume uses the Event Gateway URL.
 
 ### Set the MCP Gateway URL
 
-In an MCP fleet's **Overview**, set **MCP Gateway URL** to the consumer-facing base URL reachable
+On an MCP fleet's **Configuration** tab, set **MCP Gateway URL** to the consumer-facing base URL reachable
 from Studio. It is saved as `labels.mcpGatewayUrl` and can include an ingress base path. Keep the
 internal control port private. A recent heartbeat proves a non-revoked member is alive; it does
 not supply the ingress URL. Studio distinguishes missing endpoint configuration from absent runtime
@@ -82,7 +83,8 @@ capacity. Verify a governed request after configuring the URL.
 
 ### Configuration values and secrets
 
-Open the fleet's **Configuration** link to **Management → Configuration** with that fleet selected.
+On the fleet's **Configuration** tab, choose **Values** or **Secrets** to open **Management → Configuration** with
+that fleet selected.
 Create typed non-sensitive Values and write-only Secrets, then bind logical names in supported
 component fields. The retired fleet Variables editor/API does not populate Flow settings.
 `flow.config.get(name)` reads non-sensitive values; credentials stay inside supported host operations.
@@ -90,7 +92,7 @@ See [binding grammar, permissions, rotation and cutover limits](/security/secret
 
 ### Outbound hosts
 
-The same page's **Outbound hosts** tab holds the fleet's outbound host allowlist: the hosts its Flows, direct proxies
+The **Outbound hosts** tab of **Management → Configuration** holds the fleet's outbound host allowlist: the hosts its Flows, direct proxies
 and connectors may call. Tenant administrators edit it; a change reaches the fleet's runtimes within seconds without a
 restart. It narrows the process egress settings and never widens them. See
 [Fleet outbound host allowlist](/security/egress#fleet-outbound-host-allowlist).
@@ -98,7 +100,7 @@ restart. It narrows the process egress settings and never widens them. See
 ## AI route placements
 
 An AI Gateway fleet's **Overview** and **Deployments** show AI route release intent and revision
-from the AI deployment store. A **Desired** row is not a per-runtime application receipt. Healthy runtime capacity also does not mean the selected route serves traffic. Open the AI route and run
+from the AI deployment store. **Released** means Studio released the revision; AI Gateways do not report when they start to serve it. Healthy runtime capacity also does not mean the selected route serves traffic. Open the AI route and run
 a deployed consumer test to verify the serving revision and request outcome. Empty AI fleets link
 to **AI Routes** for authoring.
 
