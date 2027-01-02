@@ -25,13 +25,26 @@ only output that passed the post-response checks, per tenant, route and caller.
 | --- | --- | --- |
 | `auth` | App/bearer, tenant, Product/Plan | `401`/`403` |
 | `prompt-management` | Approved templates and versions | Missing/forbidden prompt revision |
-| `rag` | Approved retrieval source/context | Retrieval unavailable or context policy denial |
+| `rag` | Passages added from your own documents | `500 rag_connection_missing` or retrieval unavailable |
 | `pii` | Detect/redact sensitive input/output | Block/redact according to mode |
 | `guardrail` / `ai.guardrail` | Prompt injection, secrets, categories, output validity | Typed guardrail denial or provider guardrail failure |
 | `limits` | Request/token/resource caps | `429`/size denial |
 | `retry`, `circuit-breaker`, fallback | Provider resilience | Fallback exhausted/`503` |
 | `semantic-cache` | Safe cache lookup/store | Miss, or cache disabled by privacy settings |
 | `quota`, `cost` | Usage and budget accounting | `429` or cost-cap denial |
+
+## Add passages from your own documents
+
+**Retrieve context** (Preview) adds matching passages to each request.
+
+1. Install the [pgvector connector](/plugins/pgvector), add a connection for the AI Gateway fleet, and fill a collection.
+2. On the AI route, select **Add route policy → Retrieve context**.
+3. Choose the **pgvector connection** and enter the **Collection**. Both are required.
+4. Set **Embedding model** to the model the collection was filled with.
+5. Keep **Lowest match score** near 0.3 to start. Good matches usually score 0.3 to 0.5.
+
+The AI Gateway has no database of its own to read from. A route deployed without a connection answers
+`500 rag_connection_missing`; choose one and deploy again.
 
 ## Safe configuration order
 
