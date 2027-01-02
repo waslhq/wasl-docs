@@ -8,16 +8,12 @@ TLS normally terminates at the edge. Native runtime TLS is opt-in through `HTTPS
 keystore/truststore settings; native mTLS additionally validates a client certificate and exposes
 the verified peer certificate to `auth.mtls` through immutable runtime transport context. Use mTLS for private service-to-service traffic, not as a substitute for tenant entitlement or a Product/Plan.
 
-In **Security → Certificates**, use Search to find an entry. Its filter icon contains Category,
-with an active count and Reset filters. The inventory retains certificate IDs and categories;
-this layout does not change publisher trust, private-key handling or scope permissions.
-
 ## Studio certificate inventory
 
-Studio's **Security → Certificates** page manages tenant trust anchors and mTLS client
-identities. It shows a searchable inventory, public fingerprints, creation/update timestamps,
-and collapsible public PEM details. The import form separates public trust certificates from
-client key pairs. Private keys are never displayed again.
+**Security → Certificates** lists the certificates your gateways trust and the ones they identify themselves
+with. The ones that expire first are at the top: **Expires** turns orange 30 days before a certificate expires and
+red once it has expired. Open a certificate to see its subject, issuer, validity dates, fingerprint and PEM text.
+Studio never shows a private key again after you save it.
 
 From a fleet endpoint's HTTPS settings, **Open Certificates** opens this inventory. If the
 endpoint has unsaved edits, choose **Keep editing** or explicitly discard them first. The
@@ -66,22 +62,25 @@ valid material is available. Untested: Vault/KMS leases, CRL/OCSP or native list
 
 <figure>
   <a href="/images/studio/certificate-create.jpg" aria-label="Open screenshot at full size: Certificate import form separating a public trust anchor from a client mTLS identity">
-    <img src="/images/studio/certificate-create.jpg" alt="Certificate import form separating a public trust anchor from a client mTLS identity" width="1432" height="776" />
+    <img src="/images/studio/certificate-create.jpg" alt="Certificate import form separating a public trust anchor from a client mTLS identity" width="1440" height="780" />
   </a>
   <figcaption>Choose the certificate purpose before importing material. A publisher trust anchor requires only the public certificate; follow the mTLS steps for a client identity. Select the image to view it at full size.</figcaption>
 </figure>
 
-1. Open **Security → Certificates**, select the correct tenant, and choose the intended import kind.
-2. For a trust anchor, import the public certificate/chain and record its fingerprint and owner.
-   For an outbound client identity, import the certificate plus protected private key through the
-   supported editor; do not put the key in a bundle, ticket, or browser transcript.
-3. Verify subject/issuer, validity dates, fingerprint, and intended use before selecting the certificate
+1. Open **Security → Certificates** in the right organization and choose **Add certificate**.
+2. Under **Used for**, choose **Trust others** for a plugin publisher or a service's certificate authority, or
+   **Identify Wasl (mutual TLS)** for a certificate that Wasl sends to services that ask callers for one.
+3. Enter a name. Studio makes the ID from it; target servers and plugins refer to the certificate by this ID, and it
+   can't change later.
+4. Paste the PEM text or upload the file. A client certificate also needs its private key; don't put the key in a
+   bundle, ticket or chat.
+5. Open the saved certificate and verify subject/issuer, validity dates, fingerprint, and intended use before selecting the certificate
    reference on its consuming target/provider configuration.
-4. Run a connection test and a deployed request from each intended fleet. An inventory entry alone
+6. Run a connection test and a deployed request from each intended fleet. An inventory entry alone
    does not attach the certificate to every runtime truststore or enable inbound mTLS.
-5. For rotation, import the replacement under a new reference, update its consuming bindings, verify
+7. For rotation, import the replacement under a new reference, update its consuming bindings, verify
    the new identity, and retain the old trust/identity for the required overlap window.
-6. Remove the old reference only after checking dependent bindings and verifying the replacement.
+8. Remove the old reference only after checking dependent bindings and verifying the replacement.
 
 Trust anchors, outbound client identities, plugin publisher certificates, and inbound client CAs
 have different purposes. Do not broaden a server/client truststore to resolve an unrelated publisher
