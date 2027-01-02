@@ -26,33 +26,27 @@ operator-approved private gateways remain supported. This does not guarantee net
 
 The Portal calls an App's subscription to a Product its **product access**.
 
-**My apps → Create App** is one short form (name, optional description, slug) and lists the steps
-that follow: add product access, create a credential, test an API. A new App opens on its
-**Product access** tab.
+**My apps → Create App** asks for a name and, if you like, a description. **Advanced** holds the App's
+permanent slug, suggested from the name, and the callback URL for an OAuth authorization code flow. A new
+App opens on its **Product access** tab. Leaving a changed form asks before it discards your changes.
 
-App section navigation (Overview, Product access, Credentials and Usage) updates the URL so a section
-can be bookmarked or restored after refresh. On desktop the four destinations appear in a left section rail. On narrow screens they wrap above
-the content. Product access and Credentials show a count of usable entries.
+An App has four pages: **Overview**, **Product access**, **Credentials** and **Usage**. Each has its own
+address, so you can bookmark it. **Overview** shows the next thing to do, or **Ready to call APIs**.
 
-On **Product access**, choose a Product under **Add product access** (and a Plan when the Product
+On **Product access**, choose a Product under **Add a product** (and a Plan when the Product
 has several), then **Add access**, or **Request access** when the Plan needs approval. Each change is
-saved at once and the result stays on the page with the next step: **Create credential**, or
-**Return to API** (or to the AI route, MCP server or Event endpoint) when you came from one. **Compare products and plans** opens **Products** for
-this App; a Product opened that way shows **Access for** the App and returns to it.
+saved at once and the page offers the next step: **Create credential**, or **Back to API** (or to the AI
+model, MCP server or Event endpoint) when you came from one. **Compare products and plans** opens
+**Products** for this App.
 
 **Credentials → Add credential** needs product access that is active or awaiting approval. Until
-then the tab says **Add product access first** and links to the Product access tab. A new API key is
+then the tab says **Add a product first** and links to the Product access tab. A new API key is
 shown once under **Copy your API key**; **Test an API** then opens a Product the App can call, or
 the API you came from.
 
-Plan summaries retain all published fields, including interval and period values when provided.
-Missing scope details do not mean unrestricted access. Dashboard limits without a positive
-credential-specific value refer you to the product plan rather than showing a zero allowance.
+Use **Edit** for the App's name and description; saving them does not touch product access. An unchanged Product keeps its subscription ID, captured terms, creation time and approval/denial state. Live Plan edits are not captured by adding or keeping access.
 
-
-Use **Edit App** for profile details; saving them does not touch product access. An unchanged Product keeps its subscription ID, captured terms, creation time and approval/denial state. Live Plan edits are not captured by adding or keeping access.
-
-Selecting a different available Plan on an active Product keeps the existing subscription ID and captures that Plan's terms; an approval-required Plan becomes pending. **Remove** asks for confirmation; the Product stays listed as **Revoked** with its history and is no longer offered under **Add product access**. Rejected, revoked or expired access cannot be restored from the Portal. Contact the administrator for an explicit decision.
+Selecting a different available Plan on an active Product keeps the existing subscription ID and captures that Plan's terms; an approval-required Plan becomes pending. **Remove** asks for confirmation; the Product stays listed as **Revoked** with its history and is no longer offered under **Add a product**. Rejected, revoked or expired access cannot be restored from the Portal. Contact the administrator for an explicit decision.
 
 Concurrent changes are serialized per App; the later accepted selection wins. Profile and access use separate requests. An App created from a Product or an API adds that Product as it is created; if only that step fails, the App opens on **Product access** with the error so you can add it there.
 
@@ -65,9 +59,9 @@ requests stay under the corresponding Portal's **Product Requests**. Event appro
 the Event subscription atomically with the Product approval.
 
 Event resources identify **API Key** authentication. On an Event endpoint's
-**Connect to this endpoint** panel, choose its deployed fleet, an owned approved Event subscription
-and an operation. The App context from Product detail selects its matching subscription when
-available. The ID is not an API-key secret; a valid key for that App is still required. Generate
+**Connect to this endpoint** panel, choose your App, the environment when there is more than one, and
+what you want to do: send an event, receive events as a stream, poll for events, or confirm received
+events. Only Apps with approved access are listed. You still need a valid key for that App. Generate
 `payload.json` from the attached contract before running Produce. An acknowledgement timeout has
 an unknown delivery outcome, so reconcile before retrying.
 
@@ -89,34 +83,23 @@ curl -sS "http://<tenant-slug>.<fleet-slug>.localhost:8090/<api-path>" \
   -H "Authorization: Bearer ${OAUTH_TOKEN}"
 ```
 
-## Creating Apps and credentials
-
-**My apps → Create App** starts with the required application slug. Display name, callback URL,
-and description are optional. Choose products in the optional second section, or add them later;
-use **Create App** below the form to finish. Missing required fields show feedback beside the input.
-Cancel restores existing settings and product selections. Leaving a changed form asks whether to
-discard the draft. If the App is created but product access fails to save, the existing App stays open
-for an access retry; do not create a second App. Product activation waits for the App access check
-to succeed, with an explicit retry when that check fails.
+## Adding a credential
 
 Open an App’s **Credentials → Add credential** to choose an API key or OAuth client, name it, and
 set its expiry. OAuth clients also expose access-token lifetime (1–86400 whole seconds). The submit button names the selected
-credential type; approval-gated portals instead offer **Request approval**. Save errors keep the form
-values visible for correction. When a credential is issued, copy and securely store its values, then
-acknowledge storage before finishing. Leaving an unacknowledged issued credential asks for confirmation. Approval requests do not immediately issue a credential.
+credential type; portals that approve each credential offer **Request approval** instead. Save errors keep the form
+values visible for correction. Copy a new credential before you close the window and keep it in a secret
+manager. Expired and revoked credentials are listed separately below the active ones.
 
 ## App readiness and usage
 
-**My apps → App → Overview → Access and testing** checks saved active product access, an active unexpired credential,
-and whether an HTTP 2xx response was recorded in the last 30 days. Each check has its own action.
-Use **Refresh checks** after an access decision or a test call. Pending access is not active access;
-loading shows **Checking** and failed reads show **Unknown**. **Access active** describes current
-subscriptions, **Available** describes active unexpired credentials, and **Observed** describes
-an HTTP 2xx response in the last 30 days. A disabled App can still have an observed historical
-response. No check is a combined “Ready” guarantee. An available credential must still match the API's authentication scheme. One active subscription does not grant every API.
+**Overview** checks the App and shows one next step at a time: add a product, create a credential, or make
+your first call. When nothing is left it says **Ready to call APIs** and offers **Test an API**. Access that is
+waiting for approval is shown as such. If the checks cannot be read, the page says so and offers **Try again**.
+Access to one Product does not give access to every API.
 
-**Usage** shows the App's requests over the last 30 days as hourly totals: requests, success and error rates, average
-latency, the busiest APIs and the [Product and Plan breakdown](/publish/portal/workspace#product-and-plan-usage).
+**Usage** shows the App's requests over the last 30 days as totals: requests, the share that
+succeeded, average response time and the [Product and Plan breakdown](/publish/portal/workspace#product-and-plan-usage).
 You must be signed in as the App owner; counts are scoped to your tenant and App and, in a managed portal, to that
 portal. The Portal shows totals only, never individual requests, as other API management portals do. To ask the API
 provider about one request, give them its correlation ID (the `X-Correlation-ID` response header) and the time; the
