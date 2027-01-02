@@ -1,32 +1,32 @@
 ---
 title: "Configure alerts and service objectives"
-description: "Create metric rules and SLA configurations, verify firing, acknowledge, and retire test rules."
+description: "Create alert rules and SLA targets, verify firing, acknowledge, and retire test rules."
 icon: "triangle-exclamation"
 ---
 
-Open **Analytics → Alerts** for active alerts, history, alert rules, and SLA configuration.
-Rules and SLA configurations belong to the tenant you are signed in to. Saving with an ID that another
-tenant already uses answers **Not found**; choose a different ID.
+Open **Analytics → Alerts**. It has four tabs: **Firing**, **History**, **Alert rules** and **SLA targets**.
+Rules and targets belong to the organization you are signed in to. People with the viewer role can see them but
+not change them.
 
-Use an authorized operator in a non-production tenant for initial tests. Record an owner and
-[runbook](/operations/runbook) outside the rule when those fields are not part of its editor.
-A UI field called SLA Configuration defines monitoring targets; it does not create a Wasl SLA.
+Try new rules in a non-production organization first. An SLA target is something Studio watches; it does not
+create an agreement with Wasl.
 
 ## Configure a metric rule
 
 <figure>
   <a href="/images/studio/alert-rule-create.jpg" aria-label="Open screenshot at full size: Alert rule form with fleet, bundle, metric, condition, severity, threshold and time window">
-    <img src="/images/studio/alert-rule-create.jpg" alt="Alert rule form with fleet, bundle, metric, condition, severity, threshold and time window" width="1280" height="786" />
+    <img src="/images/studio/alert-rule-create.jpg" alt="Alert rule form with fleet, bundle, metric, condition, severity, threshold and time window" width="1440" height="780" />
   </a>
   <figcaption>A metric rule combines the traffic it covers, the measurement, comparison, threshold and window. Verify firing and recovery after saving; this example has not been submitted. Select the image to view it at full size.</figcaption>
 </figure>
 
-1. Open **Alert Rules**, choose **Create alert rule**, and give it a unique ID and descriptive name.
+1. Open **Alert rules**, choose **Create alert rule**, and enter a name.
 2. Choose what the rule watches: **Fleet** and **Bundle** narrow it to one fleet, one bundle, or one bundle on one
    fleet. **All fleets** and **All bundles** watch the whole organization, where healthy traffic can hide one failing API.
-3. Choose the metric, comparison, threshold, evaluation window in seconds, and severity.
-4. Describe the intended response, enable it, and save.
-5. Confirm the saved values and scope, then generate controlled traffic to verify evaluation.
+3. Choose the metric, when to alert, the limit, the period in minutes, and the severity. Each metric starts with a
+   usual limit.
+4. Describe what to do when it fires, and save. The **On** switch in the list turns a rule off and on.
+5. Generate controlled traffic to check that the rule fires.
 
 | Metric in the editor | Unit |
 | --- | --- |
@@ -39,7 +39,7 @@ A UI field called SLA Configuration defines monitoring targets; it does not crea
 The percentage metrics need at least 10 requests in the window. With less traffic the rule does not fire, so one failed test call is not an outage.
 
 Operators include greater than, less than, equals, and not equals. Choose a comparison appropriate
-for the metric: high error rate/latency versus low availability. Example saved rule fields:
+for the metric: high error rate/latency versus low availability. The same rule in the Studio API:
 
 ```json
 {
@@ -64,21 +64,19 @@ do not assume every signal mentioned in a runbook exists in this rule selector.
 ## Configure a service objective
 
 Every organization starts with a built-in objective, **API Gateway SLA**: 99.9% availability and 1000 ms p95 latency across all
-its fleets. It is listed in **SLA Configuration**, where you can change its targets, narrow it to one fleet or bundle, or
-switch it off.
+its fleets. It is listed in **SLA targets**, where you can change it, narrow it to one fleet or bundle, or switch it off.
 
-To add another, choose **Create SLA** and set its ID, name, the **Fleet** and **Bundle** it covers, and one or more targets.
+To add another, choose **Create SLA target** and set its name, the **Fleet** and **Bundle** it covers, and one or more goals.
 
-| Target | Unit and window |
+| Goal | What it measures |
 | --- | --- |
-| Availability | Percent of requests that did not end in a 5xx status, and evaluation seconds. |
-| Latency | p95 milliseconds and evaluation seconds. |
-| Error rate | Percent of requests answered with a 5xx status, and evaluation seconds. |
+| Availability | Percent of requests that did not end in a 5xx status. |
+| Response time (p95) | Milliseconds within which 95% of requests were answered. |
+| Server error rate (5xx) | Percent of requests answered with a 5xx status. |
 
-Each target has its own severity. The form starts with 99.9% availability/1800 seconds,
-500 ms latency/900 seconds, and 1% error rate/600 seconds. These are editor defaults, not recommended
-objectives for every service. Choose objectives from the consumer contract and observed workload.
-Minimum windows in this form are 60 seconds. Do not mix gateway processing latency with full
+Each goal has its own period and severity. The form starts with 99.9% availability over 30 minutes, 500 ms over
+15 minutes, and 1% errors over 10 minutes. These are starting values, not recommendations for every service: choose
+goals from what you promised your consumers and the traffic you see. Do not mix gateway processing latency with full
 client/network/backend latency or job queue-to-completion time. The time an MCP tool call waits for an
 operator's approval is not response time, so an undecided call does not raise a latency alert.
 
@@ -115,15 +113,14 @@ autoscaling and upgrades do that. The alert resolves when a runtime reports agai
 1. Record the baseline metric, scope, threshold, and window.
 2. Use synthetic traffic or a temporary low threshold in a disposable rule; avoid disrupting a
    production backend just to test an alert.
-3. Wait at least a minute after the traffic, refresh **Active Alerts**, and inspect its metric,
-   current value, threshold, severity, and timestamp.
-4. Check **Alert History** with severity filtering and optional deduplication. A deduplicated view
-   can hide repeated firing; inspect the setting before counting incidents.
-5. Restore the test condition and confirm fresh metrics recover. Acknowledge the alert separately.
-6. Refresh again to verify persisted state, then disable/delete the disposable rule or SLA definition.
+3. Wait at least a minute after the traffic and refresh **Firing**. Choose the alert to see its value, threshold and
+   when it started.
+4. Check **History**, which you can filter by severity. An alert that fired repeatedly is listed once.
+5. Restore the test condition and confirm the alert resolves, or choose **Acknowledge**.
+6. Delete the test rule or SLA target.
 
-Acknowledging an alert does not repair its cause or disable the rule. A success message or an
-optimistic removal from the list is insufficient; refresh and inspect the server-backed history.
+Acknowledging an alert does not repair its cause or turn off the rule. An alert about the whole platform can only be
+acknowledged by a platform administrator.
 Configuring a rule does not by itself prove delivery to an email, chat, or external paging system.
 If your deployment connects notification channels, test that delivery separately with its owner.
 Notification channels (webhook, Slack, PagerDuty and email) are one platform-wide configuration;
@@ -136,8 +133,7 @@ set by environment variable stay in effect when the saved configuration changes.
 
 - No alert: check that the rule is enabled, its fleet and bundle, the threshold, and that the window held at least 10
   requests.
-- Repeated firing: check whether the condition still holds, the history dedup setting, and the
-  difference between acknowledgement and recovery.
+- Repeated firing: check whether the condition still holds. Acknowledging an alert does not resolve it.
 - Low-volume noise: inspect the denominator/sample count before treating a percentage as an outage.
 - Missing notification: verify the actual deployment's notification integration; a firing Studio
   rule is not a paging-delivery receipt.

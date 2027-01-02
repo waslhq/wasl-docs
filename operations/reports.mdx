@@ -11,33 +11,33 @@ report definition is not a frozen export of its results.
 
 | Studio view | Useful task | What it does not tell you |
 | --- | --- | --- |
-| Analytics → API metrics | Select a bundle, fleet and period; compare volume, status, response latency, target calls, and cache behavior. | Aggregated metrics do not prove a specific backend write completed. |
-| Analytics → Developer analytics | Filter by fleet, bundle, developer, App, or Product; inspect usage, quota, and engagement. | Consumer identity and usage depend on the configured credential path. |
+| Analytics → API metrics | Choose a bundle, fleet and period; compare traffic, errors, response time, target calls and cache use. | Aggregated metrics do not prove a specific backend write completed. |
+| Analytics → Developer analytics | See the busiest Apps and developers, and usage by App and bundle. Filter by fleet, bundle, developer, App or Product. | Consumer identity and usage depend on the configured credential path. |
 | Analytics → Usage & cost → AI spend | Compare providers/models, tokens, and recorded cost. | Wasl accounting is not the provider invoice. |
 | Analytics → Usage & cost → App usage | Choose 7/30/90 days and group by App or agent, by gateway, or by model, tool or API. Tenant administrators also see provider cost. | Missing accounting appears as untracked/volume; do not interpret it as zero billed cost. |
 | Analytics → MCP tool calls | Compare tool call outcomes and access decisions. | Discovery success does not mean a later call succeeds. |
-| Security → Governance activity | Inspect interventions/denials and pivot to a correlation ID. | This is a record of governed requests, separate from privileged-change audit log. |
+| Security → Governance activity | See what AI and MCP rules denied or blocked, approvals, frozen agents and emergency stops. Filter by period, gateway or result. | This is a record of governed requests, separate from privileged-change audit log. |
 | Security → Identity health | Inspect issuer validation success/failure and latency. | This view is tenant-wide across fleets and depends on actual validation traffic. |
 
 API metrics offers bundle, fleet and time-range selectors; do not assume every dashboard has a
 fleet selector. Developer analytics supports fleet filtering and periods `1h`, `6h`, `24h`, `7d`,
 and `30d`. Align scope/time before comparing two views.
 
-## Run an ad-hoc report
+## Run a report once
 
-1. Open **Analytics → Custom reports → Ad-hoc query**.
-2. Select a template, period, optional fleet/bundle filter, and row limit.
-3. Run the query and inspect returned rows and scope before sharing a conclusion.
+1. Open **Analytics → Custom reports → Run once**.
+2. Choose the report, the period and, if you want, one fleet. **Cache use** can also cover one bundle.
+3. Choose **Run report**. The line under the title says what the figures cover.
 4. Generate a known synthetic request if necessary, refresh, and confirm a corresponding result.
 
-| Template | Use |
+| Report | Use |
 | --- | --- |
-| Traffic Summary | Requests, successes/errors, and aggregate latency. |
-| Top APIs by Volume | Identify the busiest APIs for capacity review. |
-| Error Breakdown | Compare recorded error statuses. |
-| Latency Percentiles | Inspect recorded p50/p95/p99 summaries. |
-| Cache Efficiency | Compare recorded hits/misses and hit ratio. |
-| Developer Usage | Summarize consumer activity. |
+| Traffic summary | Requests, successes/errors, and aggregate latency. |
+| Busiest APIs | Identify the busiest APIs for capacity review. |
+| Errors by status code | Compare recorded error statuses. |
+| Response times by bundle | Inspect recorded p50/p95/p99 summaries. |
+| Cache use | Compare recorded hits/misses and hit ratio. |
+| Developer usage | Summarize consumer activity. |
 
 Reports use supported templates rather than unrestricted SQL. The period choices are `1h`, `6h`,
 `24h`, `7d`, `30d`, `90d` and `365d`; `90d` is grouped by day and `365d` by week, and a period that reaches past the
@@ -46,18 +46,14 @@ aggregation scope; averaging per-bundle p95 values does not produce a global req
 Request counts and averages are exact. Percentiles are estimated from latency ranges; see
 [how request metrics are recorded](/operations/analytics#how-request-metrics-are-recorded).
 
-Results separate summary labels from values. Expand **Show raw data** to inspect the returned
-rows alongside the summary; the toggle also works with the keyboard. The data table keeps exact
-values, including measured zero, rather than replacing them with a missing-value marker.
+A result shows the main figures, then every row in a table. A value that was not measured is shown as **—**, never as 0.
+A report with no traffic in the period says so.
 
 ## Save and rerun a report
 
-1. Choose **Saved reports** and create a definition with a unique ID and descriptive name. Saved reports
-   belong to the current tenant; an ID that another tenant already uses answers **Not found**.
-2. Select its template and parameters, then save.
-3. Run the saved report and inspect its result metadata. Rerunning uses the definition against the
-   applicable data window; it is not a historical snapshot from creation time.
-4. Edit parameters deliberately and rerun. Delete only the disposable definition when the exercise ends.
+1. On **Saved reports**, choose **Create report**. Enter a name and choose what it shows.
+2. Choose **Run** in the list. A saved report always uses the newest data; it is not a copy of earlier results.
+3. Use the actions menu to edit or delete it. Saved reports belong to your organization.
 
 Example definition for authenticated management automation:
 
@@ -70,7 +66,7 @@ Example definition for authenticated management automation:
 }
 ```
 
-The management routes include `GET/POST /api/analytics/reports`,
+The management routes include `GET/POST /api/analytics/reports`, `PUT /api/analytics/reports/{id}`,
 `POST /api/analytics/reports/{id}/run`, and `GET /api/analytics/reports/run` for an ad-hoc template.
 Use the authenticated Studio tenant session on its protected network. Do not substitute an App API
 key. Preserve the definition, run time, scope, and redacted result when you need a repeatable record;

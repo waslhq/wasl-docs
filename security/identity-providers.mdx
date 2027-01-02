@@ -23,25 +23,39 @@ discovery). Keep development and production issuers strictly separated.
 
 <figure>
   <a href="/images/studio/identity-provider-create.jpg" aria-label="Open screenshot at full size: Empty identity provider form for gateway traffic validation">
-    <img src="/images/studio/identity-provider-create.jpg" alt="Empty identity provider form for gateway traffic validation" width="1432" height="776" />
+    <img src="/images/studio/identity-provider-create.jpg" alt="Empty identity provider form for gateway traffic validation" width="1440" height="780" />
   </a>
-  <figcaption>Identity Providers configures trusted issuers and token validation for gateway traffic. This empty setup form is separate from Studio human sign-in and does not test a provider request. Select the image to view it at full size.</figcaption>
+  <figcaption>Identity providers sets the trusted issuers and token validation for gateway traffic. This empty setup form is separate from Studio human sign-in and does not test a provider request. Select the image to view it at full size.</figcaption>
 </figure>
 
 <Steps>
   <Step title="Register the provider">
-    Open **Security → Identity providers**, register the issuer, JWKS or introspection endpoint,
-    allowed audiences, and claim-to-subject mappings, and bind to a fleet only when needed.
+    Open **Security → Identity providers** and choose **Create identity provider**. Enter a name, choose the type
+    and enter the provider's **Discovery address**; **Fill in addresses** fills in the rest. Under **Checking tokens**,
+    choose how gateways check a token and, if you want, the audience it must be for.
   </Step>
   <Step title="Attach to a policy and test">
-    Reference the provider (`providerRef`) in an API, AI route, or MCP auth policy, publish a
+    Choose **Test** to check that the provider's addresses answer. Reference the provider (`providerRef`) in an API, AI route, or MCP auth policy, publish a
     revision, and verify both an allowed and a rejected token.
   </Step>
 </Steps>
 
-Saved providers open with **Provider settings** and **Endpoints** (use **Edit provider** to update;
-custom claim mappings are preserved). Disabled providers cannot authenticate traffic, and saving a
-provider does not test live reachability.
+| Check tokens | What the gateway does |
+| --- | --- |
+| **With public keys (JWKS)** | Checks the token's signature itself. Fast, and works with most providers. |
+| **Ask the provider (introspection)** | Asks the provider about each token, so a revoked token stops at once. Usually needs an OAuth credential. |
+| **Public keys, then the provider** | Asks the provider only when it can't check the token with public keys. |
+| **Checked by Wasl** | Only for the built-in Wasl server: checks tokens that the Developer Portal issued. |
+
+Open a provider and choose **Edit** to change it. Signing algorithms, allowed clock difference, other addresses and claim
+names are under **More settings**. A disabled provider can't authenticate traffic.
+
+An **OAuth credential** is the client ID and secret Wasl uses to ask a provider about tokens. Create one on the
+**OAuth credentials** tab, or from the provider form. Studio never shows a saved secret again. Only administrators can
+delete a provider or a credential.
+
+**Security → Identity health** shows how often each provider's tokens pass or fail on your gateways. Counts start again
+when a gateway restarts.
 
 ## Runtime behavior
 
