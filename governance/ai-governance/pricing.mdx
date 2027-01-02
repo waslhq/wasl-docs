@@ -13,7 +13,7 @@ separate token wallet or spending allowance.
 | Setting | Configure in Studio | Meaning |
 | --- | --- | --- |
 | Consumer model access, token quotas and daily/monthly consumer cost caps | **Distribution → Products → Plan limits** | What each subscribed App may use under that Plan |
-| Provider model prices | **Management → AI pricing & budgets → Pricing**; select the provider book in the route's **Route budget** policy | How supported provider usage is valued for operator spend |
+| Provider model prices | **Management → AI pricing & budgets → Prices**; select the provider book in the route's **Route budget** policy | How supported provider usage is valued for operator spend |
 | Consumer model prices | Create a Consumer price book in the same workspace; select it on the route | How supported usage is valued for consumer accounting and cost-cap checks |
 | Shared spending budgets | **Management → AI pricing & budgets → Budgets** | Tenant-wide limits or limits for matching fleets, routes, providers, Apps or trusted labels |
 
@@ -51,27 +51,29 @@ disables other applicable access checks or budgets.
 ## Metered pricing and budgets
 
 Your operator must first apply the [AI pricing database migration](/operations/deployment-upgrades/platform#ai-pricing-and-budgets-122).
-As a tenant administrator, open **Management → AI pricing & budgets**. This compact workspace
+As a tenant administrator, open **Management → AI pricing & budgets**. This page
 uses reviewed manual USD prices; it does not synchronize vendor catalogs or reconcile invoices.
 
-1. Create a **provider price book** and publish an immutable price version for the exact provider,
-   physical model, operation, channel, region, tier, optional profile and inclusive input-context
-   band. Enter a source/contract reference and explicit effective/expiry times.
-2. Enter input/output rates per million tokens. Cache reads and TTL-specific writes have separate
+1. Choose **Create price book**, used for **What providers charge you**. Then choose **Add model price** and pick the
+   provider, model and operation. Under **Where this price applies** you can narrow it to a provider profile, host,
+   region, service tier or range of input tokens. Enter where the price comes from and when it starts and expires.
+2. Enter the rates in USD per 1 million tokens. Cache reads and TTL-specific writes have separate
    rates, and `0` is a reviewed free rate. OpenAI and Azure prices need cache
    read plus 30-minute/12-hour write rates; Anthropic needs read plus 5-minute/1-hour writes;
    Gemini/Vertex needs cache read. Studio does not publish a price without them, because every call using it would be
-   refused. A price published earlier without them shows **Incomplete: calls refused**; create a successor with the
-   missing rates. Embedding pricing uses input tokens.
+   refused. A price published earlier without them shows **Missing rates**; open it and choose **Publish new version**
+   to add them. Embedding pricing uses input tokens.
 3. Open the route's **Route budget** policy, enable cost tracking and choose **Metered model pricing**.
    Select a provider book or use an unambiguous exact match. Keep a finite maximum output bound;
    the default is 4096 and a tighter request/provider bound wins. The release review checks
    that an active price version fully prices each of the route's models. If none has one, the release is blocked because
    every call would be refused; if only some lack one, the review names them. With **Missing pricing** set to allow
    unpriced calls, the review warns that their cost is not recorded, and blocks only when an affected Plan has a dollar cap.
-4. Create a **budget** with provider and/or consumer limits, a calendar/rolling/lifetime window,
-   trusted resource conditions and a Block or Alert-only action. Every matching budget applies.
-   Optional grouping creates an independent cap for each combination (up to three dimensions).
+4. On **Budgets**, choose **Create budget**. Set a provider cost limit, a consumer charge limit or both, the period spend
+   is counted over, and whether reaching the limit refuses new requests or only records an alert. Under **Requests it
+   covers**, choose routes, Apps, Products, Plans, fleets, providers or models by name; with no condition the budget covers
+   every AI request. Every matching budget applies. **Separate budget for each** gives each combination its own limit
+   (up to three kinds).
 5. Save, reopen, then run a synthetic provider configuration test. Also verify the deployed
    consumer path for its intended App and fleet. Source tests use `studio-test` attribution and
    do not test consumer entitlement or deployment.
@@ -103,7 +105,7 @@ meter cost in USD = quantity used × published unit price ÷ published pricing q
 attempt cost     = sum of the applicable meter costs
 ```
 
-In a price book, choose **Provider profile** from your organization's profiles and **Physical model** from the models
+In a price book, choose **Provider profile** from your organization's profiles and **Model** from the models
 last discovered for them. You can also type a model ID that is not listed.
 
 Studio enters text rates as **USD per 1 million tokens**. Input, output, cache read and
@@ -159,7 +161,7 @@ Each actual retry/fallback attempt needs its own budget check using its physical
 rates. Earlier submitted attempts with uncertain usage retain exposure. An inference cache hit
 makes no new inference charge; any paid lookup/RAG embedding is a separate priced call.
 
-Publish **Create successor** when a rate changes. Future attempts use the new effective version;
+Open the price and choose **Publish new version** when a rate changes. Future attempts use the new effective version;
 in-flight attempts retain their pinned versions and historical costs are not recalculated. Review
 source freshness and expiry for every model. Automatic provider feeds, currency conversion and
 provider invoice reconciliation remain outside this release.
@@ -171,10 +173,10 @@ in addition to every matching shared budget. Prior Plan spend and active legacy 
 preserved; rounded mirrors of precise attempts are not counted twice. PostgreSQL locks serialize budget checks across replicas; money enforcement has no local fallback.
 
 A shared budget belongs to the current tenant. Conditions can select fleet, route, App,
-subscription, Product/Plan, public alias, provider/profile and physical model. **Team and cost center
-attribution** binds these authenticated identities to fixed team, cost-center or feature labels.
-Request headers/body tags cannot override them; conflicting matching bindings deny the request.
-Threshold crossings appear in **Budget activity**; no email/webhook notification delivery is added.
+subscription, Product/Plan, shared model name, provider/profile and model. Subscriptions are entered by ID and shared
+model names by name; everything else is chosen from a list. **Cost labels** mark matching requests with a team, cost center or
+feature, for budgets and reports. Request headers/body tags cannot override them; conflicting matching labels deny the request.
+Reached alert levels appear in **Budget activity**; no email/webhook notification delivery is added.
 
 When a call fails over, the App is charged for the attempt that answered, at that model's price. A failed attempt whose
 usage is unknown is not charged to the App; its possible provider cost stays reserved against budgets.
