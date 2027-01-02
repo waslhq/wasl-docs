@@ -9,13 +9,13 @@ Product/Plan subscriptions, and credentials. An App key is different from a Stud
 from the identifier of the credential record.
 
 Developer detail shows identity, Portal association, App/active-credential counts and sign-in dates.
-The developer name and lifecycle status appear in the header. App detail separates **App details**,
+The developer name and lifecycle status appear in the header. App detail separates **Details**,
 **Credentials** and **Products**. Check both the technical name and display name, the owner and the
 captured subscription terms before changing access. To delete a developer, see
 [Delete a developer](#delete-a-developer). **Edit app → Cancel** returns to the saved
 profile without refreshing Plan terms.
 
-Product selectors in **Create app** and **Add Product** include both the display name and resource
+Product selectors in **Create app** and **Add product** include both the display name and resource
 name when they differ. Search by either name; selection still uses the same Product ID and does
 not change subscription approval or credential permissions.
 
@@ -37,10 +37,11 @@ runtime contract.
 
 ## Issue and verify a credential
 
-In the App's **Credentials** workspace choose the supported credential type, then generate it.
-Capture the one-time key value or client secret in a protected secret store. A displayed Key ID can
-identify a record for revocation/audit but cannot authenticate. A hidden/unavailable historical key
-value is not a reason to send its ID as `x-api-key`; issue a replacement under the permitted workflow.
+As an administrator, open the App and choose **Create credential** under **Credentials**. Copy the key or client secret
+into the consumer's secret store. Studio keeps active credentials encrypted, and an administrator can show one again with
+**Show**. Other roles see **Administrators only** and cannot read a key or secret. A key created before Wasl stored an
+encrypted copy cannot be shown: create a new one. The Key ID names a credential when you revoke or audit it; it cannot
+authenticate, so never send it as `x-api-key`.
 An App with no developer, such as one created by dynamic client registration, can be issued a
 credential the same way; its credentials are listed under the App's name and no email.
 
@@ -152,8 +153,7 @@ resource and return context without copying credentials or granting access autom
 For AI, the App's active Product/Plan subscriptions define which provider-native IDs and shared
 names it can list through `GET /v1/models`. New `allowedModelIds` selects those IDs; `[]` means
 all IDs published by that Product. Existing captured `allowedModelAliases` restrictions do not
-silently grant newly published native IDs. Review the live Plan, use **Use current plan terms on
-save** only when intentionally adopting the change, and verify the resulting subscription. App
+silently grant newly published native IDs. Review the live Plan, select **Use the current plan limits** only when intentionally adopting the change, and verify the resulting subscription. App
 keys share the selected Plan's token/cost allowance; adding or rotating a key does not reset it.
 
 ## Credential validity in Studio
@@ -170,6 +170,6 @@ approvals need no action: they apply to existing subscriptions at once.
 
 An AI subscription retains its captured model access and allowance terms when its Product Plan
 changes. In **Distribution → Apps**, open the App, choose **Edit app**, review its active Plan, and select
-**Use current plan terms on save** for the intended subscription. Save to capture that Plan’s
+**Use the current plan limits** for the intended subscription. Save to capture that Plan’s
 current access and caps. Other App edits preserve the snapshot. This action does not reset usage,
 issue another key, reactivate a revoked AI subscription, or pin the serving route and prices.
