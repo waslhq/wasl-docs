@@ -28,7 +28,8 @@ new revision; it does not approve, activate or deploy the system.
 
 ## Review its lifecycle
 
-Use explicit lifecycle actions: draft, under review, approved, active, suspended, or retired.
+Use **Change status** to move a system between draft, under review, approved, active, suspended and retired. Studio
+offers only the moves the current status allows, and asks first before suspending or retiring.
 Retired is terminal. `prohibited` is a risk classification, not an approval state; prohibited use
 remains blocked. Bound governed invocation requires an approved or active system.
 
@@ -39,21 +40,21 @@ updates must be reconciled rather than overwriting another owner's work.
 |---|---|
 | **Overview** | Purpose, owners, risk, data, and links to runtime resources. |
 | **Revision history** | Previous registry snapshots and changes. |
-| **Evaluations** | Suite definitions, exact route/model runs, and independent reviews. |
-| **Oversight** | Review cases, justified time-limited waivers, corrective actions, and overdue work. |
-| **System governance** | Guardrails, disclosure, retention, legal hold, and request provenance. |
+| **Evaluations** | What a model must score, the results for a route revision and model, and who approved them. |
+| **Oversight** | Reviews and corrective actions, with what is overdue. |
+| **Governance** | Expected content checks and disclosure, record retention, legal hold, and request records. |
 
 ## Bind a route and prepare a release
 
 1. Create the AI route with its approved provider and required policies.
 2. Bind it to the intended system (`aiSystemId`). Confirm the ID and tenant rather than relying on
    similar display names.
-3. In **Evaluations**, define suites with thresholds, freshness, evaluation definition metadata,
-   and dataset provenance metadata.
-4. Record a run for the **exact route revision and model profile key** you intend to deploy.
-5. Record metric results and artifact references/digests. Do not paste raw prompts, outputs, or samples.
-6. Have an independent reviewer approve or reject the run. Approval cannot come from the run
-   executor or suite creator; check any review expiry.
+3. In **Evaluations**, select **Create evaluation**. Name each measure with its lowest passing score, and say how many
+   days a result counts.
+4. Select **Record result** and choose the AI route, the **exact revision** and the model you intend to deploy.
+5. Enter the scores and the report number or file hash. Do not paste raw prompts, outputs, or samples.
+6. Have someone else select **Review** and approve or reject the result. The person who recorded the result or created
+   the evaluation cannot approve it.
 7. Review the release and resolve remaining blockers before deploying that same revision.
 
 An evaluation of an older revision does not cover a changed route. Missing, failed, stale, future-dated, revoked, or mismatched evaluations can block deploy, promote, or rollback. A fleet name alone does not
@@ -62,20 +63,26 @@ explicit security decision, not a default suggested by this guide.
 
 **Check:** the release review identifies the intended system, revision, model profile, and current required evaluations. Run the deployed consumer test afterward; an evaluation is not a consumer call.
 
-## Use oversight for actionable follow-up
+## Follow up with reviews and corrective actions
 
-Configure reviewers, trigger categories, review SLA, and escalation time. Open a review for a
-specific decision or incident and link corrective actions to an owner and deadline.
+In **Oversight**, select **Open a review** for a decision or incident someone should look at. Select
+**Add corrective action** for something to fix; it has a severity and a due date. Each open item shows the steps you can
+take next, and **Overdue** when its date has passed.
 
-A waiver records a time-bounded, justified exception with compensating controls. It does not bypass
-authentication, tenant isolation, commercial caps, or audit. High-risk and prohibited systems cannot
-receive a waiver. Review the application's actual enforcement; waiver metadata never creates a hidden runtime bypass.
+The person who opened a review cannot decide it, and the owner of a corrective action cannot close it. Someone else
+checks the evidence and does that.
+
+## Record expected checks and disclosure
+
+**Governance → Content checks** and **AI disclosure** record what your reviewers expect of the system. They do not
+change requests. The [Content protection policy](/policies/ai) on the AI route does the checking, and the AI Gateway's
+[transparency headers](/policies/ai#provider-egress-and-transparency) tell callers that AI produced an answer.
 
 ## Retain records deliberately
 
-Set retention windows, minimum floors, and legal hold in **System governance**. No window or floor can be shorter
-than 185 days. Run a dry run before a cleanup batch, inspect counts and skip reasons, then keep the cleanup record's
-digest. A tenant-wide [legal hold](/security/audit-incident#keep-evidence-retention-and-legal-holds) skips every
+Set how long records are kept, and a legal hold, in **Governance → Record retention**. No period can be shorter than
+185 days. Records are deleted only after an administrator ticks **Approve deleting these records**, and the system must be
+linked to an AI route. Select **Clean up → Check first** to see what would be deleted, then **Delete old records**. A tenant-wide [legal hold](/security/audit-incident#keep-evidence-retention-and-legal-holds) skips every
 policy of the tenant. System retention does not remove immutable registry, evaluation, or oversight history.
 
 Use a correlation ID to investigate payload-free request provenance. The registry captures governance
